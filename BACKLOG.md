@@ -1,12 +1,16 @@
 # Balıkhane — Backlog (grafik ve oynanış iyileştirme)
 
-Görevler etkiye göre sıralı. Liste belgeler ve kod haritasından çıkarıldı; her görev başında ilgili kod incelenmeli, zaten var olan kısım tekrar yapılmaz.
+Liste belgeler ve kod haritasından çıkarıldı; her görev başında ilgili kod incelenmeli, zaten var olan kısım tekrar yapılmaz.
 Genel kurallar: low-poly stil korunur, DECISIONS.md'ye uyulur, her görev `npm run build`'den geçer ve ayrı küçük commit olur, kayıt (state.ts) geriye uyumlu kalır.
 Not: README "model, doku ve ses dosyası yok" diyor; DECISIONS.md Gemini assetlerini onaylıyor. Assetler `dist/index.html` tek dosyasına gömülmeli, yüklenemezse kodla üretilen görünüme düşülmeli.
 
-ENGEL (kullanıcı müdahalesi gerekli): T1, T2, T3, T16, T5, T6 aynı hatayla düştü (`tsc: not found`); ortamı onarmak için açılan T16 da aynı hatayla düştü. Otopilot bunu görev olarak çözemiyor görünüyor; aynı türden yeni görev eklenmedi. Bekleyen görevler çalıştırılmadan önce otopilot durdurulmalı ve build'in koştuğu dizinde (worktree kullanılıyorsa o dizinde) `npm ci --include=dev` çalıştırılıp `npm run build` doğrulanmalı; aksi halde bekleyenler de büyük olasılıkla aynı hatayla düşer. Kök neden henüz doğrulanmadı (olası: kurulum yapılmamış, `NODE_ENV=production`, her görevde yeni worktree, kurulum için ağ/izin yok). Ortam düzelince T1, T2, T3, T16, T5, T6 yeniden denenmeli.
+ENGEL (kullanıcı müdahalesi gerekli): T1, T2, T3, T16, T5, T6, T9, T10, T7 (9 görev) aynı hatayla düştü: `tsc: not found`. Ortamı onarma görevi T16 da düştü; aynı türden yeni görev eklenmedi. Otopilot durdurulmalı ve build'in koştuğu dizinde (worktree kullanılıyorsa o dizinde):
+1. `npm ci --include=dev`
+2. `npm run build` ile doğrula
+3. Geçerse düşen 9 görevi yeniden kuyruğa al; geçmezse otopilotun her görevde yeni dizin açıp açmadığına, `NODE_ENV` değerine ve ağ/kurulum iznine bak.
+Kök neden henüz doğrulanmadı. Bu yapılmadan bekleyen 7 görev de büyük olasılıkla aynı hatayla düşer; yeniden sıralama bunu çözmez.
 
-Sıralama: önce yalnızca kodla yapılan, başarısız görevlere bağımlı olmayanlar; Gemini'ye bağlı T11 sona yakın; T3'e bağımlı T4 en sonda. T14, ağır görsel görevlerden (T8, T12) sonra ölçüm yapar; T15 görselden bağımsızdır.
+Bekleyenlerin sırası: önce küçük ve görselden bağımsız T13 (ortam düzeldi mi diye ucuz deneme) ve T15, sonra ağır görsel T8 ve T12, ardından bunları ölçen T14. Gemini'ye bağlı T11 sona yakın; başarısız T3'e bağımlı T4 en sonda.
 
 - [ ] T1 | Işık ve renk hattı: tone mapping, yumuşak gölge, gün-gece/hava renk paletleri, sis | M | Coder | kabul: şafak, öğle, gün batımı, gece ve yağmur gözle ayırt edilir, gece oynanabilir aydınlıkta, build geçer
 - [ ] T2 | Low-poly su shader'ı: dalga, fresnel, kıyı köpüğü, güneş parıltısı | M | Coder | kabul: deniz, göl ve koyda su hareketli, kıyıda köpük var, tekne su hizasında kalır, build geçer
@@ -17,11 +21,11 @@ Sıralama: önce yalnızca kodla yapılan, başarısız görevlere bağımlı ol
 - [ ] T9 | Soyma ve satış tatmini: parça efektleri, uçan para, sayaç animasyonu, ses katmanları | S | Coder | kabul: soyma, soymadan satma ve toplu satışta geri bildirim var, çok hızlı satışta efektler sınırlanır, build geçer
 - [ ] T10 | Arayüz okunabilirliği: HUD hiyerarşisi, panel kontrastı, sayı biçimi, iki para birimi, ipuçları | M | Coder | kabul: 1280x720 ve 1920x1080'de taşma yok, iki para birimi bir bakışta ayrılır, Tab paneli okunur, build geçer
 - [ ] T7 | Gökyüzü: gradyan kubbe, güneş/ay, yıldızlar, low-poly bulutlar, yağmur efekti | S | Coder | kabul: gökyüzü saat ve hava durumuyla kesintisiz değişir, T1 uygulanmamışsa ona bağımlı olmadan çalışır, build geçer
+- [ ] T13 | Ses karışımı: ortam sesleri (dalga, rüzgâr, yağmur, gece), müzik geçişleri, ses ayarları | S | Coder | kabul: ortam sesi saat/havaya göre değişir, müzik ve efekt ayrı kısılır, ayar kalıcıdır, build geçer
+- [ ] T15 | İlerleme temposu ve denge: darboğazları botla ölç, mevcut sayıları balance.ts'te ayarla | M | Analyst | kabul: `npm run denge` önce/sonra çıktısı raporlanır, yeni mekanik eklenmez, çevrimdışı kazanç en fazla %10 kalır, build geçer
 - [ ] T8 | Karakter ve NPC animasyonları: yürüme, bekleme, çalışma, taşıma | L | Coder | kabul: balıkçı, soyucu ve hamal işine uygun animasyon oynar, hareket hızıyla adım uyumlu, sınıf yükseltmeleri bozulmaz, build geçer
 - [ ] T12 | Balık modelleri ve ortam canlılığı: yüzme animasyonu, nadirlik parıltısı, martılar, rüzgârda çim/ağaç | M | Coder | kabul: tutulan balık kıvrılır, nadir/patron ayırt edilir, ortam hareketli, performans için instancing kullanılır, build geçer
 - [ ] T14 | Performans ve kalite ayarı: gölge, piksel oranı, efekt yoğunluğu için düşük/orta/yüksek | S | Coder | kabul: ayar anında uygulanır ve kalıcıdır, dolu köyde draw call ölçümü önce/sonra raporlanır, build geçer
-- [ ] T13 | Ses karışımı: ortam sesleri (dalga, rüzgâr, yağmur, gece), müzik geçişleri, ses ayarları | S | Coder | kabul: ortam sesi saat/havaya göre değişir, müzik ve efekt ayrı kısılır, ayar kalıcıdır, build geçer
-- [ ] T15 | İlerleme temposu ve denge: darboğazları botla ölç, mevcut sayıları balance.ts'te ayarla | M | Analyst | kabul: `npm run denge` önce/sonra çıktısı raporlanır, yeni mekanik eklenmez, çevrimdışı kazanç en fazla %10 kalır, build geçer
 - [ ] T11 | Gemini ile 2D arayüz ikonları ve entegrasyonu (para, yem, olta, işçi, bina) | M | Artist | kabul: tek stilde en az 12 ikon HUD ve panellerde kullanılır, tek dosya build'e gömülür, eksik ikonda metne düşer, build geçer
 - [ ] T4 | Dokuları arazi, iskele ve binalara bağla, tek dosya build'e göm | M | Coder | kabul: önkoşul T3 tamamlanmış olmalı; dist/index.html çift tıkla açıldığında dokular görünür, eksik dokuda düz renge düşer, build geçer
 
