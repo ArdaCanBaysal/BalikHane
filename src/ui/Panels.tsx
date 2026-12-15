@@ -1,0 +1,464 @@
+// Yönetim paneli (sekmeli), pazar ve aktarım panelleri.
+import { useState, type ReactNode } from 'react';
+import { ACHIEVEMENTS, BOAT, BUILDINGS, COST, HATS, MIGRATE_VLVL, RAIL, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type Mats } from '../data/balance';
+import { FISH, REGIONS, fishByLevel } from '../data/fish';
+import { sizeLabel, stockOf, stockRoom, type StockName } from '../game/actions';
+import {
+  autoRate, basePrice, benchCost, benchSlots, boatRange, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, critChance, fisherInterval,
+  fmt, fotdMult, hireCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost, kovaCap, lineCost, luckCap, marketBudget, marketCap, matPrice, npcCap,
+  npcCount, offlineEff, offlineLimit, pearlsForMigrate, porterCap, porterRate, pw, queueCap, railRate, rawValue, regionComplete, regionUnlocked,
+  rodCap, rodCost, sellerRate, shoreCap, villageLevel, workerRate, workerSlots,
+} from '../game/logic';
+import { pk, stockCount, type Game, type Stock } from '../game/state';
+import { A, bump, doMigrate, exportSave, importSave, resetAll, save } from '../game/store';
+import { bottleneck } from '../game/tick';
+import { setUi, type Tab, type UiState } from '../game/ui';
+import { KNIFE_NAMES, ROD_NAMES } from '../three/models';
+import { FishIcon } from './FishIcon';
+
+export const costText = (c: Mats) =>
+  [c.coins ? `${fmt(c.coins)} 🪙` : '', c.wood ? `${fmt(c.wood)} 🪵` : '', c.stone ? `${fmt(c.stone)} 🪨` : '', c.iron ? `${fmt(c.iron)} ⛓️` : ''].filter(Boolean).join(' · ') || 'Bedava';
+const STATE = { r: 'çiğ', s: 'soyulmuş', t: 'temiz soyulmuş' };
+const tier = (lvl: number) => Math.min(4, Math.floor((lvl - 1) / 10));
+
+function Row(p: { icon: string; name: string; sub?: string; desc: ReactNode; btn?: string; disabled?: boolean; onClick?: () => void; note?: string }) {
+  return (
+    <div className="upgrade">
+      <span className="big">{p.icon}</span>
+      <div>
+        <b>{p.name}</b> {p.sub && <small>{p.sub}</small>}
+        <small className="block">{p.desc}</small>
+      </div>
+      {p.note ? <span className="note">{p.note}</span> : p.btn && <button className="btn" disabled={p.disabled} onClick={p.onClick}>{p.btn}</button>}
+    </div>
+  );
+}
+/** Tek sikke maliyetli, seviyeli yükseltme satırı. */
+function Up(p: { g: Game; icon: string; name: string; lvl: number; max: number; cost: number; desc: ReactNode; buy: () => void; capNote?: string; base?: number }) {
+  const maxed = p.lvl >= p.max;
+  return <Row icon={p.icon} name={p.name} sub={`sv ${p.lvl}${maxed ? '' : ` → ${p.lvl + 1}`} / ${p.max}`} desc={p.desc}
+    note={maxed ? (p.capNote ?? 'Son seviye') : undefined} btn={`${fmt(p.cost)} 🪙`} disabled={p.g.coins < p.cost} onClick={p.buy} />;
+}
+
+export function Stacks({ s, g, action, empty }: { s: Stock; g: Game; action?: (key: string) => ReactNode; empty?: string }) {
+  const keys = Object.keys(s).sort((a, b) => rawValue(b) - rawValue(a));
+  if (!keys.length) return <p className="muted">{empty ?? 'Boş.'}</p>;
+  return (
+    <ul className="list">
+      {keys.map((key) => {
+        const p = pk(key);
+        return (
+          <li key={key}>
+            <FishIcon level={p.level} z={p.z} cleaned={p.k !== 'r'} w={44} />
+            <div>
+              <b>{sizeLabel(p.level, p.z)}</b> <small>sv {p.level} · {STATE[p.k]}{p.a ? ' · ★ temiz av' : ''} ×{s[key]}</small>
+              <small className="block">tanesi {fmt(keyValue(g, key))} 🪙{p.level === g.day.fotd ? ' · günün balığı' : ''}</small>
+            </div>
+            {action?.(key)}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+// ------------------------------------------------------------------ sekmeler
+function Olta({ g }: { g: Game }) {
+  const next = fishByLevel(Math.min(50, g.rod.lvl + 1));
+  return (
+    <>
+      <h2>{ROD_NAMES[tier(g.rod.lvl)]} · seviye {g.rod.lvl}</h2>
+      <Up g={g} icon="🎣" name="Olta seviyesi" lvl={g.rod.lvl} max={rodCap(g)} cost={rodCost(g)} buy={() => A.buyRod('lvl')} capNote={g.rod.lvl >= 50 ? 'Son seviye' : 'Tavan: Olta Atölyesi kur'}
+        desc={`Gelen balıkların seviyesini belirler. Sıradaki: sv ${next.level} ${next.name} (${fmt(basePrice(next.level))} 🪙).`} />
+      <Up g={g} icon="🌀" name="Makara" lvl={g.rod.reel} max={SUB_MAX} cost={pw(COST.reel, g.rod.reel)} buy={() => A.buyRod('reel')}
+        desc={`Çekme %${g.rod.reel * 4} hızlı; üst seviye balıkta yeşil bölge daha az daralır.`} />
+      <Up g={g} icon="🧵" name="Misina" lvl={g.rod.line} max={SUB_MAX} cost={pw(COST.line, g.rod.line)} buy={() => A.buyRod('line')}
+        desc={`Kırmızıda ${(0.7 + g.rod.line * 0.12).toFixed(1)} sn dayanır; ${3 + Math.floor(g.rod.line / 5)} hata hakkı.`} />
+      <Up g={g} icon="🍀" name="Şans" lvl={g.rod.luck} max={luckCap(g)} cost={pw(COST.luck, g.rod.luck)} buy={() => A.buyRod('luck')} capNote={g.rod.luck >= SUB_MAX ? 'Son seviye' : 'Tavan: Deniz Feneri'}
+        desc="Üst seviye balık ve İri, Dev, Altın boy olasılığı artar." />
+      <Up g={g} icon="🪣" name="Kova" lvl={g.bucket} max={COST.bucket.max} cost={pw(COST.bucket, g.bucket)} buy={A.buyBucket}
+        desc={`Üstünde taşıdığın balık: ${kovaCap(g)} → ${kovaCap(g) + 5}.`} />
+      <h2 style={{ marginTop: 14 }}>Bölgeler</h2>
+      <ul className="list">
+        {REGIONS.map((r) => (
+          <li key={r.id}>
+            <span className="big">{regionUnlocked(g, r.id) ? '✅' : '🔒'}</span>
+            <div><b>{r.name}</b> <small>sv {r.min}–{r.max}{g.boss[r.id] ? ' · patron yakalandı 👑' : ''}{regionComplete(g, r.id) ? ' · tamam: +%10' : ''}</small>
+              <small className="block">{regionUnlocked(g, r.id) ? (r.id >= 3 ? 'Tekneyle kıyıdan uzaklaş.' : 'İskelesine yürü, ucunda olta at.') : `Şart: ${r.unlock}`}</small></div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Bicak({ g }: { g: Game }) {
+  const same = clicksFor(g.knife.lvl, 0, g.knife.lvl), up = clicksFor(g.rod.lvl, 0, g.knife.lvl);
+  return (
+    <>
+      <h2>{KNIFE_NAMES[tier(g.knife.lvl)]} · seviye {g.knife.lvl}</h2>
+      <Up g={g} icon="🔪" name="Bıçak seviyesi" lvl={g.knife.lvl} max={knifeCap(g)} cost={knifeCost(g)} buy={() => A.buyKnife('lvl')} capNote={g.knife.lvl >= 50 ? 'Son seviye' : 'Tavan: Bıçakçı kur'}
+        desc={`Aynı seviye balık ${same} tık; olta seviyendeki (sv ${g.rod.lvl}) balık ${up} tık. Büyük balık küçük bıçakla zor.`} />
+      <Up g={g} icon="💥" name="Kritik tık" lvl={g.knife.crit} max={COST.crit.max} cost={pw(COST.crit, g.knife.crit)} buy={() => A.buyKnife('crit')}
+        desc={`%${Math.round(critChance(g) * 100)} ihtimalle balığı tek darbede bitirir.`} />
+      <Up g={g} icon="✋" name="Basılı tutarak soyma" lvl={g.knife.auto} max={COST.auto.max} cost={pw(COST.auto, g.knife.auto)} buy={() => A.buyKnife('auto')}
+        desc={g.knife.auto ? `Basılı tutunca saniyede ${autoRate(g).toFixed(1)} tık. Kombo yine elle tıklayanı ödüllendirir.` : 'Tıklamak yormasın: basılı tutunca kendisi tıklar.'} />
+      <Up g={g} icon="🪓" name="Alet (balta ve kazma)" lvl={g.knife.tool} max={COST.tool.max} cost={pw(COST.tool, g.knife.tool)} buy={() => A.buyKnife('tool')}
+        desc="Odun ve taşı daha az tıkla toplarsın." />
+      <h2 style={{ marginTop: 14 }}>Tezgâhlar</h2>
+      <Row icon="🧰" name="Soyma tezgâhı" sub={`${g.benches} / ${benchSlots(g)} yer`} desc="Her tezgâhta bir kişi çalışır: sen ya da bir soyucu. Soyulmuş balık 2,5 kat, temiz soyma 3 kat eder."
+        note={g.benches >= benchSlots(g) ? (g.benches >= 10 ? 'Dolu' : 'Yer: Balıkhane') : undefined} btn={`${fmt(benchCost(g))} 🪙`} disabled={g.coins < benchCost(g)} onClick={A.buyBench} />
+      <Up g={g} icon="📥" name="Kuyruk kapasitesi" lvl={g.queueLvl} max={COST.queue.max} cost={pw(COST.queue, g.queueLvl)} buy={A.buyQueue}
+        desc={`Tezgâh başına bekleyen balık: ${5 + g.queueLvl * 3}. Toplam ${queueCap(g)}.`} />
+    </>
+  );
+}
+
+function Koy({ g }: { g: Game }) {
+  const vl = villageLevel(g), nextRep = VILLAGE_REP[vl];
+  return (
+    <>
+      <h2>Köy seviyesi {vl} · itibar {fmt(g.rep)}{nextRep ? ` / ${fmt(nextRep)}` : ''}</h2>
+      <p className="muted">İtibar: yeni tür, patron balık, sipariş, bina ve müze bağışından gelir. Malzeme: 🪵 {fmt(g.mats.wood)} · 🪨 {fmt(g.mats.stone)} · ⛓️ {fmt(g.mats.iron)} (koruda ve taşlıkta topla, pazardan al ya da işçiye bırak).</p>
+      {BUILDINGS.map((b) => {
+        const lvl = g.build[b.id], cost = buildCost(g, b.id), locked = vl < b.vlvl, maxed = lvl >= b.max;
+        return <Row key={b.id} icon={b.icon} name={b.name} sub={b.id === 'kulube' ? `${lvl} / ${b.max} adet` : `sv ${lvl} / ${b.max}`}
+          desc={<>{b.desc}{lvl > 0 && <> <b>Şimdi: {b.effect(lvl)}.</b></>}{!maxed && !locked && <> Sonraki: {b.effect(lvl + 1)}.</>}</>}
+          note={locked ? `Köy sv ${b.vlvl}` : maxed ? 'Tamam' : undefined} btn={costText(cost)} disabled={!canPay(g, cost)} onClick={() => A.build(b.id, b)} />;
+      })}
+    </>
+  );
+}
+
+const CLASS_NAME = { fisher: 'Balıkçı', cleaner: 'Soyucu', porter: 'Hamal', seller: 'Satıcı', worker: 'İşçi' } as const;
+function Koyluler({ g }: { g: Game }) {
+  const full = npcCount(g) >= npcCap(g), cc = classCap(g), n = g.npc;
+  const hire = (cls: keyof Game['npc'], icon: string, desc: string, need?: string) => (
+    <Row icon={icon} name={CLASS_NAME[cls]} sub={`${n[cls].n} kişi`} desc={desc} note={need ?? (full ? 'Kulübe gerek' : undefined)}
+      btn={`Al · ${fmt(hireCost(g, cls))} 🪙`} disabled={g.coins < hireCost(g, cls)} onClick={() => A.hire(cls)} />
+  );
+  const up = (cls: keyof Game['npc'], stat: string, name: string, desc: string) => {
+    const lvl = (n[cls] as unknown as Record<string, number>)[stat];
+    const def = stat === 'haggle' ? COST.haggle : COST.classUp;
+    return <Up g={g} icon="⬆️" name={name} lvl={lvl} max={Math.min(def.max, cc)} cost={pw(def, lvl)} buy={() => A.classUp(cls, stat)} desc={desc} capNote={lvl >= def.max ? 'Son seviye' : 'Tavan: Lonca'} />;
+  };
+  const slots = workerSlots(g), idleF = n.fisher.n - n.fisher.assign.reduce((a, b) => a + b, 0), idleW = n.worker.n - n.worker.wood - n.worker.stone - n.worker.iron;
+  return (
+    <>
+      <h2>Köylüler · {npcCount(g)} / {npcCap(g)}</h2>
+      <p className="muted">Yükseltmeler sınıfın tamamına işler. Maaş yok; gider yalnız alım ve yükseltme. Sınıf yükseltme tavanı {cc} (Lonca ile artar).</p>
+      {hire('fisher', '🎣', `Atandığı bölgede ${fisherInterval(g).toFixed(1)} sn'de bir balık tutar (sv ${n.fisher.mastery}, Normal ve İri).`)}
+      {n.fisher.n > 0 && <>
+        <Up g={g} icon="⭐" name="Balıkçı ustalığı" lvl={n.fisher.mastery} max={g.rod.lvl} cost={pw(COST.fisherMastery, n.fisher.mastery - 1)} buy={() => A.classUp('fisher', 'mastery')} desc="Tuttukları balığın seviyesi. Senin olta seviyeni geçemez." capNote="Tavan: kendi oltan" />
+        {up('fisher', 'speed', 'Balıkçı hızı', `Balık başına ${fisherInterval(g).toFixed(1)} sn.`)}
+        {up('fisher', 'bucket', 'Kıyı kasası', `Her kıyıda bekleyebilen balık: ${shoreCap(g)}.`)}
+        <div className="assign">
+          {REGIONS.map((r) => (
+            <span key={r.id} className={regionUnlocked(g, r.id) && n.fisher.mastery >= r.min ? '' : 'off'}>
+              {r.name}: <b>{n.fisher.assign[r.id]}</b>
+              <button onClick={() => A.assignFisher(r.id, -1)}>−</button><button onClick={() => A.assignFisher(r.id, 1)}>+</button>
+            </span>
+          ))}
+          {idleF > 0 && <span>Boşta: {idleF}</span>}
+        </div>
+        <p className="muted">Bir bölgeye balıkçı koymak için ustalık o bölgenin en düşük seviyesine yetmeli. Açık deniz ve derin çukur için balıkçı teknesi gerekir (şu an {g.boat.npcBoats}).</p>
+      </>}
+      {hire('cleaner', '🔪', `Tezgâhta saniyede ${cleanerCps(g).toFixed(1)} tık atar (bıçak sv ${n.cleaner.mastery}). Kombo yapmaz, temiz soyma bonusu almaz.`, g.benches === 0 ? 'Tezgâh gerek' : undefined)}
+      {n.cleaner.n > 0 && <>
+        <Up g={g} icon="⭐" name="Soyucu ustalığı" lvl={n.cleaner.mastery} max={g.knife.lvl} cost={pw(COST.cleanerMastery, n.cleaner.mastery - 1)} buy={() => A.classUp('cleaner', 'mastery')} desc="Soyucuların bıçak seviyesi. Senin bıçağını geçemez." capNote="Tavan: kendi bıçağın" />
+        {up('cleaner', 'speed', 'El hızı', `Saniyede ${cleanerCps(g).toFixed(1)} tık.`)}
+      </>}
+      {hire('porter', '🧺', `Balığı kıyıdan balıkhaneye, oradan pazara taşır. Şu an dakikada ${(porterRate(g) * 60).toFixed(1)} balık.`)}
+      {n.porter.n > 0 && <>
+        {up('porter', 'speed', 'Yürüme hızı', 'Sefer süresi kısalır.')}
+        {up('porter', 'cap', 'Taşıma kapasitesi', `Sefer başına ${porterCap(g)} balık.`)}
+        <Row icon="🛒" name="El arabası" desc="Hamal kapasitesi 3 katına çıkar." note={n.porter.cart ? 'Alındı' : undefined} btn={costText(RAIL.cart)} disabled={!canPay(g, RAIL.cart)} onClick={A.buyCart} />
+      </>}
+      {hire('seller', '🪙', `Pazardaki malı kendisi satar: dakikada ${(sellerRate(g) * 60).toFixed(1)} balık.`)}
+      {n.seller.n > 0 && <>
+        {up('seller', 'speed', 'Satış hızı', `Dakikada ${(sellerRate(g) * 60).toFixed(1)} balık.`)}
+        {up('seller', 'haggle', 'Pazarlık', `Satıcının sattığı balık +%${n.seller.haggle * 2} eder.`)}
+      </>}
+      {hire('worker', '🪓', `Odun ve taş üretir: kişi başı dakikada ${(workerRate(g) * 60).toFixed(1)}.`, g.build.oduncuKampi + g.build.tasOcagi === 0 ? 'Kamp ya da ocak gerek' : undefined)}
+      {n.worker.n > 0 && <>
+        {up('worker', 'speed', 'İşçi hızı', 'Üretim hızlanır.')}
+        <div className="assign">
+          {(['wood', 'stone', 'iron'] as const).map((k) => (
+            <span key={k} className={slots[k] ? '' : 'off'}>{{ wood: 'Odun', stone: 'Taş', iron: 'Demir' }[k]}: <b>{n.worker[k]}</b>/{slots[k]}
+              <button onClick={() => A.assignWorker(k, -1)}>−</button><button onClick={() => A.assignWorker(k, 1)}>+</button></span>
+          ))}
+          <span>Boşta: {idleW}</span>
+        </div>
+      </>}
+    </>
+  );
+}
+
+export function FlowBar({ g }: { g: Game }) {
+  const bn = bottleneck(g);
+  return (
+    <div className="flow">
+      {['Tutulan', 'Taşınan', 'Soyulan', 'Satılan'].map((name, i) => (
+        <span key={name} className={bn === i ? 'bad' : ''}>{name} <b>{g.flow[i].toFixed(1)}</b>/dk</span>
+      ))}
+    </div>
+  );
+}
+
+function Hat({ g }: { g: Game }) {
+  const r = g.rail, lc = lineCost(g), ra = g.build.rayAtolyesi;
+  const stocks: [string, number, number][] = [
+    ['Kıyı kasaları', g.shore.reduce((a, s) => a + stockCount(s), 0), shoreCap(g) * 5], ['Tezgâh kuyruğu', stockCount(g.queue), queueCap(g)],
+    ['Soyulmuş çıkış', stockCount(g.cleanOut), cleanOutCap(g)], ['Pazar stoğu', stockCount(g.market), marketCap(g)],
+  ];
+  return (
+    <>
+      <h2>Akış (dakikada balık)</h2>
+      <FlowBar g={g} />
+      <p className="muted">En düşük halka kırmızı yanar: neyi büyüteceğini buradan oku.</p>
+      <div className="assign">{stocks.map(([n, c, cap]) => <span key={n} className={c >= cap ? 'full' : ''}>{n}: <b>{c}</b>/{cap}</span>)}</div>
+      <h2 style={{ marginTop: 14 }}>Kurallar</h2>
+      {!r.sorter ? (
+        <div className="assign">
+          <span>NPC balıkları nereye gitsin?</span>
+          <button className={r.npcToMarket ? 'on' : ''} onClick={() => A.setRule({ npcToMarket: true })}>Çiğ sat (pazara)</button>
+          <button className={!r.npcToMarket ? 'on' : ''} onClick={() => A.setRule({ npcToMarket: false })}>Soy (balıkhaneye)</button>
+        </div>
+      ) : (
+        <div className="assign">
+          <span>Seviye <b>{r.rawBelow}</b> altını çiğ sat
+            <button onClick={() => A.setRule({ rawBelow: Math.max(1, r.rawBelow - 1) })}>−</button><button onClick={() => A.setRule({ rawBelow: Math.min(51, r.rawBelow + 1) })}>+</button></span>
+          <button className={r.normalRaw ? 'on' : ''} onClick={() => A.setRule({ normalRaw: !r.normalRaw })}>Normal boyları çiğ sat: {r.normalRaw ? 'açık' : 'kapalı'}</button>
+        </div>
+      )}
+      <h2 style={{ marginTop: 14 }}>Ray</h2>
+      {ra < 1 && <p className="muted">Ray için Ray Atölyesi kur (köy seviyesi 5). O zamana kadar taşımayı hamallar yapar.</p>}
+      {ra >= 1 && REGIONS.map((reg) => (
+        <Row key={reg.id} icon="🛤️" name={`${reg.name} hattı`} desc="Bu kıyıdan balıkhaneye vagon işler; hamallar o hattan çekilir."
+          note={r.lines[reg.id] ? 'Döşendi' : !regionUnlocked(g, reg.id) ? 'Bölge kilitli' : undefined} btn={costText(lc)} disabled={!canPay(g, lc)} onClick={() => A.buyLine(reg.id)} />
+      ))}
+      {r.lines.some(Boolean) && <>
+        <p className="muted">Hat başına dakikada {(railRate(g) * 60).toFixed(0)} balık.</p>
+        <Up g={g} icon="🚃" name="Vagon sayısı" lvl={r.wagons} max={RAIL.wagons.max} cost={pw(RAIL.wagons, r.wagons)} buy={() => A.railUp('wagons')} desc={`Hat başına ${1 + r.wagons} vagon.`} />
+        <Up g={g} icon="💨" name="Vagon hızı" lvl={r.speed} max={RAIL.speed.max} cost={pw(RAIL.speed, r.speed)} buy={() => A.railUp('speed')} desc="Tur süresi kısalır." />
+        <Up g={g} icon="📦" name="Vagon kapasitesi" lvl={r.cap} max={RAIL.cap.max} cost={pw(RAIL.cap, r.cap)} buy={() => A.railUp('cap')} desc={`Vagon başına ${10 + r.cap * 5} balık.`} />
+      </>}
+      {ra >= 1 && <>
+        <Row icon="🔀" name="Dağıtıcı ve pazar rayı" desc="Soyulmuş balık pazara rayla gider; hamallara iş kalmaz." note={r.market ? 'Kuruldu' : ra < 2 ? 'Ray Atölyesi 2' : undefined}
+          btn={costText(RAIL.marketRail)} disabled={!canPay(g, RAIL.marketRail)} onClick={() => A.buyRailExtra('market')} />
+        <Row icon="🧮" name="Ayıklayıcı" desc="Kural yazarsın: hangi balık çiğ satılacak, hangisi soyulacak." note={r.sorter ? 'Kuruldu' : ra < 2 ? 'Ray Atölyesi 2' : undefined}
+          btn={costText(RAIL.sorter)} disabled={!canPay(g, RAIL.sorter)} onClick={() => A.buyRailExtra('sorter')} />
+        <Row icon="⚙️" name="Soyma makinesi" sub={`${r.machines} / ${RAIL.machine.max}`} desc="NPC istemez, saniyede 3 tık; yalnız kendi seviyesinin altındaki Normal ve İri balığı soyar."
+          note={ra < 3 ? 'Ray Atölyesi 3' : r.machines >= RAIL.machine.max ? 'Dolu' : undefined} btn={`${fmt(pw(RAIL.machine, r.machines))} 🪙`} disabled={g.coins < pw(RAIL.machine, r.machines)} onClick={A.buyMachine} />
+        {r.machines > 0 && <Up g={g} icon="⭐" name="Makine seviyesi" lvl={r.machineLvl} max={g.knife.lvl} cost={pw(COST.machineLevel, r.machineLvl - 1)} buy={A.machineUp} desc="Soyabildiği en yüksek balık seviyesinin bir üstü." capNote="Tavan: kendi bıçağın" />}
+      </>}
+    </>
+  );
+}
+
+function Tekne({ g }: { g: Game }) {
+  const b = g.boat, next = BOAT.hullCost[b.hull + 1];
+  return (
+    <>
+      <h2>{BOAT.hulls[b.hull].name}{b.hull ? ` · ambar ${holdUsed(g)}/${holdCap(g)} · menzil ${fmt(boatRange(g) * 3)} m` : ''}</h2>
+      <p className="muted">Tekneyle kıyıdan uzaklaştıkça balık seviyesi artar: {BOAT.band4} m'den sonra Açık Deniz (31–40), {BOAT.band5} m'den sonra Derin Çukur (41–50, 3. kademe gövde). Dev balık ambarda {Math.max(1, 4 - b.winch)} yer tutar. İskelenin ucunda [F] ile binersin.</p>
+      {g.build.tersane === 0 && <p className="muted">Tekne için önce Tersane kur (köy seviyesi 6).</p>}
+      {next && <Row icon="⛵" name={`Gövde: ${BOAT.hulls[b.hull + 1].name}`} desc={`Ambar ${BOAT.hulls[b.hull + 1].hold} balık, daha uzun menzil.${b.hull + 1 === 3 ? ' Derin Çukur açılır.' : ''}`}
+        note={g.build.tersane < b.hull + 1 ? `Tersane ${b.hull + 1}` : undefined} btn={costText(next)} disabled={!canPay(g, next)} onClick={A.buyHull} />}
+      {b.hull > 0 && <>
+        <Up g={g} icon="⚙️" name="Motor" lvl={b.motor} max={BOAT.motor.max} cost={pw(BOAT.motor, b.motor)} buy={() => A.boatUp('motor')} desc="Sefer hızı ve menzil artar." />
+        <Up g={g} icon="🔦" name="Fener" lvl={b.lamp} max={BOAT.lamp.max} cost={pw(BOAT.lamp, b.lamp)} buy={() => A.boatUp('lamp')} desc="Gece Derin Çukur'da avlanırsın; fırtınada çekme cezası azalır." />
+        <Up g={g} icon="🏗️" name="Vinç" lvl={b.winch} max={BOAT.winch.max} cost={pw(BOAT.winch, b.winch)} buy={() => A.boatUp('winch')} desc={`Dev balık ambarda ${Math.max(1, 4 - b.winch)} yer tutar.`} />
+      </>}
+      <Row icon="🚤" name="Balıkçı teknesi (NPC)" sub={`${b.npcBoats} adet`} desc="Açık deniz ya da derin çukura atanan her balıkçıya bir tekne gerekir."
+        note={g.build.tersane < 2 ? 'Tersane 2' : undefined} btn={`${fmt(pw(BOAT.npcBoat, b.npcBoats))} 🪙`} disabled={g.coins < pw(BOAT.npcBoat, b.npcBoats)} onClick={A.buyNpcBoat} />
+      {stockCount(g.hold) > 0 && <><h2 style={{ marginTop: 14 }}>Ambar</h2><Stacks s={g.hold} g={g} /></>}
+    </>
+  );
+}
+
+function Pano({ g }: { g: Game }) {
+  const f = fishByLevel(g.day.fotd);
+  const have = (o: Game['orders'][number]) => [g.kova, g.market, g.cleanOut].reduce((sum, s) => sum + Object.keys(s).filter((k) => { const p = pk(k); return p.level === o.level && (o.cleaned ? p.k !== 'r' : p.k === 'r'); }).reduce((x, k) => x + s[k], 0), 0);
+  return (
+    <>
+      <h2>Günün balığı · {g.day.n}. gün</h2>
+      <div className="upgrade"><FishIcon level={f.level} z={0} w={64} /><div><b>{f.name}</b> <small>sv {f.level}</small><small className="block">Bugün ×{fotdMult(g)} eder. Her oyun günü (20 dk) değişir.</small></div></div>
+      <h2 style={{ marginTop: 14 }}>Siparişler</h2>
+      {g.build.lonca === 0 && <p className="muted">Sipariş panosu Lonca kurulunca açılır (köy seviyesi 4).</p>}
+      {g.build.lonca > 0 && g.orders.length === 0 && <p className="muted">Şu an sipariş yok; birkaç dakikada yenisi gelir.</p>}
+      {g.orders.map((o) => {
+        const n = have(o);
+        return <Row key={o.id} icon="📜" name={`${o.count} ${o.cleaned ? 'soyulmuş' : 'çiğ'} ${fishByLevel(o.level).name}`} sub={`sv ${o.level} · ${Math.ceil(o.left / 60)} dk kaldı`}
+          desc={`Elinde ${Math.min(n, o.count)}/${o.count} (kova, pazar stoğu, soyulmuş çıkış). Ödül ${fmt(o.reward)} 🪙 + ${o.rep} itibar.`} btn="Teslim et" disabled={n < o.count} onClick={() => A.deliver(o.id)} />;
+      })}
+    </>
+  );
+}
+
+function Defter({ g }: { g: Game }) {
+  const m = g.meta, found = Object.keys(m.log).length;
+  return (
+    <>
+      <h2>Ansiklopedi · {found}/50 tür</h2>
+      {REGIONS.map((r) => (
+        <div key={r.id}>
+          <p className="muted">{r.name} (sv {r.min}–{r.max}){regionComplete(g, r.id) ? ' · tamamlandı: bu bölgenin balığı +%10' : ''}</p>
+          <div className="grid">
+            {FISH.filter((f) => f.level >= r.min && f.level <= r.max).map((f) => {
+              const e = m.log[f.level], don = m.museum.includes(f.level), inKova = Object.keys(g.kova).some((k) => pk(k).level === f.level);
+              return (
+                <div key={f.id} className={'card' + (e ? '' : ' unknown')}>
+                  <FishIcon level={f.level} z={0} w={76} dim={!e} />
+                  <b>{e ? f.name : '???'}{f.boss ? ' 👑' : ''}</b>
+                  <small>sv {f.level}</small>
+                  <div className="dots">{SIZES.map((z, i) => <span key={z.id} title={`${z.name}: ${e?.[i] ?? 0}`} className={'dot ' + z.id + (e?.[i] ? ' got' : '')} />)}</div>
+                  {g.build.muze > 0 && e && (don ? <small>🏛️ müzede</small> : <button className="btn small" disabled={!inKova} onClick={() => A.donate(f.level)}>Bağışla</button>)}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+      <p className="muted">Müze: {m.museum.length} tür bağışlandı → kalıcı +%{m.museum.length} gelir.{g.build.muze === 0 ? ' (Müze kurulunca kovandaki balığı bağışlarsın.)' : ''}</p>
+      <h2 style={{ marginTop: 14 }}>Başarımlar · {Object.keys(m.ach).length}/{ACHIEVEMENTS.length} (her biri +%1 gelir)</h2>
+      <div className="assign">{ACHIEVEMENTS.map((a) => <span key={a.id} className={m.ach[a.id] ? 'on' : 'off'} title={a.desc}>{m.ach[a.id] ? '🏆' : '▫️'} {a.name}<small className="block">{a.desc}</small></span>)}</div>
+      <h2 style={{ marginTop: 14 }}>Şapkalar (oltaya takılır; her biri +%2 gelir)</h2>
+      <div className="assign">{HATS.map((h) => m.hats.includes(h.id)
+        ? <button key={h.id} className={m.hat === h.id ? 'on' : ''} onClick={() => A.setHat(h.id)}>🎩 {h.name}</button>
+        : <span key={h.id} className="off">??? </span>)}</div>
+      <h2 style={{ marginTop: 14 }}>Rekorlar</h2>
+      <p className="muted">En değerli balık: {fmt(m.records.bestFish)} 🪙 · en uzun kombo: {m.records.bestCombo} · toplam av: {fmt(m.records.totalCaught)} · bu tur kazanç: {fmt(g.earned)} 🪙 · oyun süresi: {(g.stats.playTime / 3600).toFixed(1)} sa</p>
+    </>
+  );
+}
+
+function Goc({ g }: { g: Game }) {
+  const [sure, setSure] = useState(false);
+  const vl = villageLevel(g), m = g.meta, trait = TRAITS.find((t) => t.id === m.trait);
+  return (
+    <>
+      <h2>Göç · deniz incisi {m.pearls} · {m.migrations}. göç</h2>
+      <p className="muted">Köy seviyesi {MIGRATE_VLVL}'de yeni kıyıya göçebilirsin. Sikke, olta, bıçak, NPC'ler, tezgâhlar ve binalar sıfırlanır; ansiklopedi, müze, başarımlar, şapkalar ve yetenekler kalır. Her göç rastgele bir kıyı özelliği getirir.</p>
+      {trait && <p className="muted">Bu kıyı: <b>{trait.name}</b>: {trait.desc}</p>}
+      <div className="row">
+        {vl < MIGRATE_VLVL ? <span className="note">Köy seviyesi {vl} / {MIGRATE_VLVL}</span>
+          : sure ? <><span className="muted">Bu tur sıfırlanacak, +{pearlsForMigrate(g)} inci alacaksın. Emin misin?</span><button className="btn danger" onClick={() => { doMigrate(); setSure(false); }}>Evet, göç et</button><button className="btn ghost" onClick={() => setSure(false)}>Vazgeç</button></>
+          : <button className="btn" onClick={() => setSure(true)}>Yeni kıyıya göç et (+{pearlsForMigrate(g)} inci)</button>}
+      </div>
+      <h2 style={{ marginTop: 14 }}>Kalıcı yetenekler</h2>
+      {TALENTS.map((t) => {
+        const lvl = m.talents[t.id] ?? 0, cost = t.cost * (lvl + 1);
+        return <Row key={t.id} icon="🦪" name={t.name} sub={`sv ${lvl} / ${t.max}`} desc={t.desc} note={lvl >= t.max ? 'Son seviye' : undefined} btn={`${cost} inci`} disabled={m.pearls < cost} onClick={() => A.buyTalent(t.id)} />;
+      })}
+    </>
+  );
+}
+
+function Ayarlar({ g }: { g: Game }) {
+  const [text, setText] = useState('');
+  const [msg, setMsg] = useState('');
+  const [sure, setSure] = useState(false);
+  const s = g.settings;
+  const slider = (key: 'master' | 'sfx' | 'music', label: string) => (
+    <label className="slider">{label}<input type="range" min={0} max={1} step={0.05} value={s[key]} onChange={(e) => { s[key] = +e.target.value; bump(); }} /><span>{Math.round(s[key] * 100)}</span></label>
+  );
+  return (
+    <>
+      <h2>Ses</h2>
+      {slider('master', 'Genel')}{slider('sfx', 'Efektler')}{slider('music', 'Müzik')}
+      <h2 style={{ marginTop: 14 }}>Grafik</h2>
+      <div className="assign">
+        {['Düşük', 'Orta', 'Yüksek'].map((n, i) => <button key={n} className={s.gfx === i ? 'on' : ''} onClick={() => { s.gfx = i; save(); window.location.reload(); }}>{n}</button>)}
+        <span className="off">Değişince sayfa yenilenir. Kasıyorsa Orta ya da Düşük seç.</span>
+      </div>
+      <h2 style={{ marginTop: 14 }}>Kontroller</h2>
+      <p className="muted">WASD yürü · Shift koş · fare bak (tıkla: kilitle, Esc: bırak) · tekerlek yakınlaş · E etkileşim · F ikinci eylem · V 1./3. şahıs · Tab yönetim · Boşluk tık/basılı tut · A/D hamle oyununda yön</p>
+      <h2 style={{ marginTop: 14 }}>Kayıt</h2>
+      <p className="muted">Oyun 15 saniyede bir bu tarayıcıya kaydedilir. Kapalıyken hat %{Math.round(offlineEff(g) * 100)} verimle en fazla {offlineLimit(g) / 3600} saat çalışır. Yedek için kodu kopyala.</p>
+      <div className="row">
+        <button className="btn" onClick={() => { setText(exportSave()); setMsg('Kod aşağıda: kopyala ve sakla.'); }}>Kayıt kodunu göster</button>
+        <button className="btn ghost" onClick={() => setMsg(importSave(text) ? 'Kayıt yüklendi.' : 'Kod geçersiz.')}>Koddan yükle</button>
+        {sure ? <><button className="btn danger" onClick={() => { resetAll(); setSure(false); setMsg('Her şey sıfırlandı.'); }}>Evet, her şeyi sil</button><button className="btn ghost" onClick={() => setSure(false)}>Vazgeç</button></>
+          : <button className="btn ghost" onClick={() => setSure(true)}>Kaydı sıfırla</button>}
+      </div>
+      <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Kayıt kodu" rows={3} />
+      {msg && <p className="muted">{msg}</p>}
+    </>
+  );
+}
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'olta', label: '🎣 Olta' }, { id: 'bicak', label: '🔪 Bıçak' }, { id: 'koy', label: '🏘️ Köy' }, { id: 'koyluler', label: '👥 Köylüler' }, { id: 'hat', label: '🛤️ Hat' },
+  { id: 'tekne', label: '⛵ Tekne' }, { id: 'pano', label: '📜 Pano' }, { id: 'defter', label: '📖 Defter' }, { id: 'goc', label: '🌅 Göç' }, { id: 'ayarlar', label: '⚙️ Ayarlar' },
+];
+export function Yonetim({ g, ui }: { g: Game; ui: UiState }) {
+  const T = { olta: Olta, bicak: Bicak, koy: Koy, koyluler: Koyluler, hat: Hat, tekne: Tekne, pano: Pano, defter: Defter, goc: Goc, ayarlar: Ayarlar }[ui.tab];
+  return (
+    <>
+      <div className="tabs">{TABS.map((t) => <button key={t.id} className={ui.tab === t.id ? 'on' : ''} onClick={() => setUi({ tab: t.id })}>{t.label}</button>)}</div>
+      <div className="tabbody"><T g={g} /></div>
+    </>
+  );
+}
+
+export function Pazar({ g }: { g: Game }) {
+  const budget = marketBudget(g), used = Math.min(1, g.mUsed / budget);
+  const anyClean = Object.keys(g.kova).some((k) => pk(k).k !== 'r');
+  return (
+    <div className="market">
+      <section>
+        <h2>Kovanı sat · {stockCount(g.kova)}/{kovaCap(g)}</h2>
+        <div className="row">
+          <button className="btn" disabled={stockCount(g.kova) === 0} onClick={() => A.sell('kova')}>Hepsini sat</button>
+          <button className="btn ghost" disabled={!anyClean} onClick={() => A.sell('kova', undefined, true)}>Yalnız soyulmuşları sat</button>
+        </div>
+        <Stacks s={g.kova} g={g} empty="Kovan boş. İskelede balık tut." action={(key) => <button className="btn small" onClick={() => A.sell('kova', key)}>Sat · {fmt(keyValue(g, key) * g.kova[key])}</button>} />
+      </section>
+      <section>
+        <h2>Pazar doygunluğu</h2>
+        <div className="meter"><i style={{ width: `${used * 100}%`, background: used > 0.9 ? 'var(--bad)' : 'var(--good)' }} /></div>
+        <p className="muted">Dakikada {fmt(budget)} 🪙 değerine kadar tam fiyat; üstü yarı fiyat. Pazar binasıyla büyür.</p>
+        <h2 style={{ marginTop: 10 }}>Pazar stoğu · {stockCount(g.market)}/{marketCap(g)}</h2>
+        <p className="muted">NPC hattının getirdiği balık burada bekler. {g.npc.seller.n ? 'Satıcın kendisi satıyor.' : 'Satıcın yok: elle sat.'}</p>
+        <button className="btn" disabled={stockCount(g.market) === 0} onClick={() => A.sell('market')}>Stoğu sat</button>
+        <h2 style={{ marginTop: 14 }}>İnşaat malzemesi al</h2>
+        {(['wood', 'stone', 'iron'] as const).map((k) => (
+          <div className="upgrade" key={k}>
+            <span className="big">{{ wood: '🪵', stone: '🪨', iron: '⛓️' }[k]}</span>
+            <div><b>{{ wood: 'Odun', stone: 'Taş', iron: 'Demir' }[k]}</b> <small>elde {fmt(g.mats[k])}</small><small className="block">tanesi {fmt(matPrice(g, k))} 🪙 (aldıkça pahalanır, bekleyince düşer)</small></div>
+            <button className="btn small" disabled={g.coins < matPrice(g, k)} onClick={() => A.buyMat(k, 1)}>+1</button>
+            <button className="btn small" disabled={g.coins < matPrice(g, k) * 10} onClick={() => A.buyMat(k, 10)}>+10</button>
+          </div>
+        ))}
+      </section>
+    </div>
+  );
+}
+
+const STOCK_NAME: Record<string, string> = { hold: 'Tekne ambarı', queue: 'Tezgâh kuyruğu (çiğ)', cleanOut: 'Soyulmuş çıkış', market: 'Pazar stoğu', shore0: 'İskele kasası', shore1: 'Göl kasası', shore2: 'Koy kasası', shore3: 'Liman kasası (açık deniz)', shore4: 'Liman kasası (derin)' };
+export function Aktarim({ g, ui }: { g: Game; ui: UiState }) {
+  const other = ui.xfer ?? 'shore0';
+  const choices: StockName[] = other === 'queue' || other === 'cleanOut' ? ['queue', 'cleanOut'] : other === 'hold' || other === 'shore3' ? ['hold', 'shore3'] : [other];
+  const s = stockOf(g, other);
+  const onlyRaw = other === 'queue' ? (k: string) => pk(k).k === 'r' : undefined;
+  return (
+    <div className="market">
+      <section>
+        <h2>Kovan · {stockCount(g.kova)}/{kovaCap(g)}</h2>
+        <button className="btn" disabled={stockCount(g.kova) === 0 || stockRoom(g, other) <= 0} onClick={() => A.transfer('kova', other, undefined, onlyRaw)}>Hepsini bırak →</button>
+        <Stacks s={g.kova} g={g} empty="Kovan boş." action={(key) => (onlyRaw && !onlyRaw(key) ? null : <button className="btn small" onClick={() => A.transfer('kova', other, key)}>→</button>)} />
+      </section>
+      <section>
+        {choices.length > 1 && <div className="assign">{choices.map((c) => <button key={c} className={c === other ? 'on' : ''} onClick={() => setUi({ xfer: c })}>{STOCK_NAME[c]}</button>)}</div>}
+        <h2>{STOCK_NAME[other]} · {other === 'hold' ? `${holdUsed(g)}/${holdCap(g)}` : `${stockCount(s)}/${stockCount(s) + Math.max(0, stockRoom(g, other))}`}</h2>
+        <div className="row">
+          <button className="btn" disabled={stockCount(s) === 0} onClick={() => A.transfer(other, 'kova')}>← Kovaya al</button>
+          {other === 'hold' && <button className="btn ghost" disabled={stockCount(s) === 0} onClick={() => A.transfer('hold', 'shore3')}>Liman kasasına boşalt</button>}
+        </div>
+        <p className="muted">{other.startsWith('shore') ? 'Kıyı kasasındaki balığı hamallar ya da ray içeri taşır.' : other === 'queue' ? 'Kuyruktaki balığı soyucular (ya da sen) soyar.' : other === 'cleanOut' ? 'Soyulmuş balık pazara taşınmayı bekler.' : other === 'hold' ? 'Ambardaki balığı kovana al ya da liman kasasına boşalt.' : ''}</p>
+        <Stacks s={s} g={g} action={(key) => <button className="btn small" onClick={() => A.transfer(other, 'kova', key)}>←</button>} />
+      </section>
+    </div>
+  );
+}

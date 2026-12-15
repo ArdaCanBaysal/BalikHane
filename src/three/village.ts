@@ -1,0 +1,240 @@
+// Oyun durumuna göre değişen her şey: binalar, tezgâhlar, raylar, vagonlar, NPC'ler.
+// sync() durumu okur ve sahneyi ona uydurur; update() her karede canlandırır.
+import * as THREE from 'three';
+import { BUILDINGS, type BuildingId } from '../data/balance';
+import { villageLevel, cleanerCps } from '../game/logic';
+import type { Game } from '../game/state';
+import { BENCHES, KULUBE_SLOTS, MARKET_RAIL, PIERS, PIER_Y, PORTER_ROUTE, RAIL_ROUTES, SLOTS, SPOT, WATER_Y, type Route } from './layout';
+import { makeBench, makeBoat, makeBuilding, makeCart, makeCharacter, makeLabel, makePlot, makeRod, makeTrack, makeWheelbarrow, shadows, type Character } from './models';
+import type { Obstacle } from './scenery';
+
+function disposeTree(o: THREE.Object3D) {
+  o.traverse((c) => {
+    const m = c as THREE.Mesh;
+    if (m.geometry) m.geometry.dispose();
+  });
+}
+function routeLen(r: Route) { let l = 0; for (let i = 0; i < r.length - 1; i++) l += Math.hypot(r[i + 1][0] - r[i][0], r[i + 1][1] - r[i][1]); return l; }
+/** Güzergâh üzerinde d mesafesindeki nokta ve yön. */
+function routeAt(r: Route, d: number) {
+  for (let i = 0; i < r.length - 1; i++) {
+    const l = Math.hypot(r[i + 1][0] - r[i][0], r[i + 1][1] - r[i][1]);
+    if (d <= l || i === r.length - 2) {
+      const k = Math.max(0, Math.min(1, d / l));
+      return { x: r[i][0] + (r[i + 1][0] - r[i][0]) * k, z: r[i][1] + (r[i + 1][1] - r[i][1]) * k, ang: Math.atan2(r[i + 1][0] - r[i][0], r[i + 1][1] - r[i][1]) };
+    }
+    d -= l;
+  }
+  return { x: r[0][0], z: r[0][1], ang: 0 };
+}
+
+const NPC_LOOK = {
+  fisher: { shirt: 0x3f8fa8, pants: 0x3a4a5a, skin: 0xe9bb90, hat: 0xd9c27a, band: 0x2f6585 },
+  cleaner: { shirt: 0xf2efe6, pants: 0x4a5258, skin: 0xf0c49c, hat: 0xf7f3ea, band: 0x8b99a2, apron: true },
+  porter: { shirt: 0x9a6f40, pants: 0x4a3a2a, skin: 0xd9a678, hat: 0x7a5533, band: 0x4a3320 },
+  seller: { shirt: 0xc75b43, pants: 0x4a3a2a, skin: 0xe3b184, hat: 0xd9c27a, band: 0x3f7f5f, apron: true },
+  worker: { shirt: 0x5d9c4a, pants: 0x4a4a3a, skin: 0xe0b088, hat: 0xb98a55, band: 0x2f3438 },
+};
+
+interface Npc { c: Character; kind: keyof typeof NPC_LOOK; ph: number; extra?: THREE.Object3D }
+
+export class Village {
+  obstacles: Obstacle[] = [];
+  private root = new THREE.Group();
+  private built = new Map<string, { level: number; obj: THREE.Object3D }>();
+  private benches: THREE.Object3D[] = [];
+  private tracks = new Map<string, THREE.Object3D>();
+  private carts: { obj: THREE.Group; load: THREE.Object3D; route: Route; len: number; ph: number }[] = [];
+  private cartKey = '';
+  private npcs: Npc[] = [];
+  private npcKey = '';
+  private fishers: { npc: Npc; x: number; z: number; ang: number }[] = [];
+  private cleaners: { npc: Npc }[] = [];
+  private porters: { npc: Npc; ph: number }[] = [];
+  private workers: { npc: Npc }[] = [];
+  private npcBoats: { obj: THREE.Group; ph: number; r: number }[] = [];
+  private boatKey = '';
+  private porterSpeed = 1;
+  private railSpeed = 1;
+  private cps = 0.5;
+
+  constructor(scene: THREE.Scene) { scene.add(this.root); }
+
+  private setBuilt(key: string, level: number, make: () => THREE.Object3D | null, x: number, z: number, ry: number) {
+    const cur = this.built.get(key);
+    if (cur && cur.level === level) return;
+    if (cur) { this.root.remove(cur.obj); disposeTree(cur.obj); }
+    const obj = make() ?? new THREE.Group();
+    obj.position.set(x, 0, z); obj.rotation.y = ry;
+    this.root.add(obj);
+    this.built.set(key, { level, obj });
+  }
+
+  /** Durum değiştikçe çağrılır (saniyede birkaç kez). */
+  sync(g: Game) {
+    const vl = villageLevel(g);
+    const obs: Obstacle[] = [];
+    // binalar
+    for (const def of BUILDINGS) {
+      if (def.id === 'kulube') continue;
+      const id = def.id as Exclude<BuildingId, 'kulube'>;
+      const s = SLOTS[id];
+      let lvl = g.build[id];
+      if (id === 'pazar') lvl = Math.max(1, lvl + 1); // pazar tezgâhı baştan vardır
+      if (id === 'balikhane') lvl = g.benches > 0 || lvl > 0 ? lvl + 1 : 0;
+      const shown = lvl > 0 ? lvl : vl >= def.vlvl ? -1 : -2; // -1 arsa, -2 hiçbir şey
+      this.setBuilt(id, shown, () => {
+        if (shown === -2) return null;
+        if (shown === -1) return id === 'balikhane' ? null : makePlot(def.name);
+        const b = makeBuilding(id, id === 'pazar' ? g.build.pazar : lvl);
+        if (id !== 'balikhane') { const l = makeLabel(def.name.toUpperCase(), 3); l.position.set(0, id === 'denizFeneri' ? 3.4 : id === 'pazar' ? 5 : 6.6, 0); b.add(l); }
+        return b;
+      }, s.x, s.z, s.ry);
+      if (lvl > 0 && s.r > 0) obs.push({ x: s.x, z: s.z, r: s.r });
+    }
+    KULUBE_SLOTS.forEach((s, i) => {
+      const has = i < g.build.kulube;
+      const shown = has ? 1 : i === g.build.kulube ? -1 : -2;
+      this.setBuilt('kulube' + i, shown, () => (shown === 1 ? makeBuilding('kulube', 1, i) : shown === -1 ? makePlot('Kulübe') : null), s.x, s.z, 0);
+      if (has) obs.push({ x: s.x, z: s.z, r: 2.5 });
+    });
+    // tezgâhlar
+    while (this.benches.length < g.benches) {
+      const b = makeBench();
+      const p = BENCHES[this.benches.length];
+      b.position.set(p.x, 0, p.z);
+      this.root.add(b);
+      this.benches.push(b);
+    }
+    while (this.benches.length > g.benches) { const b = this.benches.pop()!; this.root.remove(b); disposeTree(b); }
+    for (let i = 0; i < g.benches; i++) obs.push({ x: BENCHES[i].x, z: BENCHES[i].z, r: 1.15 });
+    // raylar
+    const want = new Map<string, Route>();
+    g.rail.lines.forEach((on, r) => { if (on) want.set('r' + Math.min(r, 3), RAIL_ROUTES[r]); });
+    if (g.rail.market) want.set('m', MARKET_RAIL);
+    for (const [k, route] of want) if (!this.tracks.has(k)) { const t = makeTrack(route); this.root.add(t); this.tracks.set(k, t); }
+    const ck = [...want.keys()].join(',') + '|' + g.rail.wagons;
+    if (ck !== this.cartKey) {
+      this.cartKey = ck;
+      for (const c of this.carts) { this.root.remove(c.obj); disposeTree(c.obj); }
+      this.carts = [];
+      for (const route of want.values()) {
+        const n = Math.min(3, 1 + g.rail.wagons);
+        for (let i = 0; i < n; i++) {
+          const c = makeCart();
+          this.root.add(c.group);
+          this.carts.push({ obj: c.group, load: c.load, route, len: routeLen(route), ph: i / n });
+        }
+      }
+    }
+    this.railSpeed = 1 / Math.pow(0.93, g.rail.speed);
+    this.porterSpeed = 1 / Math.pow(0.95, g.npc.porter.speed);
+    this.cps = cleanerCps(g);
+
+    // NPC'ler
+    const f = g.npc.fisher;
+    const shownF = [0, 1, 2].map((r) => Math.min(4, f.assign[r]));
+    const shownC = Math.min(g.npc.cleaner.n, g.benches, 9);
+    const shownP = Math.min(6, g.npc.porter.n);
+    const shownS = 1 + Math.min(2, Math.max(0, g.npc.seller.n - 1), Math.floor(g.build.pazar / 3));
+    const shownW = [Math.min(3, g.npc.worker.wood), Math.min(3, g.npc.worker.stone + g.npc.worker.iron)];
+    const key = [shownF, shownC, shownP, shownS, shownW, g.npc.porter.cart, g.benches, g.build.pazar].join('|');
+    if (key !== this.npcKey) {
+      this.npcKey = key;
+      for (const n of this.npcs) { this.root.remove(n.c.group); disposeTree(n.c.group); }
+      this.npcs = []; this.fishers = []; this.cleaners = []; this.porters = []; this.workers = [];
+      const add = (kind: Npc['kind'], x: number, z: number, ang: number): Npc => {
+        const c = makeCharacter(NPC_LOOK[kind]);
+        c.group.position.set(x, 0, z); c.group.rotation.y = ang;
+        c.group.scale.setScalar(0.94);
+        this.root.add(c.group);
+        const n: Npc = { c, kind, ph: Math.random() * 6 };
+        this.npcs.push(n);
+        return n;
+      };
+      shownF.forEach((n, r) => {
+        const p = PIERS[r];
+        for (let i = 0; i < n; i++) {
+          const side = i % 2 ? 1 : -1, t = p.len * 0.3 + Math.floor(i / 2) * 2.4 + 1;
+          const x = p.x + p.dx * t + -p.dz * -side * (p.halfW - 0.45), z = p.z + p.dz * t + p.dx * -side * (p.halfW - 0.45);
+          const ang = Math.atan2(-p.dz * -side, p.dx * -side);
+          const npc = add('fisher', x, z, ang);
+          npc.c.group.position.y = PIER_Y;
+          const rod = makeRod();
+          rod.rod.rotation.x = 1.9; rod.rod.scale.setScalar(0.85);
+          npc.c.hand.add(rod.rod);
+          this.fishers.push({ npc, x, z, ang });
+        }
+      });
+      for (let i = 0; i < shownC; i++) {
+        const b = BENCHES[g.benches - 1 - i];
+        this.cleaners.push({ npc: add('cleaner', b.x, b.z - 1.15, 0) });
+      }
+      for (let i = 0; i < shownP; i++) {
+        const npc = add('porter', 0, 0, 0);
+        if (g.npc.porter.cart) { npc.extra = makeWheelbarrow(); npc.c.group.add(npc.extra); }
+        else { const crate = shadows(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, 0.4), new THREE.MeshStandardMaterial({ color: 0xb98a55 }))); crate.position.set(0, 1.05, 0.38); npc.extra = crate; npc.c.group.add(crate); }
+        this.porters.push({ npc, ph: i / shownP });
+      }
+      const ps = SLOTS.pazar;
+      for (let i = 0; i < shownS; i++) add('seller', ps.x + 1.2, ps.z + (i - (shownS - 1) / 2) * 4.2, -Math.PI / 2);
+      for (let i = 0; i < shownW[0]; i++) this.workers.push({ npc: add('worker', SPOT.koru.x + 3 + i * 1.6, SPOT.koru.z - 6.5 + i * 0.8, 2.6) });
+      for (let i = 0; i < shownW[1]; i++) this.workers.push({ npc: add('worker', SPOT.taslik.x - 5.5 + i * 1.4, SPOT.taslik.z + 5 - i * 0.6, 0.9) });
+    }
+    // açık denizdeki balıkçı tekneleri
+    const nb = Math.min(3, g.boat.npcBoats, f.assign[3] + f.assign[4]);
+    if (String(nb) !== this.boatKey) {
+      this.boatKey = String(nb);
+      for (const b of this.npcBoats) { this.root.remove(b.obj); disposeTree(b.obj); }
+      this.npcBoats = [];
+      for (let i = 0; i < nb; i++) { const obj = makeBoat(2); this.root.add(obj); this.npcBoats.push({ obj, ph: i * 2.1, r: 105 + i * 22 }); }
+    }
+    this.obstacles = obs;
+  }
+
+  update(dt: number, t: number, flow: number[]) {
+    for (const f of this.fishers) {
+      const k = Math.sin(t * 0.7 + f.npc.ph);
+      f.npc.c.armR.rotation.x = -1.05 + (k > 0.92 ? -0.5 : 0) + Math.sin(t * 2 + f.npc.ph) * 0.03;
+      f.npc.c.armL.rotation.x = -0.8;
+      f.npc.c.torso.rotation.x = k > 0.92 ? -0.1 : 0;
+    }
+    for (const c of this.cleaners) {
+      const sw = Math.sin(t * Math.min(18, 4 + this.cps * 2.2) + c.npc.ph);
+      c.npc.c.armR.rotation.x = -0.9 + sw * 0.35;
+      c.npc.c.armL.rotation.x = -0.75;
+    }
+    for (const w of this.workers) {
+      const sw = Math.sin(t * 3.2 + w.npc.ph);
+      w.npc.c.armR.rotation.x = -1.3 + sw * 0.9; w.npc.c.armL.rotation.x = -1.2 + sw * 0.8;
+      w.npc.c.torso.rotation.x = sw * 0.12 + 0.1;
+    }
+    const pl = routeLen(PORTER_ROUTE);
+    const busy = flow[1] > 0.2 || flow[3] > 0.2;
+    for (const p of this.porters) {
+      if (busy) p.ph = (p.ph + (dt * 2.6 * this.porterSpeed) / pl) % 1;
+      const a = routeAt(PORTER_ROUTE, p.ph * pl);
+      const g = p.npc.c.group;
+      g.position.set(a.x + Math.sin(p.npc.ph) * 0.5, 0, a.z + Math.cos(p.npc.ph) * 0.3);
+      let d = a.ang - g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
+      g.rotation.y += d * Math.min(1, dt * 8);
+      const sw = busy ? Math.sin(t * 8 + p.npc.ph) * 0.6 : 0;
+      p.npc.c.legL.rotation.x = sw; p.npc.c.legR.rotation.x = -sw;
+      p.npc.c.armL.rotation.x = -0.9; p.npc.c.armR.rotation.x = -0.9;
+    }
+    for (const c of this.carts) {
+      c.ph = (c.ph + (dt * 5 * this.railSpeed) / (c.len * 2)) % 1;
+      const fwd = c.ph < 0.5;
+      const a = routeAt(c.route, (fwd ? c.ph * 2 : (1 - c.ph) * 2) * c.len);
+      c.obj.position.set(a.x, 0.06, a.z);
+      c.obj.rotation.y = a.ang;
+      c.load.visible = fwd; // kıyıdan dolu gelir, boş döner
+    }
+    this.npcBoats.forEach((b) => {
+      const a = t * 0.03 + b.ph;
+      b.obj.position.set(Math.cos(a) * b.r, WATER_Y + 0.35 + Math.sin(t * 1.2 + b.ph) * 0.08, Math.sin(a) * b.r);
+      b.obj.rotation.y = -a;
+      b.obj.rotation.z = Math.sin(t * 1.1 + b.ph) * 0.05;
+    });
+  }
+}

@@ -1,0 +1,1 @@
+{ "extends": "./tsconfig.json", "include": ["src/game", "src/data", "tools"] }

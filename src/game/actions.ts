@@ -1,0 +1,356 @@
+// Oyuncu komutları. Hepsi durumu yerinde değiştirir; ses ve bildirim için hooks kullanılır
+// (tarayıcı dışında, örn. denge botunda, hooks boş kalır).
+import { ACHIEVEMENTS, BOAT, COST, HATS, MIGRATE_VLVL, RAIL, SIZES, SUB_MAX, TALENTS, TRAITS, type AchId, type BuildingId, type Mats } from '../data/balance';
+import { REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
+import {
+  basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, hireCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
+  kovaCap, lineCost, luckCap, marketCap, marketPay, matPrice, npcCap, npcCount, pay, pearlsForMigrate, pw, queueCap, rawValue, regionUnlocked,
+  rodCap, rodCost, shoreCap, villageLevel, workerSlots, fmt,
+} from './logic';
+import { freshGame, mk, pk, stockAdd, stockCount, type Game, type Stock } from './state';
+
+export const hooks = {
+  toast: (_text: string) => {},
+  sfx: (_name: string) => {},
+  changed: () => {},
+};
+const done = (sound = 'buy') => { hooks.sfx(sound); hooks.changed(); return true; };
+const coinsOnly = (g: Game, cost: number) => { if (g.coins < cost) return false; g.coins -= cost; return true; };
+
+export function award(g: Game, id: AchId) {
+  if (g.meta.ach[id]) return;
+  g.meta.ach[id] = true;
+  hooks.toast(`🏆 Başarım: ${ACHIEVEMENTS.find((a) => a.id === id)!.name}`);
+  hooks.sfx('fanfare');
+}
+function addRep(g: Game, n: number) {
+  const before = villageLevel(g);
+  g.rep += n;
+  const after = villageLevel(g);
+  if (after > before) { hooks.toast(`🏘️ Köy seviyesi ${after}! Yeni binalar açıldı.`); hooks.sfx('fanfare'); }
+}
+
+export type StockName = 'kova' | 'hold' | 'queue' | 'cleanOut' | 'market' | 'shore0' | 'shore1' | 'shore2' | 'shore3' | 'shore4';
+export function stockOf(g: Game, name: StockName): Stock {
+  return name.startsWith('shore') ? g.shore[+name.slice(5)] : (g as unknown as Record<string, Stock>)[name];
+}
+export function stockRoom(g: Game, name: StockName): number {
+  if (name === 'kova') return kovaCap(g) - stockCount(g.kova);
+  if (name === 'hold') return holdCap(g) - holdUsed(g);
+  if (name === 'queue') return queueCap(g) - stockCount(g.queue);
+  if (name === 'cleanOut') return cleanOutCap(g) - stockCount(g.cleanOut);
+  if (name === 'market') return marketCap(g) - stockCount(g.market);
+  return shoreCap(g) - stockCount(stockOf(g, name));
+}
+
+export const act = {
+  // ---------- av ----------
+  /** Tutulan balığı kovaya (ya da teknedeyken ambara) koyar. */
+  catchFish(g: Game, c: { level: number; z: number; clean: boolean; off: number; toHold: boolean }) {
+    const target: StockName = c.toHold ? 'hold' : 'kova';
+    const need = c.toHold && c.z === 2 ? Math.max(1, 4 - g.boat.winch) : 1;
+    if (stockRoom(g, target) < need) return false;
+    stockAdd(stockOf(g, target), mk(c.level, c.z, 'r', c.clean ? 1 : 0), 1);
+    const r = regionOfLevel(c.level), def = fishByLevel(c.level);
+    const row = (g.meta.log[c.level] ??= [0, 0, 0, 0]);
+    if (row.every((n) => n === 0)) { addRep(g, 5 + r * 3); hooks.toast(`📖 Yeni tür: ${def.name}`); }
+    else if (row[c.z] === 0 && c.z > 0) addRep(g, 2);
+    row[c.z]++;
+    g.stats.caught++; g.meta.records.totalCaught++;
+    g.meta.records.bestFish = Math.max(g.meta.records.bestFish, rawValue(mk(c.level, c.z, 'r', c.clean ? 1 : 0)));
+    award(g, 'ilk');
+    if (g.meta.records.totalCaught >= 100) award(g, 'yuz');
+    if (g.meta.records.totalCaught >= 1000) award(g, 'bin');
+    if (c.z === 3) award(g, 'altin');
+    if (c.z === 2) award(g, 'dev');
+    if (c.clean && c.off >= 2) award(g, 'temizS2');
+    if (def.boss && !g.boss[r]) {
+      g.boss[r] = true;
+      addRep(g, 40 * (r + 1));
+      award(g, (['patron1', 'patron2', 'patron3', 'patron4', 'patron5'] as const)[r]);
+      hooks.toast(`👑 Bölge patronu yakalandı: ${def.name}!`);
+    }
+    if (Object.keys(g.meta.log).length >= 50) award(g, 'elli');
+    hooks.changed();
+    return true;
+  },
+  escaped(g: Game) { g.stats.escaped++; hooks.changed(); },
+  /** Oltaya gelen tuhaf av: sandık, şapka, şişe. */
+  weird(g: Game) {
+    const r = Math.random();
+    const next = HATS.find((h) => !g.meta.hats.includes(h.id));
+    if (r < 0.25 && next) {
+      g.meta.hats.push(next.id); g.meta.hat = next.id;
+      hooks.toast(`🎩 Oltaya bir şapka takıldı: ${next.name} (${next.bonus})`);
+    } else if (r < 0.6) {
+      addRep(g, 6 + regionOfLevel(g.rod.lvl) * 2);
+      hooks.toast('🍾 Şişede mektup: köyde adın duyuldu (+itibar)');
+    } else {
+      const c = Math.round(basePrice(g.rod.lvl) * 25);
+      g.coins += c; g.earned += c;
+      hooks.toast(`🧰 Eski bir sandık! +${fmt(c)} sikke`);
+    }
+    return done('fanfare');
+  },
+
+  // ---------- soyma ----------
+  cleanDone(g: Game, src: 'kova' | 'queue', key: string, tidy: boolean, hard: boolean) {
+    const s = src === 'kova' ? g.kova : g.queue;
+    if (!s[key]) return false;
+    const p = pk(key);
+    stockAdd(s, key, -1);
+    stockAdd(src === 'kova' ? g.kova : g.cleanOut, mk(p.level, p.z, tidy ? 't' : 's', p.a), 1);
+    g.stats.cleaned++;
+    if (hard && p.z === 2) award(g, 'devSoy');
+    hooks.changed();
+    return true;
+  },
+  combo(g: Game, n: number) {
+    if (n > g.meta.records.bestCombo) g.meta.records.bestCombo = n;
+    if (n >= 50) award(g, 'kombo50');
+  },
+
+  // ---------- satış ve aktarım ----------
+  sell(g: Game, from: 'kova' | 'market', key?: string, onlyCleaned = false) {
+    const s = from === 'kova' ? g.kova : g.market;
+    let total = 0, n = 0;
+    for (const k of Object.keys(s)) {
+      if (key && k !== key) continue;
+      if (onlyCleaned && pk(k).k === 'r') continue;
+      total += keyValue(g, k) * s[k]; n += s[k];
+      delete s[k];
+    }
+    if (n === 0) return false;
+    const paid = marketPay(g, total);
+    g.coins += paid; g.earned += paid; g.stats.sold += n;
+    if (paid < total * 0.99) hooks.toast('Pazar doydu: bir kısmı yarı fiyata gitti. Pazarı büyüt.');
+    return done('coin');
+  },
+  /** Bir yığından ötekine sığdığı kadar taşır. */
+  transfer(g: Game, from: StockName, to: StockName, key?: string, filter?: (k: string) => boolean) {
+    const a = stockOf(g, from), b = stockOf(g, to);
+    let moved = 0;
+    const keys = Object.keys(a).sort((x, y) => rawValue(y) - rawValue(x));
+    for (const k of keys) {
+      if ((key && k !== key) || (filter && !filter(k))) continue;
+      const per = to === 'hold' && pk(k).z === 2 ? Math.max(1, 4 - g.boat.winch) : 1;
+      const n = Math.min(a[k], Math.floor(stockRoom(g, to) / per));
+      if (n <= 0) continue;
+      stockAdd(a, k, -n); stockAdd(b, k, n); moved += n;
+    }
+    if (moved > 0) done('pop');
+    return moved;
+  },
+  deliver(g: Game, id: number) {
+    const o = g.orders.find((x) => x.id === id);
+    if (!o) return false;
+    const ok = (k: string) => { const p = pk(k); return p.level === o.level && (o.cleaned ? p.k !== 'r' : p.k === 'r'); };
+    const have = [g.kova, g.market, g.cleanOut].reduce((sum, s) => sum + Object.keys(s).filter(ok).reduce((x, k) => x + s[k], 0), 0);
+    if (have < o.count) return false;
+    let left = o.count;
+    for (const s of [g.market, g.cleanOut, g.kova]) {
+      for (const k of Object.keys(s).filter(ok).sort((x, y) => rawValue(x) - rawValue(y))) {
+        const n = Math.min(left, s[k]);
+        stockAdd(s, k, -n); left -= n;
+      }
+    }
+    g.coins += o.reward; g.earned += o.reward;
+    addRep(g, o.rep);
+    g.orders = g.orders.filter((x) => x.id !== id);
+    hooks.toast(`📜 Sipariş teslim edildi: +${fmt(o.reward)} sikke, +${o.rep} itibar`);
+    return done('fanfare');
+  },
+
+  // ---------- olta ve bıçak ----------
+  buyRod(g: Game, part: 'lvl' | 'reel' | 'line' | 'luck') {
+    if (part === 'lvl') {
+      if (g.rod.lvl >= rodCap(g) || !coinsOnly(g, rodCost(g))) return false;
+      g.rod.lvl++;
+    } else {
+      const cap = part === 'luck' ? luckCap(g) : SUB_MAX;
+      if (g.rod[part] >= cap || !coinsOnly(g, pw(COST[part], g.rod[part]))) return false;
+      g.rod[part]++;
+    }
+    return done('upgrade');
+  },
+  buyBucket(g: Game) {
+    if (g.bucket >= COST.bucket.max || !coinsOnly(g, pw(COST.bucket, g.bucket))) return false;
+    g.bucket++;
+    return done('upgrade');
+  },
+  buyKnife(g: Game, part: 'lvl' | 'crit' | 'auto' | 'tool') {
+    if (part === 'lvl') {
+      if (g.knife.lvl >= knifeCap(g) || !coinsOnly(g, knifeCost(g))) return false;
+      g.knife.lvl++;
+    } else {
+      if (g.knife[part] >= COST[part].max || !coinsOnly(g, pw(COST[part], g.knife[part]))) return false;
+      g.knife[part]++;
+    }
+    return done('upgrade');
+  },
+  buyBench(g: Game) {
+    if (g.benches >= benchSlots(g) || !coinsOnly(g, benchCost(g))) return false;
+    g.benches++;
+    if (g.benches === 1) hooks.toast('🔪 İlk tezgâh kuruldu. Balıkhaneye git, balığı soy: 2,5 kat eder.');
+    return done('build');
+  },
+  buyQueue(g: Game) {
+    if (g.queueLvl >= COST.queue.max || !coinsOnly(g, pw(COST.queue, g.queueLvl))) return false;
+    g.queueLvl++;
+    return done('upgrade');
+  },
+
+  // ---------- köy ----------
+  build(g: Game, id: BuildingId, def: { max: number; vlvl: number; name: string }) {
+    if (g.build[id] >= def.max || villageLevel(g) < def.vlvl) return false;
+    if (!pay(g, buildCost(g, id))) return false;
+    g.build[id]++;
+    addRep(g, 4 + def.vlvl * 3);
+    hooks.toast(`🏗️ ${def.name} ${id === 'kulube' ? 'kuruldu' : `seviye ${g.build[id]}`}`);
+    return done('build');
+  },
+  gather(g: Game, kind: 'wood' | 'stone', n = 1) { g.mats[kind] += n; hooks.changed(); },
+  buyMat(g: Game, kind: 'wood' | 'stone' | 'iron', n: number) {
+    let bought = 0;
+    for (let i = 0; i < n; i++) {
+      if (!coinsOnly(g, matPrice(g, kind))) break;
+      g.mats[kind]++; g.surge[kind]++; bought++;
+    }
+    return bought > 0 ? done('coin') : false;
+  },
+  donate(g: Game, level: number) {
+    if (g.build.muze < 1 || g.meta.museum.includes(level)) return false;
+    const key = Object.keys(g.kova).find((k) => pk(k).level === level);
+    if (!key) return false;
+    stockAdd(g.kova, key, -1);
+    g.meta.museum.push(level);
+    addRep(g, 4);
+    return done('fanfare');
+  },
+
+  // ---------- köylüler ----------
+  hire(g: Game, cls: keyof Game['npc']) {
+    if (npcCount(g) >= npcCap(g)) return false;
+    if (cls === 'worker' && g.build.oduncuKampi + g.build.tasOcagi === 0) return false;
+    if (!coinsOnly(g, hireCost(g, cls))) return false;
+    g.npc[cls].n++;
+    if (cls === 'fisher') g.npc.fisher.assign[0]++;
+    if (cls === 'worker') {
+      const s = workerSlots(g), w = g.npc.worker;
+      if (w.wood < s.wood) w.wood++; else if (w.stone < s.stone) w.stone++; else if (w.iron < s.iron) w.iron++;
+    }
+    return done('hire');
+  },
+  classUp(g: Game, cls: keyof Game['npc'], stat: string) {
+    const c = g.npc[cls] as unknown as Record<string, number>;
+    if (stat === 'mastery') {
+      const cap = cls === 'fisher' ? g.rod.lvl : g.knife.lvl;
+      if (c.mastery >= cap || !coinsOnly(g, pw(cls === 'fisher' ? COST.fisherMastery : COST.cleanerMastery, c.mastery - 1))) return false;
+      c.mastery++;
+    } else {
+      const def = stat === 'haggle' ? COST.haggle : COST.classUp;
+      if (c[stat] >= Math.min(def.max, classCap(g)) || !coinsOnly(g, pw(def, c[stat]))) return false;
+      c[stat]++;
+    }
+    return done('upgrade');
+  },
+  assignFisher(g: Game, r: number, d: number) {
+    const a = g.npc.fisher.assign;
+    if (d > 0) {
+      const from = a.findIndex((n, i) => i !== r && n > 0 && (i === 0 || true));
+      const idle = g.npc.fisher.n - a.reduce((x, y) => x + y, 0);
+      if (!regionUnlocked(g, r) || g.npc.fisher.mastery < REGIONS[r].min) return false;
+      if (idle > 0) a[r]++; else if (from >= 0) { a[from]--; a[r]++; } else return false;
+    } else { if (a[r] <= 0 || r === 0) return false; a[r]--; a[0]++; }
+    return done('pop');
+  },
+  assignWorker(g: Game, kind: 'wood' | 'stone' | 'iron', d: number) {
+    const w = g.npc.worker, s = workerSlots(g);
+    const idle = w.n - w.wood - w.stone - w.iron;
+    if (d > 0) { if (idle <= 0 || w[kind] >= s[kind]) return false; w[kind]++; } else { if (w[kind] <= 0) return false; w[kind]--; }
+    return done('pop');
+  },
+
+  // ---------- ray ----------
+  buyCart(g: Game) {
+    if (g.npc.porter.cart || g.npc.porter.n === 0 || !pay(g, RAIL.cart)) return false;
+    g.npc.porter.cart = true;
+    return done('build');
+  },
+  buyLine(g: Game, r: number) {
+    if (g.build.rayAtolyesi < 1 || g.rail.lines[r] || !regionUnlocked(g, r) || !pay(g, lineCost(g))) return false;
+    g.rail.lines[r] = true;
+    award(g, 'ray');
+    hooks.toast(`🛤️ ${REGIONS[r].name} ray hattı döşendi`);
+    return done('build');
+  },
+  buyRailExtra(g: Game, what: 'market' | 'sorter') {
+    if (g.build.rayAtolyesi < 2 || g.rail[what] || !pay(g, what === 'market' ? RAIL.marketRail : RAIL.sorter)) return false;
+    g.rail[what] = true;
+    if (what === 'sorter') { g.rail.rawBelow = Math.max(1, g.npc.fisher.mastery - 3); }
+    return done('build');
+  },
+  railUp(g: Game, stat: 'wagons' | 'speed' | 'cap') {
+    if (!g.rail.lines.some(Boolean) || g.rail[stat] >= RAIL[stat].max || !coinsOnly(g, pw(RAIL[stat], g.rail[stat]))) return false;
+    g.rail[stat]++;
+    return done('upgrade');
+  },
+  buyMachine(g: Game) {
+    if (g.build.rayAtolyesi < 3 || g.rail.machines >= RAIL.machine.max || !coinsOnly(g, pw(RAIL.machine, g.rail.machines))) return false;
+    g.rail.machines++;
+    return done('build');
+  },
+  machineUp(g: Game) {
+    if (g.rail.machines === 0 || g.rail.machineLvl >= g.knife.lvl || !coinsOnly(g, pw(COST.machineLevel, g.rail.machineLvl - 1))) return false;
+    g.rail.machineLvl++;
+    return done('upgrade');
+  },
+  setRule(g: Game, patch: Partial<Pick<Game['rail'], 'rawBelow' | 'normalRaw' | 'npcToMarket'>>) { Object.assign(g.rail, patch); hooks.changed(); },
+
+  // ---------- tekne ----------
+  buyHull(g: Game) {
+    const next = g.boat.hull + 1;
+    const cost = BOAT.hullCost[next] as Mats | null | undefined;
+    if (!cost || g.build.tersane < next || !pay(g, cost)) return false;
+    g.boat.hull = next;
+    award(g, 'tekne');
+    hooks.toast(`⛵ ${BOAT.hulls[next].name} hazır. İskelenin ucundan tekneye bin.`);
+    return done('build');
+  },
+  boatUp(g: Game, stat: 'motor' | 'lamp' | 'winch') {
+    if (g.boat.hull === 0 || g.boat[stat] >= BOAT[stat].max || !coinsOnly(g, pw(BOAT[stat], g.boat[stat]))) return false;
+    g.boat[stat]++;
+    return done('upgrade');
+  },
+  buyNpcBoat(g: Game) {
+    if (g.build.tersane < 2 || !coinsOnly(g, pw(BOAT.npcBoat, g.boat.npcBoats))) return false;
+    g.boat.npcBoats++;
+    return done('build');
+  },
+
+  // ---------- göç ----------
+  buyTalent(g: Game, id: string) {
+    const t = TALENTS.find((x) => x.id === id);
+    if (!t) return false;
+    const lvl = g.meta.talents[id] ?? 0, cost = t.cost * (lvl + 1);
+    if (lvl >= t.max || g.meta.pearls < cost) return false;
+    g.meta.pearls -= cost; g.meta.talents[id] = lvl + 1;
+    return done('upgrade');
+  },
+  /** Yeni kıyıya göç: bu turu sıfırlar, inci verir. Yeni oyun nesnesini döndürür. */
+  migrate(g: Game): Game | null {
+    if (villageLevel(g) < MIGRATE_VLVL) return null;
+    const gain = pearlsForMigrate(g);
+    const meta = g.meta;
+    meta.pearls += gain; meta.migrations++;
+    const pool = TRAITS.filter((t) => t.id !== meta.trait);
+    meta.trait = pool[Math.floor(Math.random() * pool.length)].id;
+    const ng = freshGame(meta, g.settings);
+    hooks.toast(`🌅 Yeni kıyıya göçtün: +${gain} deniz incisi`);
+    hooks.sfx('fanfare');
+    return ng;
+  },
+  setHat(g: Game, id: string) { if (g.meta.hats.includes(id)) { g.meta.hat = id; hooks.changed(); } },
+};
+
+export const sizeLabel = (level: number, z: number) => `${z === 0 ? '' : SIZES[z].name + ' '}${fishByLevel(level).name}`;

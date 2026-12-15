@@ -1,0 +1,131 @@
+import { useEffect, useRef } from 'react';
+import { audio } from './audio';
+import { BOAT, DAY_LENGTH } from './data/balance';
+import { REGIONS, fishByLevel } from './data/fish';
+import { hooks, sizeLabel } from './game/actions';
+import { clicksFor, fmt, fotdMult, holdCap, holdUsed, kovaCap, rawValue, villageLevel } from './game/logic';
+import { pk, stockCount } from './game/state';
+import { clearOffline, offlineReport, useGame } from './game/store';
+import { setUi, toast, useUi } from './game/ui';
+import { World } from './three/World';
+import { FishIcon } from './ui/FishIcon';
+import { Aktarim, FlowBar, Pazar, Yonetim } from './ui/Panels';
+
+hooks.toast = toast;
+hooks.sfx = (n) => audio.play(n);
+
+export function App() {
+  const g = useGame();
+  const ui = useUi();
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const overlay = useRef<HTMLCanvasElement>(null);
+  const world = useRef<World | null>(null);
+
+  useEffect(() => {
+    const w = new World(canvas.current!, overlay.current!);
+    world.current = w;
+    (window as unknown as { balikhane: World }).balikhane = w;
+    return () => w.dispose();
+  }, []);
+
+  const count = stockCount(g.kova), cap = kovaCap(g);
+  const f = g.day.t / DAY_LENGTH;
+  const clock = f < 0.6 ? '☀️' : f < 0.7 ? '🌇' : f < 0.94 ? '🌙' : '🌅';
+  const raw = (s: Record<string, number>, src: 'kova' | 'queue') => Object.keys(s).filter((k) => pk(k).k === 'r').sort((a, b) => rawValue(b) - rawValue(a)).map((key) => ({ src, key, n: s[key], ...pk(key) }));
+  const cleanList = ui.mode === 'cleaning' ? [...raw(g.kova, 'kova'), ...raw(g.queue, 'queue')] : [];
+  const hasMats = g.mats.wood + g.mats.stone + g.mats.iron > 0;
+
+  return (
+    <div className="game">
+      <canvas ref={canvas} className="view" />
+      <canvas ref={overlay} className="view overlay" />
+
+      <div className="hud top">
+        <span className="chip coin">🪙 {fmt(g.coins)}</span>
+        <span className={'chip' + (count >= cap ? ' warn' : '')}>🪣 {count}/{cap}</span>
+        {g.boat.hull > 0 && <span className={'chip' + (holdUsed(g) >= holdCap(g) ? ' warn' : '')}>⛵ {holdUsed(g)}/{holdCap(g)}</span>}
+        <span className="chip">🎣 {g.rod.lvl}</span>
+        <span className="chip">🔪 {g.knife.lvl}</span>
+        {hasMats && <span className="chip">🪵 {fmt(g.mats.wood)} · 🪨 {fmt(g.mats.stone)} · ⛓️ {fmt(g.mats.iron)}</span>}
+        <span className="chip">🏘️ {villageLevel(g)}</span>
+        <span className="chip" title="Günün balığı">{clock} {fishByLevel(g.day.fotd).name} ×{fotdMult(g)}</span>
+      </div>
+      <div className="hud right">
+        <button onClick={() => world.current?.togglePanel('yonetim')}>📋 Yönetim <kbd>Tab</kbd></button>
+        <button onClick={() => world.current?.toggleView()}>🎥 {ui.view === 'tp' ? '3. şahıs' : '1. şahıs'} <kbd>V</kbd></button>
+      </div>
+      {g.npc.fisher.n > 0 && !ui.panel && <div className="hud flowhud"><FlowBar g={g} /></div>}
+      {ui.mode === 'boat' && !ui.panel && (
+        <div className="hud boathud">
+          <span className="chip">{REGIONS[ui.region].name}{ui.storm ? ' · ⛈️ fırtına' : ''}</span>
+          <span className="chip">⛽ <span className="meter small"><i style={{ width: `${ui.fuel * 100}%`, background: ui.fuel < 0.2 ? 'var(--bad)' : 'var(--good)' }} /></span></span>
+          <span className="chip">Açık Deniz {BOAT.band4} m · Derin Çukur {BOAT.band5} m</span>
+        </div>
+      )}
+      <div className="hud help">
+        <kbd>WASD</kbd> {ui.mode === 'boat' ? 'tekne' : 'yürü'} · <kbd>Shift</kbd> koş · fare: bak{ui.locked ? ' (Esc: bırak)' : ' (tıkla ya da sürükle)'} · <kbd>E</kbd> / <kbd>F</kbd> etkileşim · <kbd>Tab</kbd> yönetim
+      </div>
+      <div className="toasts">{ui.toasts.map((t) => <div key={t.id} className="toast">{t.text}</div>)}</div>
+      {!ui.panel && (ui.prompt || ui.prompt2) && (
+        <div className="prompts">
+          {ui.prompt && <div className="prompt">{ui.prompt}</div>}
+          {ui.prompt2 && <div className="prompt second">{ui.prompt2}</div>}
+        </div>
+      )}
+
+      {ui.mode === 'cleaning' && (
+        <aside className="side">
+          <h2>Soyulacaklar</h2>
+          {cleanList.length === 0 && <p className="muted">Çiğ balık yok. İskelede tut ya da kuyruğa balık gelmesini bekle.</p>}
+          <ul className="list">
+            {cleanList.map((x, i) => {
+              const sel = ui.pick ? ui.pick.src === x.src && ui.pick.key === x.key : i === 0;
+              return (
+                <li key={x.src + x.key} className={sel ? 'sel' : ''} onClick={() => setUi({ pick: { src: x.src, key: x.key } })}>
+                  <FishIcon level={x.level} z={x.z} w={44} />
+                  <div>
+                    <b>{sizeLabel(x.level, x.z)}</b> <small>×{x.n} · {x.src === 'kova' ? 'kovam' : 'kuyruk'}</small>
+                    <small className="block">sv {x.level} · {clicksFor(x.level, x.z, g.knife.lvl)} tık</small>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </aside>
+      )}
+
+      {ui.panel && (
+        <div className="modal" onPointerDown={(e) => { if (e.target === e.currentTarget) setUi({ panel: null }); }}>
+          <div className={'panel' + (ui.panel === 'yonetim' ? ' wide' : '')}>
+            <button className="close" onClick={() => setUi({ panel: null })}>✕</button>
+            {ui.panel === 'yonetim' && <Yonetim g={g} ui={ui} />}
+            {ui.panel === 'pazar' && <Pazar g={g} />}
+            {ui.panel === 'aktarim' && <Aktarim g={g} ui={ui} />}
+          </div>
+        </div>
+      )}
+
+      {offlineReport && (
+        <div className="modal">
+          <div className="panel small">
+            <h2>Sen yokken · {(offlineReport.seconds / 3600).toFixed(1)} saat</h2>
+            <p>Köylüler çalıştı: {fmt(offlineReport.caught)} balık tutuldu, {fmt(offlineReport.cleaned)} soyuldu, {fmt(offlineReport.sold)} satıldı.</p>
+            <p className="bigcoin">+{fmt(offlineReport.coins)} 🪙</p>
+            <button className="btn" onClick={clearOffline}>Devam</button>
+          </div>
+        </div>
+      )}
+
+      {!ui.started && (
+        <div className="modal start" onClick={() => { audio.start(); setUi({ started: true }); }}>
+          <div className="panel small">
+            <h1>Balıkhane</h1>
+            <p>Tut, soy ya da soyma, sat. Önce her şeyi kendin yap; sonra balıkçılar, soyucular ve raylar işi devralsın.</p>
+            <p className="muted"><kbd>WASD</kbd> yürü · fare ile bak · <kbd>E</kbd> etkileşim · <kbd>Tab</kbd> yönetim. İskele güneyde: ucuna yürü, <kbd>E</kbd> ile olta at.</p>
+            <button className="btn">Başla</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,102 @@
+// Oyun durumunun şekli. Kayıt bu nesnenin JSON halidir.
+import type { BuildingId } from '../data/balance';
+
+/** Balık yığını: anahtar "seviye|boy|durum|temizAv". durum: r çiğ, s soyulmuş, t temiz soyulmuş. */
+export type Stock = Record<string, number>;
+export type CleanState = 'r' | 's' | 't';
+export const mk = (level: number, z: number, k: CleanState = 'r', a = 0) => `${level}|${z}|${k}|${a}`;
+export function pk(key: string) {
+  const [l, z, k, a] = key.split('|');
+  return { level: +l, z: +z, k: k as CleanState, a: +a };
+}
+export const stockCount = (s: Stock) => { let n = 0; for (const k in s) n += s[k]; return n; };
+export function stockAdd(s: Stock, key: string, n: number) {
+  const v = (s[key] ?? 0) + n;
+  if (v <= 0) delete s[key]; else s[key] = v;
+}
+
+export interface Order { id: number; level: number; cleaned: boolean; count: number; left: number; reward: number; rep: number }
+
+export interface Meta {
+  pearls: number; talents: Record<string, number>; migrations: number; trait: string | null;
+  museum: number[]; hats: string[]; hat: string; ach: Record<string, true>;
+  /** ansiklopedi: seviye -> boy başına tutulan sayı */
+  log: Record<number, number[]>;
+  records: { bestFish: number; bestCombo: number; totalCaught: number };
+}
+
+export interface Game {
+  v: 2;
+  coins: number; rep: number; earned: number;
+  rod: { lvl: number; reel: number; line: number; luck: number };
+  bucket: number;
+  knife: { lvl: number; crit: number; auto: number; tool: number };
+  kova: Stock; hold: Stock;
+  shore: Stock[]; queue: Stock; cleanOut: Stock; market: Stock;
+  benches: number; queueLvl: number;
+  npc: {
+    fisher: { n: number; assign: number[]; mastery: number; speed: number; bucket: number };
+    cleaner: { n: number; mastery: number; speed: number };
+    porter: { n: number; speed: number; cap: number; cart: boolean };
+    seller: { n: number; speed: number; haggle: number };
+    worker: { n: number; wood: number; stone: number; iron: number; speed: number };
+  };
+  build: Record<BuildingId, number>;
+  rail: { lines: boolean[]; market: boolean; sorter: boolean; wagons: number; speed: number; cap: number; rawBelow: number; normalRaw: boolean; npcToMarket: boolean; machines: number; machineLvl: number };
+  boat: { hull: number; motor: number; lamp: number; winch: number; npcBoats: number };
+  mats: { wood: number; stone: number; iron: number };
+  surge: { wood: number; stone: number; iron: number };
+  boss: boolean[];
+  day: { t: number; n: number; fotd: number };
+  orders: Order[]; orderT: number; orderId: number;
+  mUsed: number;
+  /** tick biriktiricileri (kesirli üretim) */
+  acc: { fish: number[]; port: number; rail: number[]; mrail: number; sell: number; wood: number; stone: number; iron: number; surge: number };
+  /** çalışan soyucuların/makinelerin elindeki iş */
+  cl: { key: string | null; left: number }[];
+  /** dakikada: tutulan, taşınan, soyulan, satılan */
+  flow: number[];
+  stats: { caught: number; escaped: number; cleaned: number; sold: number; playTime: number };
+  meta: Meta;
+  settings: { master: number; sfx: number; music: number; gfx: number };
+  seen: number;
+}
+
+export const BUILD_IDS: BuildingId[] = ['kulube', 'balikhane', 'oltaAtolyesi', 'bicakci', 'oduncuKampi', 'tasOcagi', 'pazar', 'lonca', 'rayAtolyesi', 'tersane', 'denizFeneri', 'muze'];
+
+export function freshMeta(): Meta {
+  return { pearls: 0, talents: {}, migrations: 0, trait: null, museum: [], hats: ['hasir'], hat: 'hasir', ach: {}, log: {}, records: { bestFish: 0, bestCombo: 0, totalCaught: 0 } };
+}
+
+export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sfx: 0.9, music: 0.35, gfx: 1 }): Game {
+  const t = meta.talents;
+  const starter = (t.starter ?? 0) > 0;
+  const g: Game = {
+    v: 2,
+    coins: t.start ? 50 * Math.pow(10, t.start) : 0, rep: 0, earned: 0,
+    rod: { lvl: 1, reel: 0, line: 0, luck: 0 }, bucket: 0,
+    knife: { lvl: 1, crit: 0, auto: 0, tool: 0 },
+    kova: {}, hold: {}, shore: [{}, {}, {}, {}, {}], queue: {}, cleanOut: {}, market: {},
+    benches: starter ? 1 : 0, queueLvl: 0,
+    npc: {
+      fisher: { n: starter ? 1 : 0, assign: [starter ? 1 : 0, 0, 0, 0, 0], mastery: 1, speed: 0, bucket: 0 },
+      cleaner: { n: starter ? 1 : 0, mastery: 1, speed: 0 },
+      porter: { n: 0, speed: 0, cap: 0, cart: false },
+      seller: { n: 0, speed: 0, haggle: 0 },
+      worker: { n: 0, wood: 0, stone: 0, iron: 0, speed: 0 },
+    },
+    build: Object.fromEntries(BUILD_IDS.map((id) => [id, 0])) as Record<BuildingId, number>,
+    rail: { lines: [false, false, false, false, false], market: false, sorter: false, wagons: 0, speed: 0, cap: 0, rawBelow: 1, normalRaw: false, npcToMarket: true, machines: 0, machineLvl: 1 },
+    boat: { hull: 0, motor: 0, lamp: 0, winch: 0, npcBoats: 0 },
+    mats: { wood: 0, stone: 0, iron: 0 }, surge: { wood: 0, stone: 0, iron: 0 },
+    boss: [false, false, false, false, false],
+    day: { t: 60, n: 1, fotd: 1 },
+    orders: [], orderT: 60, orderId: 1, mUsed: 0,
+    acc: { fish: [0, 0, 0, 0, 0], port: 0, rail: [0, 0, 0, 0, 0], mrail: 0, sell: 0, wood: 0, stone: 0, iron: 0, surge: 0 },
+    cl: [], flow: [0, 0, 0, 0],
+    stats: { caught: 0, escaped: 0, cleaned: 0, sold: 0, playTime: 0 },
+    meta, settings, seen: Date.now(),
+  };
+  if (starter) g.build.kulube = 1;
+  return g;
+}

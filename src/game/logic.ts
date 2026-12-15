@@ -1,0 +1,170 @@
+// Saf oyun kuralları: fiyat, zar, tavanlar, maliyetler. React ve Three'den habersizdir; denge botu da bunu kullanır.
+import {
+  ACHIEVEMENTS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, HATS, LEVEL_ROLL, MAX_LEVEL, OFFLINE, PRICE, RAIL, SIZES,
+  SUB_MAX, VILLAGE_REP, type BuildingId, type Mats,
+} from '../data/balance';
+import { REGIONS, regionOfLevel } from '../data/fish';
+import { pk, stockCount, type Game } from './state';
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+export const pw = (c: { base: number; growth: number }, lvl: number) => Math.round(c.base * Math.pow(c.growth, lvl));
+const tal = (g: Game, id: string) => g.meta.talents[id] ?? 0;
+const trait = (g: Game, id: string) => g.meta.trait === id;
+
+// ---------- değer ----------
+export const basePrice = (level: number) => PRICE.base * Math.pow(PRICE.growth, level - 1);
+/** Yığın anahtarının çarpansız değeri (boy, soyma, temiz av dahil). */
+export function rawValue(key: string) {
+  const { level, z, k, a } = pk(key);
+  return basePrice(level) * SIZES[z].value * (k === 't' ? CLEAN.tidyMult : k === 's' ? CLEAN.mult : 1) * (a ? CLEAN.cleanCatch : 1);
+}
+export function regionComplete(g: Game, r: number) {
+  for (let l = REGIONS[r].min; l <= REGIONS[r].max; l++) if (!g.meta.log[l]) return false;
+  return true;
+}
+export const fotdMult = (g: Game) => 2 + g.build.denizFeneri * 0.5;
+/** Satış çarpanı: pazar, müze, başarımlar, şapkalar, yetenekler, kıyı özelliği, günün balığı. */
+export function saleMult(g: Game, level: number, seller = false) {
+  let m = 1 + g.build.pazar * 0.05;
+  m *= 1 + g.meta.museum.length * 0.01;
+  m *= 1 + Object.keys(g.meta.ach).length * 0.01;
+  m *= 1 + Math.max(0, g.meta.hats.length - 1) * 0.02;
+  m *= 1 + tal(g, 'value') * 0.1;
+  if (regionComplete(g, regionOfLevel(level))) m *= 1.1;
+  if (trait(g, 'zengin')) m *= 1.15;
+  if (trait(g, 'sakin')) m *= 0.95;
+  if (level === g.day.fotd) m *= fotdMult(g);
+  if (seller) m *= 1 + g.npc.seller.haggle * 0.02;
+  return m;
+}
+export const keyValue = (g: Game, key: string, seller = false) => rawValue(key) * saleMult(g, pk(key).level, seller);
+
+/** Pazarın dakikalık tam fiyat sınırı (sikke). */
+export const marketBudget = (g: Game) => 300 * Math.pow(5, g.build.pazar) * (trait(g, 'ruzgarli') ? 0.8 : 1);
+/** v değerinde satış için gerçekten ödenen para; bütçe aşılırsa aşan kısım yarı fiyat. */
+export function marketPay(g: Game, v: number) {
+  const left = Math.max(0, marketBudget(g) - g.mUsed);
+  g.mUsed += v;
+  return Math.min(v, left) + Math.max(0, v - left) * 0.5;
+}
+
+// ---------- zar ----------
+export const effLuck = (g: Game) => clamp(g.rod.luck + tal(g, 'luck'), 0, SUB_MAX + 5) / SUB_MAX;
+export function regionUnlocked(g: Game, r: number) {
+  if (r === 0) return true;
+  if (r === 1) return g.rod.lvl >= 9 && g.boss[0];
+  if (r === 2) return g.rod.lvl >= 19 && g.boss[1];
+  if (r === 3) return g.boat.hull >= 1;
+  return g.boat.hull >= 3;
+}
+/** Oyuncunun bu bölgede tutacağı balık: seviye ve oltaya göre sapma. */
+export function rollLevel(g: Game, region: number, rnd: () => number = Math.random) {
+  const R = REGIONS[region];
+  const S = clamp(g.rod.lvl, R.min, R.max);
+  const luck = effLuck(g);
+  let r = rnd();
+  let off = 0;
+  for (const o of LEVEL_ROLL) {
+    r -= o.base + (o.lucky - o.base) * Math.min(1, luck);
+    if (r <= 0) { off = o.off; break; }
+  }
+  const level = clamp(S + off, R.min, R.max);
+  return { level, off: level - S, weak: g.rod.lvl < R.min };
+}
+export function rollSize(g: Game, npc = false, rnd: () => number = Math.random, boost = 1) {
+  if (npc) return rnd() < 0.17 ? 1 : 0;
+  const m = (1 + effLuck(g)) * boost;
+  const iri = SIZES[1].chance * m * (trait(g, 'bereketli') ? 2 : 1), dev = SIZES[2].chance * m, altin = SIZES[3].chance * m;
+  const r = rnd();
+  return r < altin ? 3 : r < altin + dev ? 2 : r < altin + dev + iri ? 1 : 0;
+}
+
+// ---------- soyma ----------
+export function clicksFor(level: number, z: number, knife: number) {
+  const d = level - knife;
+  const base = d <= -3 ? 1 : d >= 3 ? 14 * Math.pow(1.5, d - 3) : CLICK_TABLE[d];
+  return Math.max(1, Math.ceil(base * SIZES[z].work));
+}
+export const clickPower = (g: Game) => 1 + tal(g, 'click') * 0.15;
+export const critChance = (g: Game) => 0.05 + g.knife.crit * 0.01;
+export const autoRate = (g: Game) => (g.knife.auto > 0 ? 3 + g.knife.auto * 0.5 : 0);
+export const gatherClicks = (g: Game, kind: 'wood' | 'stone') =>
+  Math.max(1, Math.ceil((kind === 'wood' ? 6 : 8) / (1 + g.knife.tool * 0.25) * (kind === 'wood' && trait(g, 'tasli') ? 2 : 1) / (kind === 'stone' && trait(g, 'tasli') ? 2 : 1)));
+
+// ---------- tavanlar ----------
+export const rodCap = (g: Game) => Math.min(MAX_LEVEL, 10 + g.build.oltaAtolyesi * 10);
+export const knifeCap = (g: Game) => Math.min(MAX_LEVEL, 10 + g.build.bicakci * 10);
+export const luckCap = (g: Game) => Math.min(SUB_MAX, 8 + g.build.denizFeneri * 3);
+export const classCap = (g: Game) => 5 + g.build.lonca * 5;
+export const npcCap = (g: Game) => g.build.kulube * 2;
+export const npcCount = (g: Game) => g.npc.fisher.n + g.npc.cleaner.n + g.npc.porter.n + g.npc.seller.n + g.npc.worker.n;
+export const benchSlots = (g: Game) => Math.min(10, 1 + g.build.balikhane * 2);
+export const queueCap = (g: Game) => Math.max(1, g.benches) * (5 + g.queueLvl * 3);
+export const cleanOutCap = (g: Game) => 20 + g.benches * 10;
+export const shoreCap = (g: Game) => 20 + g.npc.fisher.bucket * 10;
+export const marketCap = (g: Game) => 40 + g.build.pazar * 40;
+export const kovaCap = (g: Game) => 10 + g.bucket * 5;
+export const holdCap = (g: Game) => BOAT.hulls[g.boat.hull].hold;
+export const holdUsed = (g: Game) => { let n = 0; for (const k in g.hold) n += g.hold[k] * (pk(k).z === 2 ? Math.max(1, 4 - g.boat.winch) : 1); return n; };
+export const boatRange = (g: Game) => BOAT.hulls[g.boat.hull].range * (1 + g.boat.motor * 0.12);
+export const boatSpeed = (g: Game) => 9 * (1 + g.boat.motor * 0.1);
+export const workerSlots = (g: Game) => ({ wood: g.build.oduncuKampi * 2, stone: g.build.tasOcagi * 2, iron: g.build.tasOcagi >= 3 ? g.build.tasOcagi : 0 });
+
+export function villageLevel(g: Game) {
+  let l = 1;
+  for (let i = 1; i < VILLAGE_REP.length; i++) if (g.rep >= VILLAGE_REP[i]) l = i + 1;
+  return l;
+}
+export const repForNext = (g: Game) => VILLAGE_REP[villageLevel(g)] ?? null;
+
+// ---------- NPC hızları ----------
+export const fisherInterval = (g: Game) => 10 * Math.pow(0.94, g.npc.fisher.speed);
+export const cleanerCps = (g: Game) => 0.5 * Math.pow(1.149, g.npc.cleaner.speed);
+export const porterCap = (g: Game) => (2 + g.npc.porter.cap) * (g.npc.porter.cart ? 3 : 1);
+export const porterRate = (g: Game) => (g.npc.porter.n * porterCap(g)) / (36 * Math.pow(0.95, g.npc.porter.speed));
+export const railRate = (g: Game) => ((1 + g.rail.wagons) * (10 + g.rail.cap * 5)) / (30 * Math.pow(0.93, g.rail.speed));
+export const sellerRate = (g: Game) => g.npc.seller.n * 0.2 * Math.pow(1.2, g.npc.seller.speed);
+export const workerRate = (g: Game) => (1 / 30) * Math.pow(1.12, g.npc.worker.speed);
+export const offlineLimit = (g: Game) => (OFFLINE.baseHours + tal(g, 'offline') * 2) * 3600;
+export const offlineEff = (g: Game) => OFFLINE.eff + tal(g, 'offline') * 0.1;
+
+// ---------- maliyetler ----------
+export const rodCost = (g: Game) => pw(COST.rod, g.rod.lvl - 1);
+export const knifeCost = (g: Game) => Math.round(pw(COST.knife, g.knife.lvl - 1) * (trait(g, 'bereketli') ? 1.3 : 1));
+export const benchCost = (g: Game) => pw(COST.bench, g.benches);
+export const hireCost = (g: Game, cls: keyof Game['npc']) =>
+  Math.round(pw(COST.npcHire, g.npc[cls].n) * (cls === 'seller' ? 2.5 : cls === 'worker' ? 1.5 : 1) * (trait(g, 'zengin') ? 1.25 : 1));
+export function buildCost(g: Game, id: BuildingId): Mats {
+  const d = BUILDING_BY_ID[id], l = g.build[id];
+  const part = (p?: [number, number, number?]) => (p && l >= (p[2] ?? 0) ? Math.round(p[0] * Math.pow(p[1], l)) : 0);
+  return { coins: part(d.coins), wood: part(d.wood), stone: part(d.stone), iron: part(d.iron) };
+}
+export function lineCost(g: Game): Mats {
+  const n = g.rail.lines.filter(Boolean).length;
+  const k = 1 - tal(g, 'rail') * 0.15;
+  return { coins: Math.round(RAIL.line.coins * Math.pow(RAIL.line.growth, n) * k), stone: Math.round(RAIL.line.stone * Math.pow(RAIL.line.matGrowth, n)), iron: Math.round(RAIL.line.iron * Math.pow(RAIL.line.matGrowth, n)) };
+}
+export const matPrice = (g: Game, kind: 'wood' | 'stone' | 'iron') => {
+  const base = { wood: 3, stone: 4, iron: 8 }[kind], min = { wood: 5, stone: 8, iron: 20 }[kind];
+  return Math.max(min, Math.round(base * basePrice(g.rod.lvl) * (1 + g.surge[kind] * 0.05)));
+};
+export const canPay = (g: Game, c: Mats) => g.coins >= c.coins && g.mats.wood >= (c.wood ?? 0) && g.mats.stone >= (c.stone ?? 0) && g.mats.iron >= (c.iron ?? 0);
+export function pay(g: Game, c: Mats) {
+  if (!canPay(g, c)) return false;
+  g.coins -= c.coins; g.mats.wood -= c.wood ?? 0; g.mats.stone -= c.stone ?? 0; g.mats.iron -= c.iron ?? 0;
+  return true;
+}
+
+export const pearlsForMigrate = (g: Game) => Math.floor(Math.sqrt(g.earned) / 500);
+export const kovaFull = (g: Game) => stockCount(g.kova) >= kovaCap(g);
+export const hatDef = (id: string) => HATS.find((h) => h.id === id) ?? HATS[0];
+export const achDef = (id: string) => ACHIEVEMENTS.find((a) => a.id === id);
+
+export function fmt(n: number): string {
+  if (!isFinite(n)) return '∞';
+  if (n < 10000) return Math.floor(n).toLocaleString('tr-TR');
+  const units = ['', 'B', 'Mn', 'Mr', 'Tr', 'Kt'];
+  let u = 0, v = n;
+  while (v >= 1000 && u < units.length - 1) { v /= 1000; u++; }
+  return v.toLocaleString('tr-TR', { maximumFractionDigits: v < 100 ? 1 : 0 }) + ' ' + units[u];
+}

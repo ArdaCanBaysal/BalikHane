@@ -1,0 +1,496 @@
+// Kodla üretilen low-poly modeller: karakter, olta, tekne, binalar, tezgâh, ray, ağaç, kaya.
+import * as THREE from 'three';
+import type { BuildingId } from '../data/balance';
+import { hash } from './layout';
+
+export type MatOpts = THREE.MeshStandardMaterialParameters & { flat?: boolean };
+const matCache = new Map<string, THREE.MeshStandardMaterial>();
+export function std(color: number, o: MatOpts = {}): THREE.MeshStandardMaterial {
+  const key = Object.keys(o).length ? '' : String(color);
+  if (key && matCache.has(key)) return matCache.get(key)!;
+  const { flat, ...rest } = o;
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.82, flatShading: !!flat, ...rest });
+  if (key) matCache.set(key, m);
+  return m;
+}
+export function mesh(geo: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geo, material);
+  m.position.set(x, y, z);
+  return m;
+}
+export const box = (w: number, h: number, d: number, color: number, x = 0, y = 0, z = 0, o: MatOpts = {}) => mesh(new THREE.BoxGeometry(w, h, d), std(color, o), x, y, z);
+export const cyl = (rt: number, rb: number, h: number, color: number, x = 0, y = 0, z = 0, seg = 14, o: MatOpts = {}) => mesh(new THREE.CylinderGeometry(rt, rb, h, seg), std(color, o), x, y, z);
+export const ball = (r: number, color: number, x = 0, y = 0, z = 0, o: MatOpts = {}) => mesh(new THREE.SphereGeometry(r, 18, 14), std(color, o), x, y, z);
+
+export function rng(seed: number) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+export function shadows(o: THREE.Object3D, cast = true, receive = true) {
+  o.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh) { m.castShadow = cast; m.receiveShadow = receive; } });
+  return o;
+}
+
+export function makeLabel(text: string, scale = 3, color = '#fff'): THREE.Sprite {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.font = '800 58px system-ui, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 12; ctx.strokeStyle = 'rgba(10,30,45,0.8)'; ctx.lineJoin = 'round';
+  ctx.strokeText(text, 256, 64);
+  ctx.fillStyle = color; ctx.fillText(text, 256, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, toneMapped: false, fog: false }));
+  s.scale.set(scale, scale / 4, 1);
+  return s;
+}
+
+export function gradientColors(geo: THREE.BufferGeometry, low: number, high: number) {
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox!;
+  const pos = geo.attributes.position;
+  const a = new THREE.Color(low), b = new THREE.Color(high), c = new THREE.Color();
+  const arr = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    c.copy(a).lerp(b, (pos.getY(i) - bb.min.y) / Math.max(0.001, bb.max.y - bb.min.y));
+    arr.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  return geo;
+}
+export const leafMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
+const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 });
+const roofMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
+const barkMat = std(0x7a5533, { roughness: 1 });
+
+export function makePine(rnd: () => number) {
+  const t = new THREE.Group();
+  t.add(mesh(new THREE.CylinderGeometry(0.12, 0.24, 1.6, 9), barkMat, 0, 0.8, 0));
+  for (let i = 0; i < 4; i++) {
+    const m = mesh(gradientColors(new THREE.ConeGeometry(1.35 - i * 0.28, 1.5, 11), 0x2a6b3c, 0x58a75a), leafMat, 0, 1.6 + i * 0.82, 0);
+    m.rotation.y = rnd() * 3;
+    t.add(m);
+  }
+  return t;
+}
+export function makeLeafy(rnd: () => number, low = 0x3f8f3f, high = 0x9ad65f) {
+  const t = new THREE.Group();
+  t.add(mesh(new THREE.CylinderGeometry(0.16, 0.28, 2, 9), barkMat, 0, 1, 0));
+  const blobs: [number, number, number, number][] = [[0, 2.9, 0, 1.3], [0.8, 2.5, 0.3, 0.9], [-0.7, 2.6, -0.3, 0.95], [0.1, 3.6, -0.2, 0.9], [-0.2, 2.4, 0.8, 0.8]];
+  for (const [x, y, z, r] of blobs) {
+    const g = new THREE.IcosahedronGeometry(r, 1);
+    const p = g.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * (1 + (hash(p.getX(i) * 9, p.getY(i) * 7) - 0.5) * 0.25), p.getY(i) * 0.85, p.getZ(i) * (1 + (hash(p.getZ(i) * 5, p.getY(i) * 3) - 0.5) * 0.25));
+    const m = mesh(gradientColors(g, low, high), leafMat, x, y, z);
+    m.rotation.y = rnd() * 3;
+    t.add(m);
+  }
+  return t;
+}
+export function makeRock(s: number, rnd: () => number, low = 0x6f777c, high = 0xa9b1b5) {
+  const g = new THREE.IcosahedronGeometry(s, 1);
+  const p = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const k = 1 + (hash(Math.round(p.getX(i) * 20), Math.round(p.getY(i) * 20 + p.getZ(i) * 33)) - 0.5) * 0.35;
+    p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.7, p.getZ(i) * k);
+  }
+  const m = mesh(gradientColors(g, low, high), rockMat);
+  m.rotation.y = rnd() * 6;
+  return m;
+}
+
+/** Gece parlayan nesneler (fener camı, pencere) buraya kaydolur; World gece-gündüze göre şiddeti ayarlar. */
+export const glowMats: THREE.MeshStandardMaterial[] = [];
+function glow(color: number, emissive: number) {
+  const m = new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: 1, roughness: 0.3 });
+  glowMats.push(m);
+  return m;
+}
+const lampGlass = glow(0xffd98a, 0xffb84d);
+const windowGlass = glow(0xffe6a8, 0xffc866);
+export function lantern(x: number, y: number, z: number) {
+  const g = new THREE.Group();
+  g.add(box(0.26, 0.05, 0.26, 0x2f3438, 0, 0.2, 0), box(0.26, 0.05, 0.26, 0x2f3438, 0, -0.2, 0), mesh(new THREE.BoxGeometry(0.2, 0.36, 0.2), lampGlass));
+  g.position.set(x, y, z);
+  return g;
+}
+export function lampPost(x: number, z: number, h = 2.8) {
+  const g = new THREE.Group();
+  g.add(cyl(0.06, 0.08, h, 0x3a2f26, 0, h / 2, 0, 8), box(0.5, 0.06, 0.06, 0x3a2f26, 0.22, h, 0), lantern(0.42, h - 0.28, 0));
+  g.position.set(x, 0, z);
+  return g;
+}
+
+// ---------- karakter (önü +Z'ye bakar) ----------
+export interface Character {
+  group: THREE.Group;
+  legL: THREE.Group; legR: THREE.Group; armL: THREE.Group; armR: THREE.Group;
+  hand: THREE.Object3D; torso: THREE.Mesh;
+  hat: THREE.MeshStandardMaterial; band: THREE.MeshStandardMaterial;
+}
+export function makeCharacter(c: { shirt: number; pants: number; skin: number; hat: number; band: number; apron?: boolean }): Character {
+  const group = new THREE.Group();
+  const cap = (r: number, l: number, color: number) => mesh(new THREE.CapsuleGeometry(r, l, 6, 12), std(color));
+  const limb = (r: number, l: number, color: number, x: number, y: number) => {
+    const g = new THREE.Group();
+    g.position.set(x, y, 0);
+    const m = cap(r, l, color);
+    m.position.y = -(l / 2 + r * 0.6);
+    g.add(m);
+    group.add(g);
+    return g;
+  };
+  const legL = limb(0.115, 0.36, c.pants, -0.15, 0.72);
+  const legR = limb(0.115, 0.36, c.pants, 0.15, 0.72);
+  for (const leg of [legL, legR]) {
+    const boot = ball(0.14, 0x3a2a1e, 0, -0.6, 0.05);
+    boot.scale.set(1, 0.75, 1.45);
+    leg.add(boot);
+  }
+  const torso = cap(0.27, 0.3, c.shirt);
+  torso.position.y = 1.02;
+  torso.scale.z = 0.82;
+  group.add(torso);
+  const belt = mesh(new THREE.TorusGeometry(0.265, 0.035, 8, 20).rotateX(Math.PI / 2), std(0x4a3320), 0, 0.8, 0);
+  belt.scale.z = 0.82;
+  group.add(belt);
+  if (c.apron) group.add(box(0.36, 0.5, 0.04, 0xf5efe0, 0, 0.95, 0.225));
+  const armL = limb(0.085, 0.36, c.shirt, -0.37, 1.27);
+  const armR = limb(0.085, 0.36, c.shirt, 0.37, 1.27);
+  armL.add(ball(0.095, c.skin, 0, -0.52, 0));
+  armR.add(ball(0.095, c.skin, 0, -0.52, 0));
+  const hand = new THREE.Object3D();
+  hand.position.set(0, -0.54, 0);
+  armR.add(hand);
+  const head = ball(0.3, c.skin, 0, 1.6, 0);
+  head.scale.set(1, 0.95, 0.95);
+  group.add(head);
+  for (const s of [-1, 1]) {
+    group.add(ball(0.042, 0x1d1d1f, s * 0.115, 1.63, 0.262), ball(0.014, 0xffffff, s * 0.105, 1.645, 0.297));
+    group.add(mesh(new THREE.SphereGeometry(0.05, 10, 8), std(0xf0988a, { transparent: true, opacity: 0.55 }), s * 0.19, 1.54, 0.21));
+  }
+  const smile = mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 14, Math.PI), std(0x6b3a2e), 0, 1.53, 0.275);
+  smile.rotation.z = Math.PI;
+  group.add(smile, ball(0.035, c.skin, 0, 1.585, 0.295));
+  const hat = new THREE.MeshStandardMaterial({ color: c.hat, roughness: 1 });
+  const band = new THREE.MeshStandardMaterial({ color: c.band, roughness: 0.8 });
+  const brim = mesh(new THREE.CylinderGeometry(0.52, 0.55, 0.035, 24), hat, 0, 1.8, 0);
+  brim.rotation.x = -0.06;
+  const crown = mesh(new THREE.SphereGeometry(0.29, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), hat, 0, 1.8, 0);
+  crown.scale.y = 0.8;
+  group.add(brim, crown, mesh(new THREE.CylinderGeometry(0.295, 0.3, 0.07, 22, 1, true), band, 0, 1.855, 0));
+  shadows(group, true, false);
+  return { group, legL, legR, armL, armR, hand, torso, hat, band };
+}
+
+const ROD_TIERS = [0x7a5533, 0xb9a24a, 0xe8eef2, 0x2a2d33, 0xaab4bd]; // söğüt, bambu, fiberglas, karbon, titanyum
+export const ROD_NAMES = ['Söğüt Dalı', 'Bambu Olta', 'Fiberglas Olta', 'Karbon Olta', 'Titanyum Olta'];
+export const KNIFE_NAMES = ['Çakı', 'Fileto Bıçağı', 'Satır', 'Usta Bıçağı', 'Kesim Testeresi'];
+export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; stick: THREE.MeshStandardMaterial; setTier: (lvl: number) => void } {
+  const rod = new THREE.Group();
+  const stick = new THREE.MeshStandardMaterial({ color: ROD_TIERS[0], roughness: 0.5, metalness: 0 });
+  rod.add(mesh(new THREE.CylinderGeometry(0.01, 0.03, 2.4, 8), stick, 0, 1.2, 0));
+  rod.add(mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.42, 10), std(0x2a2a2a), 0, 0.18, 0));
+  const reel = mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.06, 16), std(0xb9c2c8, { metalness: 0.85, roughness: 0.25 }), 0.06, 0.45, 0);
+  reel.rotation.z = Math.PI / 2;
+  rod.add(reel);
+  for (const y of [0.9, 1.5, 2.0]) rod.add(mesh(new THREE.TorusGeometry(0.022, 0.005, 5, 10), std(0xb9c2c8, { metalness: 0.8, roughness: 0.3 }), 0.025, y, 0));
+  const tip = new THREE.Object3D();
+  tip.position.y = 2.4;
+  rod.add(tip);
+  shadows(rod, true, false);
+  const setTier = (lvl: number) => {
+    const t = Math.min(4, Math.floor((lvl - 1) / 10));
+    stick.color.setHex(ROD_TIERS[t]);
+    stick.metalness = t >= 3 ? 0.7 : 0.05;
+    stick.roughness = t >= 2 ? 0.3 : 0.6;
+  };
+  return { rod, tip, stick, setTier };
+}
+
+// ---------- tekne ----------
+export function makeBoat(tier: number): THREE.Group {
+  const g = new THREE.Group();
+  const L = [0, 1.9, 2.4, 3.2, 4.2][tier] ?? 1.9, W = [0, 0.78, 0.95, 1.25, 1.6][tier] ?? 0.78;
+  const hullColor = [0, 0x9a5f38, 0x3f7fa8, 0xf2ead8, 0x2f5f7a][tier] ?? 0x9a5f38;
+  const hg = new THREE.SphereGeometry(1, 22, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+  const hull = mesh(hg, std(hullColor, { side: THREE.DoubleSide, roughness: 0.6 }));
+  hull.scale.set(W, 0.72, L);
+  const inner = mesh(hg, std(0x6a3f22, { side: THREE.BackSide }));
+  inner.scale.set(W * 0.93, 0.66, L * 0.97);
+  const rim = mesh(new THREE.TorusGeometry(1, 0.05, 8, 30).rotateX(Math.PI / 2), std(tier >= 3 ? 0xd9483b : 0xf2ead8));
+  rim.scale.set(W, 1, L);
+  const deck = mesh(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), std(0xc29863), 0, -0.2, 0);
+  deck.scale.set(W * 0.9, 1, L * 0.94);
+  g.add(hull, inner, rim, deck, box(W * 1.7, 0.06, 0.32, 0xc29863, 0, -0.1, -L * 0.45));
+  if (tier >= 2) {
+    g.add(cyl(0.05, 0.06, 2.6, 0x6a4527, 0, 1.1, L * 0.15, 8), lantern(0, 2.3, L * 0.15));
+  }
+  if (tier >= 3) {
+    g.add(box(W * 1.1, 1.1, L * 0.55, 0xf7f3ea, 0, 0.4, -L * 0.3), box(W * 1.25, 0.1, L * 0.62, 0xd9483b, 0, 1.0, -L * 0.3));
+    g.add(mesh(new THREE.BoxGeometry(W * 1.0, 0.4, 0.06), windowGlass, 0, 0.6, -L * 0.3 + L * 0.28));
+  }
+  if (tier >= 4) {
+    g.add(cyl(0.07, 0.08, 3.4, 0x2f3438, 0, 1.6, L * 0.45, 8), box(0.08, 0.08, 2.2, 0x2f3438, 0, 3.0, L * 0.45 + 0.9), cyl(0.3, 0.3, 0.5, 0x8b99a2, 0, 0.1, L * 0.6, 12, { metalness: 0.6, roughness: 0.4 }));
+  }
+  // motor
+  g.add(box(0.3, 0.5, 0.3, 0x2f3438, 0, 0.1, -L * 0.98), cyl(0.04, 0.04, 0.7, 0x8b99a2, 0, -0.35, -L * 1.02, 6));
+  return shadows(g, true, false) as THREE.Group;
+}
+
+// ---------- tezgâh, kasa, ray ----------
+export function makeBench(): THREE.Group {
+  const b = new THREE.Group();
+  b.add(box(2.4, 0.12, 1.2, 0xc99a63, 0, 0.96, 0), box(1.5, 0.04, 0.85, 0xb8935f, 0, 1.04, 0));
+  for (const [x, z] of [[-1.05, -0.5], [1.05, -0.5], [-1.05, 0.5], [1.05, 0.5]]) b.add(box(0.12, 0.9, 0.12, 0x7a5230, x, 0.45, z));
+  b.add(box(2.1, 0.08, 0.08, 0x7a5230, 0, 0.3, -0.5), cyl(0.26, 0.22, 0.45, 0x8b99a2, 1.5, 0.23, 0.1, 14, { metalness: 0.5, roughness: 0.4 }));
+  b.add(box(0.34, 0.02, 0.05, 0xdfe5e8, -0.95, 1.07, 0.3, { metalness: 0.9, roughness: 0.2 }), box(0.18, 0.04, 0.06, 0x4a3320, -0.7, 1.07, 0.3));
+  return shadows(b) as THREE.Group;
+}
+const CRATE_FISH = [0x7fb7d9, 0xd97f6a, 0xc9d27a, 0x9aa7d6];
+/** İçindeki balık miktarı fill (0–1) ile görünen kasa. */
+export function makeCrate(scale = 1): { group: THREE.Group; setFill: (f: number) => void } {
+  const g = new THREE.Group();
+  g.add(box(0.9, 0.08, 0.65, 0xa9743f, 0, 0.04, 0));
+  for (const s of [-1, 1]) g.add(box(0.9, 0.42, 0.05, 0xb98a55, 0, 0.25, s * 0.325), box(0.05, 0.42, 0.65, 0xb98a55, s * 0.45, 0.25, 0));
+  const fish: THREE.Mesh[] = [];
+  for (let i = 0; i < 9; i++) {
+    const f = ball(0.11, CRATE_FISH[i % 4], -0.26 + (i % 3) * 0.26, 0.14 + Math.floor(i / 3) * 0.13, (i % 2 ? 0.1 : -0.1), { roughness: 0.3 });
+    f.scale.set(1.9, 0.6, 0.8); f.rotation.y = 0.5 - i * 0.4;
+    fish.push(f); g.add(f);
+  }
+  g.scale.setScalar(scale);
+  shadows(g);
+  return { group: g, setFill: (f) => fish.forEach((m, i) => { m.visible = i < Math.ceil(f * 9); }) };
+}
+export function makeTrack(route: [number, number][]): THREE.Group {
+  const g = new THREE.Group();
+  const rail = std(0x8b99a2, { metalness: 0.8, roughness: 0.35 }), sleeper = std(0x6a4527);
+  for (let i = 0; i < route.length - 1; i++) {
+    const [ax, az] = route[i], [bx, bz] = route[i + 1];
+    const len = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az);
+    const seg = new THREE.Group();
+    seg.position.set((ax + bx) / 2, 0.02, (az + bz) / 2);
+    seg.rotation.y = ang;
+    for (const s of [-0.32, 0.32]) seg.add(mesh(new THREE.BoxGeometry(0.07, 0.08, len + 0.2), rail, s, 0.1, 0));
+    const n = Math.floor(len / 0.7);
+    const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.95, 0.07, 0.18), sleeper, n);
+    const d = new THREE.Object3D();
+    for (let k = 0; k < n; k++) { d.position.set(0, 0.03, -len / 2 + (k + 0.5) * (len / n)); d.updateMatrix(); inst.setMatrixAt(k, d.matrix); }
+    inst.receiveShadow = true;
+    seg.add(inst);
+    g.add(seg);
+  }
+  return g;
+}
+export function makeCart(): { group: THREE.Group; load: THREE.Object3D } {
+  const g = new THREE.Group();
+  g.add(box(0.95, 0.5, 1.3, 0x7a8a94, 0, 0.55, 0, { metalness: 0.5, roughness: 0.5 }), box(0.85, 0.06, 1.2, 0x4a5258, 0, 0.32, 0));
+  for (const [x, z] of [[-0.42, -0.42], [0.42, -0.42], [-0.42, 0.42], [0.42, 0.42]]) {
+    const w = mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.08, 12), std(0x2f3438), x, 0.19, z);
+    w.rotation.z = Math.PI / 2;
+    g.add(w);
+  }
+  const load = new THREE.Group();
+  for (let i = 0; i < 6; i++) {
+    const f = ball(0.13, CRATE_FISH[i % 4], -0.2 + (i % 2) * 0.4, 0.82 + Math.floor(i / 4) * 0.1, -0.35 + (i % 3) * 0.35, { roughness: 0.3 });
+    f.scale.set(1.8, 0.6, 0.8); f.rotation.y = i;
+    load.add(f);
+  }
+  g.add(load);
+  shadows(g, true, false);
+  return { group: g, load };
+}
+export function makeWheelbarrow(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(box(0.6, 0.3, 0.8, 0x9a6f40, 0, 0.5, 0.5), box(0.05, 0.05, 1.5, 0x6a4527, -0.28, 0.5, -0.1), box(0.05, 0.05, 1.5, 0x6a4527, 0.28, 0.5, -0.1));
+  const w = mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.08, 12), std(0x2f3438), 0, 0.2, 0.95);
+  w.rotation.z = Math.PI / 2;
+  g.add(w, ball(0.14, CRATE_FISH[0], 0, 0.72, 0.5, { roughness: 0.3 }), ball(0.13, CRATE_FISH[1], 0.12, 0.7, 0.3, { roughness: 0.3 }));
+  return shadows(g, true, false) as THREE.Group;
+}
+
+// ---------- binalar (önü +Z'ye bakar) ----------
+function roof(r: number, h: number, lo: number, hi: number, y: number) {
+  const m = mesh(gradientColors(new THREE.ConeGeometry(r, h, 4), lo, hi), roofMat, 0, y + h / 2, 0);
+  m.rotation.y = Math.PI / 4;
+  return m;
+}
+function house(o: { w: number; d: number; h: number; wall: number; lo: number; hi: number; chimney?: boolean; windows?: number; door?: number }) {
+  const g = new THREE.Group();
+  const { w, d, h } = o;
+  g.add(box(w + 0.3, 0.4, d + 0.3, 0x8d8a84, 0, 0.2, 0, { roughness: 1 }), box(w, h, d, o.wall, 0, 0.4 + h / 2, 0));
+  const r = roof(Math.max(w, d) * 0.92, Math.max(w, d) * 0.52, o.lo, o.hi, 0.4 + h);
+  r.scale.set(w >= d ? 1 : w / d, 1, d >= w ? 1 : d / w);
+  g.add(r);
+  if (o.chimney) g.add(box(0.5, 1.2, 0.5, 0x9a6b55, w * 0.26, h + 1.5, -d * 0.15), box(0.6, 0.12, 0.6, 0x7a5444, w * 0.26, h + 2.12, -d * 0.15));
+  const fz = d / 2;
+  g.add(box(0.95, 1.7, 0.08, 0x4a3320, 0, 1.25, fz + 0.01), box(0.8, 1.55, 0.1, o.door ?? 0x7a5230, 0, 1.22, fz + 0.02), ball(0.045, 0xffc93c, 0.28, 1.2, fz + 0.09, { metalness: 0.8, roughness: 0.3 }), box(1.2, 0.14, 0.5, 0x8d8a84, 0, 0.42, fz + 0.25));
+  const n = o.windows ?? 2;
+  for (let i = 0; i < n; i++) {
+    const wx = (i % 2 ? 1 : -1) * (w * 0.32) * (i < 2 ? 1 : 0.62), wy = i < 2 ? 1.75 : h - 0.3;
+    g.add(box(0.8, 0.8, 0.08, 0xf5efe0, wx, wy, fz), mesh(new THREE.BoxGeometry(0.64, 0.64, 0.1), windowGlass, wx, wy, fz + 0.01));
+    g.add(box(0.05, 0.64, 0.12, 0xf5efe0, wx, wy, fz + 0.01), box(0.64, 0.05, 0.12, 0xf5efe0, wx, wy, fz + 0.01));
+    if (i < 2) {
+      g.add(box(0.9, 0.16, 0.24, 0x7a5230, wx, 1.28, fz + 0.1));
+      for (let k = 0; k < 3; k++) g.add(ball(0.09, [0xff7a8a, 0xffe066, 0xffffff][k], wx - 0.25 + k * 0.25, 1.42, fz + 0.12, { flat: true }));
+    }
+  }
+  return g;
+}
+const banner = (color: number, x: number, y: number, z: number) => {
+  const g = new THREE.Group();
+  g.add(cyl(0.04, 0.04, 2.2, 0x6a4527, 0, 1.1, 0, 6), box(0.7, 0.9, 0.04, color, 0.38, 1.7, 0));
+  g.position.set(x, y, z);
+  return g;
+};
+const logPile = (x: number, z: number, n = 3) => {
+  const g = new THREE.Group();
+  for (let i = 0; i < n; i++) for (let k = 0; k < n - i; k++) {
+    const l = mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.4, 8), std(0x9a6f40), 0, 0.16 + i * 0.28, (k - (n - i - 1) / 2) * 0.33);
+    l.rotation.z = Math.PI / 2;
+    g.add(l);
+  }
+  g.position.set(x, 0, z);
+  return g;
+};
+
+export const KULUBE_WALLS = [0xf3e6cb, 0xe9dcc0, 0xf6ecd8, 0xead9c2, 0xf1e2d0];
+export const KULUBE_ROOFS: [number, number][] = [[0xa9412f, 0xd9694f], [0x2f6585, 0x4f93b5], [0x5d7c36, 0x8aad52], [0x8a5a35, 0xb98a55], [0x6a4f8a, 0x9a7fc0]];
+
+/** Arsa: henüz kurulmamış binanın yeri. */
+export function makePlot(name: string): THREE.Group {
+  const g = new THREE.Group();
+  for (const [x, z] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) g.add(cyl(0.06, 0.07, 0.7, 0x9a6f40, x, 0.35, z, 6));
+  g.add(cyl(0.06, 0.07, 1.5, 0x6a4527, 0, 0.75, 1.9, 6), box(1.3, 0.5, 0.06, 0xd9b27a, 0, 1.35, 1.92));
+  const l = makeLabel(name, 2.4, '#ffe9a8'); l.position.set(0, 2.3, 1.9);
+  g.add(l);
+  return shadows(g, true, false) as THREE.Group;
+}
+
+export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.Group {
+  const g = new THREE.Group();
+  const lv = Math.max(1, level);
+  switch (id) {
+    case 'kulube': {
+      const [lo, hi] = KULUBE_ROOFS[variant % 5];
+      g.add(house({ w: 3.2, d: 3, h: 2.1, wall: KULUBE_WALLS[variant % 5], lo, hi, chimney: variant % 2 === 0 }));
+      break;
+    }
+    case 'oltaAtolyesi': {
+      g.add(house({ w: 4.4, d: 3.6, h: 2.3 + lv * 0.35, wall: 0xe6eef2, lo: 0x2f6585, hi: 0x4f93b5, windows: lv >= 2 ? 4 : 2 }));
+      for (let i = 0; i < 2 + lv; i++) { const r = cyl(0.015, 0.03, 2.6, [0x7a5533, 0xb9a24a, 0xe8eef2, 0x2a2d33, 0xaab4bd][i % 5], -2.6 - (i % 3) * 0.16, 1.3, 1.2 + i * 0.18, 6); r.rotation.z = 0.22; g.add(r); }
+      g.add(box(1.2, 0.06, 0.5, 0x7a5230, -2.6, 0.5, 1.5), banner(0x2f7fb0, 2.5, 0, 2));
+      break;
+    }
+    case 'bicakci': {
+      g.add(house({ w: 4.2, d: 3.6, h: 2.2 + lv * 0.3, wall: 0x9aa0a6, lo: 0x2f3438, hi: 0x596268, chimney: true, door: 0x4a3320 }));
+      g.add(box(0.9, 0.5, 0.5, 0x2f3438, 2.9, 0.65, 1.6, { metalness: 0.7, roughness: 0.4 }), cyl(0.2, 0.28, 0.4, 0x4a3320, 2.9, 0.2, 1.6, 10));
+      g.add(mesh(new THREE.BoxGeometry(0.8, 0.5, 0.5), glow(0xff8a3a, 0xff5a1a), -2.6, 0.75, 1.3), box(1.1, 0.5, 0.8, 0x6f777c, -2.6, 0.25, 1.3), banner(0x8b99a2, 2.5, 0, 2.6));
+      break;
+    }
+    case 'lonca': {
+      g.add(house({ w: 6.2, d: 4.4, h: 3 + lv * 0.25, wall: 0xf1e3c6, lo: 0x8f2f25, hi: 0xc9553d, windows: 4, chimney: true }));
+      g.add(box(2.6, 0.2, 1, 0x8d8a84, 0, 0.5, 2.9), box(3, 0.2, 1.4, 0x8d8a84, 0, 0.3, 3.1));
+      for (let i = 0; i < Math.min(4, 1 + lv); i++) g.add(banner([0xd9483b, 0x2f7fb0, 0xf2c14e, 0x5d7c36][i], -3.4 + i * 2.2, 0, 3));
+      break;
+    }
+    case 'rayAtolyesi': {
+      g.add(box(5.4, 0.3, 4.2, 0x8d8a84, 0, 0.15, 0), box(5.2, 2.6, 0.2, 0x8a5c36, 0, 1.6, -2), box(0.2, 2.6, 4, 0x8a5c36, -2.6, 1.6, 0), box(0.2, 2.6, 4, 0x8a5c36, 2.6, 1.6, 0));
+      const r = mesh(gradientColors(new THREE.BoxGeometry(6, 0.25, 4.8), 0x4a5258, 0x7a8a94), roofMat, 0, 3.1, 0.1);
+      r.rotation.x = 0.12;
+      g.add(r);
+      for (let i = 0; i < 1 + lv; i++) { const w = mesh(new THREE.TorusGeometry(0.38, 0.07, 8, 16), std(0x2f3438, { metalness: 0.7, roughness: 0.4 }), -1.6 + i * 1.1, 0.75, -1.7); g.add(w); }
+      g.add(box(1.6, 0.9, 0.9, 0x6a4527, 1.2, 0.75, 0), box(0.07, 0.08, 3, 0x8b99a2, -1, 0.34, 1, { metalness: 0.8, roughness: 0.3 }), box(0.07, 0.08, 3, 0x8b99a2, -0.4, 0.34, 1, { metalness: 0.8, roughness: 0.3 }));
+      break;
+    }
+    case 'oduncuKampi': {
+      for (const [x, z] of [[-1.8, -1.2], [1.8, -1.2], [-1.8, 1.2], [1.8, 1.2]]) g.add(cyl(0.09, 0.1, 2.4, 0x6a4527, x, 1.2, z, 8));
+      const r = mesh(gradientColors(new THREE.BoxGeometry(4.4, 0.18, 3.2), 0x5d7c36, 0x8aad52), roofMat, 0, 2.5, 0);
+      r.rotation.x = -0.18;
+      g.add(r, cyl(0.4, 0.46, 0.5, 0x7a5533, 2.8, 0.25, 1.6, 10), box(0.06, 0.7, 0.06, 0x6a4527, 2.8, 0.85, 1.6), box(0.3, 0.2, 0.05, 0x8b99a2, 2.9, 1.15, 1.6, { metalness: 0.8, roughness: 0.3 }));
+      for (let i = 0; i < Math.min(5, lv + 1); i++) g.add(logPile(-1.2 + (i % 3) * 1.3, i < 3 ? 0 : -2.6, 3));
+      break;
+    }
+    case 'tasOcagi': {
+      const rnd = rng(31);
+      for (let i = 0; i < 5 + lv; i++) { const k = makeRock(0.9 + rnd() * 1.1, rnd); k.position.set(-3 + rnd() * 6, 0.5, -2.4 - rnd() * 1.4); g.add(k); }
+      g.add(cyl(0.1, 0.12, 3.2, 0x6a4527, -1.2, 1.6, 0.6, 8), cyl(0.1, 0.12, 3.2, 0x6a4527, 1.2, 1.6, 0.6, 8), box(2.9, 0.16, 0.16, 0x6a4527, 0, 3.1, 0.6), cyl(0.02, 0.02, 1.6, 0x2f3438, 0, 2.3, 0.6, 5), box(0.5, 0.4, 0.5, 0x8d969b, 0, 1.3, 0.6, { flat: true }));
+      for (let i = 0; i < 2 + lv; i++) g.add(box(0.5, 0.35, 0.5, 0xa9b1b5, 2.2 + (i % 2) * 0.55, 0.18 + Math.floor(i / 2) * 0.36, 1.6, { flat: true }));
+      if (lv >= 3) g.add(box(0.5, 0.3, 0.5, 0x5a4a44, -2.6, 0.15, 1.6, { metalness: 0.6, roughness: 0.5 }), box(0.5, 0.3, 0.5, 0x5a4a44, -2.6, 0.45, 1.6, { metalness: 0.6, roughness: 0.5 }));
+      break;
+    }
+    case 'tersane': {
+      g.add(house({ w: 3.6, d: 3, h: 2.4, wall: 0xdfe8ee, lo: 0x2f5f7a, hi: 0x4f8fb0 }).translateX(-3.4));
+      const ramp = box(3, 0.2, 6.5, 0xa9743f, 1.6, 0.12, 1.2);
+      ramp.rotation.x = 0.07;
+      g.add(ramp);
+      for (let i = 0; i < 5; i++) { const rib = mesh(new THREE.TorusGeometry(0.9, 0.06, 6, 12, Math.PI), std(0xc29863), 1.6, 0.75, -0.8 + i * 0.95); rib.rotation.z = Math.PI; g.add(rib); }
+      g.add(box(0.12, 0.12, 5, 0x8a5c36, 1.6, 0.3, 1.1), cyl(0.08, 0.1, 3.6, 0x6a4527, 3.6, 1.8, -1.2, 8), box(2.2, 0.1, 0.1, 0x6a4527, 2.6, 3.5, -1.2));
+      for (let i = 1; i < lv; i++) g.add(logPile(-0.6, 3.2 + i * 0.1 - 3 + i, 2));
+      break;
+    }
+    case 'denizFeneri': {
+      const rnd = rng(5);
+      for (let i = 0; i < 6; i++) { const k = makeRock(1.2 + rnd(), rnd); k.position.set(Math.cos(i) * 2.2, 0.2, Math.sin(i) * 2.2); g.add(k); }
+      const n = 3 + lv;
+      for (let i = 0; i < n; i++) g.add(cyl(1.3 - i * 0.09, 1.4 - i * 0.09, 1.7, i % 2 ? 0xd9483b : 0xf7f3ea, 0, 0.85 + i * 1.7, 0, 20));
+      const top = n * 1.7;
+      g.add(cyl(1.15, 1.15, 0.2, 0x2f3438, 0, top + 0.1, 0, 20), mesh(new THREE.CylinderGeometry(0.62, 0.62, 1, 14), glow(0xfff2b0, 0xffc94a), 0, top + 0.7, 0));
+      g.add(mesh(new THREE.ConeGeometry(1, 1, 20), std(0xd9483b), 0, top + 1.7, 0), ball(0.12, 0x2f3438, 0, top + 2.3, 0), box(0.7, 1.4, 0.1, 0x4a3320, 0, 0.7, 1.36));
+      break;
+    }
+    case 'muze': {
+      g.add(box(6.6, 0.5, 4.6, 0xe6e2d8, 0, 0.25, 0), box(5.6, 2.8, 3.6, 0xf2efe6, 0, 1.9, -0.2), box(6.6, 0.4, 4.6, 0xe6e2d8, 0, 3.5, 0));
+      for (let i = 0; i < 5; i++) g.add(cyl(0.22, 0.25, 2.8, 0xfaf8f2, -2.6 + i * 1.3, 1.9, 1.9, 12));
+      const ped = mesh(new THREE.CylinderGeometry(0.01, 3.6, 1.3, 3, 1), std(0xe6e2d8, { flat: true }), 0, 4.35, 0.6);
+      ped.rotation.set(0, Math.PI / 6, 0); ped.scale.z = 0.5;
+      g.add(ped, box(1.1, 2, 0.1, 0x4a3320, 0, 1.5, 1.62), box(3, 0.2, 1, 0xd8d4c8, 0, 0.1, 2.7));
+      break;
+    }
+    case 'pazar': {
+      const stalls = Math.min(3, 1 + Math.floor(lv / 3));
+      for (let s = 0; s < stalls; s++) {
+        const st = new THREE.Group();
+        st.add(box(3.2, 1, 1, 0xb98a55, 0, 0.5, 0), box(3.5, 0.1, 1.2, 0xe0bb84, 0, 1.05, 0));
+        for (const x of [-1.65, 1.65]) st.add(cyl(0.07, 0.08, 3, 0x6a4527, x, 1.5, 0.55, 8), cyl(0.07, 0.08, 3.4, 0x6a4527, x, 1.7, -1.25, 8));
+        for (let i = 0; i < 8; i++) {
+          const col = i % 2 ? 0xf7f3ea : [0xe2574c, 0x2f7fb0, 0x5d9c4a][s];
+          const a = box(0.435, 0.06, 2.2, col, -1.52 + i * 0.435, 3.16, -0.35);
+          a.rotation.x = -0.2;
+          const flap = mesh(new THREE.CircleGeometry(0.2175, 12, Math.PI, Math.PI), std(col, { side: THREE.DoubleSide }), -1.52 + i * 0.435, 2.95, 0.73);
+          st.add(a, flap);
+        }
+        const c1 = makeCrate(0.8), c2 = makeCrate(0.8);
+        c1.group.position.set(-0.8, 1.1, 0.05); c2.group.position.set(0.5, 1.1, 0.05);
+        st.add(c1.group, c2.group, lantern(1.5, 2.55, 0.5));
+        st.position.set((s - (stalls - 1) / 2) * 4.2, 0, 0);
+        g.add(st);
+      }
+      const coin = mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.07, 22), std(0xffc93c, { metalness: 0.9, roughness: 0.25, emissive: 0x7a5200, emissiveIntensity: 0.6 }), 0, 3.6, 0.6);
+      coin.rotation.x = Math.PI / 2;
+      g.add(coin, cyl(0.34, 0.3, 0.75, 0x8a5c36, -2.6, 0.38, 1.2, 14));
+      break;
+    }
+    case 'balikhane': {
+      // uzun çatı: tezgâhlar altında durur
+      const W = 20, D = 10.4, H = 3.1 + lv * 0.15;
+      for (const x of [-W / 2, -W / 4, 0, W / 4, W / 2]) for (const z of [-D / 2, D / 2]) g.add(cyl(0.12, 0.14, H, 0x6a4527, x, H / 2, z, 8));
+      g.add(box(W + 0.4, 0.14, 0.14, 0x6a4527, 0, H, -D / 2), box(W + 0.4, 0.14, 0.14, 0x6a4527, 0, H, D / 2));
+      for (const s of [-1, 1]) {
+        const r = mesh(gradientColors(new THREE.BoxGeometry(W + 1.6, 0.16, D / 2 + 1), 0xb08a4a, 0xe0bf74), roofMat, 0, H + 0.75, s * (D / 4 + 0.1));
+        r.rotation.x = s * 0.32;
+        g.add(r);
+      }
+      g.add(lantern(-W / 4, H - 0.4, 0), lantern(W / 4, H - 0.4, 0));
+      break;
+    }
+  }
+  return shadows(g) as THREE.Group;
+}

@@ -1,0 +1,148 @@
+// Bütün sesler WebAudio ile kodla üretilir; ses dosyası yok.
+// İlk tıklamada başlar (tarayıcılar kullanıcı hareketi olmadan ses açtırmaz).
+type Wave = OscillatorType;
+
+class GameAudio {
+  private ctx: AudioContext | null = null;
+  private master!: GainNode; private sfx!: GainNode; private music!: GainNode; private amb!: GainNode;
+  private seaGain!: GainNode; private windGain!: GainNode; private rainGain!: GainNode;
+  private noiseBuf!: AudioBuffer;
+  private vol = { master: 0.8, sfx: 0.9, music: 0.35 };
+  private musicTimer = 0; private step = 0; private nextGull = 4; private nextCricket = 1;
+  private last = new Map<string, number>();
+
+  /** Kullanıcı hareketinden çağrılmalı. */
+  start() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') void this.ctx.resume(); return; }
+    try {
+      const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AC();
+      this.ctx = ctx;
+      const g = (to: AudioNode, v = 1) => { const n = ctx.createGain(); n.gain.value = v; n.connect(to); return n; };
+      this.master = g(ctx.destination, this.vol.master);
+      this.sfx = g(this.master, this.vol.sfx);
+      this.music = g(this.master, this.vol.music);
+      this.amb = g(this.master, 0.5);
+      const len = ctx.sampleRate * 2;
+      this.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      this.seaGain = this.loopNoise(420, 'lowpass', 0);
+      this.windGain = this.loopNoise(900, 'bandpass', 0);
+      this.rainGain = this.loopNoise(5200, 'highpass', 0);
+      // dalga nefesi
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 0.13;
+      const lg = ctx.createGain(); lg.gain.value = 0.45;
+      const mod = g(this.amb, 0.6);
+      lfo.connect(lg); lg.connect(mod.gain); lfo.start();
+      this.seaGain.disconnect(); this.seaGain.connect(mod);
+    } catch { this.ctx = null; }
+  }
+  private loopNoise(freq: number, type: BiquadFilterType, vol: number) {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = 0.6;
+    const gain = ctx.createGain(); gain.gain.value = vol;
+    src.connect(f); f.connect(gain); gain.connect(this.amb); src.start();
+    return gain;
+  }
+  setVolumes(master: number, sfx: number, music: number) {
+    this.vol = { master, sfx, music };
+    if (!this.ctx) return;
+    this.master.gain.value = master; this.sfx.gain.value = sfx; this.music.gain.value = music;
+  }
+
+  private tone(freq: number, dur: number, type: Wave = 'sine', vol = 0.2, to?: number, delay = 0, out: AudioNode = this.sfx) {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime + delay;
+    const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (to) o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.02, dur * 0.2)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.03);
+  }
+  private noise(dur: number, vol: number, freq: number, type: BiquadFilterType = 'lowpass', to?: number, delay = 0) {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime + delay;
+    const src = ctx.createBufferSource(); src.buffer = this.noiseBuf; src.loopStart = Math.random();
+    const f = ctx.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = 0.9;
+    if (to) f.frequency.exponentialRampToValueAtTime(to, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(g); g.connect(this.sfx); src.start(t, Math.random()); src.stop(t + dur + 0.03);
+  }
+  private arp(notes: number[], gap: number, dur: number, type: Wave = 'triangle', vol = 0.16) {
+    notes.forEach((n, i) => this.tone(n, dur, type, vol, undefined, i * gap));
+  }
+
+  /** pitch: kombo gibi durumlarda sesi inceltir (1 = normal). */
+  play(name: string, pitch = 1) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime, prev = this.last.get(name) ?? 0;
+    if (now - prev < 0.03) return; // aynı sesi üst üste bindirme
+    this.last.set(name, now);
+    switch (name) {
+      case 'click': this.tone(700, 0.05, 'square', 0.05); break;
+      case 'pop': this.tone(420, 0.08, 'sine', 0.14, 760); break;
+      case 'error': this.tone(180, 0.16, 'sawtooth', 0.08, 120); break;
+      case 'cast': this.noise(0.32, 0.18, 500, 'bandpass', 2600); break;
+      case 'plop': this.tone(520, 0.14, 'sine', 0.2, 150); this.noise(0.18, 0.1, 1400, 'lowpass', 400); break;
+      case 'splash': this.noise(0.5, 0.22, 2200, 'lowpass', 500); this.tone(300, 0.2, 'sine', 0.1, 120); break;
+      case 'bite': this.tone(1320, 0.07, 'square', 0.1); this.tone(1760, 0.1, 'square', 0.1, undefined, 0.09); break;
+      case 'bigbite': this.arp([880, 1175, 1568], 0.07, 0.12, 'square', 0.1); break;
+      case 'tick': this.tone(900 * pitch, 0.03, 'square', 0.05); break;
+      case 'reel': this.tone(260 + Math.random() * 40, 0.03, 'sawtooth', 0.03); break;
+      case 'hit': this.tone(880, 0.09, 'triangle', 0.16, 1320); break;
+      case 'miss': this.tone(220, 0.18, 'sawtooth', 0.09, 110); break;
+      case 'catch': this.arp([523, 659, 784, 1047], 0.08, 0.22); break;
+      case 'goldcatch': this.arp([784, 988, 1175, 1568, 1976], 0.07, 0.3, 'triangle', 0.18); break;
+      case 'fail': this.arp([392, 330, 262], 0.11, 0.2, 'triangle', 0.12); break;
+      case 'scrape': this.noise(0.06, 0.16, 2600 * pitch, 'highpass'); this.tone(300 * pitch, 0.04, 'triangle', 0.06); break;
+      case 'slice': this.noise(0.14, 0.2, 4200, 'bandpass', 900); break;
+      case 'crit': this.arp([1568, 2093], 0.05, 0.16, 'square', 0.1); break;
+      case 'done': this.arp([659, 988], 0.07, 0.16, 'triangle', 0.15); break;
+      case 'chop': this.noise(0.09, 0.25, 500, 'lowpass'); this.tone(150, 0.1, 'sine', 0.2, 70); break;
+      case 'mine': this.noise(0.07, 0.2, 2200, 'bandpass'); this.tone(980, 0.12, 'triangle', 0.1, 700); break;
+      case 'coin': this.arp([1568, 2093], 0.06, 0.18, 'sine', 0.14); break;
+      case 'buy': this.arp([523, 784], 0.07, 0.14); break;
+      case 'upgrade': this.arp([523, 659, 880], 0.06, 0.16); break;
+      case 'build': this.noise(0.1, 0.2, 400, 'lowpass'); this.noise(0.1, 0.2, 400, 'lowpass', undefined, 0.14); this.arp([392, 523, 659], 0.08, 0.2, 'triangle', 0.14); break;
+      case 'hire': this.arp([440, 554, 659], 0.07, 0.16); break;
+      case 'fanfare': this.arp([523, 659, 784, 1047, 1319], 0.09, 0.32, 'triangle', 0.16); break;
+      case 'step': this.noise(0.05, 0.035, 380 + Math.random() * 200, 'lowpass'); break;
+      case 'wood': this.tone(210 + Math.random() * 40, 0.05, 'triangle', 0.05, 120); break;
+      case 'horn': this.tone(147, 0.7, 'sawtooth', 0.1); this.tone(110, 0.7, 'sawtooth', 0.08); break;
+      case 'thunder': this.noise(1.8, 0.4, 160, 'lowpass', 50); break;
+      case 'gull': this.tone(1500, 0.18, 'sine', 0.05, 1050); this.tone(1700, 0.22, 'sine', 0.05, 1000, 0.22); break;
+      case 'cricket': for (let i = 0; i < 4; i++) this.tone(4300, 0.03, 'square', 0.012, undefined, i * 0.055); break;
+    }
+  }
+
+  /** Her karede: ortam seslerini ve müziği günceller. shore 0–1 (denize yakınlık), night 0–1, storm 0–1. */
+  update(dt: number, shore: number, night: number, storm: number) {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    const t = ctx.currentTime;
+    this.seaGain.gain.setTargetAtTime(0.1 + shore * 0.5 + storm * 0.4, t, 0.5);
+    this.windGain.gain.setTargetAtTime(0.03 + storm * 0.25, t, 0.8);
+    this.rainGain.gain.setTargetAtTime(storm * 0.2, t, 0.6);
+    this.nextGull -= dt;
+    if (this.nextGull <= 0) { this.nextGull = 6 + Math.random() * 14; if (night < 0.5 && shore > 0.3) this.play('gull'); }
+    this.nextCricket -= dt;
+    if (this.nextCricket <= 0) { this.nextCricket = 0.7 + Math.random() * 1.6; if (night > 0.6 && storm < 0.3) this.play('cricket'); }
+    // müzik: yavaş pentatonik, gece daha seyrek ve pes
+    this.musicTimer -= dt;
+    if (this.musicTimer <= 0) {
+      this.musicTimer = 0.62;
+      const scale = [196, 220, 261.6, 293.7, 329.6, 392, 440, 523.3];
+      const s = this.step++;
+      if (s % 16 === 0) for (const n of [[98, 196, 293.7], [110, 220, 329.6], [130.8, 261.6, 392], [98, 246.9, 293.7]][(s / 16) % 4 | 0]) this.tone(n, 5.5, 'sine', 0.05, undefined, 0, this.music);
+      if (Math.random() < (night > 0.5 ? 0.3 : 0.55)) {
+        const n = scale[Math.floor(Math.random() * scale.length)] * (night > 0.5 ? 1 : 2);
+        this.tone(n, 1.6, 'triangle', 0.07, undefined, 0, this.music);
+      }
+    }
+  }
+}
+
+export const audio = new GameAudio();
