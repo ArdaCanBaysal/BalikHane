@@ -32,20 +32,22 @@ export function makeFish(level: number, z: number, cleaned = false): THREE.Group
   const belly = new THREE.Color().setHSL(hue, gold ? 0.9 : 0.25, gold ? 0.8 : 0.9);
   const g = new THREE.Group();
 
-  // gövde: kuyruğa doğru incelen, pürüzsüz küre
-  const geo = new THREE.SphereGeometry(0.5, 28, 18);
+  // gövde: kuyruğa doğru incelen, burun ve solungaç hatlı küre
+  const geo = new THREE.SphereGeometry(0.5, 30, 20);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const ny = new Float32Array(pos.count);
   const pat = new Float32Array(pos.count); // desen: 1 = koyu leke/çizgi
   const kind = level % 3;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const f = x < 0 ? 1 - 0.72 * Math.pow(-x / 0.5, 1.4) : 1 - 0.3 * Math.pow(x / 0.5, 2);
+    const f = x < 0 ? 1 - 0.78 * Math.pow(-x / 0.5, 1.32) : 1 - 0.36 * Math.pow(x / 0.5, 1.85);
+    const gill = !ceph && x > 0.14 && x < 0.24 ? 1.05 : 1;
     ny[i] = y * 2;
     if (kind === 1) pat[i] = y > 0.02 && Math.sin(x * 34) > 0.35 ? 1 : 0;
     else if (kind === 2) pat[i] = y > -0.05 && Math.sin(x * 47 + z * 9) * Math.sin(y * 53 + x * 11) > 0.45 ? 1 : 0;
     const wave = def.shape === 'yilan' ? Math.sin(x * 9) * 0.05 : 0;
-    pos.setXYZ(i, x * (ceph ? 0.55 : 0.8) + (ceph ? 0.2 : 0.08), y * (ceph ? 1 - 0.3 * Math.pow(Math.abs(x) / 0.5, 2) : f) * sh.h * 2, z * (ceph ? 1 - 0.3 * Math.pow(Math.abs(x) / 0.5, 2) : f) * sh.t * 2 + wave);
+    const cf = ceph ? 1 - 0.28 * Math.pow(Math.abs(x) / 0.5, 2) : f;
+    pos.setXYZ(i, x * (ceph ? 0.55 : 0.82) + (ceph ? 0.2 : 0.08), y * cf * sh.h * 2 * gill, z * cf * sh.t * 2 * gill + wave);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3));
   geo.computeVertexNormals();
@@ -67,26 +69,41 @@ export function makeFish(level: number, z: number, cleaned = false): THREE.Group
     g.add(m);
   };
   if (ceph) {
-    // kollar: gövdenin arkasından sarkan sekiz kol
+    // kollar: gövdenin arkasından sarkan sekiz kol ve manto yakası
     const armMat = new THREE.MeshStandardMaterial({ color: finCol, roughness: 0.4 });
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(sh.t * 0.88, 0.024, 6, 16), armMat);
+    collar.rotation.y = Math.PI / 2;
+    collar.scale.set(1, sh.h / Math.max(0.01, sh.t), 1);
+    collar.position.set(-0.02, 0, 0);
+    g.add(collar);
     for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2, len = def.shape === 'kalamar' ? 0.42 : 0.36;
-      const arm = new THREE.Mesh(new THREE.ConeGeometry(0.035, len, 6), armMat);
-      arm.position.set(-0.08 - len / 2, Math.cos(a) * sh.h * 0.5, Math.sin(a) * sh.t * 0.6);
-      arm.rotation.z = Math.PI / 2 + Math.cos(a) * 0.35;
-      arm.rotation.y = Math.sin(a) * 0.35;
+      const a = (i / 8) * Math.PI * 2, len = def.shape === 'kalamar' ? 0.44 : 0.38;
+      const arm = new THREE.Mesh(new THREE.ConeGeometry(0.038, len, 7), armMat);
+      arm.position.set(-0.08 - len / 2, Math.cos(a) * sh.h * 0.52, Math.sin(a) * sh.t * 0.62);
+      arm.rotation.z = Math.PI / 2 + Math.cos(a) * 0.38;
+      arm.rotation.y = Math.sin(a) * 0.38;
       g.add(arm);
     }
-    if (def.shape === 'kalamar') { fin([[0, 0], [0.16, 0.16], [0.2, 0]], 0.3, sh.h * 0.5); fin([[0, 0], [0.16, -0.16], [0.2, 0]], 0.3, -sh.h * 0.5); }
+    if (def.shape === 'kalamar') { fin([[0, 0], [0.16, 0.16], [0.22, 0.04], [0.2, 0]], 0.3, sh.h * 0.5); fin([[0, 0], [0.16, -0.16], [0.22, -0.04], [0.2, 0]], 0.3, -sh.h * 0.5); }
   } else {
-    const th = sh.h * 1.25, tl = sh.tail;
-    fin([[0.04, 0], [-tl * 0.55, th * 0.55], [-tl, th], [-tl * 0.72, 0], [-tl, -th], [-tl * 0.55, -th * 0.55]], -0.31, 0); // çatal kuyruk
-    const big = BIG_FIN.has(def.id);
-    const dh = sh.h * (big ? 1.9 : 0.75) + 0.05;
-    fin([[-0.2, 0], [-0.14, dh * 0.8], [0.0, dh], [0.1, dh * 0.55], [0.24, 0]], 0.02, sh.h * 0.86); // sırt
-    fin([[-0.12, 0], [-0.1, -sh.h * 0.45], [0.02, -sh.h * 0.3], [0.08, 0]], -0.08, -sh.h * 0.8); // karın
-    fin([[0, 0], [-0.16, 0.05], [-0.13, -0.09]], 0.16, -sh.h * 0.2, sh.t * 0.86, 0.5);
-    fin([[0, 0], [-0.16, 0.05], [-0.13, -0.09]], 0.16, -sh.h * 0.2, -sh.t * 0.86, -0.5);
+    const th = sh.h * 1.3, tl = sh.tail;
+    fin([[0.05, 0], [-tl * 0.55, th * 0.58], [-tl, th], [-tl * 0.68, 0], [-tl, -th], [-tl * 0.55, -th * 0.58]], -0.32, 0); // çatal kuyruk
+    const big = BIG_FIN.has(def.id) || def.boss;
+    const dh = sh.h * (big ? 1.95 : 0.8) + 0.05;
+    fin([[-0.2, 0], [-0.15, dh * 0.82], [0.0, dh], [0.11, dh * 0.55], [0.24, 0]], 0.02, sh.h * 0.86); // sırt
+    fin([[-0.14, 0], [-0.11, -sh.h * 0.48], [0.02, -sh.h * 0.32], [0.09, 0]], -0.08, -sh.h * 0.8); // karın
+    fin([[-0.08, 0], [-0.12, -sh.h * 0.35], [-0.02, -sh.h * 0.25], [0.03, 0]], -0.2, -sh.h * 0.55); // anüs yüzgeci
+    fin([[0, 0], [-0.17, 0.06], [-0.14, -0.09]], 0.16, -sh.h * 0.2, sh.t * 0.88, 0.5);
+    fin([[0, 0], [-0.17, 0.06], [-0.14, -0.09]], 0.16, -sh.h * 0.2, -sh.t * 0.88, -0.5);
+    // solungaç kapağı çizgisi
+    const gillMat = new THREE.MeshStandardMaterial({ color: back.clone().multiplyScalar(0.65), roughness: 0.4 });
+    for (const s of [1, -1]) {
+      const gArc = new THREE.Mesh(new THREE.TorusGeometry(sh.h * 0.55, 0.008, 5, 10, Math.PI * 0.7), gillMat);
+      gArc.position.set(0.22, -sh.h * 0.05, s * sh.t * 0.82);
+      gArc.rotation.y = s * 0.25;
+      gArc.rotation.z = -Math.PI * 0.35;
+      g.add(gArc);
+    }
   }
   if (BILL.has(def.id)) {
     const bill = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.36, 8), new THREE.MeshStandardMaterial({ color: back, roughness: 0.4 }));

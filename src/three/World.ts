@@ -876,7 +876,7 @@ export class World {
 
     const p = this.player, fp = this.viewBlend >= 0.75;
     if (g.meta.hat !== this.hatId) { this.hatId = g.meta.hat; const h = hatDef(g.meta.hat); p.hat.color.setHex(h.color); p.band.color.setHex(h.band); }
-    p.group.visible = !fp && ui.mode !== 'cleaning';
+    p.group.visible = this.viewBlend < 0.5 && ui.mode !== 'cleaning';
     p.group.position.copy(this.pos);
     let d = (fp ? this.smoothYaw : ui.mode === 'boat' ? this.boatYaw : this.facing) - p.group.rotation.y;
     d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -885,6 +885,7 @@ export class World {
     const sw = Math.sin(this.walkT) * 0.75 * moveAmp;
     p.legL.rotation.x = sw; p.legR.rotation.x = -sw;
     p.torso.rotation.x = moving ? 0.08 * moveAmp : Math.sin(this.t * 1.6) * 0.015;
+    p.head.rotation.x = moving ? Math.sin(this.walkT * 2) * 0.03 * moveAmp : Math.sin(this.t * 1.6) * 0.02;
     p.group.position.y += moving ? Math.abs(Math.sin(this.walkT)) * 0.05 * moveAmp : 0;
     this.swing = Math.max(0, this.swing - dt * 3.5);
     const fishing = ui.mode === 'fishing' && this.phase !== 'caught' && this.phase !== 'idle';
@@ -919,6 +920,7 @@ export class World {
     for (const list of [this.scenery.obstacles, this.village.obstacles]) {
       for (const o of list) {
         const r = o.r + 0.32;
+        const maxH = o.r >= 2.2 ? 9.5 : 5.5;
         const ox = target.x - o.x, oz = target.z - o.z;
         const c = ox * ox + oz * oz - r * r;
         const b = ox * dx + oz * dz;
@@ -928,9 +930,11 @@ export class World {
             const tHit = (-b - Math.sqrt(disc)) / lenSq;
             if (tHit >= 0 && tHit < bestT) {
               const yHit = lerp(target.y, eye.y, tHit);
-              if (yHit < 5.5) bestT = Math.max(minT, tHit);
+              if (yHit < maxH) bestT = Math.max(minT, tHit);
             }
           }
+        } else if (c <= 0 && Math.hypot(eye.x - o.x, eye.z - o.z) < r && eye.y < maxH) {
+          bestT = Math.min(bestT, minT);
         }
       }
     }
@@ -959,14 +963,18 @@ export class World {
     else this.camDist = lerp(this.camDist, clippedDist, 1 - Math.exp(-7 * dt));
 
     const tpEye = target.clone().addScaledVector(fwd, -this.camDist);
-    tpEye.y = Math.max(tpEye.y, Math.max(groundH(tpEye.x, tpEye.z), WATER_Y) + 0.5);
+    const tpFloor = pierAt(tpEye.x, tpEye.z, 0.2) ? PIER_Y : Math.max(groundH(tpEye.x, tpEye.z), WATER_Y);
+    tpEye.y = Math.max(tpEye.y, tpFloor + 0.5);
     const tpLook = target;
 
     this.viewBlend = clamp(this.viewBlend + (ui.view === 'fp' ? dt : -dt) * 3.5, 0, 1);
     const vk = this.viewBlend * this.viewBlend * (3 - 2 * this.viewBlend);
     const eye = tpEye.lerp(fpEye, vk);
     const look = tpLook.lerp(fpLook, vk);
-    if (vk > 0 && vk < 1) eye.y = Math.max(eye.y, Math.max(groundH(eye.x, eye.z), WATER_Y) + 0.5);
+    if (vk > 0 && vk < 1) {
+      const eyeFloor = pierAt(eye.x, eye.z, 0.2) ? PIER_Y : Math.max(groundH(eye.x, eye.z), WATER_Y);
+      eye.y = Math.max(eye.y, eyeFloor + 0.5);
+    }
 
     this.camBlend = clamp(this.camBlend + (ui.mode === 'cleaning' ? dt : -dt) * 2.5, 0, 1);
     if (this.camBlend > 0 && this.bench >= 0) {

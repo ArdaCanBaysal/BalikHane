@@ -5,7 +5,7 @@ import { BUILDINGS, type BuildingId } from '../data/balance';
 import { villageLevel, cleanerCps } from '../game/logic';
 import type { Game } from '../game/state';
 import { BENCHES, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_RAIL, PIERS, PIER_Y, PORTER_ROUTE, RAIL_ROUTES, SLOTS, SORTER_SLOT, SPOT, WATER_Y, type Route } from './layout';
-import { makeBench, makeBoat, makeBuilding, makeCart, makeCharacter, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, shadows, type Character } from './models';
+import { makeBench, makeBoat, makeBuilding, makeCart, makeCharacter, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, shadows, type Character, type HatStyle, type PackStyle } from './models';
 import type { Obstacle } from './scenery';
 
 function disposeTree(o: THREE.Object3D) {
@@ -28,12 +28,15 @@ function routeAt(r: Route, d: number) {
   return { x: r[0][0], z: r[0][1], ang: 0 };
 }
 
-const NPC_LOOK = {
-  fisher: { shirt: 0x3f8fa8, pants: 0x3a4a5a, skin: 0xe9bb90, hat: 0xd9c27a, band: 0x2f6585 },
-  cleaner: { shirt: 0xf2efe6, pants: 0x4a5258, skin: 0xf0c49c, hat: 0xf7f3ea, band: 0x8b99a2, apron: true },
-  porter: { shirt: 0x9a6f40, pants: 0x4a3a2a, skin: 0xd9a678, hat: 0x7a5533, band: 0x4a3320 },
-  seller: { shirt: 0xc75b43, pants: 0x4a3a2a, skin: 0xe3b184, hat: 0xd9c27a, band: 0x3f7f5f, apron: true },
-  worker: { shirt: 0x5d9c4a, pants: 0x4a4a3a, skin: 0xe0b088, hat: 0xb98a55, band: 0x2f3438 },
+const NPC_LOOK: Record<'fisher' | 'cleaner' | 'porter' | 'seller' | 'worker', {
+  shirt: number; pants: number; skin: number; hat: number; band: number;
+  apron?: boolean; hatStyle: HatStyle; pack: PackStyle;
+}> = {
+  fisher: { shirt: 0x3f8fa8, pants: 0x3a4a5a, skin: 0xe9bb90, hat: 0xd9c27a, band: 0x2f6585, hatStyle: 'brim', pack: 'creel' },
+  cleaner: { shirt: 0xf2efe6, pants: 0x4a5258, skin: 0xf0c49c, hat: 0xf7f3ea, band: 0x8b99a2, apron: true, hatStyle: 'cap', pack: 'pouch' },
+  porter: { shirt: 0x9a6f40, pants: 0x4a3a2a, skin: 0xd9a678, hat: 0x7a5533, band: 0xd9483b, hatStyle: 'beanie', pack: 'yoke' },
+  seller: { shirt: 0xc75b43, pants: 0x4a3a2a, skin: 0xe3b184, hat: 0xd9c27a, band: 0x3f7f5f, apron: true, hatStyle: 'merchant', pack: 'pouch' },
+  worker: { shirt: 0x5d9c4a, pants: 0x4a4a3a, skin: 0xe0b088, hat: 0xe2b85a, band: 0x2f3438, hatStyle: 'helmet', pack: 'belt' },
 };
 
 interface Npc { c: Character; kind: keyof typeof NPC_LOOK; ph: number; extra?: THREE.Object3D }
@@ -184,7 +187,11 @@ export class Village {
       });
       for (let i = 0; i < shownC; i++) {
         const b = BENCHES[g.benches - 1 - i];
-        this.cleaners.push({ npc: add('cleaner', b.x, b.z - 1.15, 0) });
+        const npc = add('cleaner', b.x, b.z - 1.15, 0);
+        const knife = makeKnife();
+        knife.rotation.x = Math.PI / 2;
+        npc.c.hand.add(knife);
+        this.cleaners.push({ npc });
       }
       for (let i = 0; i < shownP; i++) {
         const npc = add('porter', 0, 0, 0);
@@ -194,8 +201,20 @@ export class Village {
       }
       const ps = SLOTS.pazar;
       for (let i = 0; i < shownS; i++) this.sellers.push({ npc: add('seller', ps.x + 1.2, ps.z + (i - (shownS - 1) / 2) * 4.2, -Math.PI / 2) });
-      for (let i = 0; i < shownW[0]; i++) this.workers.push({ npc: add('worker', SPOT.koru.x + 3 + i * 1.6, SPOT.koru.z - 6.5 + i * 0.8, 2.6) });
-      for (let i = 0; i < shownW[1]; i++) this.workers.push({ npc: add('worker', SPOT.taslik.x - 5.5 + i * 1.4, SPOT.taslik.z + 5 - i * 0.6, 0.9) });
+      for (let i = 0; i < shownW[0]; i++) {
+        const npc = add('worker', SPOT.koru.x + 3 + i * 1.6, SPOT.koru.z - 6.5 + i * 0.8, 2.6);
+        const axe = makeWorkTool('axe');
+        axe.rotation.x = Math.PI / 2;
+        npc.c.hand.add(axe);
+        this.workers.push({ npc });
+      }
+      for (let i = 0; i < shownW[1]; i++) {
+        const npc = add('worker', SPOT.taslik.x - 5.5 + i * 1.4, SPOT.taslik.z + 5 - i * 0.6, 0.9);
+        const pick = makeWorkTool('pick');
+        pick.rotation.x = Math.PI / 2;
+        npc.c.hand.add(pick);
+        this.workers.push({ npc });
+      }
     }
     // açık denizdeki balıkçı tekneleri
     const nb = Math.min(3, g.boat.npcBoats, f.assign[3] + f.assign[4]);
@@ -210,25 +229,36 @@ export class Village {
 
   update(dt: number, t: number, flow: number[]) {
     for (const f of this.fishers) {
-      const k = Math.sin(t * 0.7 * this.fisherSpeed + f.npc.ph);
-      f.npc.c.armR.rotation.x = -1.05 + (k > 0.92 ? -0.5 : 0) + Math.sin(t * 2 * this.fisherSpeed + f.npc.ph) * 0.03;
-      f.npc.c.armL.rotation.x = -0.8;
-      f.npc.c.torso.rotation.x = k > 0.92 ? -0.1 : 0;
+      const cyc = (t * 0.45 * this.fisherSpeed + f.npc.ph) % 3.2;
+      const cast = cyc < 0.4 ? Math.sin((cyc / 0.4) * Math.PI) : 0;
+      const tug = cyc > 2.4 ? Math.sin((cyc - 2.4) * 10) * 0.28 : 0;
+      f.npc.c.armR.rotation.x = -1.05 - cast * 0.85 + tug + Math.sin(t * 2 * this.fisherSpeed + f.npc.ph) * 0.04;
+      f.npc.c.armL.rotation.x = -0.82 - cast * 0.35 + tug * 0.5;
+      f.npc.c.torso.rotation.x = cast * -0.14 + (cyc > 2.4 ? -0.08 : 0.03);
+      f.npc.c.head.rotation.x = tug * 0.25 + Math.sin(t * 1.6 + f.npc.ph) * 0.04;
     }
     for (const c of this.cleaners) {
-      const sw = Math.sin(t * Math.min(18, 4 + this.cps * 2.2) + c.npc.ph);
-      c.npc.c.armR.rotation.x = -0.9 + sw * 0.35;
-      c.npc.c.armL.rotation.x = -0.75;
+      const rate = Math.min(18, 4 + this.cps * 2.2);
+      const sw = Math.sin(t * rate + c.npc.ph);
+      c.npc.c.armR.rotation.x = -1.05 + sw * 0.48;
+      c.npc.c.armR.rotation.z = -0.12 + Math.cos(t * rate + c.npc.ph) * 0.14;
+      c.npc.c.armL.rotation.x = -0.85 + Math.sin(t * rate * 0.5 + c.npc.ph) * 0.08;
+      c.npc.c.torso.rotation.x = 0.12 + sw * 0.04;
+      c.npc.c.head.rotation.x = 0.18 + Math.abs(sw) * 0.05;
     }
     for (const s of this.sellers) {
-      const sw = Math.sin(t * 3.5 * this.sellerSpeed + s.npc.ph) * 0.25;
-      s.npc.c.armR.rotation.x = -0.9 + sw;
-      s.npc.c.armL.rotation.x = -0.75 - sw;
+      const sw = Math.sin(t * 3.5 * this.sellerSpeed + s.npc.ph) * 0.32;
+      s.npc.c.armR.rotation.x = -0.95 + sw;
+      s.npc.c.armL.rotation.x = -0.8 - sw;
+      s.npc.c.head.rotation.y = Math.sin(t * 1.4 * this.sellerSpeed + s.npc.ph) * 0.18;
     }
     for (const w of this.workers) {
       const sw = Math.sin(t * 3.2 * this.workerSpeed + w.npc.ph);
-      w.npc.c.armR.rotation.x = -1.3 + sw * 0.9; w.npc.c.armL.rotation.x = -1.2 + sw * 0.8;
-      w.npc.c.torso.rotation.x = sw * 0.12 + 0.1;
+      w.npc.c.armR.rotation.x = -1.3 + sw * 0.9;
+      w.npc.c.armL.rotation.x = -1.2 + sw * 0.85;
+      w.npc.c.torso.rotation.x = sw * 0.14 + 0.12;
+      w.npc.c.legL.rotation.x = -0.12;
+      w.npc.c.legR.rotation.x = 0.12;
     }
     const pl = routeLen(PORTER_ROUTE);
     const busy = flow[1] > 0.2 || flow[3] > 0.2;
@@ -236,12 +266,17 @@ export class Village {
       if (busy) p.ph = (p.ph + (dt * 2.6 * this.porterSpeed) / pl) % 1;
       const a = routeAt(PORTER_ROUTE, p.ph * pl);
       const g = p.npc.c.group;
-      g.position.set(a.x + Math.sin(p.npc.ph) * 0.5, 0, a.z + Math.cos(p.npc.ph) * 0.3);
+      const stride = t * 8 * Math.min(2.2, Math.max(1, this.porterSpeed)) + p.npc.ph;
+      const bob = busy ? Math.abs(Math.sin(stride)) * 0.05 : 0;
+      g.position.set(a.x + Math.sin(p.npc.ph) * 0.5, bob, a.z + Math.cos(p.npc.ph) * 0.3);
       let d = a.ang - g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
       g.rotation.y += d * Math.min(1, dt * 8);
-      const sw = busy ? Math.sin(t * 8 + p.npc.ph) * 0.6 : 0;
+      const sw = busy ? Math.sin(stride) * 0.65 : 0;
       p.npc.c.legL.rotation.x = sw; p.npc.c.legR.rotation.x = -sw;
-      p.npc.c.armL.rotation.x = -0.9; p.npc.c.armR.rotation.x = -0.9;
+      p.npc.c.torso.rotation.x = busy ? 0.1 : Math.sin(t * 1.8 + p.npc.ph) * 0.02;
+      p.npc.c.armL.rotation.x = -0.92 + (busy ? Math.sin(stride) * 0.08 : 0);
+      p.npc.c.armR.rotation.x = -0.92 - (busy ? Math.sin(stride) * 0.08 : 0);
+      if (p.npc.extra) p.npc.extra.position.y = (p.npc.extra instanceof THREE.Mesh ? 1.05 : 0) + (busy ? Math.sin(stride * 2) * 0.02 : 0);
     }
     for (const c of this.carts) {
       c.ph = (c.ph + (dt * 5 * this.railSpeed) / (c.len * 2)) % 1;

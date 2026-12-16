@@ -129,13 +129,18 @@ export function lampPost(x: number, z: number, h = 2.8) {
 }
 
 // ---------- karakter (önü +Z'ye bakar) ----------
+export type HatStyle = 'brim' | 'cap' | 'beanie' | 'merchant' | 'helmet';
+export type PackStyle = 'creel' | 'yoke' | 'pouch' | 'belt';
 export interface Character {
   group: THREE.Group;
   legL: THREE.Group; legR: THREE.Group; armL: THREE.Group; armR: THREE.Group;
-  hand: THREE.Object3D; torso: THREE.Mesh;
+  hand: THREE.Object3D; handL: THREE.Object3D; head: THREE.Group; torso: THREE.Mesh;
   hat: THREE.MeshStandardMaterial; band: THREE.MeshStandardMaterial;
 }
-export function makeCharacter(c: { shirt: number; pants: number; skin: number; hat: number; band: number; apron?: boolean }): Character {
+export function makeCharacter(c: {
+  shirt: number; pants: number; skin: number; hat: number; band: number;
+  apron?: boolean; hatStyle?: HatStyle; pack?: PackStyle;
+}): Character {
   const group = new THREE.Group();
   const cap = (r: number, l: number, color: number) => mesh(new THREE.CapsuleGeometry(r, l, 6, 12), std(color));
   const limb = (r: number, l: number, color: number, x: number, y: number) => {
@@ -161,33 +166,110 @@ export function makeCharacter(c: { shirt: number; pants: number; skin: number; h
   const belt = mesh(new THREE.TorusGeometry(0.265, 0.035, 8, 20).rotateX(Math.PI / 2), std(0x4a3320), 0, 0.8, 0);
   belt.scale.z = 0.82;
   group.add(belt);
-  if (c.apron) group.add(box(0.36, 0.5, 0.04, 0xf5efe0, 0, 0.95, 0.225));
+  if (c.apron) {
+    group.add(box(0.36, 0.5, 0.04, 0xf5efe0, 0, 0.95, 0.225));
+    group.add(box(0.06, 0.28, 0.03, 0xf5efe0, -0.13, 1.24, 0.22), box(0.06, 0.28, 0.03, 0xf5efe0, 0.13, 1.24, 0.22));
+  }
+  if (c.pack === 'creel') {
+    const creel = box(0.26, 0.3, 0.2, 0xb98a55, -0.22, 0.9, -0.22, { map: getTexture('pier', 1, 1) });
+    creel.rotation.y = 0.35;
+    group.add(creel, box(0.05, 0.36, 0.42, 0x4a3320, -0.18, 1.12, -0.02));
+  } else if (c.pack === 'yoke') {
+    for (const s of [-1, 1]) group.add(box(0.08, 0.42, 0.36, 0x5c3e24, s * 0.18, 1.16, 0));
+    group.add(box(0.42, 0.08, 0.14, 0x5c3e24, 0, 1.32, -0.18));
+  } else if (c.pack === 'pouch') {
+    const sash = box(0.1, 0.52, 0.44, c.band, 0.14, 1.08, 0.01);
+    sash.rotation.z = 0.45;
+    group.add(sash, ball(0.09, 0xf2c14e, 0.28, 0.78, 0.06, { metalness: 0.5, roughness: 0.4 }));
+  } else if (c.pack === 'belt') {
+    const roll = cyl(0.1, 0.1, 0.38, 0x9a6f40, 0, 1.34, -0.26, 8);
+    roll.rotation.z = Math.PI / 2;
+    group.add(box(0.34, 0.44, 0.22, 0x6a4527, 0, 1.08, -0.26), roll);
+  }
+
   const armL = limb(0.085, 0.36, c.shirt, -0.37, 1.27);
   const armR = limb(0.085, 0.36, c.shirt, 0.37, 1.27);
   armL.add(ball(0.095, c.skin, 0, -0.52, 0));
   armR.add(ball(0.095, c.skin, 0, -0.52, 0));
+  const handL = new THREE.Object3D();
+  handL.position.set(0, -0.54, 0);
+  armL.add(handL);
   const hand = new THREE.Object3D();
   hand.position.set(0, -0.54, 0);
   armR.add(hand);
-  const head = ball(0.3, c.skin, 0, 1.6, 0);
-  head.scale.set(1, 0.95, 0.95);
+
+  const head = new THREE.Group();
+  head.position.set(0, 1.6, 0);
   group.add(head);
+  const skull = ball(0.3, c.skin, 0, 0, 0);
+  skull.scale.set(1, 0.95, 0.95);
+  head.add(skull);
   for (const s of [-1, 1]) {
-    group.add(ball(0.042, 0x1d1d1f, s * 0.115, 1.63, 0.262), ball(0.014, 0xffffff, s * 0.105, 1.645, 0.297));
-    group.add(mesh(new THREE.SphereGeometry(0.05, 10, 8), std(0xf0988a, { transparent: true, opacity: 0.55 }), s * 0.19, 1.54, 0.21));
+    head.add(ball(0.042, 0x1d1d1f, s * 0.115, 0.03, 0.262), ball(0.014, 0xffffff, s * 0.105, 0.045, 0.297));
+    head.add(mesh(new THREE.SphereGeometry(0.05, 10, 8), std(0xf0988a, { transparent: true, opacity: 0.55 }), s * 0.19, -0.06, 0.21));
   }
-  const smile = mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 14, Math.PI), std(0x6b3a2e), 0, 1.53, 0.275);
+  const smile = mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 14, Math.PI), std(0x6b3a2e), 0, -0.07, 0.275);
   smile.rotation.z = Math.PI;
-  group.add(smile, ball(0.035, c.skin, 0, 1.585, 0.295));
-  const hat = new THREE.MeshStandardMaterial({ color: c.hat, roughness: 1 });
-  const band = new THREE.MeshStandardMaterial({ color: c.band, roughness: 0.8 });
-  const brim = mesh(new THREE.CylinderGeometry(0.52, 0.55, 0.035, 24), hat, 0, 1.8, 0);
-  brim.rotation.x = -0.06;
-  const crown = mesh(new THREE.SphereGeometry(0.29, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), hat, 0, 1.8, 0);
-  crown.scale.y = 0.8;
-  group.add(brim, crown, mesh(new THREE.CylinderGeometry(0.295, 0.3, 0.07, 22, 1, true), band, 0, 1.855, 0));
+  head.add(smile, ball(0.035, c.skin, 0, -0.015, 0.295));
+
+  const hat = new THREE.MeshStandardMaterial({ color: c.hat, roughness: 0.9 });
+  const band = new THREE.MeshStandardMaterial({ color: c.band, roughness: 0.75 });
+  const style = c.hatStyle ?? 'brim';
+  if (style === 'cap') {
+    head.add(
+      mesh(new THREE.CylinderGeometry(0.32, 0.29, 0.22, 18), hat, 0, 0.26, 0),
+      mesh(new THREE.SphereGeometry(0.34, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), hat, 0, 0.34, 0),
+      mesh(new THREE.CylinderGeometry(0.295, 0.295, 0.07, 18, 1, true), band, 0, 0.18, 0),
+    );
+  } else if (style === 'beanie') {
+    const dome = mesh(new THREE.SphereGeometry(0.31, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), hat, 0, 0.14, 0);
+    dome.scale.y = 0.9;
+    head.add(dome, mesh(new THREE.TorusGeometry(0.295, 0.045, 8, 20).rotateX(Math.PI / 2), band, 0, 0.14, 0), ball(0.07, band.color.getHex(), 0, 0.42, 0));
+  } else if (style === 'merchant') {
+    const crown = mesh(new THREE.CylinderGeometry(0.25, 0.31, 0.24, 16), hat, 0, 0.25, 0);
+    const visor = mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.035, 16, 1, false, -Math.PI * 0.4, Math.PI * 0.8), band, 0, 0.16, 0.08);
+    visor.rotation.x = 0.18;
+    const plume = mesh(new THREE.ConeGeometry(0.05, 0.26, 6), std(0xffc93c, { metalness: 0.4, roughness: 0.4 }), 0.24, 0.34, -0.04);
+    plume.rotation.z = -0.45;
+    head.add(crown, visor, plume, mesh(new THREE.CylinderGeometry(0.312, 0.312, 0.06, 18, 1, true), band, 0, 0.17, 0));
+  } else if (style === 'helmet') {
+    const dome = mesh(new THREE.SphereGeometry(0.32, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), hat, 0, 0.15, 0);
+    dome.scale.y = 0.85;
+    const rim = mesh(new THREE.CylinderGeometry(0.36, 0.37, 0.04, 20), band, 0, 0.16, 0.02);
+    const lamp = mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.08, 10), glow(0xfff2b0, 0xffd24c), 0, 0.27, 0.3);
+    lamp.rotation.x = Math.PI / 2;
+    head.add(dome, rim, lamp);
+  } else {
+    const brim = mesh(new THREE.CylinderGeometry(0.52, 0.55, 0.035, 24), hat, 0, 0.2, 0);
+    brim.rotation.x = -0.06;
+    const crown = mesh(new THREE.SphereGeometry(0.29, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), hat, 0, 0.2, 0);
+    crown.scale.y = 0.8;
+    head.add(brim, crown, mesh(new THREE.CylinderGeometry(0.295, 0.3, 0.07, 22, 1, true), band, 0, 0.255, 0));
+  }
   shadows(group, true, false);
-  return { group, legL, legR, armL, armR, hand, torso, hat, band };
+  return { group, legL, legR, armL, armR, hand, handL, head, torso, hat, band };
+}
+
+export function makeKnife(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(
+    box(0.04, 0.14, 0.04, 0x4a3320, 0, 0.06, 0),
+    box(0.02, 0.3, 0.07, 0xdce4ea, 0, 0.28, 0.01, { metalness: 0.85, roughness: 0.2 }),
+  );
+  return shadows(g, true, false) as THREE.Group;
+}
+
+export function makeWorkTool(kind: 'axe' | 'pick'): THREE.Group {
+  const g = new THREE.Group();
+  g.add(cyl(0.026, 0.03, 0.82, 0x6a4527, 0, 0.36, 0, 8));
+  if (kind === 'axe') {
+    g.add(box(0.05, 0.2, 0.26, 0x9aa4ac, 0, 0.72, 0.1, { metalness: 0.75, roughness: 0.3 }));
+  } else {
+    const head = mesh(new THREE.ConeGeometry(0.045, 0.44, 6), std(0x8b99a2, { metalness: 0.75, roughness: 0.3 }), 0, 0.74, 0);
+    head.rotation.x = Math.PI / 2;
+    g.add(head);
+  }
+  return shadows(g, true, false) as THREE.Group;
 }
 
 const ROD_TIERS = [0x7a5533, 0xb9a24a, 0xe8eef2, 0x2a2d33, 0xaab4bd]; // söğüt, bambu, fiberglas, karbon, titanyum
@@ -420,18 +502,55 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
       g.add(house({ w: 4.4, d: 3.6, h: 2.3 + lv * 0.35, wall: 0xe6eef2, lo: 0x2f6585, hi: 0x4f93b5, windows: lv >= 2 ? 4 : 2 }));
       for (let i = 0; i < 2 + lv; i++) { const r = cyl(0.015, 0.03, 2.6, [0x7a5533, 0xb9a24a, 0xe8eef2, 0x2a2d33, 0xaab4bd][i % 5], -2.6 - (i % 3) * 0.16, 1.3, 1.2 + i * 0.18, 6); r.rotation.z = 0.22; g.add(r); }
       g.add(box(1.2, 0.06, 0.5, 0x7a5230, -2.6, 0.5, 1.5), banner(0x2f7fb0, 2.5, 0, 2));
+      if (lv >= 2) {
+        const aw = box(1.8, 0.1, 1.4, 0x3b7fa8, -2.9, 2.2, 1.1, { map: getTexture('roof', 2, 1) });
+        aw.rotation.z = 0.28;
+        g.add(aw, cyl(0.05, 0.06, 2.1, 0x6a4527, -3.5, 1.05, 1.6, 8));
+      }
+      if (lv >= 3) {
+        g.add(box(1.6, 0.9, 1.1, 0xe6eef2, 0, 3.2 + lv * 0.2, 1.2, { map: getTexture('wall', 1, 1) }), roof(1.3, 0.8, 0x2f6585, 0x4f93b5, 3.65 + lv * 0.2), lantern(1.4, 2.3, 1.95));
+      }
+      if (lv >= 4) {
+        g.add(ball(0.22, 0xffc93c, 0, 2.45, 1.92, { metalness: 0.85, roughness: 0.25 }), cyl(0.06, 0.08, 2.8, 0x2f3438, 2.8, 1.4, -0.8, 8));
+      }
       break;
     }
     case 'bicakci': {
       g.add(house({ w: 4.2, d: 3.6, h: 2.2 + lv * 0.3, wall: 0x9aa0a6, lo: 0x2f3438, hi: 0x596268, chimney: true, door: 0x4a3320 }));
       g.add(box(0.9, 0.5, 0.5, 0x2f3438, 2.9, 0.65, 1.6, { metalness: 0.7, roughness: 0.4 }), cyl(0.2, 0.28, 0.4, 0x4a3320, 2.9, 0.2, 1.6, 10));
-      g.add(mesh(new THREE.BoxGeometry(0.8, 0.5, 0.5), glow(0xff8a3a, 0xff5a1a), -2.6, 0.75, 1.3), box(1.1, 0.5, 0.8, 0x6f777c, -2.6, 0.25, 1.3), banner(0x8b99a2, 2.5, 0, 2.6));
+      g.add(mesh(new THREE.BoxGeometry(0.8, 0.5, 0.5), glow(0xff8a3a, 0xff5a1a), -2.6, 0.75, 1.3), box(1.1, 0.5, 0.8, 0x6f777c, -2.6, 0.25, 1.3, { map: getTexture('stone', 1, 1) }), banner(0x8b99a2, 2.5, 0, 2.6));
+      if (lv >= 2) {
+        g.add(box(0.85, 1.5, 0.85, 0x596268, -2.6, 1.75, 1.3, { map: getTexture('stone', 1, 2) }), cyl(0.28, 0.28, 0.14, 0xa9b1b5, 2.9, 0.45, 0.6, 14));
+      }
+      if (lv >= 3) {
+        const canopy = box(1.9, 0.1, 2.2, 0x3a4046, 2.9, 2.1, 1.1, { map: getTexture('roof', 2, 2) });
+        canopy.rotation.z = -0.22;
+        g.add(canopy, cyl(0.06, 0.07, 2.0, 0x4a3320, 3.6, 1.0, 2.0, 8), lantern(3.6, 1.85, 2.0));
+      }
+      if (lv >= 4) {
+        g.add(box(0.14, 1.2, 0.28, 0xffc93c, 0, 3.1, 1.9, { metalness: 0.85, roughness: 0.25 }), box(0.45, 0.12, 0.12, 0x4a3320, 0, 2.6, 1.92));
+      }
       break;
     }
     case 'lonca': {
       g.add(house({ w: 6.2, d: 4.4, h: 3 + lv * 0.25, wall: 0xf1e3c6, lo: 0x8f2f25, hi: 0xc9553d, windows: 4, chimney: true }));
-      g.add(box(2.6, 0.2, 1, 0x8d8a84, 0, 0.5, 2.9), box(3, 0.2, 1.4, 0x8d8a84, 0, 0.3, 3.1));
+      g.add(box(2.6, 0.2, 1, 0x8d8a84, 0, 0.5, 2.9, { map: getTexture('stone', 2, 1) }), box(3, 0.2, 1.4, 0x8d8a84, 0, 0.3, 3.1, { map: getTexture('stone', 2, 1) }));
       for (let i = 0; i < Math.min(4, 1 + lv); i++) g.add(banner([0xd9483b, 0x2f7fb0, 0xf2c14e, 0x5d7c36][i], -3.4 + i * 2.2, 0, 3));
+      if (lv >= 2) {
+        for (const s of [-1, 1]) g.add(cyl(0.1, 0.12, 2.4, 0xf5efe0, s * 1.15, 1.6, 2.75, 10));
+        g.add(box(2.8, 0.18, 1.2, 0x8f2f25, 0, 2.85, 2.65, { map: getTexture('roof', 2, 1) }));
+      }
+      if (lv >= 3) {
+        const topY = 3.4 + lv * 0.25 + 2.8;
+        g.add(box(1.3, 1.2, 1.3, 0xf1e3c6, 0, topY, 0, { map: getTexture('wall', 1, 1) }), roof(1.1, 1.0, 0x8f2f25, 0xc9553d, topY + 0.6));
+      }
+      if (lv >= 4) {
+        for (const s of [-1, 1]) g.add(box(1.4, 2.2, 2.8, 0xf1e3c6, s * 3.8, 1.5, -0.2, { map: getTexture('wall', 1, 2) }), roof(1.6, 1.1, 0x8f2f25, 0xc9553d, 2.6).translateX(s * 3.8).translateZ(-0.2), lantern(s * 2.2, 2.2, 2.35));
+      }
+      if (lv >= 5) {
+        const topY = 3.4 + lv * 0.25 + 4.45;
+        g.add(ball(0.24, 0xffc93c, 0, topY, 0, { metalness: 0.9, roughness: 0.2 }));
+      }
       break;
     }
     case 'rayAtolyesi': {
@@ -441,14 +560,28 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
       g.add(r);
       for (let i = 0; i < 1 + lv; i++) { const w = mesh(new THREE.TorusGeometry(0.38, 0.07, 8, 16), std(0x2f3438, { metalness: 0.7, roughness: 0.4 }), -1.6 + i * 1.1, 0.75, -1.7); g.add(w); }
       g.add(box(1.6, 0.9, 0.9, 0x6a4527, 1.2, 0.75, 0), box(0.07, 0.08, 3, 0x8b99a2, -1, 0.34, 1, { metalness: 0.8, roughness: 0.3 }), box(0.07, 0.08, 3, 0x8b99a2, -0.4, 0.34, 1, { metalness: 0.8, roughness: 0.3 }));
+      if (lv >= 2) {
+        g.add(box(5.8, 0.16, 0.2, 0x2f3438, 0, 2.55, 2.1, { metalness: 0.7, roughness: 0.35 }), cyl(0.08, 0.08, 2.6, 0x2f3438, -2.7, 1.3, 2.1, 8), cyl(0.08, 0.08, 2.6, 0x2f3438, 2.7, 1.3, 2.1, 8), lantern(2.4, 2.2, 2.15));
+      }
+      if (lv >= 3) {
+        g.add(cyl(0.24, 0.3, 2.2, 0x2f3438, 1.8, 3.8, -1.2, 12, { metalness: 0.6, roughness: 0.4 }), mesh(new THREE.TorusGeometry(0.45, 0.08, 8, 16), std(0xd9b27a, { metalness: 0.8, roughness: 0.3 }), 0, 3.65, 1.6));
+      }
       break;
     }
     case 'oduncuKampi': {
       for (const [x, z] of [[-1.8, -1.2], [1.8, -1.2], [-1.8, 1.2], [1.8, 1.2]]) g.add(cyl(0.09, 0.1, 2.4, 0x6a4527, x, 1.2, z, 8, { map: getTexture('pier', 1, 2) }));
-      const r = mesh(gradientColors(new THREE.BoxGeometry(4.4, 0.18, 3.2), 0x5d7c36, 0x8aad52), roofMat, 0, 2.5, 0);
+      const r = mesh(gradientColors(new THREE.BoxGeometry(4.4 + (lv >= 3 ? 1.2 : 0), 0.18, 3.2), 0x5d7c36, 0x8aad52), roofMat, 0, 2.5, 0);
       r.rotation.x = -0.18;
       g.add(r, cyl(0.4, 0.46, 0.5, 0x7a5533, 2.8, 0.25, 1.6, 10), box(0.06, 0.7, 0.06, 0x6a4527, 2.8, 0.85, 1.6), box(0.3, 0.2, 0.05, 0x8b99a2, 2.9, 1.15, 1.6, { metalness: 0.8, roughness: 0.3 }));
       for (let i = 0; i < Math.min(5, lv + 1); i++) g.add(logPile(-1.2 + (i % 3) * 1.3, i < 3 ? 0 : -2.6, 3));
+      if (lv >= 2) g.add(box(1.5, 0.12, 0.9, 0xc29863, -2.5, 0.45, 1.4, { map: getTexture('pier', 2, 1) }), box(1.3, 0.12, 0.8, 0xb98a55, -2.5, 0.58, 1.4, { map: getTexture('pier', 2, 1) }));
+      if (lv >= 3) g.add(lantern(2.1, 2.2, 1.3), box(0.18, 2.4, 0.18, 0x6a4527, 2.5, 1.2, 1.2));
+      if (lv >= 4) {
+        const saw = mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.04, 18), std(0xb9c2c8, { metalness: 0.85, roughness: 0.2 }), -2.5, 0.9, 1.4);
+        saw.rotation.z = Math.PI / 2;
+        g.add(saw);
+      }
+      if (lv >= 5) g.add(box(2.4, 1.1, 1.8, 0x9a6f40, 0, 3.1, -0.3, { map: getTexture('pier', 2, 1) }), roof(1.9, 1.0, 0x5d7c36, 0x8aad52, 3.65).translateZ(-0.3));
       break;
     }
     case 'tasOcagi': {
@@ -456,7 +589,10 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
       for (let i = 0; i < 5 + lv; i++) { const k = makeRock(0.9 + rnd() * 1.1, rnd); k.position.set(-3 + rnd() * 6, 0.5, -2.4 - rnd() * 1.4); g.add(k); }
       g.add(cyl(0.1, 0.12, 3.2, 0x6a4527, -1.2, 1.6, 0.6, 8), cyl(0.1, 0.12, 3.2, 0x6a4527, 1.2, 1.6, 0.6, 8), box(2.9, 0.16, 0.16, 0x6a4527, 0, 3.1, 0.6), cyl(0.02, 0.02, 1.6, 0x2f3438, 0, 2.3, 0.6, 5), box(0.5, 0.4, 0.5, 0x8d969b, 0, 1.3, 0.6, { flat: true }));
       for (let i = 0; i < 2 + lv; i++) g.add(box(0.5, 0.35, 0.5, 0xa9b1b5, 2.2 + (i % 2) * 0.55, 0.18 + Math.floor(i / 2) * 0.36, 1.6, { flat: true, map: getTexture('stone', 1, 1) }));
-      if (lv >= 3) g.add(box(0.5, 0.3, 0.5, 0x5a4a44, -2.6, 0.15, 1.6, { metalness: 0.6, roughness: 0.5 }), box(0.5, 0.3, 0.5, 0x5a4a44, -2.6, 0.45, 1.6, { metalness: 0.6, roughness: 0.5 }));
+      if (lv >= 2) g.add(box(2.8, 0.14, 0.8, 0x8a5c36, 0, 0.7, -0.6, { map: getTexture('pier', 2, 1) }));
+      if (lv >= 3) g.add(box(0.5, 0.3, 0.5, 0x5a4a44, -2.6, 0.15, 1.6, { metalness: 0.6, roughness: 0.5 }), box(0.5, 0.3, 0.5, 0x5a4a44, -2.6, 0.45, 1.6, { metalness: 0.6, roughness: 0.5 }), lantern(-1.2, 2.7, 0.7));
+      if (lv >= 4) g.add(box(0.8, 1.6, 0.8, 0x6f777c, -2.6, 0.8, -0.2, { map: getTexture('stone', 1, 2) }), cyl(0.24, 0.28, 1.2, 0x2f3438, -2.6, 2.0, -0.2, 10));
+      if (lv >= 5) g.add(box(3.4, 0.35, 0.7, 0x8d8a84, 0, 3.35, 0.6, { map: getTexture('stone', 2, 1) }), banner(0xd9b27a, 1.7, 0, 0.9));
       break;
     }
     case 'tersane': {
@@ -464,9 +600,16 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
       const ramp = box(3, 0.2, 6.5, 0xa9743f, 1.6, 0.12, 1.2, { map: getTexture('pier', 2, 4) });
       ramp.rotation.x = 0.07;
       g.add(ramp);
-      for (let i = 0; i < 5; i++) { const rib = mesh(new THREE.TorusGeometry(0.9, 0.06, 6, 12, Math.PI), std(0xc29863), 1.6, 0.75, -0.8 + i * 0.95); rib.rotation.z = Math.PI; g.add(rib); }
+      for (let i = 0; i < 4 + lv; i++) { const rib = mesh(new THREE.TorusGeometry(0.9, 0.06, 6, 12, Math.PI), std(0xc29863), 1.6, 0.75, -0.8 + i * 0.85); rib.rotation.z = Math.PI; g.add(rib); }
       g.add(box(0.12, 0.12, 5, 0x8a5c36, 1.6, 0.3, 1.1), cyl(0.08, 0.1, 3.6, 0x6a4527, 3.6, 1.8, -1.2, 8), box(2.2, 0.1, 0.1, 0x6a4527, 2.6, 3.5, -1.2));
-      for (let i = 1; i < lv; i++) g.add(logPile(-0.6, 3.2 + i * 0.1 - 3 + i, 2));
+      for (let i = 1; i < lv; i++) g.add(logPile(-0.6, 1.2 + i * 0.9, 2));
+      if (lv >= 2) g.add(cyl(0.08, 0.1, 4.2, 0x6a4527, 3.6, 2.1, 2.2, 8), box(2.4, 0.12, 0.12, 0x6a4527, 2.5, 4.1, 2.2), lantern(1.5, 3.7, 2.2));
+      if (lv >= 3) g.add(cyl(0.06, 0.07, 4.5, 0x8a5c36, 1.6, 2.4, 1.2, 8), box(0.05, 2.2, 1.4, 0xf7f3ea, 1.6, 3.1, 1.8));
+      if (lv >= 4) {
+        const shed = mesh(gradientColors(new THREE.BoxGeometry(3.8, 0.2, 5.6), 0x2f5f7a, 0x4f8fb0), roofMat, 1.6, 4.3, 0.8);
+        shed.rotation.z = -0.15;
+        g.add(shed, banner(0xd9483b, -1.2, 0, 1.8));
+      }
       break;
     }
     case 'denizFeneri': {
@@ -477,6 +620,9 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
       const top = n * 1.7;
       g.add(cyl(1.15, 1.15, 0.2, 0x2f3438, 0, top + 0.1, 0, 20), mesh(new THREE.CylinderGeometry(0.62, 0.62, 1, 14), glow(0xfff2b0, 0xffc94a), 0, top + 0.7, 0));
       g.add(mesh(new THREE.ConeGeometry(1, 1, 20), std(0xd9483b), 0, top + 1.7, 0), ball(0.12, 0x2f3438, 0, top + 2.3, 0), box(0.7, 1.4, 0.1, 0x4a3320, 0, 0.7, 1.36, { map: getTexture('pier', 1, 2) }));
+      if (lv >= 2) g.add(house({ w: 2.2, d: 2.0, h: 1.6, wall: 0xf7f3ea, lo: 0xa9412f, hi: 0xd9694f, windows: 1 }).translateX(-1.9).translateZ(0.4));
+      if (lv >= 3) g.add(mesh(new THREE.TorusGeometry(1.12, 0.05, 6, 24).rotateX(Math.PI / 2), std(0x2f3438), 0, top + 0.45, 0));
+      if (lv >= 4) g.add(ball(0.2, 0xffc93c, 0, top + 2.45, 0, { metalness: 0.9, roughness: 0.2 }), cyl(1.55, 1.65, 0.9, 0x8d8a84, 0, 0.45, 0, 12, { map: getTexture('stone', 3, 1) }));
       break;
     }
     case 'muze': {
@@ -503,12 +649,16 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
         const c1 = makeCrate(0.8), c2 = makeCrate(0.8);
         c1.group.position.set(-0.8, 1.1, 0.05); c2.group.position.set(0.5, 1.1, 0.05);
         st.add(c1.group, c2.group, lantern(1.5, 2.55, 0.5));
+        if (lv >= 2) st.add(lantern(-1.5, 2.55, 0.5));
+        if (lv >= 5) st.add(cyl(0.28, 0.24, 0.7, 0x8a5c36, 1.9, 0.35, 0.5, 10));
         st.position.set((s - (stalls - 1) / 2) * 4.2, 0, 0);
         g.add(st);
       }
-      const coin = mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.07, 22), std(0xffc93c, { metalness: 0.9, roughness: 0.25, emissive: 0x7a5200, emissiveIntensity: 0.6 }), 0, 3.6, 0.6);
+      const coin = mesh(new THREE.CylinderGeometry(0.34 + Math.min(0.2, lv * 0.02), 0.34 + Math.min(0.2, lv * 0.02), 0.07, 22), std(0xffc93c, { metalness: 0.9, roughness: 0.25, emissive: 0x7a5200, emissiveIntensity: 0.6 }), 0, 3.6 + (lv >= 8 ? 0.3 : 0), 0.6);
       coin.rotation.x = Math.PI / 2;
       g.add(coin, cyl(0.34, 0.3, 0.75, 0x8a5c36, -2.6, 0.38, 1.2, 14));
+      if (lv >= 4) g.add(banner(0xe2574c, -2.4, 0, 0.8), banner(0xf2c14e, 2.4, 0, 0.8));
+      if (lv >= 8) g.add(box(stalls * 4.0, 0.14, 0.14, 0xffc93c, 0, 3.45, 0.6, { metalness: 0.7, roughness: 0.3 }));
       break;
     }
     case 'balikhane': {
@@ -523,6 +673,18 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
         g.add(r);
       }
       g.add(lantern(-W / 4, H - 0.4, 0), lantern(W / 4, H - 0.4, 0));
+      if (lv >= 2) {
+        for (const x of [-W / 4, 0, W / 4]) g.add(box(0.14, 0.14, D, 0x6a4527, x, H, 0, { map: getTexture('pier', 1, 4) }));
+      }
+      if (lv >= 3) {
+        g.add(box(W + 1.8, 0.22, 0.36, 0x8a5c36, 0, H + 1.6, 0, { map: getTexture('pier', 6, 1) }), lantern(0, H - 0.4, 0));
+      }
+      if (lv >= 4) {
+        g.add(box(3.4, 0.9, 2.2, 0xf2efe6, 0, H + 1.85, 0, { map: getTexture('wall', 2, 1) }), box(3.8, 0.14, 2.6, 0xa9412f, 0, H + 2.35, 0, { map: getTexture('roof', 2, 1) }));
+      }
+      if (lv >= 5) {
+        g.add(ball(0.28, 0xffc93c, 0, H + 2.7, 0, { metalness: 0.85, roughness: 0.25 }), banner(0x2f7fb0, -W / 2, 0, D / 2 + 0.3), banner(0xd9483b, W / 2, 0, D / 2 + 0.3));
+      }
       break;
     }
   }
