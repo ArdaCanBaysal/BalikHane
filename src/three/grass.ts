@@ -34,9 +34,10 @@ export function makeGrass(count: number, uTime: { value: number }) {
     if (!isLand(x, z) || groundH(x, z) < -0.02 || pathMask(x, z) > 0.15 || blocked(x, z, -0.2)) continue;
     const clump = noise(x * 0.35, z * 0.35);
     if (rnd() > 0.4 + clump * 0.8) continue;
-    d.position.set(x, 0, z); d.rotation.y = rnd() * Math.PI * 2; d.scale.setScalar(0.55 + rnd() * 0.7 + clump * 0.4); d.updateMatrix();
+    const variation = rnd();
+    d.position.set(x, 0, z); d.rotation.y = variation * Math.PI * 2; d.scale.setScalar((0.55 + rnd() * 0.7 + clump * 0.4) * (0.85 + variation * 0.3)); d.updateMatrix();
     inst.setMatrixAt(n, d.matrix);
-    inst.setColorAt(n, c.copy(a).lerp(b, rnd() * 0.7 + clump * 0.3));
+    inst.setColorAt(n, c.copy(a).lerp(b, rnd() * 0.7 + clump * 0.3).multiplyScalar(0.94 + variation * 0.12));
     n++;
   }
   inst.count = n;
