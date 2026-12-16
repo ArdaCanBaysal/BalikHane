@@ -9,6 +9,7 @@ import { bump, clearOffline, offlineReport, save, useGame } from './game/store';
 import { pushFx, setUi, toast, useUi } from './game/ui';
 import { World } from './three/World';
 import { FishIcon } from './ui/FishIcon';
+import { Icon } from './ui/Icon';
 import { Aktarim, FlowBar, Pazar, Yonetim } from './ui/Panels';
 
 hooks.toast = toast;
@@ -94,37 +95,37 @@ export function App() {
       <canvas ref={overlay} className="view overlay" />
 
       <div className="hud top">
-        <span className="chip coin" title="Sikke: Balık satışı, sipariş, kontrat ve sandıklardan kazanılır; olta, bıçak, yem, bina, köylü, tekne, ray ve malzemelere harcanır">🪙 {fmt(g.coins)}</span>
-        <span className="chip pearl" title="Deniz İncisi: Kontratlar ve göçten kazanılır; Göç sekmesinde kalıcı yeteneklere harcanır">🦪 {fmt(g.meta.pearls)}</span>
+        <span className="chip coin" title="Sikke: Balık satışı, sipariş, kontrat ve sandıklardan kazanılır; olta, bıçak, yem, bina, köylü, tekne, ray ve malzemelere harcanır"><Icon emoji="🪙" /> {fmt(g.coins)}</span>
+        <span className="chip pearl" title="Deniz İncisi: Kontratlar ve göçten kazanılır; Göç sekmesinde kalıcı yeteneklere harcanır"><Icon emoji="🦪" /> {fmt(g.meta.pearls)}</span>
         {g.contract && (
           <span className={'chip' + (g.contract.progress >= g.contract.target ? ' ready' : '')} title={`${g.contract.title}: ${g.contract.desc}`}>
-            📋 {g.contract.progress}/{g.contract.target}
+            <Icon emoji="📋" /> {g.contract.progress}/{g.contract.target}
           </span>
         )}
-        <span className={'chip' + (count >= cap ? ' warn' : '')}>🪣 {count}/{cap}</span>
-        {g.boat.hull > 0 && <span className={'chip' + (holdUsed(g) >= holdCap(g) ? ' warn' : '')}>⛵ {holdUsed(g)}/{holdCap(g)}</span>}
-        <span className="chip">🎣 {g.rod.lvl}</span>
-        <span className="chip" title={`Yem: ${bait.name}`}>{bait.icon} {bait.id === 'yemsiz' ? 'Yemsiz' : g.bait.counts[bait.id] ?? 0}</span>
-        <span className="chip">🔪 {g.knife.lvl}</span>
-        {hasMats && <span className="chip">🪵 {fmt(g.mats.wood)} · 🪨 {fmt(g.mats.stone)} · ⛓️ {fmt(g.mats.iron)}</span>}
-        <span className="chip">🏘️ {villageLevel(g)}</span>
-        <span className="chip" title="Günün balığı">{clock}{weatherIcon ? ' ' + weatherIcon : ''} {fishByLevel(g.day.fotd).name} ×{fotdMult(g)}</span>
+        <span className={'chip' + (count >= cap ? ' warn' : '')}><Icon emoji="🪣" /> {count}/{cap}</span>
+        {g.boat.hull > 0 && <span className={'chip' + (holdUsed(g) >= holdCap(g) ? ' warn' : '')}><Icon emoji="⛵" /> {holdUsed(g)}/{holdCap(g)}</span>}
+        <span className="chip"><Icon emoji="🎣" /> {g.rod.lvl}</span>
+        <span className="chip" title={`Yem: ${bait.name}`}><Icon emoji={bait.icon} /> {bait.id === 'yemsiz' ? 'Yemsiz' : g.bait.counts[bait.id] ?? 0}</span>
+        <span className="chip"><Icon emoji="🔪" /> {g.knife.lvl}</span>
+        {hasMats && <span className="chip"><Icon emoji="🪵" /> {fmt(g.mats.wood)} · <Icon emoji="🪨" /> {fmt(g.mats.stone)} · <Icon emoji="⛓️" /> {fmt(g.mats.iron)}</span>}
+        <span className="chip"><Icon emoji="🏘️" /> {villageLevel(g)}</span>
+        <span className="chip" title="Günün balığı"><Icon emoji={clock} /> <Icon emoji={weatherIcon} /> {fishByLevel(g.day.fotd).name} ×{fotdMult(g)}</span>
       </div>
       <div className="hud right">
-        <button onClick={() => world.current?.togglePanel('yonetim')}>📋 Yönetim <kbd>Tab</kbd></button>
-        <button onClick={() => world.current?.toggleView()}>🎥 {ui.view === 'tp' ? '3. şahıs' : '1. şahıs'} <kbd>V</kbd></button>
-        <button onClick={toggleGraphicsQuality}>🎨 Grafik: {g.settings.gfx === 0 ? 'Düşük' : 'Yüksek'}</button>
-        <button onClick={() => setControlsOpen(true)}>⌨ Kontroller</button>
-        <button onClick={toggleSound}>{g.settings.master > 0 ? '🔊 Sesi kapat' : '🔇 Sesi aç'}</button>
+        <button onClick={() => world.current?.togglePanel('yonetim')}><Icon emoji="📋" /> Yönetim <kbd>Tab</kbd></button>
+        <button onClick={() => world.current?.toggleView()}><Icon emoji="🎥" /> {ui.view === 'tp' ? '3. şahıs' : '1. şahıs'} <kbd>V</kbd></button>
+        <button onClick={toggleGraphicsQuality}><Icon emoji="🎨" /> Grafik: {g.settings.gfx === 0 ? 'Düşük' : 'Yüksek'}</button>
+        <button onClick={() => setControlsOpen(true)}><Icon emoji="⌨" /> Kontroller</button>
+        <button onClick={toggleSound}><Icon emoji={g.settings.master > 0 ? '🔊' : '🔇'} /> {g.settings.master > 0 ? 'Sesi kapat' : 'Sesi aç'}</button>
       </div>
       <button className="hud objective" onClick={() => { setGuideStep(g.stats.sold > 0 ? 3 : g.stats.caught > 0 ? 2 : 0); setGuideOpen(true); }}>
-        🎯 Sıradaki hedef: {objective} · Rehberi aç
+        <Icon emoji="🎯" /> Sıradaki hedef: {objective} · Rehberi aç
       </button>
       {g.npc.fisher.n > 0 && !ui.panel && <div className="hud flowhud"><FlowBar g={g} /></div>}
       {ui.mode === 'boat' && !ui.panel && (
         <div className="hud boathud">
-          <span className="chip">{REGIONS[ui.region].name}{ui.storm ? ' · ⛈️ fırtına' : ''}</span>
-          <span className="chip">⛽ <span className="meter small"><i style={{ width: `${ui.fuel * 100}%`, background: ui.fuel < 0.2 ? 'var(--bad)' : 'var(--good)' }} /></span></span>
+          <span className="chip">{REGIONS[ui.region].name}{ui.storm && <> · <Icon emoji="⛈️" /> fırtına</>}</span>
+          <span className="chip"><Icon emoji="⛽" /> <span className="meter small"><i style={{ width: `${ui.fuel * 100}%`, background: ui.fuel < 0.2 ? 'var(--bad)' : 'var(--good)' }} /></span></span>
           <span className="chip">Açık Deniz {BOAT.band4} m · Derin Çukur {BOAT.band5} m</span>
         </div>
       )}
@@ -176,7 +177,7 @@ export function App() {
           <div className="panel small">
             <h2>Sen yokken · {(offlineReport.seconds / 3600).toFixed(1)} saat</h2>
             <p>Köylüler çalıştı: {fmt(offlineReport.caught)} balık tutuldu, {fmt(offlineReport.cleaned)} soyuldu, {fmt(offlineReport.sold)} satıldı.</p>
-            <p className="bigcoin">+{fmt(offlineReport.coins)} 🪙</p>
+            <p className="bigcoin">+{fmt(offlineReport.coins)} <Icon emoji="🪙" /></p>
             <button className="btn" onClick={clearOffline}>Devam</button>
           </div>
         </div>

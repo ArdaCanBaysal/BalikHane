@@ -15,6 +15,7 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #0f2a
 .hud.help { left: 12px; bottom: 10px; font-size: 13px; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); display: block; }
 kbd { font: inherit; font-size: 12px; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 5px; padding: 0 5px; }
 .chip { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.icon { display: inline-block; width: 1.15em; height: 1.15em; object-fit: contain; text-align: center; vertical-align: -0.2em; }
 .chip.coin { color: var(--accent); }
 .chip.pearl { color: #ffd6f6; border-color: #9e6bb8; }
 .chip.ready { border-color: var(--good); color: var(--good); }

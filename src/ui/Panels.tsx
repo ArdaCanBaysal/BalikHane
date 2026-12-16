@@ -15,6 +15,7 @@ import { bottleneck } from '../game/tick';
 import { setUi, type Tab, type UiState } from '../game/ui';
 import { KNIFE_NAMES, ROD_NAMES } from '../three/models';
 import { FishIcon } from './FishIcon';
+import { Icon } from './Icon';
 
 export const costText = (c: Mats) =>
   [c.coins ? `${fmt(c.coins)} 🪙` : '', c.wood ? `${fmt(c.wood)} 🪵` : '', c.stone ? `${fmt(c.stone)} 🪨` : '', c.iron ? `${fmt(c.iron)} ⛓️` : ''].filter(Boolean).join(' · ') || 'Bedava';
@@ -32,7 +33,7 @@ const tier = (lvl: number) => Math.min(4, Math.floor((lvl - 1) / 10));
 function Row(p: { icon: string; name: string; sub?: string; desc: ReactNode; btn?: string; disabled?: boolean; onClick?: () => void; note?: string; reason?: string }) {
   return (
     <div className="upgrade">
-      <span className="big">{p.icon}</span>
+      <Icon emoji={p.icon} className="big" />
       <div>
         <b>{p.name}</b> {p.sub && <small>{p.sub}</small>}
         <small className="block">{p.desc}</small>
@@ -108,7 +109,7 @@ function Olta({ g }: { g: Game }) {
         const sel = g.bait.selected === b.id;
         return (
           <div className="upgrade" key={b.id}>
-            <span className="big">{b.icon}</span>
+            <Icon emoji={b.icon} className="big" />
             <div>
               <b>{b.name}</b> <small>{b.id === 'yemsiz' ? 'Sınırsız' : `elde ${count} adet`}{sel ? ' · Seçili' : ''}</small>
               <small className="block">{b.desc}</small>
@@ -125,7 +126,7 @@ function Olta({ g }: { g: Game }) {
       <ul className="list">
         {REGIONS.map((r) => (
           <li key={r.id}>
-            <span className="big">{regionUnlocked(g, r.id) ? '✅' : '🔒'}</span>
+            <Icon emoji={regionUnlocked(g, r.id) ? '✅' : '🔒'} className="big" />
             <div><b>{r.name}</b> <small>sv {r.min}–{r.max}{g.boss[r.id] ? ' · patron yakalandı 👑' : ''}{regionComplete(g, r.id) ? ' · tamam: +%10' : ''}</small>
               <small className="block">{regionUnlocked(g, r.id) ? (r.id >= 3 ? 'Tekneyle kıyıdan uzaklaş.' : 'İskelesine yürü, ucunda olta at.') : `Şart: ${r.unlock}`}</small></div>
           </li>
@@ -339,13 +340,13 @@ function Pano({ g }: { g: Game }) {
     <>
       <h2>Para Birimleri</h2>
       <div className="assign">
-        <span><b>🪙 Sikke: {fmt(g.coins)}</b><small className="block">Kazanım: balık satışı, sipariş, kontrat, sandık · Harcama: olta, bıçak, yem, bina, köylü, tekne, ray, malzeme</small></span>
-        <span><b>🦪 Deniz İncisi: {fmt(g.meta.pearls)}</b><small className="block">Kazanım: kontratlar, göç · Harcama: Göç sekmesinde kalıcı yetenekler</small></span>
+        <span><b><Icon emoji="🪙" /> Sikke: {fmt(g.coins)}</b><small className="block">Kazanım: balık satışı, sipariş, kontrat, sandık · Harcama: olta, bıçak, yem, bina, köylü, tekne, ray, malzeme</small></span>
+        <span><b><Icon emoji="🦪" /> Deniz İncisi: {fmt(g.meta.pearls)}</b><small className="block">Kazanım: kontratlar, göç · Harcama: Göç sekmesinde kalıcı yetenekler</small></span>
       </div>
       <h2 style={{ marginTop: 14 }}>Kontratlar</h2>
       {c ? (
         <div className="upgrade">
-          <span className="big">📋</span>
+          <Icon emoji="📋" className="big" />
           <div>
             <b>{c.title}</b> <small>Aktif · {c.progress}/{c.target}</small>
             <small className="block">{c.desc} · Ödül: {fmt(c.rewardCoins)} 🪙 + {c.rewardPearls} 🦪 + {c.rewardRep} itibar</small>
@@ -395,7 +396,7 @@ function Defter({ g }: { g: Game }) {
                   <b>{e ? f.name : '???'}{f.boss ? ' 👑' : ''}</b>
                   <small>sv {f.level}</small>
                   <div className="dots">{SIZES.map((z, i) => <span key={z.id} title={`${z.name}: ${e?.[i] ?? 0}`} className={'dot ' + z.id + (e?.[i] ? ' got' : '')} />)}</div>
-                  {g.build.muze > 0 && e && (don ? <small>🏛️ müzede</small> : <button className="btn small" disabled={!inKova} onClick={() => A.donate(f.level)}>Bağışla</button>)}
+                  {g.build.muze > 0 && e && (don ? <small><Icon emoji="🏛️" /> müzede</small> : <button className="btn small" disabled={!inKova} onClick={() => A.donate(f.level)}>Bağışla</button>)}
                 </div>
               );
             })}
@@ -404,10 +405,10 @@ function Defter({ g }: { g: Game }) {
       ))}
       <p className="muted">Müze: {m.museum.length} tür bağışlandı → kalıcı +%{m.museum.length} gelir.{g.build.muze === 0 ? ' (Müze kurulunca kovandaki balığı bağışlarsın.)' : ''}</p>
       <h2 style={{ marginTop: 14 }}>Başarımlar · {Object.keys(m.ach).length}/{ACHIEVEMENTS.length} (her biri +%1 gelir)</h2>
-      <div className="assign">{ACHIEVEMENTS.map((a) => <span key={a.id} className={m.ach[a.id] ? 'on' : 'off'} title={a.desc}>{m.ach[a.id] ? '🏆' : '▫️'} {a.name}<small className="block">{a.desc}</small></span>)}</div>
+      <div className="assign">{ACHIEVEMENTS.map((a) => <span key={a.id} className={m.ach[a.id] ? 'on' : 'off'} title={a.desc}>{m.ach[a.id] ? <Icon emoji="🏆" /> : '▫️'} {a.name}<small className="block">{a.desc}</small></span>)}</div>
       <h2 style={{ marginTop: 14 }}>Şapkalar (oltaya takılır; her biri +%2 gelir)</h2>
       <div className="assign">{HATS.map((h) => m.hats.includes(h.id)
-        ? <button key={h.id} className={m.hat === h.id ? 'on' : ''} onClick={() => A.setHat(h.id)}>🎩 {h.name}</button>
+        ? <button key={h.id} className={m.hat === h.id ? 'on' : ''} onClick={() => A.setHat(h.id)}><Icon emoji="🎩" /> {h.name}</button>
         : <span key={h.id} className="off">??? </span>)}</div>
       <h2 style={{ marginTop: 14 }}>Rekorlar</h2>
       <p className="muted">En değerli balık: {fmt(m.records.bestFish)} 🪙 · en uzun kombo: {m.records.bestCombo} · toplam av: {fmt(m.records.totalCaught)} · bu tur kazanç: {fmt(g.earned)} 🪙 · oyun süresi: {(g.stats.playTime / 3600).toFixed(1)} sa</p>
@@ -470,15 +471,15 @@ function Ayarlar({ g }: { g: Game }) {
   );
 }
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'olta', label: '🎣 Olta' }, { id: 'bicak', label: '🔪 Bıçak' }, { id: 'koy', label: '🏘️ Köy' }, { id: 'koyluler', label: '👥 Köylüler' }, { id: 'hat', label: '🛤️ Hat' },
-  { id: 'tekne', label: '⛵ Tekne' }, { id: 'pano', label: '📜 Pano' }, { id: 'defter', label: '📖 Defter' }, { id: 'goc', label: '🌅 Göç' }, { id: 'ayarlar', label: '⚙️ Ayarlar' },
+const TABS: { id: Tab; icon: string; label: string }[] = [
+  { id: 'olta', icon: '🎣', label: 'Olta' }, { id: 'bicak', icon: '🔪', label: 'Bıçak' }, { id: 'koy', icon: '🏘️', label: 'Köy' }, { id: 'koyluler', icon: '👥', label: 'Köylüler' }, { id: 'hat', icon: '🛤️', label: 'Hat' },
+  { id: 'tekne', icon: '⛵', label: 'Tekne' }, { id: 'pano', icon: '📜', label: 'Pano' }, { id: 'defter', icon: '📖', label: 'Defter' }, { id: 'goc', icon: '🌅', label: 'Göç' }, { id: 'ayarlar', icon: '⚙️', label: 'Ayarlar' },
 ];
 export function Yonetim({ g, ui }: { g: Game; ui: UiState }) {
   const T = { olta: Olta, bicak: Bicak, koy: Koy, koyluler: Koyluler, hat: Hat, tekne: Tekne, pano: Pano, defter: Defter, goc: Goc, ayarlar: Ayarlar }[ui.tab];
   return (
     <>
-      <div className="tabs">{TABS.map((t) => <button key={t.id} className={ui.tab === t.id ? 'on' : ''} onClick={() => setUi({ tab: t.id })}>{t.label}</button>)}</div>
+      <div className="tabs">{TABS.map((t) => <button key={t.id} className={ui.tab === t.id ? 'on' : ''} onClick={() => setUi({ tab: t.id })}><Icon emoji={t.icon} /> {t.label}</button>)}</div>
       <div className="tabbody"><T g={g} /></div>
     </>
   );
@@ -507,7 +508,7 @@ export function Pazar({ g }: { g: Game }) {
         <h2 style={{ marginTop: 14 }}>İnşaat malzemesi al</h2>
         {(['wood', 'stone', 'iron'] as const).map((k) => (
           <div className="upgrade" key={k}>
-            <span className="big">{{ wood: '🪵', stone: '🪨', iron: '⛓️' }[k]}</span>
+            <Icon emoji={{ wood: '🪵', stone: '🪨', iron: '⛓️' }[k]} className="big" />
             <div><b>{{ wood: 'Odun', stone: 'Taş', iron: 'Demir' }[k]}</b> <small>elde {fmt(g.mats[k])}</small><small className="block">tanesi {fmt(matPrice(g, k))} 🪙 (aldıkça pahalanır, bekleyince düşer)</small></div>
             <button className="btn small" disabled={g.coins < matPrice(g, k)} onClick={() => A.buyMat(k, 1)}>+1</button>
             <button className="btn small" disabled={g.coins < matPrice(g, k) * 10} onClick={() => A.buyMat(k, 10)}>+10</button>

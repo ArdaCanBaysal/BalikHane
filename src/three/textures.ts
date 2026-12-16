@@ -6,13 +6,13 @@ export type TextureKind = 'terrain' | 'pier' | 'wall' | 'roof' | 'stone';
 
 const ASSET_URLS = import.meta.glob(
   [
-    '../assets/**/*.{png,jpg,jpeg,webp}',
-    '!../assets/**/*_v[0-9]*.*',
-    '!../assets/**/*-v[0-9]*.*',
-    '!../assets/**/*_old.*',
-    '!../assets/**/*_bak.*',
-    '!../assets/**/*_copy.*',
-    '!../assets/**/*_unused.*',
+    '../assets/scene/**/*.{png,jpg,jpeg,webp}',
+    '!../assets/scene/**/*_v[0-9]*.*',
+    '!../assets/scene/**/*-v[0-9]*.*',
+    '!../assets/scene/**/*_old.*',
+    '!../assets/scene/**/*_bak.*',
+    '!../assets/scene/**/*_copy.*',
+    '!../assets/scene/**/*_unused.*',
   ],
   {
     eager: true,
