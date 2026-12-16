@@ -25,10 +25,10 @@ const ICON_FILES: Record<string, string> = {
 };
 
 export function Icon({ emoji, className = '' }: { emoji: string; className?: string }) {
-  const [failed, setFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string>();
   const file = ICON_FILES[emoji];
   const src = file ? ICONS[`../assets/icons/${file}.png`] : undefined;
 
-  if (!src || failed) return <span className={`icon ${className}`} aria-hidden="true">{emoji}</span>;
-  return <img className={`icon ${className}`} src={src} alt="" onError={() => setFailed(true)} />;
+  if (!src || failedSrc === src) return <span className={`icon ${className}`} aria-hidden="true">{emoji}</span>;
+  return <img className={`icon ${className}`} src={src} alt="" onError={() => setFailedSrc(src)} />;
 }
