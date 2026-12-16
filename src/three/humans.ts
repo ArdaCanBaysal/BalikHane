@@ -1,10 +1,13 @@
 import * as THREE from 'three';
+import { applyNpcOutfit } from './npcVisuals';
 import { PALETTE, ROUGHNESS, glowMat, std } from './palette';
 import { box, cyl, mesh, shadows, sharedGeometry } from './primitives';
 import { getTexture } from './textures';
 
 export type HatStyle = 'brim' | 'cap' | 'beanie' | 'merchant' | 'helmet';
 export type PackStyle = 'creel' | 'yoke' | 'pouch' | 'belt';
+export type NpcOutfit = 'fisher' | 'cleaner' | 'porter' | 'seller' | 'lumber' | 'miner';
+export interface CharacterBuild { torsoW?: number; torsoD?: number; shoulderX?: number }
 export interface Character {
   group: THREE.Group;
   legL: THREE.Group; legR: THREE.Group; armL: THREE.Group; armR: THREE.Group;
@@ -15,16 +18,20 @@ export interface Character {
 export interface CharacterOptions {
   shirt: number; pants: number; skin: number; hat: number; band: number;
   apron?: boolean; hatStyle?: HatStyle; pack?: PackStyle;
+  outfit?: NpcOutfit; tier?: number; build?: CharacterBuild;
 }
 
 export function makeCharacter(c: CharacterOptions): Character {
   const group = new THREE.Group();
   const fabricOpts = { roughness: ROUGHNESS.fabric };
+  const torsoW = c.build?.torsoW ?? 1;
+  const torsoD = c.build?.torsoD ?? 1;
+  const shoulderX = c.build?.shoulderX ?? 0.275 * torsoW;
 
   // Pelvis / kalça bloğu (bacak pivotları ile gövde arasında boşluk bırakmaz)
-  const pelvisGeo = sharedGeometry('human:pelvis:v2', () => {
+  const pelvisGeo = sharedGeometry(`human:pelvis:v2:${torsoW}:${torsoD}`, () => {
     const g = new THREE.CylinderGeometry(0.165, 0.145, 0.13, 8);
-    g.scale(1.06, 1, 0.68);
+    g.scale(1.06 * torsoW, 1, 0.68 * torsoD);
     return g;
   });
   group.add(mesh(pelvisGeo, std(c.pants, fabricOpts), 0, 0.84, 0));
@@ -57,22 +64,22 @@ export function makeCharacter(c: CharacterOptions): Character {
   const kneeL = leftLeg.knee, kneeR = rightLeg.knee;
 
   // Gövde (V-silüet low-poly; geometry ölçeklendiği için çocuk düğümler bozulmaz)
-  const torsoGeo = sharedGeometry('human:torso:v2', () => {
+  const torsoGeo = sharedGeometry(`human:torso:v2:${torsoW}:${torsoD}`, () => {
     const g = new THREE.CylinderGeometry(0.225, 0.16, 0.50, 8);
-    g.scale(1.08, 1, 0.66);
+    g.scale(1.08 * torsoW, 1, 0.66 * torsoD);
     return g;
   });
   const torso = mesh(torsoGeo, std(c.shirt, fabricOpts), 0, 1.11, 0);
   group.add(torso);
 
-  const beltGeo = sharedGeometry('human:belt:v2', () => {
+  const beltGeo = sharedGeometry(`human:belt:v2:${torsoW}:${torsoD}`, () => {
     const g = new THREE.CylinderGeometry(0.174, 0.174, 0.06, 8);
-    g.scale(1.08, 1, 0.68);
+    g.scale(1.08 * torsoW, 1, 0.68 * torsoD);
     return g;
   });
   torso.add(
     mesh(beltGeo, std(PALETTE.wood.charred), 0, -0.22, 0),
-    box(0.07, 0.065, 0.03, PALETTE.metal.goldWarm, 0, -0.22, 0.115, { metalness: 0.5, roughness: ROUGHNESS.metalBrushed }),
+    box(0.07, 0.065, 0.03, PALETTE.metal.goldWarm, 0, -0.22, 0.115 * torsoD, { metalness: 0.5, roughness: ROUGHNESS.metalBrushed }),
     cyl(0.095, 0.115, 0.04, c.shirt, 0, 0.24, 0, 8, fabricOpts),
     cyl(0.062, 0.075, 0.13, c.skin, 0, 0.31, 0, 7),
   );
@@ -105,7 +112,7 @@ export function makeCharacter(c: CharacterOptions): Character {
   // Eklemli kollar ve low-poly eller (hand/handL bağlantı noktaları avuç merkezinde)
   const makeArm = (side: -1 | 1) => {
     const upper = new THREE.Group();
-    upper.position.set(side * 0.275, 1.32, 0);
+    upper.position.set(side * shoulderX, 1.32, 0);
     upper.add(
       mesh(sharedGeometry('human:shoulder:v2', () => new THREE.IcosahedronGeometry(0.064, 0)), std(c.shirt, fabricOpts)),
       cyl(0.060, 0.050, 0.23, c.shirt, 0, -0.115, 0, 7, fabricOpts),
@@ -215,6 +222,7 @@ export function makeCharacter(c: CharacterOptions): Character {
     );
   }
 
+  applyNpcOutfit({ group, torso, head, armL, armR, legL, legR, handL }, c);
   shadows(group, true, false);
   return { group, legL, legR, armL, armR, kneeL, kneeR, elbowL, elbowR, hand, handL, head, torso, hat, band };
 }

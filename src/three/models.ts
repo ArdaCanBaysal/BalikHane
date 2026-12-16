@@ -17,7 +17,7 @@ import { getTexture, getTextureIfAvailable } from './textures';
 import { ball, box, cyl, mesh, shadows, sharedGeometry } from './primitives';
 
 export { ball, box, cyl, isSharedGeometry, mesh, shadows } from './primitives';
-export { makeCharacter, type Character, type CharacterOptions, type HatStyle, type PackStyle } from './humans';
+export { makeCharacter, type Character, type CharacterBuild, type CharacterOptions, type HatStyle, type NpcOutfit, type PackStyle } from './humans';
 
 export { glowMats, isSharedMaterial, std, type MatOpts };
 export { KNIFE_NAMES, ROD_NAMES } from './gearNames';

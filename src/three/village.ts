@@ -5,7 +5,8 @@ import { BUILDINGS, type BuildingId } from '../data/balance';
 import { villageLevel, cleanerCps } from '../game/logic';
 import type { Game } from '../game/state';
 import { BENCHES, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_RAIL, PIERS, PIER_Y, PORTER_ROUTE, RAIL_ROUTES, SLOTS, SORTER_SLOT, SPOT, WATER_Y, type Route } from './layout';
-import { isSharedGeometry, isSharedMaterial, makeBench, makeBoat, makeBuilding, makeCart, makeCharacter, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, shadows, type Character, type CharacterOptions, type HatStyle, type PackStyle } from './models';
+import { isSharedGeometry, isSharedMaterial, makeBench, makeBoat, makeBuilding, makeCart, makeCharacter, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, shadows, type Character } from './models';
+import { getNpcLook, npcTier, type NpcKind, type WorkerVariant } from './npcVisuals';
 import type { Obstacle } from './scenery';
 
 function disposeTree(o: THREE.Object3D) {
@@ -44,17 +45,7 @@ function routeAt(r: Route, d: number, out: { x: number; z: number; ang: number }
   return out;
 }
 
-const NPC_LOOK: Record<'fisher' | 'cleaner' | 'porter' | 'seller' | 'worker', CharacterOptions & {
-  hatStyle: HatStyle; pack: PackStyle;
-}> = {
-  fisher: { shirt: 0x3f8fa8, pants: 0x3a4a5a, skin: 0xe9bb90, hat: 0xd9c27a, band: 0x2f6585, hatStyle: 'brim', pack: 'creel' },
-  cleaner: { shirt: 0xf2efe6, pants: 0x4a5258, skin: 0xf0c49c, hat: 0xf7f3ea, band: 0x8b99a2, apron: true, hatStyle: 'cap', pack: 'pouch' },
-  porter: { shirt: 0x9a6f40, pants: 0x4a3a2a, skin: 0xd9a678, hat: 0x7a5533, band: 0xd9483b, hatStyle: 'beanie', pack: 'yoke' },
-  seller: { shirt: 0xc75b43, pants: 0x4a3a2a, skin: 0xe3b184, hat: 0xd9c27a, band: 0x3f7f5f, apron: true, hatStyle: 'merchant', pack: 'pouch' },
-  worker: { shirt: 0x5d9c4a, pants: 0x4a4a3a, skin: 0xe0b088, hat: 0xe2b85a, band: 0x2f3438, hatStyle: 'helmet', pack: 'belt' },
-};
-
-interface Npc { c: Character; kind: keyof typeof NPC_LOOK; ph: number; extra?: THREE.Object3D }
+interface Npc { c: Character; kind: NpcKind; ph: number; extra?: THREE.Object3D }
 
 export class Village {
   obstacles: Obstacle[] = [];
@@ -173,13 +164,25 @@ export class Village {
     const shownP = Math.min(6, g.npc.porter.n);
     const shownS = 1 + Math.min(2, Math.max(0, g.npc.seller.n - 1), Math.floor(g.build.pazar / 3));
     const shownW = [Math.min(3, g.npc.worker.wood), Math.min(3, g.npc.worker.stone + g.npc.worker.iron)];
-    const key = [shownF, shownC, shownP, shownS, shownW, g.npc.porter.cart, g.benches, g.build.pazar].join('|');
+    const tiers = {
+      fisher: npcTier(g, 'fisher'),
+      cleaner: npcTier(g, 'cleaner'),
+      porter: npcTier(g, 'porter'),
+      seller: npcTier(g, 'seller'),
+      worker: npcTier(g, 'worker'),
+    };
+    const rodTier = Math.min(4, Math.floor((f.mastery - 1) / 10));
+    const key = [
+      shownF, shownC, shownP, shownS, shownW,
+      g.npc.porter.cart, g.benches, g.build.pazar,
+      tiers.fisher, tiers.cleaner, tiers.porter, tiers.seller, tiers.worker, rodTier,
+    ].join('|');
     if (key !== this.npcKey) {
       this.npcKey = key;
       for (const n of this.npcs) { this.root.remove(n.c.group); disposeTree(n.c.group); }
       this.npcs = []; this.fishers = []; this.cleaners = []; this.porters = []; this.sellers = []; this.workers = [];
-      const add = (kind: Npc['kind'], x: number, z: number, ang: number): Npc => {
-        const c = makeCharacter(NPC_LOOK[kind]);
+      const add = (kind: Npc['kind'], x: number, z: number, ang: number, variant?: WorkerVariant): Npc => {
+        const c = makeCharacter(getNpcLook(kind, tiers[kind], variant));
         c.group.position.set(x, 0, z); c.group.rotation.y = ang;
         c.group.scale.setScalar(0.94);
         this.root.add(c.group);
@@ -196,6 +199,7 @@ export class Village {
           const npc = add('fisher', x, z, ang);
           npc.c.group.position.y = PIER_Y;
           const rod = makeRod();
+          rod.setTier(f.mastery);
           rod.rod.rotation.x = 1.9; rod.rod.scale.setScalar(0.85);
           npc.c.hand.add(rod.rod);
           this.fishers.push({ npc, x, z, ang });
@@ -218,14 +222,14 @@ export class Village {
       const ps = SLOTS.pazar;
       for (let i = 0; i < shownS; i++) this.sellers.push({ npc: add('seller', ps.x + 1.2, ps.z + (i - (shownS - 1) / 2) * 4.2, -Math.PI / 2) });
       for (let i = 0; i < shownW[0]; i++) {
-        const npc = add('worker', SPOT.koru.x + 3 + i * 1.6, SPOT.koru.z - 6.5 + i * 0.8, 2.6);
+        const npc = add('worker', SPOT.koru.x + 3 + i * 1.6, SPOT.koru.z - 6.5 + i * 0.8, 2.6, 'lumber');
         const axe = makeWorkTool('axe');
         axe.rotation.x = Math.PI / 2;
         npc.c.hand.add(axe);
         this.workers.push({ npc });
       }
       for (let i = 0; i < shownW[1]; i++) {
-        const npc = add('worker', SPOT.taslik.x - 5.5 + i * 1.4, SPOT.taslik.z + 5 - i * 0.6, 0.9);
+        const npc = add('worker', SPOT.taslik.x - 5.5 + i * 1.4, SPOT.taslik.z + 5 - i * 0.6, 0.9, 'miner');
         const pick = makeWorkTool('pick');
         pick.rotation.x = Math.PI / 2;
         npc.c.hand.add(pick);
