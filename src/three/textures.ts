@@ -4,10 +4,21 @@ import * as THREE from 'three';
 
 export type TextureKind = 'terrain' | 'pier' | 'wall' | 'roof' | 'stone';
 
-const ASSET_URLS = import.meta.glob('../assets/**/*.{png,jpg,jpeg,webp}', {
-  eager: true,
-  import: 'default',
-}) as Record<string, string>;
+const ASSET_URLS = import.meta.glob(
+  [
+    '../assets/**/*.{png,jpg,jpeg,webp}',
+    '!../assets/**/*_v[0-9]*.*',
+    '!../assets/**/*-v[0-9]*.*',
+    '!../assets/**/*_old.*',
+    '!../assets/**/*_bak.*',
+    '!../assets/**/*_copy.*',
+    '!../assets/**/*_unused.*',
+  ],
+  {
+    eager: true,
+    import: 'default',
+  },
+) as Record<string, string>;
 
 const MATCHERS: Record<TextureKind, RegExp> = {
   terrain: /(?:^|[\/_-])(terrain|ground|grass|sand|arazi|zemin|cimen|toprak)(?:[._-]|$)/i,
@@ -18,8 +29,13 @@ const MATCHERS: Record<TextureKind, RegExp> = {
 };
 
 function findAssetUrl(kind: TextureKind): string | undefined {
-  const re = MATCHERS[kind];
   const entries = Object.entries(ASSET_URLS).sort(([a], [b]) => a.localeCompare(b));
+  const exactRe = new RegExp(`^${kind}\\.(png|jpe?g|webp)$`, 'i');
+  for (const [path, url] of entries) {
+    const file = path.split('/').pop() ?? path;
+    if (exactRe.test(file)) return url;
+  }
+  const re = MATCHERS[kind];
   for (const [path, url] of entries) {
     const file = path.split('/').pop() ?? path;
     if (re.test(file)) return url;
