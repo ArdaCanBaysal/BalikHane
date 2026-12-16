@@ -130,3 +130,8 @@ export function getTexture(kind: TextureKind, repeatX = 1, repeatY = 1): THREE.T
   variants.set(key, tex);
   return tex;
 }
+
+/** Dosyası bulunmayan dokular için harita bağlamadan mevcut materyali korur. */
+export function getTextureIfAvailable(kind: TextureKind, repeatX = 1, repeatY = 1): THREE.Texture | undefined {
+  return findAssetUrl(kind) ? getTexture(kind, repeatX, repeatY) : undefined;
+}

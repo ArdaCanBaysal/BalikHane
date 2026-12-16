@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { BuildingId } from '../data/balance';
 import { hash } from './layout';
-import { getTexture } from './textures';
+import { getTexture, getTextureIfAvailable } from './textures';
 
 export type MatOpts = THREE.MeshStandardMaterialParameters & { flat?: boolean };
 const matCache = new Map<string, THREE.MeshStandardMaterial>();
@@ -466,7 +466,7 @@ function roof(r: number, h: number, lo: number, hi: number, y: number) {
 function house(o: { w: number; d: number; h: number; wall: number; lo: number; hi: number; chimney?: boolean; windows?: number; door?: number }) {
   const g = new THREE.Group();
   const { w, d, h } = o;
-  g.add(box(w + 0.3, 0.4, d + 0.3, 0x8d8a84, 0, 0.2, 0, { roughness: 1, map: getTexture('stone', 3, 1) }), box(w, h, d, o.wall, 0, 0.4 + h / 2, 0, { map: getTexture('wall', 2, 2) }));
+  g.add(box(w + 0.3, 0.4, d + 0.3, 0x8d8a84, 0, 0.2, 0, { roughness: 1, map: getTexture('stone', 3, 1) }), box(w, h, d, o.wall, 0, 0.4 + h / 2, 0, { map: getTextureIfAvailable('wall', 2, 2) ?? null }));
   const r = roof(Math.max(w, d) * 0.92, Math.max(w, d) * 0.52, o.lo, o.hi, 0.4 + h);
   r.scale.set(w >= d ? 1 : w / d, 1, d >= w ? 1 : d / w);
   g.add(r);
@@ -534,7 +534,7 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
         g.add(aw, cyl(0.05, 0.06, 2.1, 0x6a4527, -3.5, 1.05, 1.6, 8));
       }
       if (lv >= 3) {
-        g.add(box(1.6, 0.9, 1.1, 0xe6eef2, 0, 3.2 + lv * 0.2, 1.2, { map: getTexture('wall', 1, 1) }), roof(1.3, 0.8, 0x2f6585, 0x4f93b5, 3.65 + lv * 0.2), lantern(1.4, 2.3, 1.95));
+        g.add(box(1.6, 0.9, 1.1, 0xe6eef2, 0, 3.2 + lv * 0.2, 1.2, { map: getTextureIfAvailable('wall', 1, 1) ?? null }), roof(1.3, 0.8, 0x2f6585, 0x4f93b5, 3.65 + lv * 0.2), lantern(1.4, 2.3, 1.95));
       }
       if (lv >= 4) {
         g.add(ball(0.22, 0xffc93c, 0, 2.45, 1.92, { metalness: 0.85, roughness: 0.25 }), cyl(0.06, 0.08, 2.8, 0x2f3438, 2.8, 1.4, -0.8, 8));
@@ -568,10 +568,10 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
       }
       if (lv >= 3) {
         const topY = 3.4 + lv * 0.25 + 2.8;
-        g.add(box(1.3, 1.2, 1.3, 0xf1e3c6, 0, topY, 0, { map: getTexture('wall', 1, 1) }), roof(1.1, 1.0, 0x8f2f25, 0xc9553d, topY + 0.6));
+        g.add(box(1.3, 1.2, 1.3, 0xf1e3c6, 0, topY, 0, { map: getTextureIfAvailable('wall', 1, 1) ?? null }), roof(1.1, 1.0, 0x8f2f25, 0xc9553d, topY + 0.6));
       }
       if (lv >= 4) {
-        for (const s of [-1, 1]) g.add(box(1.4, 2.2, 2.8, 0xf1e3c6, s * 3.8, 1.5, -0.2, { map: getTexture('wall', 1, 2) }), roof(1.6, 1.1, 0x8f2f25, 0xc9553d, 2.6).translateX(s * 3.8).translateZ(-0.2), lantern(s * 2.2, 2.2, 2.35));
+        for (const s of [-1, 1]) g.add(box(1.4, 2.2, 2.8, 0xf1e3c6, s * 3.8, 1.5, -0.2, { map: getTextureIfAvailable('wall', 1, 2) ?? null }), roof(1.6, 1.1, 0x8f2f25, 0xc9553d, 2.6).translateX(s * 3.8).translateZ(-0.2), lantern(s * 2.2, 2.2, 2.35));
       }
       if (lv >= 5) {
         const topY = 3.4 + lv * 0.25 + 4.45;
@@ -642,7 +642,7 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
       const rnd = rng(5);
       for (let i = 0; i < 6; i++) { const k = makeRock(1.2 + rnd(), rnd); k.position.set(Math.cos(i) * 2.2, 0.2, Math.sin(i) * 2.2); g.add(k); }
       const n = 3 + lv;
-      for (let i = 0; i < n; i++) g.add(cyl(1.3 - i * 0.09, 1.4 - i * 0.09, 1.7, i % 2 ? 0xd9483b : 0xf7f3ea, 0, 0.85 + i * 1.7, 0, 20, { map: getTexture('wall', 3, 1) }));
+      for (let i = 0; i < n; i++) g.add(cyl(1.3 - i * 0.09, 1.4 - i * 0.09, 1.7, i % 2 ? 0xd9483b : 0xf7f3ea, 0, 0.85 + i * 1.7, 0, 20, { map: getTextureIfAvailable('wall', 3, 1) ?? null }));
       const top = n * 1.7;
       g.add(cyl(1.15, 1.15, 0.2, 0x2f3438, 0, top + 0.1, 0, 20), mesh(new THREE.CylinderGeometry(0.62, 0.62, 1, 14), glow(0xfff2b0, 0xffc94a), 0, top + 0.7, 0));
       g.add(mesh(new THREE.ConeGeometry(1, 1, 20), std(0xd9483b), 0, top + 1.7, 0), ball(0.12, 0x2f3438, 0, top + 2.3, 0), box(0.7, 1.4, 0.1, 0x4a3320, 0, 0.7, 1.36, { map: getTexture('pier', 1, 2) }));
@@ -652,7 +652,7 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
       break;
     }
     case 'muze': {
-      g.add(box(6.6, 0.5, 4.6, 0xe6e2d8, 0, 0.25, 0, { map: getTexture('stone', 3, 2) }), box(5.6, 2.8, 3.6, 0xf2efe6, 0, 1.9, -0.2, { map: getTexture('wall', 3, 2) }), box(6.6, 0.4, 4.6, 0xe6e2d8, 0, 3.5, 0, { map: getTexture('stone', 3, 2) }));
+      g.add(box(6.6, 0.5, 4.6, 0xe6e2d8, 0, 0.25, 0, { map: getTexture('stone', 3, 2) }), box(5.6, 2.8, 3.6, 0xf2efe6, 0, 1.9, -0.2, { map: getTextureIfAvailable('wall', 3, 2) ?? null }), box(6.6, 0.4, 4.6, 0xe6e2d8, 0, 3.5, 0, { map: getTexture('stone', 3, 2) }));
       for (let i = 0; i < 5; i++) g.add(cyl(0.22, 0.25, 2.8, 0xfaf8f2, -2.6 + i * 1.3, 1.9, 1.9, 12, { map: getTexture('stone', 1, 2) }));
       const ped = mesh(new THREE.CylinderGeometry(0.01, 3.6, 1.3, 3, 1), std(0xe6e2d8, { flat: true, map: getTexture('stone', 2, 1) }), 0, 4.35, 0.6);
       ped.rotation.set(0, Math.PI / 6, 0); ped.scale.z = 0.5;
@@ -706,7 +706,7 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
         g.add(box(W + 1.8, 0.22, 0.36, 0x8a5c36, 0, H + 1.6, 0, { map: getTexture('pier', 6, 1) }), lantern(0, H - 0.4, 0));
       }
       if (lv >= 4) {
-        g.add(box(3.4, 0.9, 2.2, 0xf2efe6, 0, H + 1.85, 0, { map: getTexture('wall', 2, 1) }), box(3.8, 0.14, 2.6, 0xa9412f, 0, H + 2.35, 0, { map: getTexture('roof', 2, 1) }));
+        g.add(box(3.4, 0.9, 2.2, 0xf2efe6, 0, H + 1.85, 0, { map: getTextureIfAvailable('wall', 2, 1) ?? null }), box(3.8, 0.14, 2.6, 0xa9412f, 0, H + 2.35, 0, { map: getTexture('roof', 2, 1) }));
       }
       if (lv >= 5) {
         g.add(ball(0.28, 0xffc93c, 0, H + 2.7, 0, { metalness: 0.85, roughness: 0.25 }), banner(0x2f7fb0, -W / 2, 0, D / 2 + 0.3), banner(0xd9483b, W / 2, 0, D / 2 + 0.3));
