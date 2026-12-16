@@ -6,9 +6,11 @@ Genel kurallar:
 - Her görev `npm run build` ile geçer, küçük commit'lerle ilerler. Low-poly stil korunur.
 - README "doku dosyası yok" diyor; kullanıcı Gemini assetleri istiyor. Eklenen assetler `src/assets/` altında küçük boyutlu tutulur, tek dosya build'e gömülür, yüklenemezse prosedürel görünüme düşer.
 - Gemini erişimi yoksa Artist görevi bunu açıkça raporlar; üretilmemiş asset üretilmiş gibi işaretlenmez.
+- Build veya tarayıcı kontrolü çalıştırılamadıysa raporda açıkça yazılır; dosya incelemesi build'in geçtiği anlamına gelmez.
 - `oyna.html` ve eski `src/minigames/`, `src/art/` kapsam dışıdır.
 
 ek-kontrol: denge, ekonomi, tempo => npm run denge
+ek-kontrol: build, doğrulama, doku, performans => npm run build
 
 ## Görevler
 
@@ -17,16 +19,17 @@ ek-kontrol: denge, ekonomi, tempo => npm run denge
 - [ ] T3 | Gökyüzü, bulutlar, sis ve hava efektleri | M | Coder | kabul: gradyan gök, hareketli low-poly bulutlar, gece yıldızlar, hava durumuna göre sis/yağmur görünür, build geçer
 - [ ] T4 | Gemini ile arazi, ahşap, taş, çatı dokuları üret | M | Artist | kabul: en az 4 döşenebilir stilize doku src/assets/scene altında, toplam en fazla 1.5 MB, promptlar ve üretim yöntemi kayıtlı
 - [ ] T5 | Üretilen dokuları arazi, iskele ve binalara uygula | M | Coder | kabul: dokular sahnede görünür, eksik dosyada prosedürel fallback çalışır, dist/index.html çift tıkla açılıp dokuları gösterir
+- [ ] T16 | T1-T5 build doğrulaması ve hata düzeltme | S | Coder | kabul: npm run build çıktısı raporda ve hatasız, doku anahtarları doğru dosyalarla eşleşir, kullanılmayan doku kopyaları (ör. wood_planks_v2) tek dosya build'e gömülmez, assetler toplam en fazla 1.5 MB
 - [ ] T6 | Yakalama ve satış geri bildirimi: sıçrama, parçacık, sayı, ses | M | Coder | kabul: ısırma, yakalama, kaçırma, soyma ve satışın her birinde ayrı görsel+ses tepkisi var, nadir ve patron balık daha güçlü kutlanır
-- [ ] T7 | Kontrol ve kamera hissi | M | Coder | kabul: yürüme ivmeli, kamera yumuşak ve nesnelerin içine girmez, V geçişi animasyonlu, kare hızından bağımsız
 - [ ] T8 | Mini oyunların okunabilirliği ve adaleti | M | Coder | kabul: dört mini oyun ve patronda hedef bölge, gerilim ve ilerleme net görünür, başarısızlık nedeni gösterilir, girdi kare hızından bağımsız
+- [ ] T7 | Kontrol ve kamera hissi | M | Coder | kabul: yürüme ivmeli, kamera yumuşak ve nesnelerin içine girmez, V geçişi animasyonlu, kare hızından bağımsız
+- [ ] T14 | İlk 30 dakika ve ilerleme temposu dengesi | M | Analyst | kabul: `npm run denge` önce/sonra çıktısı raporda, en uzun ölü bekleme kısalır, değişiklikler yalnızca balance.ts sayıları, çevrimdışı kazanç en fazla %10 kalır
+- [ ] T13 | Arayüz okunabilirliği ve etkileşim ipuçları | M | Coder | kabul: HUD (hava simgesi dahil) ve paneller 1280x720'de taşmaz, kontrast yeterli, E/F ipuçları bağlama göre görünür, alınamayan yükseltmede eksik tutar yazar
 - [ ] T9 | Karakter, NPC ve olta animasyonları | M | Coder | kabul: bekleme, yürüme, atış, çekme ve taşıma animasyonları var, NPC'ler yaptıkları işe uygun hareket eder
 - [ ] T10 | Çevre canlılığı: rüzgâr, martılar, sıçrayan balıklar, baca dumanı, gece fenerleri | M | Coder | kabul: efektlerin beşi de sahnede görünür, tekrar eden nesneler instancing veya havuzla çizilir
-- [ ] T11 | Ortam sesleri ve uyarlanır müzik | S | Coder | kabul: dalga, rüzgâr, gece ve yağmur sesleri konuma/saate/havaya göre karışır, ses kapatma çalışır
+- [ ] T15 | Performans ve grafik kalite ayarı | M | Coder | kabul: düşük/orta/yüksek ayarı kalıcı, düşükte gölge, bloom, yağmur parçacıkları ve diğer efektler azalır, sahneden kalkan nesnelerin geometri/materyalleri dispose edilir, build geçer
+- [ ] T11 | Ortam sesleri ve uyarlanır müzik | S | Coder | kabul: dalga, rüzgâr, gece ve yağmur sesleri konuma/saate/T3'teki `Weather` durumuna göre karışır, ses kapatma çalışır
 - [ ] T12 | Gemini ile arayüz ikon seti ve entegrasyonu | M | Artist | kabul: para birimleri, olta, yem, kontrat ve ana sekmeler için tutarlı ikonlar arayüzde kullanılır, tek dosya build'de görünür, promptlar kayıtlı
-- [ ] T13 | Arayüz okunabilirliği ve etkileşim ipuçları | M | Coder | kabul: HUD ve paneller 1280x720'de taşmaz, kontrast yeterli, E/F ipuçları bağlama göre görünür, alınamayan yükseltmede eksik tutar yazar
-- [ ] T14 | İlk 30 dakika ve ilerleme temposu dengesi | M | Analyst | kabul: `npm run denge` önce/sonra çıktısı raporda, en uzun ölü bekleme kısalır, değişiklikler yalnızca balance.ts sayıları, çevrimdışı kazanç en fazla %10 kalır
-- [ ] T15 | Performans ve grafik kalite ayarı | M | Coder | kabul: düşük/orta/yüksek ayarı kalıcı, düşükte gölge ve efektler azalır, sahneden kalkan nesnelerin geometri/materyalleri dispose edilir, build geçer
 
 ## Kullanıcı onayı gerekli
 
