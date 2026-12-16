@@ -29,7 +29,7 @@ type Phase = 'idle' | 'aim' | 'casting' | 'waiting' | 'bite' | 'reeling' | 'caug
 interface Zone { text: string; run: () => void; click?: boolean }
 interface Bite { level: number; z: number; off: number; boss: boolean; weird: boolean; def: FishDef }
 
-const WALK = 4.6, RUN = 8.2;
+const WALK = 4.4, RUN = 7.4;
 const SLICE_SHAPES = new Set(['yassi', 'uzun', 'yilan', 'ahtapot', 'kalamar']);
 const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, sstep = THREE.MathUtils.smoothstep;
 const C = (hex: number) => new THREE.Color(hex);
@@ -899,14 +899,22 @@ export class World {
     let targetVx = 0, targetVz = 0;
     if (canMove && inp.lengthSq() > 0) {
       inp.normalize();
-      const fx = Math.sin(this.smoothYaw), fz = Math.cos(this.smoothYaw);
+      const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
       targetVx = (fx * inp.y - fz * inp.x) * maxSp;
       targetVz = (fz * inp.y + fx * inp.x) * maxSp;
     }
-    const rate = targetVx !== 0 || targetVz !== 0 ? 11 : 13;
-    const k = 1 - Math.exp(-rate * dt);
-    this.vel.x = lerp(this.vel.x, targetVx, k);
-    this.vel.y = lerp(this.vel.y, targetVz, k);
+    const dx = targetVx - this.vel.x, dz = targetVz - this.vel.y;
+    const delta = Math.hypot(dx, dz);
+    if (delta > 0) {
+      const targetSpeed = Math.hypot(targetVx, targetVz), speed = this.vel.length();
+      const dot = targetSpeed > 0 && speed > 0
+        ? (targetVx * this.vel.x + targetVz * this.vel.y) / (targetSpeed * speed)
+        : 1;
+      const accel = targetSpeed === 0 ? 34 : dot < 0.2 ? 48 : 28;
+      const step = Math.min(delta, accel * dt) / delta;
+      this.vel.x += dx * step;
+      this.vel.y += dz * step;
+    }
     if (!canMove && (ui.mode === 'boat' || ui.mode === 'cleaning')) this.vel.set(0, 0);
 
     const speed = this.vel.length();
@@ -928,7 +936,7 @@ export class World {
       else if (this.walkable(this.pos.x, nz)) { this.pos.z = nz; this.vel.x = 0; }
       else { this.vel.set(0, 0); }
       const moved = Math.hypot(this.pos.x - prevX, this.pos.z - prevZ);
-      if (canMove && inp.lengthSq() > 0 && moved > 0.0001) this.facing = Math.atan2(this.vel.x, this.vel.y);
+      if (canMove && inp.lengthSq() > 0) this.facing = Math.atan2(targetVx, targetVz);
       if (moving && moved > 0.0001) {
         const before = Math.floor(this.walkT / Math.PI);
         this.walkT += moved * lerp(2.8, 2.2, this.sprintBlend);
@@ -945,7 +953,7 @@ export class World {
     p.group.position.copy(this.pos);
     let d = (fp ? this.smoothYaw : ui.mode === 'boat' ? this.boatYaw : this.facing) - p.group.rotation.y;
     d = Math.atan2(Math.sin(d), Math.cos(d));
-    p.group.rotation.y += d * (1 - Math.exp(-12 * dt));
+    p.group.rotation.y += d * (1 - Math.exp(-16 * dt));
     const blend = 1 - Math.exp(-11 * dt);
     this.moveBlend = lerp(this.moveBlend, canMove ? clamp(speed / WALK, 0, 1.15) : 0, blend);
     const sprinting = maxSp === RUN && canMove;
