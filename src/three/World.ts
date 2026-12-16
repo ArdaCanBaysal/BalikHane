@@ -33,8 +33,12 @@ const SLICE_SHAPES = new Set(['yassi', 'uzun', 'yilan', 'ahtapot', 'kalamar']);
 const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, sstep = THREE.MathUtils.smoothstep;
 const C = (hex: number) => new THREE.Color(hex);
 const PAL = {
-  dayZen: C(0x2f7fd6), dayHor: C(0xbfe3f5), nightZen: C(0x070d22), nightHor: C(0x18274a), dusk: C(0xff9a55),
-  sun: C(0xfff0cf), sunLow: C(0xff8a4a), moon: C(0x9fb4ff), storm: C(0x56626c),
+  dayZen: C(0x2f7fd6), dayHor: C(0xbfe3f5),
+  dawnZen: C(0x3a5a9e), dawnHor: C(0xffbfa0),
+  sunsetZen: C(0x4b386e), sunsetHor: C(0xff7e47),
+  nightZen: C(0x0a1330), nightHor: C(0x1c2f59),
+  sun: C(0xfff2d6), sunDawn: C(0xffb884), sunSunset: C(0xff7d42), moon: C(0xaec4ff), storm: C(0x56626c),
+  groundDay: C(0x7fa060), groundDawn: C(0x6e5f5c), groundSunset: C(0x6b4b42), groundNight: C(0x24344d),
   shallow: C(0x4fd3d0), deep: C(0x12628f),
 };
 
@@ -839,40 +843,55 @@ export class World {
     const f = g.day.t / DAY_LENGTH;
     const ang = f < 0.66 ? (f / 0.66) * Math.PI : Math.PI + ((f - 0.66) / 0.34) * Math.PI;
     const elev = Math.sin(ang);
-    const D = sstep(elev, -0.14, 0.2);
+    const D = sstep(elev, -0.14, 0.22);
     this.day = D;
-    const dusk = (1 - sstep(Math.abs(elev), 0.02, 0.38)) * 0.75;
+    const twilight = 1 - sstep(Math.abs(elev), 0.0, 0.42);
+    const isDawn = sstep(Math.cos(ang), -0.35, 0.35);
+    const dawn = twilight * isDawn;
+    const sunset = twilight * (1 - isDawn);
     this.storm = clamp(this.storm + (this.stormOn ? dt : -dt) * 0.35, 0, 1);
     const st = this.storm;
     const sunDir = new THREE.Vector3(Math.cos(ang) * 0.75, elev, 0.45).normalize();
     const lightDir = elev > 0 ? sunDir : sunDir.clone().multiplyScalar(-1);
-    const zen = PAL.nightZen.clone().lerp(PAL.dayZen, D).lerp(PAL.storm, st * 0.7);
-    const hor = PAL.nightHor.clone().lerp(PAL.dayHor, D).lerp(PAL.dusk, dusk).lerp(PAL.storm, st * 0.75);
-    const sunCol = (elev > 0 ? PAL.sun.clone().lerp(PAL.sunLow, dusk) : PAL.moon.clone().multiplyScalar(0.55)).multiplyScalar(1 - st * 0.6);
-    sc.skyU.zenith.value.copy(zen); sc.skyU.horizon.value.copy(hor); sc.skyU.sunCol.value.copy(sunCol); sc.skyU.sunDir.value.copy(lightDir);
+    const zen = PAL.nightZen.clone().lerp(PAL.dayZen, D)
+      .lerp(PAL.dawnZen, dawn * 0.65)
+      .lerp(PAL.sunsetZen, sunset * 0.7)
+      .lerp(PAL.storm, st * 0.7);
+    const hor = PAL.nightHor.clone().lerp(PAL.dayHor, D)
+      .lerp(PAL.dawnHor, dawn * 0.85)
+      .lerp(PAL.sunsetHor, sunset * 0.9)
+      .lerp(PAL.storm, st * 0.75);
+    const sunBase = PAL.sun.clone().lerp(PAL.sunDawn, dawn).lerp(PAL.sunSunset, sunset);
+    const sunVis = sstep(elev, 0.0, 0.16);
+    const moonVis = sstep(-elev, 0.02, 0.2);
+    const skySunCol = (elev > 0 ? sunBase.clone().multiplyScalar(sunVis) : PAL.moon.clone().multiplyScalar(0.65 * moonVis)).multiplyScalar(1 - st * 0.6);
+    sc.skyU.zenith.value.copy(zen); sc.skyU.horizon.value.copy(hor); sc.skyU.sunCol.value.copy(skySunCol); sc.skyU.sunDir.value.copy(lightDir);
     const fog = this.scene.fog as THREE.Fog;
     fog.color.copy(hor); fog.near = 70 - st * 45; fog.far = 300 - st * 170;
     const u = sc.waterU;
     u.uTime.value = this.t; u.uStorm.value = st;
-    u.skyCol.value.copy(hor).lerp(zen, 0.35); u.sunCol.value.copy(sunCol); u.fogCol.value.copy(hor); u.sunDir.value.copy(lightDir);
+    u.skyCol.value.copy(hor).lerp(zen, 0.35); u.sunCol.value.copy(skySunCol); u.fogCol.value.copy(hor); u.sunDir.value.copy(lightDir);
     u.fogNear.value = 90 - st * 60; u.fogFar.value = 420 - st * 260;
-    const wk = 0.22 + 0.78 * D;
+    const wk = 0.32 + 0.68 * D;
     u.shallow.value.copy(PAL.shallow).multiplyScalar(wk * (1 - st * 0.4)); u.deep.value.copy(PAL.deep).multiplyScalar(wk * (1 - st * 0.3));
     (sc.stars.material as THREE.PointsMaterial).opacity = (1 - D) * 0.9 * (1 - st);
     sc.sky.position.copy(this.camera.position); sc.stars.position.copy(this.camera.position);
-    sc.cloudMat.emissiveIntensity = 0.04 + 0.21 * D; sc.cloudMat.color.copy(C(0xffffff)).lerp(PAL.dusk, dusk * 0.5).lerp(PAL.storm, st * 0.8).multiplyScalar(0.3 + 0.7 * D);
-    this.hemi.intensity = (0.2 + 0.4 * D) * (1 - st * 0.3);
-    this.hemi.color.copy(zen).lerp(C(0xffffff), 0.5);
-    this.sun.color.copy(sunCol);
-    this.sun.intensity = (elev > 0 ? 3.1 * sstep(elev, 0, 0.28) : 0.55 * sstep(-elev, 0.04, 0.3)) * (1 - st * 0.5);
+    sc.cloudMat.emissiveIntensity = 0.06 + 0.19 * D;
+    sc.cloudMat.color.copy(C(0xffffff)).lerp(PAL.dawnHor, dawn * 0.45).lerp(PAL.sunsetHor, sunset * 0.55).lerp(PAL.storm, st * 0.8).multiplyScalar(0.4 + 0.6 * D);
+    this.hemi.intensity = (0.34 + 0.28 * D) * (1 - st * 0.25);
+    this.hemi.color.copy(zen).lerp(C(0xdde8ff), 0.35 + 0.2 * D);
+    this.hemi.groundColor.copy(PAL.groundNight).lerp(PAL.groundDay, D).lerp(PAL.groundDawn, dawn * 0.7).lerp(PAL.groundSunset, sunset * 0.7);
+    this.sun.color.copy(elev > 0 ? sunBase : PAL.moon);
+    this.sun.intensity = (elev > 0 ? 3.1 * sstep(elev, 0, 0.28) : 0.85 * sstep(-elev, 0.02, 0.26)) * (1 - st * 0.5);
     const focus = getUi().mode === 'boat' || this.boatMode ? this.boatPos : this.pos;
     this.sun.target.position.copy(focus);
     this.sun.position.copy(focus).addScaledVector(lightDir.y < 0.15 ? lightDir.clone().setY(0.15).normalize() : lightDir, 80);
-    this.scene.environmentIntensity = (0.18 + 0.57 * D) * (1 - st * 0.3);
+    this.scene.environmentIntensity = (0.28 + 0.47 * D) * (1 - st * 0.25);
+    this.renderer.toneMappingExposure = lerp(1.24, 1.04, D) + twilight * 0.05;
     const night = 1 - D;
-    for (const m of glowMats) m.emissiveIntensity = 0.5 + night * 3;
-    for (const l of sc.lights) l.intensity = night * 26;
-    if (this.bloom) this.bloom.strength = 0.3 + night * 0.25;
+    for (const m of glowMats) m.emissiveIntensity = 0.4 + night * 2.4;
+    for (const l of sc.lights) l.intensity = night * 22;
+    if (this.bloom) this.bloom.strength = 0.28 + night * 0.22;
 
     for (const c of sc.clouds) { c.position.x += dt * (1.2 + st * 6); if (c.position.x > 420) c.position.x = -420; }
     for (const b of sc.birds) {
