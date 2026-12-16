@@ -66,7 +66,7 @@ export const COST = {
   crit: { base: 50, growth: 2.75, max: 20 }, auto: { base: 80, growth: 3, max: 10 }, tool: { base: 60, growth: 2.2, max: 15 },
   queue: { base: 200, growth: 2, max: 10 },
   bench: { base: 150, growth: 3 },
-  npcHire: { base: 200, growth: 2.2 },
+  npcHire: { base: 150, growth: 2 },
   classUp: { base: 300, growth: 1.6, max: 20 },
   haggle: { base: 400, growth: 1.7, max: 15 },
   fisherMastery: { base: 60, growth: 1.5 }, cleanerMastery: { base: 80, growth: 1.5 }, machineLevel: { base: 400, growth: 1.5 },
@@ -85,12 +85,12 @@ export const BUILDINGS: BuildingDef[] = [
   { id: 'balikhane', name: 'Balıkhane', icon: '🔪', max: 5, vlvl: 1, desc: 'Soyma tezgâhlarının durduğu çatı. Her seviye 2 tezgâh yeri açar.', coins: [1200, 4.2], wood: [20, 2], stone: [10, 2, 1], effect: (l) => `${Math.min(10, 1 + l * 2)} tezgâh yeri` },
   { id: 'oltaAtolyesi', name: 'Olta Atölyesi', icon: '🎣', max: 4, vlvl: 2, desc: 'Olta seviye tavanını yükseltir.', coins: [3000, 52], wood: [30, 2.5], stone: [15, 2.5], iron: [10, 2.5, 1], effect: (l) => `Olta tavanı ${10 + l * 10}` },
   { id: 'bicakci', name: 'Bıçakçı', icon: '⚒️', max: 4, vlvl: 2, desc: 'Bıçak seviye tavanını yükseltir.', coins: [3500, 52], wood: [20, 2.5], stone: [25, 2.5], iron: [10, 2.5, 1], effect: (l) => `Bıçak tavanı ${10 + l * 10}` },
-  { id: 'oduncuKampi', name: 'Oduncu Kampı', icon: '🪓', max: 5, vlvl: 2, desc: 'İşçi sınıfını açar; işçiler burada odun keser.', coins: [800, 5], wood: [15, 2], effect: (l) => `${l * 2} oduncu yeri` },
+  { id: 'oduncuKampi', name: 'Oduncu Kampı', icon: '🪓', max: 5, vlvl: 2, desc: 'İşçi sınıfını açar; işçiler burada odun keser.', coins: [500, 4.5], wood: [10, 1.65], effect: (l) => `${l * 2} oduncu yeri` },
   { id: 'tasOcagi', name: 'Taş Ocağı', icon: '⛏️', max: 5, vlvl: 3, desc: 'İşçiler taş çıkarır; 3. seviyede demir de çıkar.', coins: [1500, 5], wood: [25, 2], stone: [10, 2], effect: (l) => `${l * 2} taşçı yeri${l >= 3 ? ', demir açık' : ''}` },
-  { id: 'pazar', name: 'Pazar', icon: '🪙', max: 12, vlvl: 3, desc: 'Dakikalık tam fiyat sınırını ve fiyatı artırır.', coins: [2500, 6], wood: [30, 1.8], stone: [20, 1.8], iron: [10, 1.8, 3], effect: (l) => `Fiyat +%${l * 5}, kapasite ×${Math.pow(5, l).toLocaleString('tr-TR')}` },
+  { id: 'pazar', name: 'Pazar', icon: '🪙', max: 12, vlvl: 2, desc: 'Dakikalık tam fiyat sınırını ve fiyatı artırır.', coins: [800, 5.5], wood: [12, 1.45], stone: [8, 1.45], iron: [6, 1.45, 3], effect: (l) => `Fiyat +%${l * 5}, kapasite ×${Math.pow(5, l).toLocaleString('tr-TR')}` },
   { id: 'lonca', name: 'Lonca', icon: '📜', max: 5, vlvl: 4, desc: 'Sipariş panosunu açar, NPC sınıf yükseltme tavanını artırır.', coins: [8000, 9], wood: [60, 2], stone: [40, 2], effect: (l) => `Sınıf yükseltme tavanı ${5 + l * 5}` },
-  { id: 'rayAtolyesi', name: 'Ray Atölyesi', icon: '🛤️', max: 3, vlvl: 5, desc: '1: ray hatları · 2: dağıtıcı, ayıklayıcı, pazar rayı · 3: soyma makinesi.', coins: [20000, 25], wood: [50, 2], stone: [60, 2.5], iron: [30, 2.5], effect: (l) => ['—', 'Ray hatları', 'Dağıtıcı ve ayıklayıcı', 'Soyma makinesi'][l] },
-  { id: 'tersane', name: 'Tersane', icon: '⛵', max: 4, vlvl: 6, desc: 'Tekneyi ve kademelerini açar; 2. seviyede balıkçılara tekne alınır.', coins: [150000, 20], wood: [200, 2.5], iron: [80, 2.5], effect: (l) => `Tekne gövdesi ${l}. kademeye kadar` },
+  { id: 'rayAtolyesi', name: 'Ray Atölyesi', icon: '🛤️', max: 3, vlvl: 5, desc: '1: ray hatları · 2: dağıtıcı, ayıklayıcı, pazar rayı · 3: soyma makinesi.', coins: [15000, 20], wood: [25, 1.7], stone: [30, 1.7], iron: [15, 1.7], effect: (l) => ['—', 'Ray hatları', 'Dağıtıcı ve ayıklayıcı', 'Soyma makinesi'][l] },
+  { id: 'tersane', name: 'Tersane', icon: '⛵', max: 4, vlvl: 5, desc: 'Tekneyi ve kademelerini açar; 2. seviyede balıkçılara tekne alınır.', coins: [120000, 18], wood: [45, 1.7], iron: [20, 1.7], effect: (l) => `Tekne gövdesi ${l}. kademeye kadar` },
   { id: 'denizFeneri', name: 'Deniz Feneri', icon: '🗼', max: 4, vlvl: 7, desc: 'Şans tavanını ve günün balığı bonusunu artırır.', coins: [400000, 12], stone: [300, 2], iron: [100, 2], effect: (l) => `Şans tavanı ${8 + l * 3}, günün balığı ×${2 + l * 0.5}` },
   { id: 'muze', name: 'Müze', icon: '🏛️', max: 1, vlvl: 7, desc: 'Bağışlanan her tür kalıcı +%1 gelir; göçte silinmez.', coins: [250000, 1], wood: [300, 1], stone: [300, 1], effect: () => 'Bağış açık' },
 ];
@@ -108,14 +108,14 @@ export const BOAT = {
     { name: 'Balıkçı Teknesi', hold: 40, range: 260 },
     { name: 'Trol', hold: 64, range: 330 },
   ],
-  hullCost: [null, { coins: 150000, wood: 200, iron: 80 }, { coins: 1500000, wood: 500, iron: 200 }, { coins: 20000000, wood: 1200, iron: 500 }, { coins: 400000000, wood: 3000, iron: 1200 }] as (Mats | null)[],
+  hullCost: [null, { coins: 120000, wood: 40, iron: 15 }, { coins: 1200000, wood: 100, iron: 40 }, { coins: 15000000, wood: 220, iron: 90 }, { coins: 200000000, wood: 450, iron: 180 }] as (Mats | null)[],
   motor: { base: 50000, growth: 3, max: 10 }, lamp: { base: 80000, growth: 4, max: 5 }, winch: { base: 200000, growth: 6, max: 3 },
   npcBoat: { base: 300000, growth: 3 },
   band4: 95, band5: 190, // kıyıdan uzaklık: 4. ve 5. bölgenin başladığı mesafe
 };
 
 export const RAIL = {
-  line: { coins: 25000, stone: 60, iron: 30, growth: 6, matGrowth: 2 },
+  line: { coins: 20000, stone: 30, iron: 15, growth: 5, matGrowth: 1.6 },
   marketRail: { coins: 150000, stone: 150, iron: 80 }, sorter: { coins: 80000, wood: 100, iron: 40 },
   cart: { coins: 5000, wood: 40, iron: 10 },
   wagons: { base: 15000, growth: 3, max: 6 }, speed: { base: 10000, growth: 2.2, max: 15 }, cap: { base: 10000, growth: 2.2, max: 15 },

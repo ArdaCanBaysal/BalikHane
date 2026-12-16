@@ -1,9 +1,9 @@
 // Denge botu: basit bir oyuncu modeliyle oyunu hızlıca oynar ve dönüm noktalarına kaçıncı saatte vardığını yazar.
 // Mini oyunlar ve yürüme süreleri sabit sürelerle temsil edilir. Çalıştır: npm run denge
-import { BUILDINGS } from '../src/data/balance';
+import { BOAT, BUILDINGS } from '../src/data/balance';
 import { REGIONS, fishByLevel } from '../src/data/fish';
 import { act } from '../src/game/actions';
-import { benchSlots, buildCost, canPay, clicksFor, hireCost, kovaCap, matPrice, npcCap, npcCount, regionUnlocked, rollLevel, rollSize, villageLevel } from '../src/game/logic';
+import { benchSlots, buildCost, canPay, clicksFor, hireCost, kovaCap, lineCost, matPrice, npcCap, npcCount, regionUnlocked, rollLevel, rollSize, villageLevel, workerSlots } from '../src/game/logic';
 import { freshGame, pk, stockCount } from '../src/game/state';
 import { tick } from '../src/game/tick';
 
@@ -39,8 +39,13 @@ function shop() {
     }
     if (npcCount(g) < npcCap(g)) {
       const f = g.npc.fisher.n, c = g.npc.cleaner.n, p = g.npc.porter.n;
-      const cls = p < Math.ceil(f / 2) ? 'porter' : c < Math.min(g.benches, f) ? 'cleaner' : g.npc.seller.n < 1 + f / 4 ? 'seller' : 'fisher';
-      if (g.coins > hireCost(g, cls) * 2 && act.hire(g, cls)) { again = true; mark(`İlk ${cls}`); }
+      const slots = workerSlots(g);
+      const workerReady = g.npc.worker.n === 0 && slots.wood + slots.stone + slots.iron > 0;
+      const cls = p < Math.ceil(f / 2) ? 'porter' : c < Math.min(g.benches, f) ? 'cleaner' : g.npc.seller.n < 1 + f / 4 ? 'seller' : workerReady ? 'worker' : 'fisher';
+      if (g.coins > hireCost(g, cls) * 2 && act.hire(g, cls)) {
+        again = true;
+        mark(cls === 'worker' ? 'İlk işçi' : `İlk ${cls}`);
+      }
     }
     if (g.npc.fisher.n > 0) {
       if (g.npc.fisher.mastery < g.rod.lvl && act.classUp(g, 'fisher', 'mastery')) again = true;
@@ -50,8 +55,19 @@ function shop() {
       }
       if (g.npc.cleaner.n > 0 && g.rail.npcToMarket) act.setRule(g, { npcToMarket: false });
     }
-    for (let r = 0; r < 5; r++) if (!g.rail.lines[r] && g.npc.fisher.assign[r] > 0) { buyMats({ stone: 600, iron: 300 }); if (act.buyLine(g, r)) { again = true; mark(`Ray hattı ${REGIONS[r].name}`); } }
-    if (act.buyHull(g)) { again = true; mark(`Tekne gövdesi ${g.boat.hull}`); }
+    for (let r = 0; r < 5; r++) if (!g.rail.lines[r] && g.npc.fisher.assign[r] > 0) {
+      buyMats(lineCost(g));
+      if (act.buyLine(g, r)) {
+        again = true;
+        mark(g.rail.lines.filter(Boolean).length === 1 ? `İlk ray: ${REGIONS[r].name}` : `Ray hattı ${REGIONS[r].name}`);
+      }
+    }
+    const hullCost = BOAT.hullCost[g.boat.hull + 1];
+    if (hullCost) buyMats(hullCost);
+    if (act.buyHull(g)) {
+      again = true;
+      mark(g.boat.hull === 1 ? 'İlk tekne: Sandal' : `Tekne gövdesi ${g.boat.hull}`);
+    }
     for (const s of ['wagons', 'speed', 'cap'] as const) if (g.coins > 1e6 && act.railUp(g, s)) again = true;
   }
 }
@@ -78,8 +94,8 @@ while (t < 80 * 3600 && !(g.boss[4])) {
     }
     spend(8);
   }
-  act.sell(g, 'kova');
-  if (stockCount(g.market) > 0 && g.npc.seller.n === 0) act.sell(g, 'market');
+  if (act.sell(g, 'kova')) mark('İlk satış');
+  if (stockCount(g.market) > 0 && g.npc.seller.n === 0 && act.sell(g, 'market')) mark('İlk satış');
   for (const o of g.orders) act.deliver(g, o.id);
   shop();
   if (g.rod.lvl % 10 === 0) mark(`Olta ${g.rod.lvl}`);
