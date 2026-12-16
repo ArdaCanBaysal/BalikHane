@@ -5,7 +5,7 @@ import { BUILDINGS, type BuildingId } from '../data/balance';
 import { villageLevel, cleanerCps } from '../game/logic';
 import type { Game } from '../game/state';
 import { BENCHES, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_RAIL, PIERS, PIER_Y, PORTER_ROUTE, RAIL_ROUTES, SLOTS, SORTER_SLOT, SPOT, WATER_Y, type Route } from './layout';
-import { isSharedGeometry, isSharedMaterial, makeBench, makeBoat, makeBuilding, makeCart, makeCharacter, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, shadows, type Character, type HatStyle, type PackStyle } from './models';
+import { isSharedGeometry, isSharedMaterial, makeBench, makeBoat, makeBuilding, makeCart, makeCharacter, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, shadows, type Character, type CharacterOptions, type HatStyle, type PackStyle } from './models';
 import type { Obstacle } from './scenery';
 
 function disposeTree(o: THREE.Object3D) {
@@ -44,9 +44,8 @@ function routeAt(r: Route, d: number, out: { x: number; z: number; ang: number }
   return out;
 }
 
-const NPC_LOOK: Record<'fisher' | 'cleaner' | 'porter' | 'seller' | 'worker', {
-  shirt: number; pants: number; skin: number; hat: number; band: number;
-  apron?: boolean; hatStyle: HatStyle; pack: PackStyle;
+const NPC_LOOK: Record<'fisher' | 'cleaner' | 'porter' | 'seller' | 'worker', CharacterOptions & {
+  hatStyle: HatStyle; pack: PackStyle;
 }> = {
   fisher: { shirt: 0x3f8fa8, pants: 0x3a4a5a, skin: 0xe9bb90, hat: 0xd9c27a, band: 0x2f6585, hatStyle: 'brim', pack: 'creel' },
   cleaner: { shirt: 0xf2efe6, pants: 0x4a5258, skin: 0xf0c49c, hat: 0xf7f3ea, band: 0x8b99a2, apron: true, hatStyle: 'cap', pack: 'pouch' },

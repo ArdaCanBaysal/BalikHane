@@ -156,10 +156,11 @@ export interface Character {
   hand: THREE.Object3D; handL: THREE.Object3D; head: THREE.Group; torso: THREE.Mesh;
   hat: THREE.MeshStandardMaterial; band: THREE.MeshStandardMaterial;
 }
-export function makeCharacter(c: {
+export interface CharacterOptions {
   shirt: number; pants: number; skin: number; hat: number; band: number;
   apron?: boolean; hatStyle?: HatStyle; pack?: PackStyle;
-}): Character {
+}
+export function makeCharacter(c: CharacterOptions): Character {
   const group = new THREE.Group();
   const cap = (r: number, l: number, color: number) => mesh(sharedGeometry(`capsule:${r}:${l}:6:12`, () => new THREE.CapsuleGeometry(r, l, 6, 12)), std(color));
   const jointedLimb = (r: number, color: number, x: number, y: number, upperLength: number, lowerLength: number) => {
