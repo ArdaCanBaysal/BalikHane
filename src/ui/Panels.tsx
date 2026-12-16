@@ -339,7 +339,7 @@ function Pano({ g }: { g: Game }) {
     <>
       <h2>Para Birimleri</h2>
       <div className="assign">
-        <span><b>🪙 Sikke: {fmt(g.coins)}</b><small className="block">Kazanım: balık satışı, sipariş, kontrat · Harcama: olta, bıçak, yem, bina, köylüler</small></span>
+        <span><b>🪙 Sikke: {fmt(g.coins)}</b><small className="block">Kazanım: balık satışı, sipariş, kontrat, sandık · Harcama: olta, bıçak, yem, bina, köylü, tekne, ray, malzeme</small></span>
         <span><b>🦪 Deniz İncisi: {fmt(g.meta.pearls)}</b><small className="block">Kazanım: kontratlar, göç · Harcama: Göç sekmesinde kalıcı yetenekler</small></span>
       </div>
       <h2 style={{ marginTop: 14 }}>Kontratlar</h2>
