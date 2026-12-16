@@ -98,6 +98,7 @@ export const act = {
   cleanDone(g: Game, src: 'kova' | 'queue', key: string, tidy: boolean, hard: boolean) {
     const s = src === 'kova' ? g.kova : g.queue;
     if (!s[key]) return false;
+    if (src === 'queue' && stockRoom(g, 'cleanOut') < 1) return false;
     const p = pk(key);
     stockAdd(s, key, -1);
     stockAdd(src === 'kova' ? g.kova : g.cleanOut, mk(p.level, p.z, tidy ? 't' : 's', p.a), 1);
@@ -133,11 +134,13 @@ export const act = {
   },
   /** Bir yığından ötekine sığdığı kadar taşır. */
   transfer(g: Game, from: StockName, to: StockName, key?: string, filter?: (k: string) => boolean) {
+    if (from === to) return 0;
     const a = stockOf(g, from), b = stockOf(g, to);
     let moved = 0;
     const keys = Object.keys(a).sort((x, y) => rawValue(y) - rawValue(x));
     for (const k of keys) {
       if ((key && k !== key) || (filter && !filter(k))) continue;
+      if (to === 'queue' && pk(k).k !== 'r') continue;
       const per = to === 'hold' && pk(k).z === 2 ? Math.max(1, 4 - g.boat.winch) : 1;
       const n = Math.min(a[k], Math.floor(stockRoom(g, to) / per));
       if (n <= 0) continue;
@@ -261,8 +264,9 @@ export const act = {
   },
   assignFisher(g: Game, r: number, d: number) {
     const a = g.npc.fisher.assign;
+    if (r < 0 || r >= a.length) return false;
     if (d > 0) {
-      const from = a.findIndex((n, i) => i !== r && n > 0 && (i === 0 || true));
+      const from = a.findIndex((n, i) => i !== r && n > 0);
       const idle = g.npc.fisher.n - a.reduce((x, y) => x + y, 0);
       if (!regionUnlocked(g, r) || g.npc.fisher.mastery < REGIONS[r].min) return false;
       if (idle > 0) a[r]++; else if (from >= 0) { a[from]--; a[r]++; } else return false;

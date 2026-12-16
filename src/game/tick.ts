@@ -116,8 +116,13 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
 
   // 3) soyucular ve makineler
   const workers = Math.max(0, Math.min(g.npc.cleaner.n, g.benches - (playerAtBench ? 1 : 0)));
-  const total = workers + g.rail.machines;
-  while (g.cl.length > total) { const s = g.cl.pop()!; if (s.key) stockAdd(g.queue, s.key, 1); }
+  const machines = g.rail.machines;
+  const total = workers + machines;
+  while (g.cl.length > total) {
+    const idx = machines > 0 && workers < g.cl.length - machines ? workers : g.cl.length - 1;
+    const [s] = g.cl.splice(idx, 1);
+    if (s.key) stockAdd(g.queue, s.key, 1);
+  }
   while (g.cl.length < total) g.cl.push({ key: null, left: 0 });
   const cps = cleanerCps(g), coc = cleanOutCap(g);
   let outN = stockCount(g.cleanOut);
@@ -126,7 +131,10 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
     let budget = (machine ? 3 : cps) * dt;
     for (let guard = 0; guard < 40 && budget > 0; guard++) {
       if (!slot.key) {
-        const key = bestKey(g.queue, machine ? (k) => { const p = pk(k); return p.level < g.rail.machineLvl && p.z <= 1; } : undefined);
+        const key = bestKey(g.queue, (k) => {
+          const p = pk(k);
+          return p.k === 'r' && (!machine || (p.level < g.rail.machineLvl && p.z <= 1));
+        });
         if (!key) break;
         const p = pk(key);
         stockAdd(g.queue, key, -1);

@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { audio } from '../audio';
 import { BOAT, BUILDINGS, DAY_LENGTH, FISHING, SIZES } from '../data/balance';
 import { REGIONS, fishByLevel, regionOfLevel, type FishDef } from '../data/fish';
-import { sizeLabel, type StockName } from '../game/actions';
+import { sizeLabel, stockRoom, type StockName } from '../game/actions';
 import {
   autoRate, boatRange, boatSpeed, clickPower, clicksFor, critChance, fmt, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, rawValue, regionUnlocked,
   rollLevel, rollSize, villageLevel,
@@ -599,11 +599,12 @@ export class World {
   private benchTarget(): World['cur'] {
     const g = getG(), pick = getUi().pick;
     const raw = (k: string) => pk(k).k === 'r';
-    if (pick && (pick.src === 'kova' ? g.kova : g.queue)[pick.key]) return pick;
+    const queueOk = stockRoom(g, 'cleanOut') > 0;
+    if (pick && raw(pick.key) && (pick.src === 'kova' ? g.kova[pick.key] : queueOk && g.queue[pick.key])) return pick;
     const best = (s: Record<string, number>) => Object.keys(s).filter(raw).sort((a, b) => rawValue(b) - rawValue(a))[0];
     const k = best(g.kova);
     if (k) return { src: 'kova', key: k };
-    const q = best(g.queue);
+    const q = queueOk ? best(g.queue) : undefined;
     return q ? { src: 'queue', key: q } : null;
   }
   private cleanNeed() { const p = pk(this.cur!.key); return clicksFor(p.level, p.z, getG().knife.lvl); }
@@ -656,7 +657,11 @@ export class World {
     if (this.work >= need - 0.001) {
       const tidy = !this.tidyBroken && !hard;
       const rare = p.z >= 2, boss = fishByLevel(p.level).boss;
-      A.cleanDone(cur.src, cur.key, tidy, hard);
+      if (!A.cleanDone(cur.src, cur.key, tidy, hard)) {
+        if (cur.src === 'queue' && stockRoom(g, 'cleanOut') < 1) toast('Soyulmuş çıkış dolu! Önce pazara taşı.');
+        this.work = 0; this.tidyBroken = false; this.benchKey = 'yenile';
+        return;
+      }
       audio.play(boss || rare ? 'goldcatch' : tidy ? 'tidydone' : 'done');
       const doneAt = this.benchHolder.position.clone().add(new THREE.Vector3(0, 0.25, 0));
       this.burst(tidy || rare || boss ? 3 : 0, doneAt, boss ? 30 : rare ? 22 : tidy ? 16 : 12, 3.6, 3.8);
@@ -696,7 +701,10 @@ export class World {
     if (tg) {
       const need = this.cleanNeed();
       setUi({ prompt: `${this.isSlice() ? 'Kesik çizgiyi baştan sona sürükle' : autoRate(g) > 0 ? 'Tıkla ya da basılı tut' : 'Tempolu tıkla: kombo birikir'} · ${Math.min(need, Math.floor(this.work))}/${need}${need > 40 ? ' · bıçak küçük!' : ''} · [E] çık` });
-    } else setUi({ prompt: 'Soyulacak balık yok · [E] çık' });
+    } else {
+      const hasQueuedRaw = Object.keys(g.queue).some((k) => pk(k).k === 'r');
+      setUi({ prompt: hasQueuedRaw && stockRoom(g, 'cleanOut') < 1 ? 'Soyulmuş çıkış dolu (pazara taşı) · [E] çık' : 'Soyulacak balık yok · [E] çık' });
+    }
   }
 
   // ====================================================================== toplama
