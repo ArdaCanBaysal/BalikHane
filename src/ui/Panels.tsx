@@ -18,16 +18,25 @@ import { FishIcon } from './FishIcon';
 
 export const costText = (c: Mats) =>
   [c.coins ? `${fmt(c.coins)} 🪙` : '', c.wood ? `${fmt(c.wood)} 🪵` : '', c.stone ? `${fmt(c.stone)} 🪨` : '', c.iron ? `${fmt(c.iron)} ⛓️` : ''].filter(Boolean).join(' · ') || 'Bedava';
+const missingText = (g: Game, c: Mats) => {
+  const missing: string[] = [];
+  if (c.coins > g.coins) missing.push(`${fmt(c.coins - g.coins)} 🪙`);
+  if ((c.wood ?? 0) > g.mats.wood) missing.push(`${fmt((c.wood ?? 0) - g.mats.wood)} 🪵`);
+  if ((c.stone ?? 0) > g.mats.stone) missing.push(`${fmt((c.stone ?? 0) - g.mats.stone)} 🪨`);
+  if ((c.iron ?? 0) > g.mats.iron) missing.push(`${fmt((c.iron ?? 0) - g.mats.iron)} ⛓️`);
+  return missing.length ? `Eksik kaynak: ${missing.join(' · ')}` : undefined;
+};
 const STATE = { r: 'çiğ', s: 'soyulmuş', t: 'temiz soyulmuş' };
 const tier = (lvl: number) => Math.min(4, Math.floor((lvl - 1) / 10));
 
-function Row(p: { icon: string; name: string; sub?: string; desc: ReactNode; btn?: string; disabled?: boolean; onClick?: () => void; note?: string }) {
+function Row(p: { icon: string; name: string; sub?: string; desc: ReactNode; btn?: string; disabled?: boolean; onClick?: () => void; note?: string; reason?: string }) {
   return (
     <div className="upgrade">
       <span className="big">{p.icon}</span>
       <div>
         <b>{p.name}</b> {p.sub && <small>{p.sub}</small>}
         <small className="block">{p.desc}</small>
+        {p.reason && <small className="block muted">{p.reason}</small>}
       </div>
       {p.note ? <span className="note">{p.note}</span> : p.btn && <button className="btn" disabled={p.disabled} onClick={p.onClick}>{p.btn}</button>}
     </div>
@@ -37,7 +46,8 @@ function Row(p: { icon: string; name: string; sub?: string; desc: ReactNode; btn
 function Up(p: { g: Game; icon: string; name: string; lvl: number; max: number; cost: number; desc: ReactNode; buy: () => void; capNote?: string; base?: number }) {
   const maxed = p.lvl >= p.max;
   return <Row icon={p.icon} name={p.name} sub={`sv ${p.lvl}${maxed ? '' : ` → ${p.lvl + 1}`} / ${p.max}`} desc={p.desc}
-    note={maxed ? (p.capNote ?? 'Son seviye') : undefined} btn={`${fmt(p.cost)} 🪙`} disabled={p.g.coins < p.cost} onClick={p.buy} />;
+    note={maxed ? (p.capNote ?? 'Son seviye') : undefined} reason={!maxed && p.g.coins < p.cost ? `Eksik kaynak: ${fmt(p.cost - p.g.coins)} 🪙` : undefined}
+    btn={`${fmt(p.cost)} 🪙`} disabled={p.g.coins < p.cost} onClick={p.buy} />;
 }
 
 export function Stacks({ s, g, action, empty }: { s: Stock; g: Game; action?: (key: string) => ReactNode; empty?: string }) {
@@ -157,7 +167,9 @@ function Koy({ g }: { g: Game }) {
         const lvl = g.build[b.id], cost = buildCost(g, b.id), locked = vl < b.vlvl, maxed = lvl >= b.max;
         return <Row key={b.id} icon={b.icon} name={b.name} sub={b.id === 'kulube' ? `${lvl} / ${b.max} adet` : `sv ${lvl} / ${b.max}`}
           desc={<>{b.desc}{lvl > 0 && <> <b>Şimdi: {b.effect(lvl)}.</b></>}{!maxed && !locked && <> Sonraki: {b.effect(lvl + 1)}.</>}</>}
-          note={locked ? `Köy sv ${b.vlvl}` : maxed ? 'Tamam' : undefined} btn={costText(cost)} disabled={!canPay(g, cost)} onClick={() => A.build(b.id, b)} />;
+          note={locked ? `Köy sv ${b.vlvl}` : maxed ? 'Tamam' : undefined}
+          reason={!locked && !maxed ? missingText(g, cost) : undefined}
+          btn={costText(cost)} disabled={!canPay(g, cost)} onClick={() => A.build(b.id, b)} />;
       })}
     </>
   );
@@ -168,6 +180,7 @@ function Koyluler({ g }: { g: Game }) {
   const full = npcCount(g) >= npcCap(g), cc = classCap(g), n = g.npc;
   const hire = (cls: keyof Game['npc'], icon: string, desc: string, need?: string) => (
     <Row icon={icon} name={CLASS_NAME[cls]} sub={`${n[cls].n} kişi`} desc={desc} note={need ?? (full ? 'Kulübe gerek' : undefined)}
+      reason={!need && !full && g.coins < hireCost(g, cls) ? `Eksik kaynak: ${fmt(hireCost(g, cls) - g.coins)} 🪙` : undefined}
       btn={`Al · ${fmt(hireCost(g, cls))} 🪙`} disabled={g.coins < hireCost(g, cls)} onClick={() => A.hire(cls)} />
   );
   const up = (cls: keyof Game['npc'], stat: string, name: string, desc: string) => {
@@ -205,7 +218,9 @@ function Koyluler({ g }: { g: Game }) {
       {n.porter.n > 0 && <>
         {up('porter', 'speed', 'Yürüme hızı', 'Sefer süresi kısalır.')}
         {up('porter', 'cap', 'Taşıma kapasitesi', `Sefer başına ${porterCap(g)} balık.`)}
-        <Row icon="🛒" name="El arabası" desc="Hamal kapasitesi 3 katına çıkar." note={n.porter.cart ? 'Alındı' : undefined} btn={costText(RAIL.cart)} disabled={!canPay(g, RAIL.cart)} onClick={A.buyCart} />
+        <Row icon="🛒" name="El arabası" desc="Hamal kapasitesi 3 katına çıkar." note={n.porter.cart ? 'Alındı' : undefined}
+          reason={!n.porter.cart ? missingText(g, RAIL.cart) : undefined}
+          btn={costText(RAIL.cart)} disabled={!canPay(g, RAIL.cart)} onClick={A.buyCart} />
       </>}
       {hire('seller', '🪙', `Pazardaki malı kendisi satar: dakikada ${(sellerRate(g) * 60).toFixed(1)} balık.`)}
       {n.seller.n > 0 && <>
@@ -268,7 +283,9 @@ function Hat({ g }: { g: Game }) {
       {ra < 1 && <p className="muted">Ray için Ray Atölyesi kur (köy seviyesi 5). O zamana kadar taşımayı hamallar yapar.</p>}
       {ra >= 1 && REGIONS.map((reg) => (
         <Row key={reg.id} icon="🛤️" name={`${reg.name} hattı`} desc="Bu kıyıdan balıkhaneye vagon işler; hamallar o hattan çekilir."
-          note={r.lines[reg.id] ? 'Döşendi' : !regionUnlocked(g, reg.id) ? 'Bölge kilitli' : undefined} btn={costText(lc)} disabled={!canPay(g, lc)} onClick={() => A.buyLine(reg.id)} />
+          note={r.lines[reg.id] ? 'Döşendi' : !regionUnlocked(g, reg.id) ? 'Bölge kilitli' : undefined}
+          reason={!r.lines[reg.id] && regionUnlocked(g, reg.id) ? missingText(g, lc) : undefined}
+          btn={costText(lc)} disabled={!canPay(g, lc)} onClick={() => A.buyLine(reg.id)} />
       ))}
       {r.lines.some(Boolean) && <>
         <p className="muted">Hat başına dakikada {(railRate(g) * 60).toFixed(0)} balık.</p>
@@ -278,11 +295,15 @@ function Hat({ g }: { g: Game }) {
       </>}
       {ra >= 1 && <>
         <Row icon="🔀" name="Dağıtıcı ve pazar rayı" desc="Soyulmuş balık pazara rayla gider; hamallara iş kalmaz." note={r.market ? 'Kuruldu' : ra < 2 ? 'Ray Atölyesi 2' : undefined}
+          reason={!r.market && ra >= 2 ? missingText(g, RAIL.marketRail) : undefined}
           btn={costText(RAIL.marketRail)} disabled={!canPay(g, RAIL.marketRail)} onClick={() => A.buyRailExtra('market')} />
         <Row icon="🧮" name="Ayıklayıcı" desc="Kural yazarsın: hangi balık çiğ satılacak, hangisi soyulacak." note={r.sorter ? 'Kuruldu' : ra < 2 ? 'Ray Atölyesi 2' : undefined}
+          reason={!r.sorter && ra >= 2 ? missingText(g, RAIL.sorter) : undefined}
           btn={costText(RAIL.sorter)} disabled={!canPay(g, RAIL.sorter)} onClick={() => A.buyRailExtra('sorter')} />
         <Row icon="⚙️" name="Soyma makinesi" sub={`${r.machines} / ${RAIL.machine.max}`} desc="NPC istemez, saniyede 3 tık; yalnız kendi seviyesinin altındaki Normal ve İri balığı soyar."
-          note={ra < 3 ? 'Ray Atölyesi 3' : r.machines >= RAIL.machine.max ? 'Dolu' : undefined} btn={`${fmt(pw(RAIL.machine, r.machines))} 🪙`} disabled={g.coins < pw(RAIL.machine, r.machines)} onClick={A.buyMachine} />
+          note={ra < 3 ? 'Ray Atölyesi 3' : r.machines >= RAIL.machine.max ? 'Dolu' : undefined}
+          reason={ra >= 3 && r.machines < RAIL.machine.max && g.coins < pw(RAIL.machine, r.machines) ? `Eksik kaynak: ${fmt(pw(RAIL.machine, r.machines) - g.coins)} 🪙` : undefined}
+          btn={`${fmt(pw(RAIL.machine, r.machines))} 🪙`} disabled={g.coins < pw(RAIL.machine, r.machines)} onClick={A.buyMachine} />
         {r.machines > 0 && <Up g={g} icon="⭐" name="Makine seviyesi" lvl={r.machineLvl} max={g.knife.lvl} cost={pw(COST.machineLevel, r.machineLvl - 1)} buy={A.machineUp} desc="Soyabildiği en yüksek balık seviyesinin bir üstü." capNote="Tavan: kendi bıçağın" />}
       </>}
     </>

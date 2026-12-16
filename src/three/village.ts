@@ -51,11 +51,15 @@ export class Village {
   private fishers: { npc: Npc; x: number; z: number; ang: number }[] = [];
   private cleaners: { npc: Npc }[] = [];
   private porters: { npc: Npc; ph: number }[] = [];
+  private sellers: { npc: Npc }[] = [];
   private workers: { npc: Npc }[] = [];
   private npcBoats: { obj: THREE.Group; ph: number; r: number }[] = [];
   private boatKey = '';
   private porterSpeed = 1;
   private railSpeed = 1;
+  private fisherSpeed = 1;
+  private sellerSpeed = 1;
+  private workerSpeed = 1;
   private cps = 0.5;
 
   constructor(scene: THREE.Scene) { scene.add(this.root); }
@@ -138,6 +142,9 @@ export class Village {
     }
     this.railSpeed = 1 / Math.pow(0.93, g.rail.speed);
     this.porterSpeed = 1 / Math.pow(0.95, g.npc.porter.speed);
+    this.fisherSpeed = 1 / Math.pow(0.94, g.npc.fisher.speed);
+    this.sellerSpeed = Math.pow(1.2, g.npc.seller.speed);
+    this.workerSpeed = Math.pow(1.12, g.npc.worker.speed);
     this.cps = cleanerCps(g);
 
     // NPC'ler
@@ -151,7 +158,7 @@ export class Village {
     if (key !== this.npcKey) {
       this.npcKey = key;
       for (const n of this.npcs) { this.root.remove(n.c.group); disposeTree(n.c.group); }
-      this.npcs = []; this.fishers = []; this.cleaners = []; this.porters = []; this.workers = [];
+      this.npcs = []; this.fishers = []; this.cleaners = []; this.porters = []; this.sellers = []; this.workers = [];
       const add = (kind: Npc['kind'], x: number, z: number, ang: number): Npc => {
         const c = makeCharacter(NPC_LOOK[kind]);
         c.group.position.set(x, 0, z); c.group.rotation.y = ang;
@@ -186,7 +193,7 @@ export class Village {
         this.porters.push({ npc, ph: i / shownP });
       }
       const ps = SLOTS.pazar;
-      for (let i = 0; i < shownS; i++) add('seller', ps.x + 1.2, ps.z + (i - (shownS - 1) / 2) * 4.2, -Math.PI / 2);
+      for (let i = 0; i < shownS; i++) this.sellers.push({ npc: add('seller', ps.x + 1.2, ps.z + (i - (shownS - 1) / 2) * 4.2, -Math.PI / 2) });
       for (let i = 0; i < shownW[0]; i++) this.workers.push({ npc: add('worker', SPOT.koru.x + 3 + i * 1.6, SPOT.koru.z - 6.5 + i * 0.8, 2.6) });
       for (let i = 0; i < shownW[1]; i++) this.workers.push({ npc: add('worker', SPOT.taslik.x - 5.5 + i * 1.4, SPOT.taslik.z + 5 - i * 0.6, 0.9) });
     }
@@ -203,8 +210,8 @@ export class Village {
 
   update(dt: number, t: number, flow: number[]) {
     for (const f of this.fishers) {
-      const k = Math.sin(t * 0.7 + f.npc.ph);
-      f.npc.c.armR.rotation.x = -1.05 + (k > 0.92 ? -0.5 : 0) + Math.sin(t * 2 + f.npc.ph) * 0.03;
+      const k = Math.sin(t * 0.7 * this.fisherSpeed + f.npc.ph);
+      f.npc.c.armR.rotation.x = -1.05 + (k > 0.92 ? -0.5 : 0) + Math.sin(t * 2 * this.fisherSpeed + f.npc.ph) * 0.03;
       f.npc.c.armL.rotation.x = -0.8;
       f.npc.c.torso.rotation.x = k > 0.92 ? -0.1 : 0;
     }
@@ -213,8 +220,13 @@ export class Village {
       c.npc.c.armR.rotation.x = -0.9 + sw * 0.35;
       c.npc.c.armL.rotation.x = -0.75;
     }
+    for (const s of this.sellers) {
+      const sw = Math.sin(t * 3.5 * this.sellerSpeed + s.npc.ph) * 0.25;
+      s.npc.c.armR.rotation.x = -0.9 + sw;
+      s.npc.c.armL.rotation.x = -0.75 - sw;
+    }
     for (const w of this.workers) {
-      const sw = Math.sin(t * 3.2 + w.npc.ph);
+      const sw = Math.sin(t * 3.2 * this.workerSpeed + w.npc.ph);
       w.npc.c.armR.rotation.x = -1.3 + sw * 0.9; w.npc.c.armL.rotation.x = -1.2 + sw * 0.8;
       w.npc.c.torso.rotation.x = sw * 0.12 + 0.1;
     }
