@@ -1,8 +1,9 @@
 // Arazi, iskele ve bina dokuları: src/assets/scene altındaki üretilmiş dosyaları yükler,
 // eksik veya hatalı dosya durumunda düz renge (1x1 beyaz doku) düşer.
 import * as THREE from 'three';
+import { TEXTURE_DEFAULTS, type TextureKind } from './palette';
 
-export type TextureKind = 'terrain' | 'pier' | 'wall' | 'roof' | 'stone';
+export type { TextureKind };
 
 const ASSET_URLS = import.meta.glob(
   [
@@ -63,7 +64,7 @@ function makeFlatFallback(): HTMLCanvasElement {
   c.width = 1;
   c.height = 1;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = TEXTURE_DEFAULTS.fallbackColor;
   ctx.fillRect(0, 0, 1, 1);
   return c;
 }
@@ -76,8 +77,8 @@ function configureTexture(tex: THREE.Texture, rx: number, ry: number): THREE.Tex
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(rx, ry);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.colorSpace = TEXTURE_DEFAULTS.colorSpace;
+  tex.anisotropy = TEXTURE_DEFAULTS.anisotropy;
   tex.needsUpdate = true;
   return tex;
 }
