@@ -21,6 +21,7 @@ import { disposeFish, fishThumb, makeFish, setScrape, sizeScale } from './fishMe
 import { BENCHES, COVE, KULUBE_SLOTS, LAKE, PIERS, PIER_Y, SLOTS, SPOT, WATER_Y, groundH, isLand, islandR, pierAt, waterH } from './layout';
 import { makeMinigame, type Minigame } from './minigames';
 import { glowMats, makeBoat, makeCharacter, makeRod, type Character } from './models';
+import { PALETTE } from './palette';
 import { buildScenery, makeSky, type Node3, type Scenery } from './scenery';
 import { Village } from './village';
 
@@ -38,18 +39,18 @@ function fillRoundRect(c: CanvasRenderingContext2D, x: number, y: number, w: num
   c.beginPath(); c.roundRect(x, y, w, Math.max(0, h), r); c.fill();
 }
 const PAL = {
-  dayZen: C(0x2f7fd6), dayHor: C(0xbfe3f5),
-  dawnZen: C(0x3a5a9e), dawnHor: C(0xffbfa0),
-  sunsetZen: C(0x4b386e), sunsetHor: C(0xff7e47),
-  nightZen: C(0x0a1330), nightHor: C(0x1c2f59),
-  sun: C(0xfff2d6), sunDawn: C(0xffb884), sunSunset: C(0xff7d42), moon: C(0xaec4ff), storm: C(0x56626c),
+  dayZen: C(PALETTE.sky.zenith), dayHor: C(PALETTE.sky.horizon),
+  dawnZen: C(0x46639e), dawnHor: C(0xf0c2ab),
+  sunsetZen: C(0x524273), sunsetHor: C(0xeb8d63),
+  nightZen: C(0x101c3d), nightHor: C(0x233863),
+  sun: C(0xfaedd2), sunDawn: C(0xf0bc95), sunSunset: C(0xed9264), moon: C(0xb8ccff), storm: C(0x5b6670),
   white: C(0xffffff), hemi: C(0xdde8ff),
-  groundDay: C(0x7fa060), groundDawn: C(0x6e5f5c), groundSunset: C(0x6b4b42), groundNight: C(0x24344d),
-  shallow: C(0x4fd3d0), deep: C(0x12628f),
-  shallowDawn: C(0x6ab7c4), deepDawn: C(0x1d4d73),
-  shallowSunset: C(0x8a6b7a), deepSunset: C(0x242854),
-  shallowNight: C(0x1a4459), deepNight: C(0x071a2e),
-  stormWater: C(0x2c4a57),
+  groundDay: C(0x78945e), groundDawn: C(0x6e605c), groundSunset: C(0x694d45), groundNight: C(0x2b3e59),
+  shallow: C(PALETTE.water.shallow), deep: C(PALETTE.water.deep),
+  shallowDawn: C(0x6eb0bd), deepDawn: C(0x224e70),
+  shallowSunset: C(0x876c7a), deepSunset: C(0x262b52),
+  shallowNight: C(0x1e4c63), deepNight: C(0x0b223b),
+  stormWater: C(0x314d59),
 };
 
 export class World {
@@ -167,15 +168,15 @@ export class World {
     this.renderer.toneMappingExposure = 1.05;
     this.octx = overlay.getContext('2d')!;
     const s = this.scene;
-    s.fog = new THREE.Fog(0xbfe3f5, 70, 300);
+    s.fog = new THREE.Fog(PALETTE.sky.horizon, 70, 300);
 
     const pm = new THREE.PMREMGenerator(this.renderer);
     const envScene = new THREE.Scene();
     envScene.add(makeSky().sky);
     s.environment = pm.fromScene(envScene, 0, 1, 2000).texture;
     pm.dispose();
-    this.hemi = new THREE.HemisphereLight(0xcfe9ff, 0x7fa060, 0.55);
-    this.sun = new THREE.DirectionalLight(0xfff0d2, 3.1);
+    this.hemi = new THREE.HemisphereLight(0xd4e6fa, 0x78945e, 0.6);
+    this.sun = new THREE.DirectionalLight(0xfaedd2, 2.45);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(gfx === 0 ? 1024 : 2048);
     const sc = this.sun.shadow.camera;
@@ -194,7 +195,7 @@ export class World {
     });
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(s, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), gfx > 0 ? 0.32 : 0, 0.7, 1.0);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), gfx > 0 ? 0.22 : 0, 0.75, 1.05);
     this.bloom.enabled = gfx > 0;
     this.composer.addPass(this.bloom);
     this.composer.addPass(new ShaderPass({
@@ -203,8 +204,8 @@ export class World {
       fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
         void main(){ vec4 c = texture2D(tDiffuse, vUv);
           float l = dot(c.rgb, vec3(0.2126,0.7152,0.0722));
-          c.rgb = mix(vec3(l), c.rgb, 1.14);
-          vec2 d = vUv - 0.5; c.rgb *= 1.0 - dot(d,d) * 0.55;
+          c.rgb = mix(vec3(l), c.rgb, 1.03);
+          vec2 d = vUv - 0.5; c.rgb *= 1.0 - dot(d,d) * 0.42;
           gl_FragColor = c; }`,
     }));
     this.composer.addPass(new OutputPass());
@@ -1154,22 +1155,22 @@ export class World {
     sc.sky.position.copy(this.camera.position); sc.stars.position.copy(this.camera.position);
     sc.cloudMat.emissiveIntensity = 0.06 + 0.19 * D;
     sc.cloudMat.color.copy(PAL.white).lerp(PAL.dawnHor, dawn * 0.45).lerp(PAL.sunsetHor, sunset * 0.55).lerp(PAL.storm, overcast * 0.8).multiplyScalar(0.4 + 0.6 * D);
-    this.hemi.intensity = (0.34 + 0.28 * D) * (1 - st * 0.25);
+    this.hemi.intensity = (0.38 + 0.27 * D) * (1 - st * 0.25);
     this.hemi.color.copy(zen).lerp(PAL.hemi, 0.35 + 0.2 * D);
     this.hemi.groundColor.copy(PAL.groundNight).lerp(PAL.groundDay, D).lerp(PAL.groundDawn, dawn * 0.7).lerp(PAL.groundSunset, sunset * 0.7);
     this.sun.color.copy(elev > 0 ? sunBase : PAL.moon);
-    this.sun.intensity = (elev > 0 ? 3.1 * sstep(elev, 0, 0.28) : 0.85 * sstep(-elev, 0.02, 0.26)) * (1 - st * 0.5);
+    this.sun.intensity = (elev > 0 ? 2.45 * sstep(elev, 0, 0.28) : 1.05 * sstep(-elev, 0.02, 0.26)) * (1 - st * 0.45);
     const focus = getUi().mode === 'boat' || this.boatMode ? this.boatPos : this.pos;
     this.sun.target.position.copy(focus);
     this.sunOffset.copy(lightDir);
     if (this.sunOffset.y < 0.15) this.sunOffset.setY(0.15).normalize();
     this.sun.position.copy(focus).addScaledVector(this.sunOffset, 80);
-    this.scene.environmentIntensity = (0.28 + 0.47 * D) * (1 - st * 0.25);
-    this.renderer.toneMappingExposure = lerp(1.24, 1.04, D) + twilight * 0.05;
+    this.scene.environmentIntensity = (0.34 + 0.36 * D) * (1 - st * 0.25);
+    this.renderer.toneMappingExposure = lerp(1.22, 1.0, D) + twilight * 0.04;
     const night = 1 - D;
-    for (const m of glowMats) m.emissiveIntensity = 0.4 + night * 2.4;
-    for (const l of sc.lights) l.intensity = night * 22;
-    if (this.bloom?.enabled) this.bloom.strength = 0.28 + night * 0.22;
+    for (const m of glowMats) m.emissiveIntensity = 0.3 + night * 2.0;
+    for (const l of sc.lights) l.intensity = night * 18;
+    if (this.bloom?.enabled) this.bloom.strength = 0.18 + night * 0.16;
 
     for (const c of sc.clouds) { c.position.x += dt * (1.2 + st * 6) * ((c.userData.sp as number) ?? 1); if (c.position.x > 420) c.position.x = -420; }
     for (const b of sc.birds) {

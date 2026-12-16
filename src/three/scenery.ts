@@ -249,7 +249,7 @@ function makePier(p: (typeof PIERS)[number], rnd: () => number) {
   if (p.region === 0) {
     const ring = mesh(new THREE.TorusGeometry(0.3, 0.09, 10, 22), std(PALETTE.accent.buoy), -p.halfW - 0.05, 0.75, p.len - 4.6);
     ring.rotation.y = Math.PI / 2;
-    g.add(ring, cyl(0.3, 0.26, 0.6, PALETTE.wood.timber, -0.95, PIER_Y + 0.3, p.len - 0.6, 12));
+    g.add(ring, cyl(0.3, 0.26, 0.6, PALETTE.wood.timber, -0.95, PIER_Y + 0.3, p.len - 0.6, 12, { map: getTexture('pier', 2, 1) }));
   }
   g.position.set(p.x, 0, p.z);
   g.rotation.y = Math.atan2(p.dx, p.dz);
@@ -303,7 +303,14 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
 
   // --- meydan: sipariş panosu, fenerler, banklar, kuyu ---
   const pano = new THREE.Group();
-  pano.add(cyl(0.08, 0.09, 2.4, PALETTE.wood.dark, -0.9, 1.2, 0, 8), cyl(0.08, 0.09, 2.4, PALETTE.wood.dark, 0.9, 1.2, 0, 8), box(2.1, 1.3, 0.1, PALETTE.wood.oak, 0, 1.6, 0), box(2.3, 0.16, 0.5, PALETTE.roof.redLow, 0, 2.4, 0));
+  const panoWood = getTexture('pier', 2, 1);
+  const panoPost = getTexture('pier', 1, 2);
+  pano.add(
+    cyl(0.08, 0.09, 2.4, PALETTE.wood.dark, -0.9, 1.2, 0, 8, { map: panoPost }),
+    cyl(0.08, 0.09, 2.4, PALETTE.wood.dark, 0.9, 1.2, 0, 8, { map: panoPost }),
+    box(2.1, 1.3, 0.1, PALETTE.wood.oak, 0, 1.6, 0, { map: panoWood }),
+    box(2.3, 0.16, 0.5, PALETTE.roof.redLow, 0, 2.4, 0, { map: getTexture('roof', 2, 1) }),
+  );
   for (let i = 0; i < 3; i++) pano.add(box(0.5, 0.65, 0.02, PALETTE.wall.cream, -0.65 + i * 0.65, 1.6 + (i % 2) * 0.1, 0.06));
   pano.position.set(SPOT.pano.x, 0, SPOT.pano.z); pano.rotation.y = -Math.PI / 2;
   world.add(pano);

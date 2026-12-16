@@ -327,9 +327,9 @@ export function makeBoat(tier: number): THREE.Group {
   inner.scale.set(W * 0.93, 0.66, L * 0.97);
   const rim = mesh(new THREE.TorusGeometry(1, 0.05, 8, 30).rotateX(Math.PI / 2), std(tier >= 3 ? PALETTE.accent.red : 0xf2ead8));
   rim.scale.set(W, 1, L);
-  const deck = mesh(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), std(PALETTE.wood.plank), 0, -0.2, 0);
+  const deck = mesh(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), std(PALETTE.wood.plank, { map: getTexture('pier', 2, 2) }), 0, -0.2, 0);
   deck.scale.set(W * 0.9, 1, L * 0.94);
-  g.add(hull, inner, rim, deck, box(W * 1.7, 0.06, 0.32, PALETTE.wood.plank, 0, -0.1, -L * 0.45));
+  g.add(hull, inner, rim, deck, box(W * 1.7, 0.06, 0.32, PALETTE.wood.plank, 0, -0.1, -L * 0.45, { map: getTexture('pier', 2, 1) }));
   if (tier >= 2) {
     g.add(cyl(0.05, 0.06, 2.6, PALETTE.wood.dark, 0, 1.1, L * 0.15, 8), lantern(0, 2.3, L * 0.15));
   }
@@ -375,7 +375,7 @@ export function makeCrate(scale = 1): { group: THREE.Group; setFill: (f: number)
 }
 export function makeTrack(route: [number, number][]): THREE.Group {
   const g = new THREE.Group();
-  const rail = std(PALETTE.metal.iron, { metalness: 0.8, roughness: ROUGHNESS.metalBrushed }), sleeper = std(PALETTE.wood.dark);
+  const rail = std(PALETTE.metal.iron, { metalness: 0.8, roughness: ROUGHNESS.metalBrushed }), sleeper = std(PALETTE.wood.dark, { map: getTexture('pier', 1, 1) });
   for (let i = 0; i < route.length - 1; i++) {
     const [ax, az] = route[i], [bx, bz] = route[i + 1];
     const len = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az);
@@ -413,7 +413,8 @@ export function makeCart(): { group: THREE.Group; load: THREE.Object3D } {
 }
 export function makeWheelbarrow(): THREE.Group {
   const g = new THREE.Group();
-  g.add(box(0.6, 0.3, 0.8, PALETTE.wood.log, 0, 0.5, 0.5), box(0.05, 0.05, 1.5, PALETTE.wood.dark, -0.28, 0.5, -0.1), box(0.05, 0.05, 1.5, PALETTE.wood.dark, 0.28, 0.5, -0.1));
+  const wood = getTexture('pier', 1, 1);
+  g.add(box(0.6, 0.3, 0.8, PALETTE.wood.log, 0, 0.5, 0.5, { map: wood }), box(0.05, 0.05, 1.5, PALETTE.wood.dark, -0.28, 0.5, -0.1, { map: wood }), box(0.05, 0.05, 1.5, PALETTE.wood.dark, 0.28, 0.5, -0.1, { map: wood }));
   const w = mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.08, 12), std(PALETTE.metal.ironDark), 0, 0.2, 0.95);
   w.rotation.z = Math.PI / 2;
   g.add(w, ball(0.14, CRATE_FISH[0], 0, 0.72, 0.5, { roughness: ROUGHNESS.fish }), ball(0.13, CRATE_FISH[1], 0.12, 0.7, 0.3, { roughness: ROUGHNESS.fish }));
@@ -500,8 +501,9 @@ export const KULUBE_ROOFS = PALETTE.roof.kulube;
 /** Arsa: henüz kurulmamış binanın yeri. */
 export function makePlot(name: string): THREE.Group {
   const g = new THREE.Group();
-  for (const [x, z] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) g.add(cyl(0.06, 0.07, 0.7, PALETTE.wood.log, x, 0.35, z, 6));
-  g.add(cyl(0.06, 0.07, 1.5, PALETTE.wood.dark, 0, 0.75, 1.9, 6), box(1.3, 0.5, 0.06, PALETTE.accent.signboard, 0, 1.35, 1.92));
+  const wood = getTexture('pier', 1, 1);
+  for (const [x, z] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) g.add(cyl(0.06, 0.07, 0.7, PALETTE.wood.log, x, 0.35, z, 6, { map: wood }));
+  g.add(cyl(0.06, 0.07, 1.5, PALETTE.wood.dark, 0, 0.75, 1.9, 6, { map: wood }), box(1.3, 0.5, 0.06, PALETTE.accent.signboard, 0, 1.35, 1.92, { map: wood }));
   const l = makeLabel(name, 2.4, '#ffe9a8'); l.position.set(0, 2.3, 1.9);
   g.add(l);
   return shadows(g, true, false) as THREE.Group;
@@ -538,7 +540,7 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
       g.add(box(0.9, 0.5, 0.5, PALETTE.metal.ironDark, 2.9, 0.65, 1.6, { metalness: 0.7, roughness: ROUGHNESS.metalBrushed }), cyl(0.2, 0.28, 0.4, PALETTE.wood.charred, 2.9, 0.2, 1.6, 10));
       g.add(mesh(new THREE.BoxGeometry(0.8, 0.5, 0.5), glowMat(PALETTE.glow.forge, PALETTE.glow.forgeEmissive), -2.6, 0.75, 1.3), box(1.1, 0.5, 0.8, PALETTE.stone.base, -2.6, 0.25, 1.3, { map: getTexture('stone', 1, 1) }), banner(PALETTE.metal.iron, 2.5, 0, 2.6));
       if (lv >= 2) {
-        g.add(box(0.85, 1.5, 0.85, PALETTE.stone.dark, -2.6, 1.75, 1.3, { map: getTexture('stone', 1, 2) }), cyl(0.28, 0.28, 0.14, PALETTE.stone.rockHigh, 2.9, 0.45, 0.6, 14));
+        g.add(box(0.85, 1.5, 0.85, PALETTE.stone.dark, -2.6, 1.75, 1.3, { map: getTexture('stone', 1, 2) }), cyl(0.28, 0.28, 0.14, PALETTE.stone.rockHigh, 2.9, 0.45, 0.6, 14, { roughness: ROUGHNESS.matte, map: getTexture('stone', 1, 1) }));
       }
       if (lv >= 3) {
         const canopy = box(1.9, 0.1, 2.2, PALETTE.metal.dark, 2.9, 2.1, 1.1, { map: getTexture('roof', 2, 2) });
@@ -605,7 +607,7 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
     case 'tasOcagi': {
       const rnd = rng(31);
       for (let i = 0; i < 5 + lv; i++) { const k = makeRock(0.9 + rnd() * 1.1, rnd); k.position.set(-3 + rnd() * 6, 0.5, -2.4 - rnd() * 1.4); g.add(k); }
-      g.add(cyl(0.1, 0.12, 3.2, PALETTE.wood.dark, -1.2, 1.6, 0.6, 8), cyl(0.1, 0.12, 3.2, PALETTE.wood.dark, 1.2, 1.6, 0.6, 8), box(2.9, 0.16, 0.16, PALETTE.wood.dark, 0, 3.1, 0.6), cyl(0.02, 0.02, 1.6, PALETTE.metal.ironDark, 0, 2.3, 0.6, 5), box(0.5, 0.4, 0.5, PALETTE.stone.quarry, 0, 1.3, 0.6));
+      g.add(cyl(0.1, 0.12, 3.2, PALETTE.wood.dark, -1.2, 1.6, 0.6, 8, { map: getTexture('pier', 1, 2) }), cyl(0.1, 0.12, 3.2, PALETTE.wood.dark, 1.2, 1.6, 0.6, 8, { map: getTexture('pier', 1, 2) }), box(2.9, 0.16, 0.16, PALETTE.wood.dark, 0, 3.1, 0.6, { map: getTexture('pier', 2, 1) }), cyl(0.02, 0.02, 1.6, PALETTE.metal.ironDark, 0, 2.3, 0.6, 5), box(0.5, 0.4, 0.5, PALETTE.stone.quarry, 0, 1.3, 0.6, { roughness: ROUGHNESS.matte, map: getTexture('stone', 1, 1) }));
       for (let i = 0; i < 2 + lv; i++) g.add(box(0.5, 0.35, 0.5, PALETTE.stone.rockHigh, 2.2 + (i % 2) * 0.55, 0.18 + Math.floor(i / 2) * 0.36, 1.6, { roughness: ROUGHNESS.matte, map: getTexture('stone', 1, 1) }));
       if (lv >= 2) g.add(box(2.8, 0.14, 0.8, PALETTE.wood.timber, 0, 0.7, -0.6, { map: getTexture('pier', 2, 1) }));
       if (lv >= 3) g.add(box(0.5, 0.3, 0.5, PALETTE.stone.ore, -2.6, 0.15, 1.6, { metalness: 0.6, roughness: ROUGHNESS.metalBrushed }), box(0.5, 0.3, 0.5, PALETTE.stone.ore, -2.6, 0.45, 1.6, { metalness: 0.6, roughness: ROUGHNESS.metalBrushed }), lantern(-1.2, 2.7, 0.7));
@@ -619,7 +621,7 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
       ramp.rotation.x = 0.07;
       g.add(ramp);
       for (let i = 0; i < 4 + lv; i++) { const rib = mesh(new THREE.TorusGeometry(0.9, 0.06, 6, 12, Math.PI), std(PALETTE.wood.plank), 1.6, 0.75, -0.8 + i * 0.85); rib.rotation.z = Math.PI; g.add(rib); }
-      g.add(box(0.12, 0.12, 5, PALETTE.wood.timber, 1.6, 0.3, 1.1), cyl(0.08, 0.1, 3.6, PALETTE.wood.dark, 3.6, 1.8, -1.2, 8), box(2.2, 0.1, 0.1, PALETTE.wood.dark, 2.6, 3.5, -1.2));
+      g.add(box(0.12, 0.12, 5, PALETTE.wood.timber, 1.6, 0.3, 1.1, { map: getTexture('pier', 1, 3) }), cyl(0.08, 0.1, 3.6, PALETTE.wood.dark, 3.6, 1.8, -1.2, 8, { map: getTexture('pier', 1, 2) }), box(2.2, 0.1, 0.1, PALETTE.wood.dark, 2.6, 3.5, -1.2, { map: getTexture('pier', 2, 1) }));
       for (let i = 1; i < lv; i++) g.add(logPile(-0.6, 1.2 + i * 0.9, 2));
       if (lv >= 2) g.add(cyl(0.08, 0.1, 4.2, PALETTE.wood.dark, 3.6, 2.1, 2.2, 8), box(2.4, 0.12, 0.12, PALETTE.wood.dark, 2.5, 4.1, 2.2), lantern(1.5, 3.7, 2.2));
       if (lv >= 3) g.add(cyl(0.06, 0.07, 4.5, PALETTE.wood.timber, 1.6, 2.4, 1.2, 8), box(0.05, 2.2, 1.4, PALETTE.wall.cream, 1.6, 3.1, 1.8));
@@ -668,13 +670,13 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
         c1.group.position.set(-0.8, 1.1, 0.05); c2.group.position.set(0.5, 1.1, 0.05);
         st.add(c1.group, c2.group, lantern(1.5, 2.55, 0.5));
         if (lv >= 2) st.add(lantern(-1.5, 2.55, 0.5));
-        if (lv >= 5) st.add(cyl(0.28, 0.24, 0.7, PALETTE.wood.timber, 1.9, 0.35, 0.5, 10));
+        if (lv >= 5) st.add(cyl(0.28, 0.24, 0.7, PALETTE.wood.timber, 1.9, 0.35, 0.5, 10, { map: getTexture('pier', 2, 1) }));
         st.position.set((s - (stalls - 1) / 2) * 4.2, 0, 0);
         g.add(st);
       }
       const coin = mesh(new THREE.CylinderGeometry(0.34 + Math.min(0.2, lv * 0.02), 0.34 + Math.min(0.2, lv * 0.02), 0.07, 22), std(PALETTE.metal.gold, { metalness: 0.9, roughness: ROUGHNESS.metalPolished, emissive: PALETTE.metal.goldEmissive, emissiveIntensity: 0.6 }), 0, 3.6 + (lv >= 8 ? 0.3 : 0), 0.6);
       coin.rotation.x = Math.PI / 2;
-      g.add(coin, cyl(0.34, 0.3, 0.75, PALETTE.wood.timber, -2.6, 0.38, 1.2, 14));
+      g.add(coin, cyl(0.34, 0.3, 0.75, PALETTE.wood.timber, -2.6, 0.38, 1.2, 14, { map: getTexture('pier', 2, 1) }));
       if (lv >= 4) g.add(banner(PALETTE.accent.coral, -2.4, 0, 0.8), banner(PALETTE.metal.goldWarm, 2.4, 0, 0.8));
       if (lv >= 8) g.add(box(stalls * 4.0, 0.14, 0.14, PALETTE.metal.gold, 0, 3.45, 0.6, { metalness: 0.7, roughness: ROUGHNESS.metalBrushed }));
       break;
