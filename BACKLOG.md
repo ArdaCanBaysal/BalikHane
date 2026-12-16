@@ -1,35 +1,34 @@
-# Balıkhane — Backlog (grafik ve oynanış iyileştirme)
+# Balıkhane: grafik ve oynanış iyileştirme
 
-Liste belgeler ve kod haritasından çıkarıldı; her görev başında ilgili kod incelenmeli, zaten var olan kısım tekrar yapılmaz.
-Genel kurallar: low-poly stil korunur, DECISIONS.md'ye uyulur, her görev `npm run build`'den geçer ve ayrı küçük commit olur, kayıt (state.ts) geriye uyumlu kalır.
-Not: README "model, doku ve ses dosyası yok" diyor; DECISIONS.md Gemini assetlerini onaylıyor. Assetler `dist/index.html` tek dosyasına gömülmeli, yüklenemezse kodla üretilen görünüme düşülmeli.
+Sıra, oyuncunun hissedeceği etkiye göredir. Öncelikler kod haritası ve belgelerden çıkarıldı; her görev işe başlarken ilgili kodu inceler, özellik zaten varsa onu iyileştirir.
 
-ENGEL (kullanıcı müdahalesi gerekli): T1, T2, T3, T16, T5, T6, T9, T10, T7 (9 görev) aynı hatayla düştü: `tsc: not found`. Ortamı onarma görevi T16 da düştü; aynı türden yeni görev eklenmedi. Otopilot durdurulmalı ve build'in koştuğu dizinde (worktree kullanılıyorsa o dizinde):
-1. `npm ci --include=dev`
-2. `npm run build` ile doğrula
-3. Geçerse düşen 9 görevi yeniden kuyruğa al; geçmezse otopilotun her görevde yeni dizin açıp açmadığına, `NODE_ENV` değerine ve ağ/kurulum iznine bak.
-Kök neden henüz doğrulanmadı. Bu yapılmadan bekleyen 7 görev de büyük olasılıkla aynı hatayla düşer; yeniden sıralama bunu çözmez.
+Genel kurallar:
+- Her görev `npm run build` ile geçer, küçük commit'lerle ilerler. Low-poly stil korunur.
+- README "doku dosyası yok" diyor; kullanıcı Gemini assetleri istiyor. Eklenen assetler `src/assets/` altında küçük boyutlu tutulur, tek dosya build'e gömülür, yüklenemezse prosedürel görünüme düşer.
+- Gemini erişimi yoksa Artist görevi bunu açıkça raporlar; üretilmemiş asset üretilmiş gibi işaretlenmez.
+- `oyna.html` ve eski `src/minigames/`, `src/art/` kapsam dışıdır.
 
-Bekleyenlerin sırası: önce küçük ve görselden bağımsız T13 (ortam düzeldi mi diye ucuz deneme) ve T15, sonra ağır görsel T8 ve T12, ardından bunları ölçen T14. Gemini'ye bağlı T11 sona yakın; başarısız T3'e bağımlı T4 en sonda.
+ek-kontrol: denge, ekonomi, tempo => npm run denge
 
-- [ ] T1 | Işık ve renk hattı: tone mapping, yumuşak gölge, gün-gece/hava renk paletleri, sis | M | Coder | kabul: şafak, öğle, gün batımı, gece ve yağmur gözle ayırt edilir, gece oynanabilir aydınlıkta, build geçer
-- [ ] T2 | Low-poly su shader'ı: dalga, fresnel, kıyı köpüğü, güneş parıltısı | M | Coder | kabul: deniz, göl ve koyda su hareketli, kıyıda köpük var, tekne su hizasında kalır, build geçer
-- [ ] T3 | Gemini ile stilize doku seti üret (çim, kum, ahşap, taş, çatı, kumaş) | M | Artist | kabul: en az 6 döşenebilir, tek palette, sıkıştırılmış doku src/assets/ altında, toplam en fazla 3 MB, üretim promptları kayıtlı
-- [ ] T16 | Build ortamını onar: otopilotun çalıştığı dizinde bağımlılıkları lockfile'dan kur (`npm ci`, devDependencies dahil) | S | Coder | kabul: temiz çalışma kopyasında `npm ci` sonrası `npm run build` geçer, `tsc: not found` görülmez, kontrolü atlatmak için build betiği değiştirilmez, node_modules commit edilmez
-- [ ] T5 | Av geri bildirimi: su sıçraması, halkalar, olta esnemesi, ip gerilimi, yakalama anı | M | Coder | kabul: atış, vuruş, yakalama ve kaçırma için ayrı görsel+ses tepkisi var, dört mini oyun ve patron çalışmaya devam eder, build geçer
-- [ ] T6 | Kontrol ve kamera hissi: hızlanma/yavaşlama, kamera yumuşatma, çarpışmada kamera, etkileşim vurgusu | M | Coder | kabul: 1. ve 3. kişide kamera titremez ve duvara girmez, E/F hedefi ekranda vurgulanır, build geçer
-- [ ] T9 | Soyma ve satış tatmini: parça efektleri, uçan para, sayaç animasyonu, ses katmanları | S | Coder | kabul: soyma, soymadan satma ve toplu satışta geri bildirim var, çok hızlı satışta efektler sınırlanır, build geçer
-- [ ] T10 | Arayüz okunabilirliği: HUD hiyerarşisi, panel kontrastı, sayı biçimi, iki para birimi, ipuçları | M | Coder | kabul: 1280x720 ve 1920x1080'de taşma yok, iki para birimi bir bakışta ayrılır, Tab paneli okunur, build geçer
-- [ ] T7 | Gökyüzü: gradyan kubbe, güneş/ay, yıldızlar, low-poly bulutlar, yağmur efekti | S | Coder | kabul: gökyüzü saat ve hava durumuyla kesintisiz değişir, T1 uygulanmamışsa ona bağımlı olmadan çalışır, build geçer
-- [ ] T13 | Ses karışımı: ortam sesleri (dalga, rüzgâr, yağmur, gece), müzik geçişleri, ses ayarları | S | Coder | kabul: ortam sesi saat/havaya göre değişir, müzik ve efekt ayrı kısılır, ayar kalıcıdır, build geçer
-- [ ] T15 | İlerleme temposu ve denge: darboğazları botla ölç, mevcut sayıları balance.ts'te ayarla | M | Analyst | kabul: `npm run denge` önce/sonra çıktısı raporlanır, yeni mekanik eklenmez, çevrimdışı kazanç en fazla %10 kalır, build geçer
-- [ ] T8 | Karakter ve NPC animasyonları: yürüme, bekleme, çalışma, taşıma | L | Coder | kabul: balıkçı, soyucu ve hamal işine uygun animasyon oynar, hareket hızıyla adım uyumlu, sınıf yükseltmeleri bozulmaz, build geçer
-- [ ] T12 | Balık modelleri ve ortam canlılığı: yüzme animasyonu, nadirlik parıltısı, martılar, rüzgârda çim/ağaç | M | Coder | kabul: tutulan balık kıvrılır, nadir/patron ayırt edilir, ortam hareketli, performans için instancing kullanılır, build geçer
-- [ ] T14 | Performans ve kalite ayarı: gölge, piksel oranı, efekt yoğunluğu için düşük/orta/yüksek | S | Coder | kabul: ayar anında uygulanır ve kalıcıdır, dolu köyde draw call ölçümü önce/sonra raporlanır, build geçer
-- [ ] T11 | Gemini ile 2D arayüz ikonları ve entegrasyonu (para, yem, olta, işçi, bina) | M | Artist | kabul: tek stilde en az 12 ikon HUD ve panellerde kullanılır, tek dosya build'e gömülür, eksik ikonda metne düşer, build geçer
-- [ ] T4 | Dokuları arazi, iskele ve binalara bağla, tek dosya build'e göm | M | Coder | kabul: önkoşul T3 tamamlanmış olmalı; dist/index.html çift tıkla açıldığında dokular görünür, eksik dokuda düz renge düşer, build geçer
+## Görevler
 
-ek-kontrol: denge, tempo, balance => npm run denge
+- [ ] T1 | Işık, gölge, ton eşleme ve gün-gece renk geçişleri | M | Coder | kabul: şafak/öğle/gün batımı/gece belirgin ve yumuşak geçişli, oyuncu ve binalar gölge düşürür, gece sahne okunabilir, build geçer
+- [ ] T2 | Low-poly su: dalga, fresnel, kıyı köpüğü, güneş parıltısı | M | Coder | kabul: deniz ve göl hareketli, kıyıda köpük var, renk günün saatine uyar, tekne ve olta su yüksekliğiyle tutarlı, build geçer
+- [ ] T3 | Gökyüzü, bulutlar, sis ve hava efektleri | M | Coder | kabul: gradyan gök, hareketli low-poly bulutlar, gece yıldızlar, hava durumuna göre sis/yağmur görünür, build geçer
+- [ ] T4 | Gemini ile arazi, ahşap, taş, çatı dokuları üret | M | Artist | kabul: en az 4 döşenebilir stilize doku src/assets/scene altında, toplam en fazla 1.5 MB, promptlar ve üretim yöntemi kayıtlı
+- [ ] T5 | Üretilen dokuları arazi, iskele ve binalara uygula | M | Coder | kabul: dokular sahnede görünür, eksik dosyada prosedürel fallback çalışır, dist/index.html çift tıkla açılıp dokuları gösterir
+- [ ] T6 | Yakalama ve satış geri bildirimi: sıçrama, parçacık, sayı, ses | M | Coder | kabul: ısırma, yakalama, kaçırma, soyma ve satışın her birinde ayrı görsel+ses tepkisi var, nadir ve patron balık daha güçlü kutlanır
+- [ ] T7 | Kontrol ve kamera hissi | M | Coder | kabul: yürüme ivmeli, kamera yumuşak ve nesnelerin içine girmez, V geçişi animasyonlu, kare hızından bağımsız
+- [ ] T8 | Mini oyunların okunabilirliği ve adaleti | M | Coder | kabul: dört mini oyun ve patronda hedef bölge, gerilim ve ilerleme net görünür, başarısızlık nedeni gösterilir, girdi kare hızından bağımsız
+- [ ] T9 | Karakter, NPC ve olta animasyonları | M | Coder | kabul: bekleme, yürüme, atış, çekme ve taşıma animasyonları var, NPC'ler yaptıkları işe uygun hareket eder
+- [ ] T10 | Çevre canlılığı: rüzgâr, martılar, sıçrayan balıklar, baca dumanı, gece fenerleri | M | Coder | kabul: efektlerin beşi de sahnede görünür, tekrar eden nesneler instancing veya havuzla çizilir
+- [ ] T11 | Ortam sesleri ve uyarlanır müzik | S | Coder | kabul: dalga, rüzgâr, gece ve yağmur sesleri konuma/saate/havaya göre karışır, ses kapatma çalışır
+- [ ] T12 | Gemini ile arayüz ikon seti ve entegrasyonu | M | Artist | kabul: para birimleri, olta, yem, kontrat ve ana sekmeler için tutarlı ikonlar arayüzde kullanılır, tek dosya build'de görünür, promptlar kayıtlı
+- [ ] T13 | Arayüz okunabilirliği ve etkileşim ipuçları | M | Coder | kabul: HUD ve paneller 1280x720'de taşmaz, kontrast yeterli, E/F ipuçları bağlama göre görünür, alınamayan yükseltmede eksik tutar yazar
+- [ ] T14 | İlk 30 dakika ve ilerleme temposu dengesi | M | Analyst | kabul: `npm run denge` önce/sonra çıktısı raporda, en uzun ölü bekleme kısalır, değişiklikler yalnızca balance.ts sayıları, çevrimdışı kazanç en fazla %10 kalır
+- [ ] T15 | Performans ve grafik kalite ayarı | M | Coder | kabul: düşük/orta/yüksek ayarı kalıcı, düşükte gölge ve efektler azalır, sahneden kalkan nesnelerin geometri/materyalleri dispose edilir, build geçer
 
 ## Kullanıcı onayı gerekli
-- Eski dosyaları (`src/minigames/`, `src/art/`, `GEMINI-PROMPTLARI.md`) silmek — README silinebilir diyor, ama silme işlemidir ve grafik/oynanış hedefinin dışındadır
+
+- Eski `src/minigames/`, `src/art/`, `GEMINI-PROMPTLARI.md` silinsin mi — README silinebilir diyor, ancak silme grafik/oynanış hedefinin dışında
+- Gemini ile 3D balık/karakter modellerinin dış model dosyalarıyla değiştirilmesi — prosedürel üretim mimarisini ve tek dosya boyutunu değiştiren büyük bir kapsam kararı
