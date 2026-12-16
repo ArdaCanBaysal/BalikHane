@@ -1,6 +1,6 @@
 // Sabit dünya: gökyüzü, deniz, arazi, çimen, ağaçlar, kayalar, iskeleler.
 import * as THREE from 'three';
-import { COVE, HMAP, LAKE, PIERS, PIER_Y, SLOTS, KULUBE_SLOTS, SPOT, WATER_Y, groundH, isLand, noise, pathMask, pierAt, BENCHES } from './layout';
+import { COVE, HMAP, LAKE, PIERS, PIER_Y, SLOTS, KULUBE_SLOTS, SPOT, WATER_Y, groundH, isLand, noise, pathMask, pierAt } from './layout';
 import { ball, box, cyl, gradientColors, lampPost, lantern, leafMat, makeCrate, makeLabel, makeLeafy, makePine, makeRock, mesh, rng, roofMat, shadows } from './models';
 import { PALETTE, ROUGHNESS, SHADING, std, vertexStd } from './palette';
 import { getTexture } from './textures';
@@ -455,7 +455,5 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     shadowFish.push({ m, cx: p.x + p.dx * (p.len + 2 + rnd() * 5) + (rnd() - 0.5) * 6, cz: p.z + p.dz * (p.len + 2 + rnd() * 5) + (rnd() - 0.5) * 6, r: 1.5 + rnd() * 3, sp: (0.25 + rnd() * 0.4) * (i % 2 ? 1 : -1), ph: rnd() * 6 });
   }
 
-  // tezgâh çevresi engel değil; pazar ve balıkhane direkleri World'de eklenir
-  void BENCHES;
   return { sky, skyU, stars, waterU, clouds, cloudMat, birds, shadowFish, obstacles, trees, stones, crates, lights };
 }
