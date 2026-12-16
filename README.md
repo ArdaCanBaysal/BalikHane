@@ -6,10 +6,15 @@
 
 ```
 npm install
-npm run dev      # geliştirme, http://localhost:5173
-npm run build    # dist/index.html: tek dosya, çift tıklayınca açılır
+npm run dev      # geliştirme sunucusu: http://localhost:5173
+npm run build    # dist/index.html üretir; tek dosya olarak tarayıcıda açılabilir
 npm run denge    # denge botu: olta 50'ye kaç saatte varılıyor
 ```
+
+Geliştirme sırasında `http://localhost:5173` adresini açın. Sunucusuz, tek dosyalık
+sürümü kullanmak için önce `npm run build` çalıştırıp `dist/index.html` dosyasını açın.
+Kök dizindeki `oyna.html`, Vite'ın giriş dosyası veya build çıktısı değildir; build
+bu dosyayı güncellemez.
 
 ## Kontroller
 
