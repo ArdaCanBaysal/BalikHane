@@ -10,3 +10,7 @@ ek-kontrol: ikon, doku, asset, build => npm run build
 ek-kontrol: denge, entegrasyon => npm run denge
 
 - [ ] T8 | Build ve denge testini gerçekten çalıştır, çıkan hataları düzelt | S | Coder | kabul: Kullanıcının 2026-12-16 izniyle (bu görevde komut çalıştırma kısıtı yok) `npm run build` hatasız biter, `npm run denge` çalışır ve sayılar önceki kayıtla karşılaştırılır; gerçek sonuçlar REPORT.md'ye yazılır, çalıştırılamazsa nedeni belirtilir
+
+- [ ] T9 | Işık, gölge ve atmosferi iyileştir | S | Coder | kabul: Gün-gece ve havayla uyumlu ton eşleme, yumuşak gölgeler, gökyüzü/dolgu ışığı ve sis ayarlanır; npm run build geçer, önce/sonra gözle kontrol adımları REPORT.md'de yazılır
+- [ ] T10 | Harita, kıyı ve suyun yapay görünümünü gider | S | Coder | kabul: Arazide yükseklik ve renk çeşitliliği, doğal kıyı geçişi, köpüklü/dalgalı su ve dağıtılmış kaya-bitki detayı vardır; low-poly stil korunur, oynanış alanları bozulmaz, npm run build geçer
+- [ ] T11 | Bina ve çevre modellerini detaylandır | S | Coder | kabul: Binalara pencere çerçevesi, saçak, temel ve renk varyasyonu; ağaç ve kayalara şekil çeşitliliği eklenir; low-poly stil ve bina seviyeleri korunur, npm run build geçer
