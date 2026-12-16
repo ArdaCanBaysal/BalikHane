@@ -22,6 +22,7 @@ import { BENCHES, COVE, KULUBE_SLOTS, LAKE, PIERS, PIER_Y, SLOTS, SPOT, WATER_Y,
 import { makeMinigame, type Minigame } from './minigames';
 import { glowMats, makeBoat, makeCharacter, makeRod, type Character } from './models';
 import { PALETTE } from './palette';
+import { cameraEase, castFeedback, catchFeedback, cleanFeedback, smoothCameraValue, smoothCameraVector } from './playerFeedback';
 import { buildScenery, makeSky, type Node3, type Scenery } from './scenery';
 import { Village } from './village';
 
@@ -510,6 +511,7 @@ export class World {
     this.castTo.x += (Math.random() - 0.5) * 1.5; this.castTo.y = waterH(this.castTo.x, this.castTo.z, this.t, this.storm);
     const windy = g.meta.trait === 'ruzgarli' ? 0.7 : 1;
     this.timer = (FISHING.waitMin + Math.random() * (FISHING.waitMax - FISHING.waitMin)) * (perfect ? 0.5 : 1 + Math.abs(v - 0.77) * 0.6) * windy * rod.waitMult * this.castBait.waitMult;
+    castFeedback(perfect);
     if (perfect) this.float('İsabetli atış!', '#7ed957');
     this.aimT = 0; this.phase = 'casting';
     this.bobber.visible = true; this.line.visible = true;
@@ -555,6 +557,7 @@ export class World {
     const rare = b.z >= 2, boss = b.boss;
     const val = rawValue(mk(b.level, b.z, 'r', clean ? 1 : 0));
     toast(`${sizeLabel(b.level, b.z)} (sv ${b.level})${clean ? ' · temiz av +%20' : ''}`);
+    catchFeedback({ title: `${sizeLabel(b.level, b.z)} (sv ${b.level})`, value: val, boss, rare, clean });
     audio.play(boss ? 'bosscatch' : rare ? 'goldcatch' : 'catch');
     this.trophy = makeFish(b.level, b.z);
     this.trophy.position.copy(this.bobber.position);
@@ -749,6 +752,7 @@ export class World {
         return;
       }
       audio.play(boss || rare ? 'goldcatch' : tidy ? 'tidydone' : 'done');
+      cleanFeedback({ boss, rare, tidy });
       const doneAt = this.benchHolder.position.clone().add(new THREE.Vector3(0, 0.25, 0));
       this.burst(tidy || rare || boss ? 3 : 0, doneAt, boss ? 30 : rare ? 22 : tidy ? 16 : 12, 3.6, 3.8);
       this.float(
@@ -1050,15 +1054,15 @@ export class World {
   }
   private updateCamera(dt: number) {
     const ui = getUi();
-    const angK = 1 - Math.exp(-24 * dt);
+    const angK = cameraEase(dt, 24);
     const dy = Math.atan2(Math.sin(this.yaw - this.smoothYaw), Math.cos(this.yaw - this.smoothYaw));
     this.smoothYaw += dy * angK;
-    this.smoothPitch += (this.pitch - this.smoothPitch) * angK;
-    this.dist = lerp(this.dist, this.targetDist, 1 - Math.exp(-12 * dt));
+    this.smoothPitch = smoothCameraValue(this.smoothPitch, this.pitch, dt, 24);
+    this.dist = smoothCameraValue(this.dist, this.targetDist, dt, 12);
 
     const cp = Math.cos(this.smoothPitch);
     const fwd = this.cameraForward.set(Math.sin(this.smoothYaw) * cp, Math.sin(this.smoothPitch), Math.cos(this.smoothYaw) * cp);
-    this.camPos.lerp(this.pos, 1 - Math.exp(-7.6 * dt));
+    smoothCameraVector(this.camPos, this.pos, dt, 7.6);
 
     const boat = ui.mode === 'boat' || this.boatMode;
     const fpEye = this.fpEye.copy(this.pos).add(this.cameraOffset.set(0, boat ? 2.1 : 1.7, 0));
@@ -1068,7 +1072,7 @@ export class World {
     const desiredEye = this.desiredEye.copy(target).addScaledVector(fwd, -this.dist);
     const clippedDist = this.dist * this.cameraClipDist(target, desiredEye);
     if (clippedDist < this.camDist) this.camDist = clippedDist;
-    else this.camDist = lerp(this.camDist, clippedDist, 1 - Math.exp(-7 * dt));
+    else this.camDist = smoothCameraValue(this.camDist, clippedDist, dt, 7);
 
     const tpEye = this.tpEye.copy(target).addScaledVector(fwd, -this.camDist);
     const tpFloor = pierAt(tpEye.x, tpEye.z, 0.2) ? PIER_Y : Math.max(groundH(tpEye.x, tpEye.z), WATER_Y);

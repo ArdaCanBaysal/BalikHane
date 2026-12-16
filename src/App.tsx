@@ -6,7 +6,8 @@ import { hooks, sizeLabel } from './game/actions';
 import { activeBait, clicksFor, fmt, fotdMult, holdCap, holdUsed, kovaCap, rawValue, villageLevel } from './game/logic';
 import { pk, stockCount } from './game/state';
 import { bump, clearOffline, offlineReport, save, useGame } from './game/store';
-import { pushFx, setUi, toast, useUi } from './game/ui';
+import { setUi, toast, useUi } from './game/ui';
+import { saleFeedback } from './three/playerFeedback';
 import { World } from './three/World';
 import { FishIcon } from './ui/FishIcon';
 import { Icon } from './ui/Icon';
@@ -14,11 +15,7 @@ import { Aktarim, FlowBar, Pazar, Yonetim } from './ui/Panels';
 
 hooks.toast = toast;
 hooks.sfx = (n) => audio.play(n);
-hooks.sell = ({ coins, count, rare, boss }) => {
-  const tier = boss ? 'boss' : rare ? 'rare' : 'normal';
-  const prefix = boss ? '👑 ' : rare ? '✨ ' : '';
-  pushFx(`${prefix}+${fmt(coins)} 🪙`, tier, `${count} balık satıldı`);
-};
+hooks.sell = saleFeedback;
 
 function asError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
