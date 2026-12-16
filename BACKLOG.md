@@ -22,3 +22,5 @@ ek-kontrol: doğrulama, performans, onar => npm run denge
 
 ## Kullanıcı onayı gerekli
 - Low-poly yerine yarı gerçekçi ya da gerçekçi stile geçiş — "her şey çizgi film gibi" şikâyeti bunu da kastediyor olabilir, ama DECISIONS.md low-poly diyor; bu plan low-poly içinde kaliteyi artırır, oynadıktan sonra hâlâ çizgi film gibi gelirse stil kararı senin
+
+- [ ] T19 | Derlemeyi çalıştırarak doğrula ve onar | S | Coder | kabul: Diğer görevlerden önce npm run build ve npm run denge gerçekten çalıştırılmış (kullanıcı izinli), çıkan hatalar düzeltilmiş, ikisi de geçiyor ve çıktıları raporlanmış; komut çalıştırılmadan tamamlandı sayılmaz
