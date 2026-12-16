@@ -4,6 +4,7 @@ import type { StockName } from './actions';
 
 export type Tab = 'olta' | 'bicak' | 'koy' | 'koyluler' | 'hat' | 'tekne' | 'pano' | 'defter' | 'goc' | 'ayarlar';
 export type Panel = null | 'yonetim' | 'pazar' | 'aktarim';
+export type Weather = 'clear' | 'fog' | 'rain' | 'storm';
 
 export interface UiState {
   mode: 'walk' | 'fishing' | 'cleaning' | 'gather' | 'boat';
@@ -23,10 +24,11 @@ export interface UiState {
   combo: number;
   fuel: number; // 0–1, teknede
   storm: boolean;
+  weather: Weather;
   started: boolean;
 }
 
-let ui: UiState = { mode: 'walk', prompt: '', prompt2: '', panel: null, tab: 'olta', xfer: null, view: 'tp', toasts: [], pick: null, locked: false, region: 0, combo: 0, fuel: 1, storm: false, started: false };
+let ui: UiState = { mode: 'walk', prompt: '', prompt2: '', panel: null, tab: 'olta', xfer: null, view: 'tp', toasts: [], pick: null, locked: false, region: 0, combo: 0, fuel: 1, storm: false, weather: 'clear', started: false };
 const subs = new Set<() => void>();
 let toastId = 1;
 

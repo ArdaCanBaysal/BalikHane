@@ -409,17 +409,18 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
 
   // --- bulutlar ---
   const clouds: THREE.Group[] = [];
-  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0xffffff, emissiveIntensity: 0.25, fog: false });
+  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true, emissive: 0xffffff, emissiveIntensity: 0.25, fog: false });
   for (let i = 0; i < 16; i++) {
     const c = new THREE.Group();
     const n = 4 + Math.floor(rnd() * 4);
     for (let j = 0; j < n; j++) {
-      const p = mesh(new THREE.IcosahedronGeometry(3 + rnd() * 3.5, 2), cloudMat, j * 4.2 - n * 2, rnd() * 1.6, rnd() * 4 - 2);
+      const p = mesh(new THREE.IcosahedronGeometry(3 + rnd() * 3.5, 1), cloudMat, j * 4.2 - n * 2, rnd() * 1.6, rnd() * 4 - 2);
       p.scale.y = 0.55;
       c.add(p);
     }
     c.position.set(-400 + rnd() * 800, 60 + rnd() * 40, -400 + rnd() * 800);
     c.scale.setScalar(1.4 + rnd() * 1.6);
+    c.userData.sp = 0.7 + rnd() * 0.7;
     scene.add(c);
     clouds.push(c);
   }

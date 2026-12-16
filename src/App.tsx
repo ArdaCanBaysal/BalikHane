@@ -31,6 +31,7 @@ export function App() {
   const count = stockCount(g.kova), cap = kovaCap(g);
   const f = g.day.t / DAY_LENGTH;
   const clock = f < 0.6 ? '☀️' : f < 0.7 ? '🌇' : f < 0.94 ? '🌙' : '🌅';
+  const weatherIcon = ui.weather === 'storm' ? '⛈️' : ui.weather === 'rain' ? '🌧️' : ui.weather === 'fog' ? '🌫️' : '';
   const raw = (s: Record<string, number>, src: 'kova' | 'queue') => Object.keys(s).filter((k) => pk(k).k === 'r').sort((a, b) => rawValue(b) - rawValue(a)).map((key) => ({ src, key, n: s[key], ...pk(key) }));
   const cleanList = ui.mode === 'cleaning' ? [...raw(g.kova, 'kova'), ...raw(g.queue, 'queue')] : [];
   const hasMats = g.mats.wood + g.mats.stone + g.mats.iron > 0;
@@ -48,7 +49,7 @@ export function App() {
         <span className="chip">🔪 {g.knife.lvl}</span>
         {hasMats && <span className="chip">🪵 {fmt(g.mats.wood)} · 🪨 {fmt(g.mats.stone)} · ⛓️ {fmt(g.mats.iron)}</span>}
         <span className="chip">🏘️ {villageLevel(g)}</span>
-        <span className="chip" title="Günün balığı">{clock} {fishByLevel(g.day.fotd).name} ×{fotdMult(g)}</span>
+        <span className="chip" title="Günün balığı">{clock}{weatherIcon ? ' ' + weatherIcon : ''} {fishByLevel(g.day.fotd).name} ×{fotdMult(g)}</span>
       </div>
       <div className="hud right">
         <button onClick={() => world.current?.togglePanel('yonetim')}>📋 Yönetim <kbd>Tab</kbd></button>

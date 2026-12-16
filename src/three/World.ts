@@ -16,7 +16,7 @@ import {
 import { pk, stockCount } from '../game/state';
 import { A, bump, getG, setOffline, simulateAway } from '../game/store';
 import { tick } from '../game/tick';
-import { getUi, setUi, toast, type Tab } from '../game/ui';
+import { getUi, setUi, toast, type Tab, type Weather } from '../game/ui';
 import { disposeFish, fishThumb, makeFish, setScrape, sizeScale } from './fishMesh';
 import { BENCHES, COVE, KULUBE_SLOTS, LAKE, PIERS, PIER_Y, SLOTS, SPOT, WATER_Y, groundH, isLand, islandR, pierAt, waterH } from './layout';
 import { makeMinigame, type Minigame } from './minigames';
@@ -64,6 +64,8 @@ export class World {
   private syncT = 0; private bumpT = 0;
   private day = 1; // gün ışığı 0–1
   private storm = 0; private stormOn = false; private stormT = 200;
+  private weather: Weather = 'clear'; private weatherT = 75;
+  private fogAmt = 0; private rainAmt = 0;
   private hiddenAt = 0;
 
   // oyuncu
@@ -204,8 +206,8 @@ export class World {
     });
 
     // yağmur
-    const rp = new Float32Array(500 * 6);
-    for (let i = 0; i < 500; i++) { const x = (Math.random() - 0.5) * 40, y = Math.random() * 20, z = (Math.random() - 0.5) * 40; rp.set([x, y, z, x + 0.15, y - 0.9, z], i * 6); }
+    const rp = new Float32Array(800 * 6);
+    for (let i = 0; i < 800; i++) { const x = (Math.random() - 0.5) * 44, y = Math.random() * 24, z = (Math.random() - 0.5) * 44; rp.set([x, y, z, x + 0.15, y - 0.9, z], i * 6); }
     this.rain = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(rp, 3)), new THREE.LineBasicMaterial({ color: 0xcfe6f5, transparent: true, opacity: 0 }));
     this.rain.frustumCulled = false;
     s.add(this.rain);
@@ -863,29 +865,48 @@ export class World {
     const isDawn = sstep(Math.cos(ang), -0.35, 0.35);
     const dawn = twilight * isDawn;
     const sunset = twilight * (1 - isDawn);
-    this.storm = clamp(this.storm + (this.stormOn ? dt : -dt) * 0.35, 0, 1);
-    const st = this.storm;
+    this.weatherT -= dt;
+    if (this.weatherT <= 0) {
+      if (this.weather === 'clear') {
+        this.weather = Math.random() < 0.55 ? 'rain' : 'fog';
+        this.weatherT = 35 + Math.random() * 30;
+      } else {
+        this.weather = 'clear';
+        this.weatherT = 75 + Math.random() * 65;
+      }
+    }
+    const activeWeather: Weather = this.stormOn ? 'storm' : this.weather;
+    setUi({ weather: activeWeather });
+    const targetStorm = this.stormOn ? 1 : activeWeather === 'rain' ? 0.3 : 0;
+    const targetFog = this.stormOn ? 1 : activeWeather === 'fog' ? 1 : activeWeather === 'rain' ? 0.55 : 0;
+    const targetRain = this.stormOn ? 1 : activeWeather === 'rain' ? 0.75 : 0;
+    const step = (cur: number, target: number, rate: number) => clamp(cur + Math.sign(target - cur) * Math.min(Math.abs(target - cur), dt * rate), 0, 1);
+    this.storm = step(this.storm, targetStorm, 0.35);
+    this.fogAmt = step(this.fogAmt, targetFog, 0.28);
+    this.rainAmt = step(this.rainAmt, targetRain, 0.35);
+    const st = this.storm, fg = this.fogAmt, rn = this.rainAmt;
+    const overcast = Math.max(st, fg * 0.65);
     const sunDir = new THREE.Vector3(Math.cos(ang) * 0.75, elev, 0.45).normalize();
     const lightDir = elev > 0 ? sunDir : sunDir.clone().multiplyScalar(-1);
     const zen = PAL.nightZen.clone().lerp(PAL.dayZen, D)
       .lerp(PAL.dawnZen, dawn * 0.65)
       .lerp(PAL.sunsetZen, sunset * 0.7)
-      .lerp(PAL.storm, st * 0.7);
+      .lerp(PAL.storm, overcast * 0.7);
     const hor = PAL.nightHor.clone().lerp(PAL.dayHor, D)
       .lerp(PAL.dawnHor, dawn * 0.85)
       .lerp(PAL.sunsetHor, sunset * 0.9)
-      .lerp(PAL.storm, st * 0.75);
+      .lerp(PAL.storm, overcast * 0.75);
     const sunBase = PAL.sun.clone().lerp(PAL.sunDawn, dawn).lerp(PAL.sunSunset, sunset);
     const sunVis = sstep(elev, 0.0, 0.16);
     const moonVis = sstep(-elev, 0.02, 0.2);
-    const skySunCol = (elev > 0 ? sunBase.clone().multiplyScalar(sunVis) : PAL.moon.clone().multiplyScalar(0.65 * moonVis)).multiplyScalar(1 - st * 0.6);
+    const skySunCol = (elev > 0 ? sunBase.clone().multiplyScalar(sunVis) : PAL.moon.clone().multiplyScalar(0.65 * moonVis)).multiplyScalar(1 - overcast * 0.6);
     sc.skyU.zenith.value.copy(zen); sc.skyU.horizon.value.copy(hor); sc.skyU.sunCol.value.copy(skySunCol); sc.skyU.sunDir.value.copy(lightDir);
     const fog = this.scene.fog as THREE.Fog;
-    fog.color.copy(hor); fog.near = 70 - st * 45; fog.far = 300 - st * 170;
+    fog.color.copy(hor); fog.near = 70 - fg * 52; fog.far = 300 - fg * 190;
     const u = sc.waterU;
     u.uTime.value = this.t; u.uStorm.value = st;
     u.skyCol.value.copy(hor).lerp(zen, 0.35); u.sunCol.value.copy(skySunCol); u.fogCol.value.copy(hor); u.sunDir.value.copy(lightDir);
-    u.fogNear.value = 90 - st * 60; u.fogFar.value = 420 - st * 260;
+    u.fogNear.value = 90 - fg * 65; u.fogFar.value = 420 - fg * 290;
     u.shallow.value.copy(PAL.shallowNight).lerp(PAL.shallow, D)
       .lerp(PAL.shallowDawn, dawn * 0.6)
       .lerp(PAL.shallowSunset, sunset * 0.75)
@@ -894,10 +915,11 @@ export class World {
       .lerp(PAL.deepDawn, dawn * 0.5)
       .lerp(PAL.deepSunset, sunset * 0.65)
       .lerp(PAL.stormWater, st * 0.55);
-    (sc.stars.material as THREE.PointsMaterial).opacity = (1 - D) * 0.9 * (1 - st);
+    (sc.stars.material as THREE.PointsMaterial).opacity = (1 - D) * 0.9 * (1 - overcast);
+    sc.stars.rotation.y += dt * 0.003;
     sc.sky.position.copy(this.camera.position); sc.stars.position.copy(this.camera.position);
     sc.cloudMat.emissiveIntensity = 0.06 + 0.19 * D;
-    sc.cloudMat.color.copy(C(0xffffff)).lerp(PAL.dawnHor, dawn * 0.45).lerp(PAL.sunsetHor, sunset * 0.55).lerp(PAL.storm, st * 0.8).multiplyScalar(0.4 + 0.6 * D);
+    sc.cloudMat.color.copy(C(0xffffff)).lerp(PAL.dawnHor, dawn * 0.45).lerp(PAL.sunsetHor, sunset * 0.55).lerp(PAL.storm, overcast * 0.8).multiplyScalar(0.4 + 0.6 * D);
     this.hemi.intensity = (0.34 + 0.28 * D) * (1 - st * 0.25);
     this.hemi.color.copy(zen).lerp(C(0xdde8ff), 0.35 + 0.2 * D);
     this.hemi.groundColor.copy(PAL.groundNight).lerp(PAL.groundDay, D).lerp(PAL.groundDawn, dawn * 0.7).lerp(PAL.groundSunset, sunset * 0.7);
@@ -913,7 +935,7 @@ export class World {
     for (const l of sc.lights) l.intensity = night * 22;
     if (this.bloom) this.bloom.strength = 0.28 + night * 0.22;
 
-    for (const c of sc.clouds) { c.position.x += dt * (1.2 + st * 6); if (c.position.x > 420) c.position.x = -420; }
+    for (const c of sc.clouds) { c.position.x += dt * (1.2 + st * 6) * ((c.userData.sp as number) ?? 1); if (c.position.x > 420) c.position.x = -420; }
     for (const b of sc.birds) {
       const a = this.t * b.sp + b.ph;
       b.g.visible = D > 0.3;
@@ -939,9 +961,9 @@ export class World {
       p.m.rotation.x += dt * 9; p.m.rotation.y += dt * 7;
       if (p.life <= 0) p.m.visible = false;
     }
-    (this.rain.material as THREE.LineBasicMaterial).opacity = st * 0.55;
-    this.rain.visible = st > 0.02;
-    if (this.rain.visible) { this.rain.position.set(this.camera.position.x, this.camera.position.y - 8 - ((this.t * 22) % 6), this.camera.position.z); }
+    (this.rain.material as THREE.LineBasicMaterial).opacity = rn * 0.55;
+    this.rain.visible = rn > 0.02;
+    if (this.rain.visible) { this.rain.position.set(this.camera.position.x, this.camera.position.y - 10 - ((this.t * 22) % 8), this.camera.position.z); }
     // kıyı kasaları
     const cap = 20 + g.npc.fisher.bucket * 10;
     sc.crates.forEach((c, i) => c.setFill(Math.min(1, (stockCount(g.shore[i]) + (i === 0 ? stockCount(g.shore[3]) + stockCount(g.shore[4]) : 0)) / cap)));
@@ -1097,6 +1119,7 @@ export class World {
     setHeld: (h: boolean) => { this.held = h; },
     time: (f: number) => { getG().day.t = f * DAY_LENGTH; },
     storm: (on: boolean) => { this.stormOn = on; },
+    weather: (w: Weather) => { this.weather = w; this.stormOn = w === 'storm'; this.weatherT = 60; setUi({ weather: w, storm: this.stormOn }); },
     boat: (x: number, z: number) => { this.boatPos.x = x; this.boatPos.z = z; },
     sizes: () => SIZES.length,
   };
