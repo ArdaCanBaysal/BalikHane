@@ -3,7 +3,8 @@
 - [ ] T3 | Açılıştaki çalışma zamanı hatalarını düzelt (React mount, World başlatma, doku/asset yükleme) | M | Coder | kabul: hem `npm run dev` ile hem dist/index.html çift tıklanarak (file://) 3D sahne ve arayüz konsolda yakalanmamış hata olmadan gelir; dokular dış dosya isteği gerektirmez
 - [ ] T4 | Eski veya bozuk kayıtla açılışı güvenceye al | S | Coder | kabul: kayıt yokken, JSON bozukken ve eski sürüm kaydında alanlar eksikken oyun açılır; eksik alanlar varsayılanla tamamlanır, okunamayan kayıt üzerine yazılmadan önce ayrı anahtarda yedeklenir, geçerli ilerleme korunur
 - [ ] T5 | Açılış başarısız olursa siyah/boş ekran yerine hata ekranı göster | S | Coder | kabul: WebGL yoksa veya başlatma sırasında istisna olursa Türkçe açıklama ve hata metni görünür; başarılı açılışta hiçbir şey değişmez
+- [ ] T7 | T2–T5 değişikliklerini build ve denge ile doğrula, çıkan hataları düzelt (kullanıcı 2026-12-16'da bu komutlara izin verdi; komut ek-kontrol ile çalışır) | M | Coder | kabul: `npm run build` hatasız bitip güncel kaynaktan dist/index.html üretir ve `npm run denge` hatasız geçer; yeni paket yok, hatalar özellik silerek, test gevşeterek, `any`, `@ts-ignore` veya kullanılan kodu tsconfig kapsamından çıkararak geçilmemiş; komut çıktısı görülmeden başarılı denmemiş
 - [ ] T6 | README'deki açma talimatını gerçek duruma göre güncelle | S | Coder | kabul: README geliştirme modunda ve tek dosyayla açma adımlarını, hangi HTML'nin açılacağını (dist/index.html, oyna.html'nin durumu dahil) doğru anlatır; `npm run build` ve `npm run denge` hatasız geçer
 
-ek-kontrol: build, derleme, açılış, hata, kayıt => npm run build
-ek-kontrol: denge, kayıt, ekonomi => npm run denge
+ek-kontrol: build, derleme, açılış, hata, kayıt, doğrula, README => npm run build
+ek-kontrol: denge, kayıt, ekonomi, doğrula, README => npm run denge
