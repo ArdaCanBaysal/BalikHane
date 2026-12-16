@@ -1,7 +1,7 @@
 // Saf oyun kuralları: fiyat, zar, tavanlar, maliyetler. React ve Three'den habersizdir; denge botu da bunu kullanır.
 import {
-  ACHIEVEMENTS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, HATS, LEVEL_ROLL, MAX_LEVEL, OFFLINE, PRICE, RAIL, SIZES,
-  SUB_MAX, VILLAGE_REP, type BuildingId, type Mats,
+  ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, HATS, LEVEL_ROLL, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
+  SUB_MAX, VILLAGE_REP, type BaitId, type BuildingId, type Mats,
 } from '../data/balance';
 import { REGIONS, regionOfLevel } from '../data/fish';
 import { pk, stockCount, type Game } from './state';
@@ -49,7 +49,10 @@ export function marketPay(g: Game, v: number) {
 }
 
 // ---------- zar ----------
-export const effLuck = (g: Game) => clamp(g.rod.luck + tal(g, 'luck'), 0, SUB_MAX + 5) / SUB_MAX;
+export const rodDef = (g: Game) => RODS.find((r) => r.id === g.rod.selected) ?? RODS[0];
+export const baitDef = (id: BaitId) => BAITS.find((b) => b.id === id) ?? BAITS[0];
+export const activeBait = (g: Game) => (g.bait.selected !== 'yemsiz' && (g.bait.counts[g.bait.selected] ?? 0) > 0 ? baitDef(g.bait.selected) : BAITS[0]);
+export const effLuck = (g: Game, extraLuck = 0) => clamp(g.rod.luck + tal(g, 'luck') + rodDef(g).luckBonus + extraLuck, 0, SUB_MAX + 5) / SUB_MAX;
 export function regionUnlocked(g: Game, r: number) {
   if (r === 0) return true;
   if (r === 1) return g.rod.lvl >= 9 && g.boss[0];
@@ -58,10 +61,10 @@ export function regionUnlocked(g: Game, r: number) {
   return g.boat.hull >= 3;
 }
 /** Oyuncunun bu bölgede tutacağı balık: seviye ve oltaya göre sapma. */
-export function rollLevel(g: Game, region: number, rnd: () => number = Math.random) {
+export function rollLevel(g: Game, region: number, rnd: () => number = Math.random, extraLuck = 0) {
   const R = REGIONS[region];
   const S = clamp(g.rod.lvl, R.min, R.max);
-  const luck = effLuck(g);
+  const luck = effLuck(g, extraLuck);
   let r = rnd();
   let off = 0;
   for (const o of LEVEL_ROLL) {
@@ -71,9 +74,9 @@ export function rollLevel(g: Game, region: number, rnd: () => number = Math.rand
   const level = clamp(S + off, R.min, R.max);
   return { level, off: level - S, weak: g.rod.lvl < R.min };
 }
-export function rollSize(g: Game, npc = false, rnd: () => number = Math.random, boost = 1) {
+export function rollSize(g: Game, npc = false, rnd: () => number = Math.random, boost = 1, extraLuck = 0) {
   if (npc) return rnd() < 0.17 ? 1 : 0;
-  const m = (1 + effLuck(g)) * boost;
+  const m = (1 + effLuck(g, extraLuck)) * boost;
   const iri = SIZES[1].chance * m * (trait(g, 'bereketli') ? 2 : 1), dev = SIZES[2].chance * m, altin = SIZES[3].chance * m;
   const r = rnd();
   return r < altin ? 3 : r < altin + dev ? 2 : r < altin + dev + iri ? 1 : 0;

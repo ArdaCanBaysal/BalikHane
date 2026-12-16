@@ -1,9 +1,9 @@
 // Oyuncu komutları. Hepsi durumu yerinde değiştirir; ses ve bildirim için hooks kullanılır
 // (tarayıcı dışında, örn. denge botunda, hooks boş kalır).
-import { ACHIEVEMENTS, BOAT, COST, HATS, MIGRATE_VLVL, RAIL, SIZES, SUB_MAX, TALENTS, TRAITS, type AchId, type BuildingId, type Mats } from '../data/balance';
+import { ACHIEVEMENTS, BAITS, BOAT, COST, HATS, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
 import { REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import {
-  basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, hireCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
+  baitDef, basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, hireCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
   kovaCap, lineCost, luckCap, marketCap, marketPay, matPrice, npcCap, npcCount, pay, pearlsForMigrate, pw, queueCap, rawValue, regionUnlocked,
   rodCap, rodCost, shoreCap, villageLevel, workerSlots, fmt,
 } from './logic';
@@ -180,6 +180,47 @@ export const act = {
       g.rod[part]++;
     }
     return done('upgrade');
+  },
+  selectRod(g: Game, id: RodId) {
+    if (!g.rod.owned.includes(id)) return false;
+    g.rod.selected = id;
+    return done('pop');
+  },
+  buyRodModel(g: Game, id: RodId) {
+    const def = RODS.find((r) => r.id === id);
+    if (!def || g.rod.owned.includes(id) || !coinsOnly(g, def.cost)) return false;
+    g.rod.owned.push(id);
+    g.rod.selected = id;
+    return done('upgrade');
+  },
+  selectBait(g: Game, id: BaitId) {
+    if (id !== 'yemsiz' && (g.bait.counts[id] ?? 0) <= 0) return false;
+    g.bait.selected = id;
+    return done('pop');
+  },
+  buyBait(g: Game, id: BaitId) {
+    const def = BAITS.find((b) => b.id === id);
+    if (!def || def.pack <= 0 || !coinsOnly(g, def.cost)) return false;
+    g.bait.counts[id] = (g.bait.counts[id] ?? 0) + def.pack;
+    if (g.bait.selected === 'yemsiz') g.bait.selected = id;
+    return done('coin');
+  },
+  consumeBait(g: Game): BaitDef {
+    if (g.bait.selected === 'yemsiz' || (g.bait.counts[g.bait.selected] ?? 0) <= 0) {
+      g.bait.selected = 'yemsiz';
+      return BAITS[0];
+    }
+    const used = baitDef(g.bait.selected);
+    const left = (g.bait.counts[used.id] ?? 0) - 1;
+    if (left <= 0) {
+      g.bait.counts[used.id] = 0;
+      g.bait.selected = 'yemsiz';
+      hooks.toast(`${used.name} bitti! Yemsiz devam ediliyor.`);
+    } else {
+      g.bait.counts[used.id] = left;
+    }
+    hooks.changed();
+    return used;
   },
   buyBucket(g: Game) {
     if (g.bucket >= COST.bucket.max || !coinsOnly(g, pw(COST.bucket, g.bucket))) return false;

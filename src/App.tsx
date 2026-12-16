@@ -3,7 +3,7 @@ import { audio } from './audio';
 import { BOAT, DAY_LENGTH } from './data/balance';
 import { REGIONS, fishByLevel } from './data/fish';
 import { hooks, sizeLabel } from './game/actions';
-import { clicksFor, fmt, fotdMult, holdCap, holdUsed, kovaCap, rawValue, villageLevel } from './game/logic';
+import { activeBait, clicksFor, fmt, fotdMult, holdCap, holdUsed, kovaCap, rawValue, villageLevel } from './game/logic';
 import { pk, stockCount } from './game/state';
 import { clearOffline, offlineReport, useGame } from './game/store';
 import { pushFx, setUi, toast, useUi } from './game/ui';
@@ -40,6 +40,7 @@ export function App() {
   const raw = (s: Record<string, number>, src: 'kova' | 'queue') => Object.keys(s).filter((k) => pk(k).k === 'r').sort((a, b) => rawValue(b) - rawValue(a)).map((key) => ({ src, key, n: s[key], ...pk(key) }));
   const cleanList = ui.mode === 'cleaning' ? [...raw(g.kova, 'kova'), ...raw(g.queue, 'queue')] : [];
   const hasMats = g.mats.wood + g.mats.stone + g.mats.iron > 0;
+  const bait = activeBait(g);
 
   return (
     <div className="game">
@@ -51,6 +52,7 @@ export function App() {
         <span className={'chip' + (count >= cap ? ' warn' : '')}>🪣 {count}/{cap}</span>
         {g.boat.hull > 0 && <span className={'chip' + (holdUsed(g) >= holdCap(g) ? ' warn' : '')}>⛵ {holdUsed(g)}/{holdCap(g)}</span>}
         <span className="chip">🎣 {g.rod.lvl}</span>
+        <span className="chip" title={`Yem: ${bait.name}`}>{bait.icon} {bait.id === 'yemsiz' ? 'Yemsiz' : g.bait.counts[bait.id] ?? 0}</span>
         <span className="chip">🔪 {g.knife.lvl}</span>
         {hasMats && <span className="chip">🪵 {fmt(g.mats.wood)} · 🪨 {fmt(g.mats.stone)} · ⛓️ {fmt(g.mats.iron)}</span>}
         <span className="chip">🏘️ {villageLevel(g)}</span>

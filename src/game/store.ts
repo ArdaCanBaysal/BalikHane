@@ -1,6 +1,6 @@
 // Tarayıcı tarafı: kayıt/yükleme, React bağlantısı, çevrimdışı kazanç.
 import { useSyncExternalStore } from 'react';
-import { BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, HATS, MAX_LEVEL, RAIL, SIZES, SUB_MAX, TRAITS } from '../data/balance';
+import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, HATS, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
 import { act, hooks } from './actions';
 import { offlineEff, offlineLimit } from './logic';
 import { BUILD_IDS, freshGame, freshMeta, mk, type Game, type Order, type Stock } from './state';
@@ -76,6 +76,24 @@ function sanitizeGame(g: Game): Game {
   g.rod.reel = intRange(g.rod.reel, 0, SUB_MAX, 0);
   g.rod.line = intRange(g.rod.line, 0, SUB_MAX, 0);
   g.rod.luck = intRange(g.rod.luck, 0, SUB_MAX, 0);
+  const rodIds = new Set(RODS.map((r) => r.id as string));
+  const ownedRods = Array.isArray(g.rod.owned) ? g.rod.owned.filter((id): id is RodId => typeof id === 'string' && rodIds.has(id)) : [];
+  if (!ownedRods.includes('standart')) ownedRods.unshift('standart');
+  g.rod.owned = [...new Set(ownedRods)];
+  if (typeof g.rod.selected !== 'string' || !g.rod.owned.includes(g.rod.selected)) g.rod.selected = 'standart';
+
+  const baitIds = new Set(BAITS.map((b) => b.id as string));
+  const rawCounts = isRecord(g.bait?.counts) ? g.bait.counts : {};
+  const counts: Partial<Record<BaitId, number>> = {};
+  for (const b of BAITS) {
+    if (b.id === 'yemsiz') continue;
+    counts[b.id] = Math.floor(nonNeg(rawCounts[b.id], 0));
+  }
+  const selBait: BaitId = typeof g.bait?.selected === 'string' && baitIds.has(g.bait.selected) ? (g.bait.selected as BaitId) : 'yemsiz';
+  g.bait = {
+    selected: selBait !== 'yemsiz' && (counts[selBait] ?? 0) <= 0 ? 'yemsiz' : selBait,
+    counts,
+  };
   g.bucket = intRange(g.bucket, 0, COST.bucket.max, 0);
 
   g.knife.lvl = intRange(g.knife.lvl, 1, MAX_LEVEL, 1);

@@ -1,5 +1,5 @@
 // Oyun durumunun şekli. Kayıt bu nesnenin JSON halidir.
-import type { BuildingId } from '../data/balance';
+import type { BaitId, BuildingId, RodId } from '../data/balance';
 
 /** Balık yığını: anahtar "seviye|boy|durum|temizAv". durum: r çiğ, s soyulmuş, t temiz soyulmuş. */
 export type Stock = Record<string, number>;
@@ -28,7 +28,8 @@ export interface Meta {
 export interface Game {
   v: 2;
   coins: number; rep: number; earned: number;
-  rod: { lvl: number; reel: number; line: number; luck: number };
+  rod: { lvl: number; reel: number; line: number; luck: number; selected: RodId; owned: RodId[] };
+  bait: { selected: BaitId; counts: Partial<Record<BaitId, number>> };
   bucket: number;
   knife: { lvl: number; crit: number; auto: number; tool: number };
   kova: Stock; hold: Stock;
@@ -74,7 +75,8 @@ export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sf
   const g: Game = {
     v: 2,
     coins: t.start ? 50 * Math.pow(10, t.start) : 0, rep: 0, earned: 0,
-    rod: { lvl: 1, reel: 0, line: 0, luck: 0 }, bucket: 0,
+    rod: { lvl: 1, reel: 0, line: 0, luck: 0, selected: 'standart', owned: ['standart'] }, bucket: 0,
+    bait: { selected: 'yemsiz', counts: { solucan: 5 } },
     knife: { lvl: 1, crit: 0, auto: 0, tool: 0 },
     kova: {}, hold: {}, shore: [{}, {}, {}, {}, {}], queue: {}, cleanOut: {}, market: {},
     benches: starter ? 1 : 0, queueLvl: 0,

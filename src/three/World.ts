@@ -6,12 +6,12 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { audio } from '../audio';
-import { BOAT, BUILDINGS, DAY_LENGTH, FISHING, SIZES } from '../data/balance';
+import { BAITS, BOAT, BUILDINGS, DAY_LENGTH, FISHING, SIZES, type BaitDef } from '../data/balance';
 import { REGIONS, fishByLevel, regionOfLevel, type FishDef } from '../data/fish';
 import { sizeLabel, stockRoom, type StockName } from '../game/actions';
 import {
   autoRate, boatRange, boatSpeed, clickPower, clicksFor, critChance, fmt, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, rawValue, regionUnlocked,
-  rollLevel, rollSize, villageLevel,
+  rodDef, rollLevel, rollSize, villageLevel,
 } from '../game/logic';
 import { mk, pk, stockCount } from '../game/state';
 import { A, bump, getG, setOffline, simulateAway } from '../game/store';
@@ -95,6 +95,7 @@ export class World {
   private region = 0; private fishDir = new THREE.Vector3(0, 0, 1);
   private castFrom = new THREE.Vector3(); private castTo = new THREE.Vector3();
   private bite: Bite | null = null;
+  private castBait: BaitDef = BAITS[0];
   private mg: Minigame | null = null;
   private escapeMsg = '';
   private trophy: THREE.Group | null = null;
@@ -421,14 +422,17 @@ export class World {
   }
   private aimValue() { const k = (this.aimT * 1.35) % 2; return k < 1 ? k : 2 - k; }
   private cast() {
+    const g = getG();
+    this.castBait = A.consumeBait();
+    const rod = rodDef(g);
     const v = this.aimValue();
     const perfect = v >= FISHING.sweet[0] && v <= FISHING.sweet[1];
     const base = this.boatMode ? this.boatPos : this.pos;
     this.castFrom.copy(base).add(new THREE.Vector3(0, 2.6, 0)).addScaledVector(this.fishDir, 0.8);
     this.castTo.copy(base).addScaledVector(this.fishDir, 5 + v * 6.5);
     this.castTo.x += (Math.random() - 0.5) * 1.5; this.castTo.y = waterH(this.castTo.x, this.castTo.z, this.t, this.storm);
-    const windy = getG().meta.trait === 'ruzgarli' ? 0.7 : 1;
-    this.timer = (FISHING.waitMin + Math.random() * (FISHING.waitMax - FISHING.waitMin)) * (perfect ? 0.5 : 1 + Math.abs(v - 0.77) * 0.6) * windy;
+    const windy = g.meta.trait === 'ruzgarli' ? 0.7 : 1;
+    this.timer = (FISHING.waitMin + Math.random() * (FISHING.waitMax - FISHING.waitMin)) * (perfect ? 0.5 : 1 + Math.abs(v - 0.77) * 0.6) * windy * rod.waitMult * this.castBait.waitMult;
     if (perfect) this.float('İsabetli atış!', '#7ed957');
     this.aimT = 0; this.phase = 'casting';
     this.bobber.visible = true; this.line.visible = true;
@@ -439,10 +443,10 @@ export class World {
   private rollBite(): Bite {
     const g = getG();
     if (Math.random() < FISHING.weirdChance) return { level: 1, z: 0, off: 0, boss: false, weird: true, def: fishByLevel(1) };
-    const { level, off } = rollLevel(g, this.region);
+    const { level, off } = rollLevel(g, this.region, Math.random, this.castBait.luckBonus);
     const def = fishByLevel(level);
     const boss = def.boss && !g.boss[regionOfLevel(level)];
-    return { level, z: rollSize(g, false, Math.random, 1 + this.storm), off: Math.max(off, level - g.rod.lvl), boss, weird: false, def };
+    return { level, z: rollSize(g, false, Math.random, (1 + this.storm) * this.castBait.sizeBoost, this.castBait.luckBonus), off: Math.max(off, level - g.rod.lvl), boss, weird: false, def };
   }
   private hook() {
     const g = getG(), b = this.bite!;
@@ -453,7 +457,7 @@ export class World {
     this.thumb.src = fishThumb(b.level, b.z);
     if (b.off < 0 && !b.boss && b.z < 2) { this.mg = null; this.land(false); return; }
     const lamp = 1 - (g.boat.lamp / 5) * 0.7;
-    this.mg = makeMinigame(b.def.behavior, { diff: Math.max(0, b.off), z: b.z, reel: g.rod.reel, line: g.rod.line, easy: g.meta.trait === 'sakin' ? 1.15 : 1, storm: this.storm * lamp, boss: b.boss });
+    this.mg = makeMinigame(b.def.behavior, { diff: Math.max(0, b.off), z: b.z, reel: g.rod.reel + rodDef(g).reelBonus, line: g.rod.line, easy: g.meta.trait === 'sakin' ? 1.15 : 1, storm: this.storm * lamp, boss: b.boss });
     this.phase = 'reeling';
   }
   private escapeFish(msg: string, sound: 'miss' | 'fail', floatTxt: string) {
@@ -486,7 +490,7 @@ export class World {
     this.bobber.visible = false; this.line.visible = false;
   }
   private endFishing() {
-    this.phase = 'idle'; this.mg = null; this.escapeMsg = '';
+    this.phase = 'idle'; this.mg = null; this.escapeMsg = ''; this.castBait = BAITS[0];
     this.bobber.visible = false; this.line.visible = false;
     this.clearTrophy();
     if (getUi().mode === 'fishing') setUi({ mode: this.boatMode ? 'boat' : 'walk' });

@@ -34,6 +34,30 @@ export const FISHING = {
   weirdChance: 0.02,
 };
 
+export type RodId = 'standart' | 'hizli' | 'sansli' | 'usta';
+export interface RodDef {
+  id: RodId; name: string; icon: string; cost: number; desc: string;
+  waitMult: number; reelBonus: number; luckBonus: number;
+}
+export const RODS: RodDef[] = [
+  { id: 'standart', name: 'Dengeli Olta', icon: '🎣', cost: 0, desc: 'Başlangıç oltası. Dengeli atış ve çekiş.', waitMult: 1, reelBonus: 0, luckBonus: 0 },
+  { id: 'hizli', name: 'Atik Kamış', icon: '⚡', cost: 120, desc: 'Balık %20 daha çabuk ısırır.', waitMult: 0.8, reelBonus: 0, luckBonus: 0 },
+  { id: 'sansli', name: 'Uğurlu Olta', icon: '🍀', cost: 650, desc: '+2 şans seviyesi; iri ve nadir balık şansı artar.', waitMult: 1, reelBonus: 0, luckBonus: 2 },
+  { id: 'usta', name: 'Usta Kamışı', icon: '👑', cost: 3000, desc: 'Çekme +2 makara, ısırma %15 hızlı, +1 şans.', waitMult: 0.85, reelBonus: 2, luckBonus: 1 },
+];
+
+export type BaitId = 'yemsiz' | 'solucan' | 'karides' | 'parlak';
+export interface BaitDef {
+  id: BaitId; name: string; icon: string; cost: number; pack: number; desc: string;
+  waitMult: number; sizeBoost: number; luckBonus: number;
+}
+export const BAITS: BaitDef[] = [
+  { id: 'yemsiz', name: 'Yemsiz', icon: '🪝', cost: 0, pack: 0, desc: 'Yem kullanmadan at. Sınırsızdır, bonus vermez.', waitMult: 1, sizeBoost: 1, luckBonus: 0 },
+  { id: 'solucan', name: 'Solucan', icon: '🪱', cost: 20, pack: 10, desc: 'Isırma süresini %20 kısaltır. Atışta 1 harcanır.', waitMult: 0.8, sizeBoost: 1, luckBonus: 0 },
+  { id: 'karides', name: 'Karides', icon: '🦐', cost: 80, pack: 10, desc: 'İri ve nadir balık şansı +%35, ısırma %15 hızlı.', waitMult: 0.85, sizeBoost: 1.35, luckBonus: 0 },
+  { id: 'parlak', name: 'Parlak Yem', icon: '✨', cost: 280, pack: 10, desc: '+3 şans ve nadir balık şansı +%60.', waitMult: 0.9, sizeBoost: 1.6, luckBonus: 3 },
+];
+
 // fiyat = base × growth^seviye
 export const COST = {
   rod: { base: 15, growth: 1.5 }, knife: { base: 20, growth: 1.5 },

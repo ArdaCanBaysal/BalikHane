@@ -1,13 +1,13 @@
 // Yönetim paneli (sekmeli), pazar ve aktarım panelleri.
 import { useState, type ReactNode } from 'react';
-import { ACHIEVEMENTS, BOAT, BUILDINGS, COST, HATS, MIGRATE_VLVL, RAIL, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type Mats } from '../data/balance';
+import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, HATS, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type Mats } from '../data/balance';
 import { FISH, REGIONS, fishByLevel } from '../data/fish';
 import { sizeLabel, stockOf, stockRoom, type StockName } from '../game/actions';
 import {
   autoRate, basePrice, benchCost, benchSlots, boatRange, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, critChance, fisherInterval,
   fmt, fotdMult, hireCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost, kovaCap, lineCost, luckCap, marketBudget, marketCap, matPrice, npcCap,
   npcCount, offlineEff, offlineLimit, pearlsForMigrate, porterCap, porterRate, pw, queueCap, railRate, rawValue, regionComplete, regionUnlocked,
-  rodCap, rodCost, sellerRate, shoreCap, villageLevel, workerRate, workerSlots,
+  rodCap, rodCost, rodDef, sellerRate, shoreCap, villageLevel, workerRate, workerSlots,
 } from '../game/logic';
 import { pk, stockCount, type Game, type Stock } from '../game/state';
 import { A, bump, doMigrate, exportSave, importSave, resetAll, save } from '../game/store';
@@ -65,9 +65,10 @@ export function Stacks({ s, g, action, empty }: { s: Stock; g: Game; action?: (k
 // ------------------------------------------------------------------ sekmeler
 function Olta({ g }: { g: Game }) {
   const next = fishByLevel(Math.min(50, g.rod.lvl + 1));
+  const curRod = rodDef(g);
   return (
     <>
-      <h2>{ROD_NAMES[tier(g.rod.lvl)]} · seviye {g.rod.lvl}</h2>
+      <h2>{ROD_NAMES[tier(g.rod.lvl)]} · seviye {g.rod.lvl} ({curRod.name})</h2>
       <Up g={g} icon="🎣" name="Olta seviyesi" lvl={g.rod.lvl} max={rodCap(g)} cost={rodCost(g)} buy={() => A.buyRod('lvl')} capNote={g.rod.lvl >= 50 ? 'Son seviye' : 'Tavan: Olta Atölyesi kur'}
         desc={`Gelen balıkların seviyesini belirler. Sıradaki: sv ${next.level} ${next.name} (${fmt(basePrice(next.level))} 🪙).`} />
       <Up g={g} icon="🌀" name="Makara" lvl={g.rod.reel} max={SUB_MAX} cost={pw(COST.reel, g.rod.reel)} buy={() => A.buyRod('reel')}
@@ -78,6 +79,38 @@ function Olta({ g }: { g: Game }) {
         desc="Üst seviye balık ve İri, Dev, Altın boy olasılığı artar." />
       <Up g={g} icon="🪣" name="Kova" lvl={g.bucket} max={COST.bucket.max} cost={pw(COST.bucket, g.bucket)} buy={A.buyBucket}
         desc={`Üstünde taşıdığın balık: ${kovaCap(g)} → ${kovaCap(g) + 5}.`} />
+      <h2 style={{ marginTop: 14 }}>Olta seçimi</h2>
+      {RODS.map((r) => {
+        const owned = g.rod.owned.includes(r.id);
+        const sel = g.rod.selected === r.id;
+        return (
+          <Row key={r.id} icon={r.icon} name={r.name} sub={sel ? 'Seçili' : owned ? 'Sahipsin' : undefined} desc={r.desc}
+            note={sel ? 'Kullanımda' : undefined}
+            btn={owned ? 'Seç' : `${fmt(r.cost)} 🪙`}
+            disabled={!owned && g.coins < r.cost}
+            onClick={() => (owned ? A.selectRod(r.id) : A.buyRodModel(r.id))} />
+        );
+      })}
+      <h2 style={{ marginTop: 14 }}>Yem</h2>
+      <p className="muted">Seçili yem her atışta 1 azalır; biterse oyun kilitlenmez, yemsiz devam edilir.</p>
+      {BAITS.map((b) => {
+        const count = g.bait.counts[b.id] ?? 0;
+        const sel = g.bait.selected === b.id;
+        return (
+          <div className="upgrade" key={b.id}>
+            <span className="big">{b.icon}</span>
+            <div>
+              <b>{b.name}</b> <small>{b.id === 'yemsiz' ? 'Sınırsız' : `elde ${count} adet`}{sel ? ' · Seçili' : ''}</small>
+              <small className="block">{b.desc}</small>
+            </div>
+            <div className="row">
+              {sel ? <span className="note">Kullanımda</span>
+                : <button className="btn small ghost" disabled={b.id !== 'yemsiz' && count <= 0} onClick={() => A.selectBait(b.id)}>Seç</button>}
+              {b.pack > 0 && <button className="btn small" disabled={g.coins < b.cost} onClick={() => A.buyBait(b.id)}>+{b.pack} · {fmt(b.cost)} 🪙</button>}
+            </div>
+          </div>
+        );
+      })}
       <h2 style={{ marginTop: 14 }}>Bölgeler</h2>
       <ul className="list">
         {REGIONS.map((r) => (
