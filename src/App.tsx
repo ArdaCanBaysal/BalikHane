@@ -80,6 +80,13 @@ export function App() {
     bump();
     audio.setVolumes(g.settings.master, g.settings.sfx, g.settings.music);
   };
+  const toggleGraphicsQuality = () => {
+    const quality = g.settings.gfx === 0 ? 2 : 0;
+    if (world.current) world.current.setGraphicsQuality(quality);
+    else g.settings.gfx = quality;
+    bump();
+    save();
+  };
 
   return (
     <div className="game">
@@ -106,6 +113,7 @@ export function App() {
       <div className="hud right">
         <button onClick={() => world.current?.togglePanel('yonetim')}>📋 Yönetim <kbd>Tab</kbd></button>
         <button onClick={() => world.current?.toggleView()}>🎥 {ui.view === 'tp' ? '3. şahıs' : '1. şahıs'} <kbd>V</kbd></button>
+        <button onClick={toggleGraphicsQuality}>🎨 Grafik: {g.settings.gfx === 0 ? 'Düşük' : 'Yüksek'}</button>
         <button onClick={() => setControlsOpen(true)}>⌨ Kontroller</button>
         <button onClick={toggleSound}>{g.settings.master > 0 ? '🔊 Sesi kapat' : '🔇 Sesi aç'}</button>
       </div>

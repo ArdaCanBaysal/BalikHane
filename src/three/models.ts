@@ -6,12 +6,29 @@ import { getTexture } from './textures';
 
 export type MatOpts = THREE.MeshStandardMaterialParameters & { flat?: boolean };
 const matCache = new Map<string, THREE.MeshStandardMaterial>();
+const sharedMaterials = new WeakSet<THREE.Material>();
+const geometryCache = new Map<string, THREE.BufferGeometry>();
+const sharedGeometries = new WeakSet<THREE.BufferGeometry>();
+
+function sharedGeometry(key: string, create: () => THREE.BufferGeometry) {
+  let geometry = geometryCache.get(key);
+  if (!geometry) {
+    geometry = create();
+    geometryCache.set(key, geometry);
+    sharedGeometries.add(geometry);
+  }
+  return geometry;
+}
+
+export const isSharedGeometry = (geometry: THREE.BufferGeometry) => sharedGeometries.has(geometry);
+export const isSharedMaterial = (material: THREE.Material) => sharedMaterials.has(material);
+
 export function std(color: number, o: MatOpts = {}): THREE.MeshStandardMaterial {
   const key = Object.keys(o).length ? '' : String(color);
   if (key && matCache.has(key)) return matCache.get(key)!;
   const { flat, ...rest } = o;
   const m = new THREE.MeshStandardMaterial({ color, roughness: 0.82, flatShading: !!flat, ...rest });
-  if (key) matCache.set(key, m);
+  if (key) { matCache.set(key, m); sharedMaterials.add(m); }
   return m;
 }
 export function mesh(geo: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0) {
@@ -19,9 +36,9 @@ export function mesh(geo: THREE.BufferGeometry, material: THREE.Material, x = 0,
   m.position.set(x, y, z);
   return m;
 }
-export const box = (w: number, h: number, d: number, color: number, x = 0, y = 0, z = 0, o: MatOpts = {}) => mesh(new THREE.BoxGeometry(w, h, d), std(color, o), x, y, z);
-export const cyl = (rt: number, rb: number, h: number, color: number, x = 0, y = 0, z = 0, seg = 14, o: MatOpts = {}) => mesh(new THREE.CylinderGeometry(rt, rb, h, seg), std(color, o), x, y, z);
-export const ball = (r: number, color: number, x = 0, y = 0, z = 0, o: MatOpts = {}) => mesh(new THREE.SphereGeometry(r, 18, 14), std(color, o), x, y, z);
+export const box = (w: number, h: number, d: number, color: number, x = 0, y = 0, z = 0, o: MatOpts = {}) => mesh(sharedGeometry(`box:${w}:${h}:${d}`, () => new THREE.BoxGeometry(w, h, d)), std(color, o), x, y, z);
+export const cyl = (rt: number, rb: number, h: number, color: number, x = 0, y = 0, z = 0, seg = 14, o: MatOpts = {}) => mesh(sharedGeometry(`cyl:${rt}:${rb}:${h}:${seg}`, () => new THREE.CylinderGeometry(rt, rb, h, seg)), std(color, o), x, y, z);
+export const ball = (r: number, color: number, x = 0, y = 0, z = 0, o: MatOpts = {}) => mesh(sharedGeometry(`sphere:${r}:18:14`, () => new THREE.SphereGeometry(r, 18, 14)), std(color, o), x, y, z);
 
 export function rng(seed: number) {
   return () => {
@@ -47,7 +64,9 @@ export function makeLabel(text: string, scale = 3, color = '#fff'): THREE.Sprite
   ctx.fillStyle = color; ctx.fillText(text, 256, 64);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, toneMapped: false, fog: false }));
+  const material = new THREE.SpriteMaterial({ map: tex, depthWrite: false, toneMapped: false, fog: false });
+  material.userData.disposeOnRemoval = true;
+  const s = new THREE.Sprite(material);
   s.scale.set(scale, scale / 4, 1);
   return s;
 }
@@ -69,12 +88,15 @@ export const leafMat = new THREE.MeshStandardMaterial({ vertexColors: true, flat
 const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, map: getTexture('stone', 2, 2) });
 export const roofMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, map: getTexture('roof', 4, 2) });
 const barkMat = std(0x7a5533, { roughness: 1 });
+for (const material of [leafMat, rockMat, roofMat, barkMat]) sharedMaterials.add(material);
 
 export function makePine(rnd: () => number) {
   const t = new THREE.Group();
-  t.add(mesh(new THREE.CylinderGeometry(0.12, 0.24, 1.6, 9), barkMat, 0, 0.8, 0));
+  t.add(mesh(sharedGeometry('pine-trunk', () => new THREE.CylinderGeometry(0.12, 0.24, 1.6, 9)), barkMat, 0, 0.8, 0));
   for (let i = 0; i < 4; i++) {
-    const m = mesh(gradientColors(new THREE.ConeGeometry(1.35 - i * 0.28, 1.5, 11), 0x2a6b3c, 0x58a75a), leafMat, 0, 1.6 + i * 0.82, 0);
+    const radius = 1.35 - i * 0.28;
+    const geo = sharedGeometry(`pine-leaf:${radius}`, () => gradientColors(new THREE.ConeGeometry(radius, 1.5, 11), 0x2a6b3c, 0x58a75a));
+    const m = mesh(geo, leafMat, 0, 1.6 + i * 0.82, 0);
     m.rotation.y = rnd() * 3;
     t.add(m);
   }
@@ -82,13 +104,16 @@ export function makePine(rnd: () => number) {
 }
 export function makeLeafy(rnd: () => number, low = 0x3f8f3f, high = 0x9ad65f) {
   const t = new THREE.Group();
-  t.add(mesh(new THREE.CylinderGeometry(0.16, 0.28, 2, 9), barkMat, 0, 1, 0));
+  t.add(mesh(sharedGeometry('leafy-trunk', () => new THREE.CylinderGeometry(0.16, 0.28, 2, 9)), barkMat, 0, 1, 0));
   const blobs: [number, number, number, number][] = [[0, 2.9, 0, 1.3], [0.8, 2.5, 0.3, 0.9], [-0.7, 2.6, -0.3, 0.95], [0.1, 3.6, -0.2, 0.9], [-0.2, 2.4, 0.8, 0.8]];
   for (const [x, y, z, r] of blobs) {
-    const g = new THREE.IcosahedronGeometry(r, 1);
-    const p = g.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * (1 + (hash(p.getX(i) * 9, p.getY(i) * 7) - 0.5) * 0.25), p.getY(i) * 0.85, p.getZ(i) * (1 + (hash(p.getZ(i) * 5, p.getY(i) * 3) - 0.5) * 0.25));
-    const m = mesh(gradientColors(g, low, high), leafMat, x, y, z);
+    const geo = sharedGeometry(`leafy:${r}:${low}:${high}`, () => {
+      const g = new THREE.IcosahedronGeometry(r, 1);
+      const p = g.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * (1 + (hash(p.getX(i) * 9, p.getY(i) * 7) - 0.5) * 0.25), p.getY(i) * 0.85, p.getZ(i) * (1 + (hash(p.getZ(i) * 5, p.getY(i) * 3) - 0.5) * 0.25));
+      return gradientColors(g, low, high);
+    });
+    const m = mesh(geo, leafMat, x, y, z);
     m.rotation.y = rnd() * 3;
     t.add(m);
   }
@@ -111,6 +136,7 @@ export const glowMats: THREE.MeshStandardMaterial[] = [];
 function glow(color: number, emissive: number) {
   const m = new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: 1, roughness: 0.3 });
   glowMats.push(m);
+  sharedMaterials.add(m);
   return m;
 }
 const lampGlass = glow(0xffd98a, 0xffb84d);
@@ -142,7 +168,7 @@ export function makeCharacter(c: {
   apron?: boolean; hatStyle?: HatStyle; pack?: PackStyle;
 }): Character {
   const group = new THREE.Group();
-  const cap = (r: number, l: number, color: number) => mesh(new THREE.CapsuleGeometry(r, l, 6, 12), std(color));
+  const cap = (r: number, l: number, color: number) => mesh(sharedGeometry(`capsule:${r}:${l}:6:12`, () => new THREE.CapsuleGeometry(r, l, 6, 12)), std(color));
   const limb = (r: number, l: number, color: number, x: number, y: number) => {
     const g = new THREE.Group();
     g.position.set(x, y, 0);

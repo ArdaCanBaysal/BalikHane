@@ -5,27 +5,40 @@ import { BUILDINGS, type BuildingId } from '../data/balance';
 import { villageLevel, cleanerCps } from '../game/logic';
 import type { Game } from '../game/state';
 import { BENCHES, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_RAIL, PIERS, PIER_Y, PORTER_ROUTE, RAIL_ROUTES, SLOTS, SORTER_SLOT, SPOT, WATER_Y, type Route } from './layout';
-import { makeBench, makeBoat, makeBuilding, makeCart, makeCharacter, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, shadows, type Character, type HatStyle, type PackStyle } from './models';
+import { isSharedGeometry, isSharedMaterial, makeBench, makeBoat, makeBuilding, makeCart, makeCharacter, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, shadows, type Character, type HatStyle, type PackStyle } from './models';
 import type { Obstacle } from './scenery';
 
 function disposeTree(o: THREE.Object3D) {
+  const materials = new Set<THREE.Material>();
   o.traverse((c) => {
     const m = c as THREE.Mesh;
-    if (m.geometry) m.geometry.dispose();
+    if (m.geometry && !isSharedGeometry(m.geometry)) m.geometry.dispose();
+    if (m.material) {
+      for (const material of Array.isArray(m.material) ? m.material : [m.material]) {
+        if (!isSharedMaterial(material)) materials.add(material);
+        if (material.userData.disposeOnRemoval && material instanceof THREE.SpriteMaterial) material.map?.dispose();
+      }
+    }
   });
+  materials.forEach((material) => material.dispose());
 }
 function routeLen(r: Route) { let l = 0; for (let i = 0; i < r.length - 1; i++) l += Math.hypot(r[i + 1][0] - r[i][0], r[i + 1][1] - r[i][1]); return l; }
+const PORTER_ROUTE_LEN = routeLen(PORTER_ROUTE);
 /** Güzergâh üzerinde d mesafesindeki nokta ve yön. */
-function routeAt(r: Route, d: number) {
+function routeAt(r: Route, d: number, out: { x: number; z: number; ang: number }) {
   for (let i = 0; i < r.length - 1; i++) {
     const l = Math.hypot(r[i + 1][0] - r[i][0], r[i + 1][1] - r[i][1]);
     if (d <= l || i === r.length - 2) {
       const k = Math.max(0, Math.min(1, d / l));
-      return { x: r[i][0] + (r[i + 1][0] - r[i][0]) * k, z: r[i][1] + (r[i + 1][1] - r[i][1]) * k, ang: Math.atan2(r[i + 1][0] - r[i][0], r[i + 1][1] - r[i][1]) };
+      out.x = r[i][0] + (r[i + 1][0] - r[i][0]) * k;
+      out.z = r[i][1] + (r[i + 1][1] - r[i][1]) * k;
+      out.ang = Math.atan2(r[i + 1][0] - r[i][0], r[i + 1][1] - r[i][1]);
+      return out;
     }
     d -= l;
   }
-  return { x: r[0][0], z: r[0][1], ang: 0 };
+  out.x = r[0][0]; out.z = r[0][1]; out.ang = 0;
+  return out;
 }
 
 const NPC_LOOK: Record<'fisher' | 'cleaner' | 'porter' | 'seller' | 'worker', {
@@ -57,6 +70,7 @@ export class Village {
   private sellers: { npc: Npc }[] = [];
   private workers: { npc: Npc }[] = [];
   private npcBoats: { obj: THREE.Group; ph: number; r: number }[] = [];
+  private routePoint = { x: 0, z: 0, ang: 0 };
   private boatKey = '';
   private porterSpeed = 1;
   private railSpeed = 1;
@@ -260,11 +274,10 @@ export class Village {
       w.npc.c.legL.rotation.x = -0.12;
       w.npc.c.legR.rotation.x = 0.12;
     }
-    const pl = routeLen(PORTER_ROUTE);
     const busy = flow[1] > 0.2 || flow[3] > 0.2;
     for (const p of this.porters) {
-      if (busy) p.ph = (p.ph + (dt * 2.6 * this.porterSpeed) / pl) % 1;
-      const a = routeAt(PORTER_ROUTE, p.ph * pl);
+      if (busy) p.ph = (p.ph + (dt * 2.6 * this.porterSpeed) / PORTER_ROUTE_LEN) % 1;
+      const a = routeAt(PORTER_ROUTE, p.ph * PORTER_ROUTE_LEN, this.routePoint);
       const g = p.npc.c.group;
       const stride = t * 8 * Math.min(2.2, Math.max(1, this.porterSpeed)) + p.npc.ph;
       const bob = busy ? Math.abs(Math.sin(stride)) * 0.05 : 0;
@@ -281,16 +294,16 @@ export class Village {
     for (const c of this.carts) {
       c.ph = (c.ph + (dt * 5 * this.railSpeed) / (c.len * 2)) % 1;
       const fwd = c.ph < 0.5;
-      const a = routeAt(c.route, (fwd ? c.ph * 2 : (1 - c.ph) * 2) * c.len);
+      const a = routeAt(c.route, (fwd ? c.ph * 2 : (1 - c.ph) * 2) * c.len, this.routePoint);
       c.obj.position.set(a.x, 0.06, a.z);
       c.obj.rotation.y = a.ang;
       c.load.visible = fwd; // kıyıdan dolu gelir, boş döner
     }
-    this.npcBoats.forEach((b) => {
+    for (const b of this.npcBoats) {
       const a = t * 0.03 + b.ph;
       b.obj.position.set(Math.cos(a) * b.r, WATER_Y + 0.35 + Math.sin(t * 1.2 + b.ph) * 0.08, Math.sin(a) * b.r);
       b.obj.rotation.y = -a;
       b.obj.rotation.z = Math.sin(t * 1.1 + b.ph) * 0.05;
-    });
+    }
   }
 }

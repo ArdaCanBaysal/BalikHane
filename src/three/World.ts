@@ -32,12 +32,18 @@ const WALK = 4.6, RUN = 8.2;
 const SLICE_SHAPES = new Set(['yassi', 'uzun', 'yilan', 'ahtapot', 'kalamar']);
 const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, sstep = THREE.MathUtils.smoothstep;
 const C = (hex: number) => new THREE.Color(hex);
+const stepToward = (cur: number, target: number, rate: number, dt: number) => clamp(cur + Math.sign(target - cur) * Math.min(Math.abs(target - cur), dt * rate), 0, 1);
+const MAP_DASH = [4, 4];
+function fillRoundRect(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  c.beginPath(); c.roundRect(x, y, w, Math.max(0, h), r); c.fill();
+}
 const PAL = {
   dayZen: C(0x2f7fd6), dayHor: C(0xbfe3f5),
   dawnZen: C(0x3a5a9e), dawnHor: C(0xffbfa0),
   sunsetZen: C(0x4b386e), sunsetHor: C(0xff7e47),
   nightZen: C(0x0a1330), nightHor: C(0x1c2f59),
   sun: C(0xfff2d6), sunDawn: C(0xffb884), sunSunset: C(0xff7d42), moon: C(0xaec4ff), storm: C(0x56626c),
+  white: C(0xffffff), hemi: C(0xdde8ff),
   groundDay: C(0x7fa060), groundDawn: C(0x6e5f5c), groundSunset: C(0x6b4b42), groundNight: C(0x24344d),
   shallow: C(0x4fd3d0), deep: C(0x12628f),
   shallowDawn: C(0x6ab7c4), deepDawn: C(0x1d4d73),
@@ -62,6 +68,7 @@ export class World {
   private hemi: THREE.HemisphereLight;
   private cleanups: (() => void)[] = [];
   private syncT = 0; private bumpT = 0;
+  private zoneT = 0;
   private day = 1; // gün ışığı 0–1
   private storm = 0; private stormOn = false; private stormT = 200;
   private weather: Weather = 'clear'; private weatherT = 75;
@@ -73,6 +80,29 @@ export class World {
   private pos = new THREE.Vector3(SPOT.spawn.x, 0, SPOT.spawn.z);
   private vel = new THREE.Vector2();
   private camPos = new THREE.Vector3();
+  private input = new THREE.Vector2();
+  private cameraForward = new THREE.Vector3();
+  private cameraOffset = new THREE.Vector3();
+  private fpEye = new THREE.Vector3();
+  private fpLook = new THREE.Vector3();
+  private fishForward = new THREE.Vector3();
+  private fishTarget = new THREE.Vector3();
+  private lineTip = new THREE.Vector3();
+  private cameraTarget = new THREE.Vector3();
+  private desiredEye = new THREE.Vector3();
+  private tpEye = new THREE.Vector3();
+  private cameraEye = new THREE.Vector3();
+  private cameraLook = new THREE.Vector3();
+  private scratchA = new THREE.Vector3();
+  private scratchB = new THREE.Vector3();
+  private projectedBobber = new THREE.Vector3();
+  private sunDirection = new THREE.Vector3();
+  private lightDirection = new THREE.Vector3();
+  private sunOffset = new THREE.Vector3();
+  private envZenith = new THREE.Color();
+  private envHorizon = new THREE.Color();
+  private envSun = new THREE.Color();
+  private envSkySun = new THREE.Color();
   private facing = Math.PI; private yaw = Math.PI; private pitch = -0.28;
   private smoothYaw = Math.PI; private smoothPitch = -0.28;
   private dist = 6.5; private targetDist = 6.5; private camDist = 6.5;
@@ -111,6 +141,7 @@ export class World {
   private work = 0; private combo = 0; private lastClick = -9; private tidyBroken = false; private autoAcc = 0;
   private shake = 0; private camBlend = 0;
   private slice: { active: boolean; dev: number; idx: number } = { active: false, dev: 0, idx: 0 };
+  private sliceCoords = { ax: 0, ay: 0, bx: 0, by: 0 };
   private floats: { x: number; y: number; text: string; life: number; color: string; scale?: number }[] = [];
   private parts: { m: THREE.Mesh; v: THREE.Vector3; life: number }[][] = [[], [], [], []];
 
@@ -129,7 +160,7 @@ export class World {
     const g = getG();
     const gfx = g.settings.gfx;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = gfx > 0;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -154,7 +185,9 @@ export class World {
     const rt = new THREE.WebGLRenderTarget(1, 1, { samples: gfx === 0 ? 0 : 4, type: THREE.HalfFloatType });
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(s, this.camera));
-    if (gfx > 0) { this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.32, 0.7, 1.0); this.composer.addPass(this.bloom); }
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), gfx > 0 ? 0.32 : 0, 0.7, 1.0);
+    this.bloom.enabled = gfx > 0;
+    this.composer.addPass(this.bloom);
     this.composer.addPass(new ShaderPass({
       uniforms: { tDiffuse: { value: null } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
@@ -234,6 +267,20 @@ export class World {
     cancelAnimationFrame(this.raf);
     this.cleanups.forEach((c) => c());
     this.renderer.dispose();
+  }
+
+  setGraphicsQuality(gfx: 0 | 2) {
+    const g = getG();
+    if (g.settings.gfx === gfx) return;
+    g.settings.gfx = gfx;
+    this.renderer.shadowMap.enabled = gfx > 0;
+    this.sun.shadow.mapSize.setScalar(gfx === 0 ? 1024 : 2048);
+    this.sun.shadow.needsUpdate = true;
+    if (this.bloom) {
+      this.bloom.enabled = gfx > 0;
+      this.bloom.strength = gfx > 0 ? 0.32 : 0;
+    }
+    this.resize();
   }
 
   private resetForGame(g: ReturnType<typeof getG>) {
@@ -570,8 +617,8 @@ export class World {
       case 'caught': {
         const tr = this.trophy, fp = getUi().view === 'fp';
         if (tr && this.bite) {
-          const fwd = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
-          const target = base.clone().addScaledVector(fwd, fp ? 1.6 : 0).add(new THREE.Vector3(0, fp ? 1.6 : 3.3, fp ? 0 : 0.2));
+          const fwd = this.fishForward.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+          const target = this.fishTarget.copy(base).addScaledVector(fwd, fp ? 1.6 : 0).add(this.cameraOffset.set(0, fp ? 1.6 : 3.3, fp ? 0 : 0.2));
           tr.position.lerp(target, Math.min(1, dt * 5));
           tr.rotation.y += dt * 2.2;
           tr.scale.setScalar((fp ? 1.1 : 2.4) * sizeScale(this.bite.z) + Math.sin(this.t * 6) * 0.03);
@@ -587,7 +634,7 @@ export class World {
         break;
     }
     if (this.line.visible) {
-      const tip = (getUi().view === 'fp' ? this.fpRod.tip : this.rod.tip).getWorldPosition(new THREE.Vector3());
+      const tip = (getUi().view === 'fp' ? this.fpRod.tip : this.rod.tip).getWorldPosition(this.lineTip);
       const attr = this.line.geometry.attributes.position as THREE.BufferAttribute;
       const sag = this.phase === 'reeling' || this.phase === 'bite' ? 0.05 : 0.9;
       for (let i = 0; i < 12; i++) {
@@ -597,14 +644,15 @@ export class World {
       attr.needsUpdate = true;
     }
     const rip = this.bobber.visible && this.phase !== 'casting';
-    this.ripples.forEach((r, i) => {
+    for (let i = 0; i < this.ripples.length; i++) {
+      const r = this.ripples[i];
       r.visible = rip;
-      if (!rip) return;
+      if (!rip) continue;
       const k = (this.t * (this.phase === 'waiting' ? 0.45 : 1.3) + i * 0.5) % 1;
       r.position.set(b.x, waterH(b.x, b.z, this.t, this.storm) + 0.04, b.z);
       r.scale.setScalar(0.4 + k * 2.6);
       (r.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.6;
-    });
+    }
   }
 
   // ====================================================================== soyma
@@ -637,7 +685,9 @@ export class World {
   private sliceLine() {
     const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
     const x = W / 2 + ((this.slice.idx % 3) - 1) * Math.min(110, W * 0.1) - 20, tilt = (this.slice.idx % 2 ? 1 : -1) * 22;
-    return { ax: x - tilt, ay: H / 2 - 120, bx: x + tilt, by: H / 2 + 90 };
+    this.sliceCoords.ax = x - tilt; this.sliceCoords.ay = H / 2 - 120;
+    this.sliceCoords.bx = x + tilt; this.sliceCoords.by = H / 2 + 90;
+    return this.sliceCoords;
   }
   private cleanDown() {
     if (!this.cur || !this.benchFish) return;
@@ -824,7 +874,7 @@ export class World {
   // ====================================================================== oyuncu ve kamera
   private moveInput(): THREE.Vector2 {
     const k = this.keys;
-    return new THREE.Vector2(
+    return this.input.set(
       (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0),
       (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0),
     );
@@ -853,7 +903,11 @@ export class World {
     if (speed > 0.05) {
       const dx = this.vel.x * dt, dz = this.vel.y * dt;
       let nx = this.pos.x + dx, nz = this.pos.z + dz;
-      for (const list of [this.scenery.obstacles, this.village.obstacles]) for (const o of list) {
+      for (const o of this.scenery.obstacles) {
+        const d = Math.hypot(nx - o.x, nz - o.z), min = o.r + 0.35;
+        if (d < min && d > 0.0001) { nx = o.x + ((nx - o.x) / d) * min; nz = o.z + ((nz - o.z) / d) * min; }
+      }
+      for (const o of this.village.obstacles) {
         const d = Math.hypot(nx - o.x, nz - o.z), min = o.r + 0.35;
         if (d < min && d > 0.0001) { nx = o.x + ((nx - o.x) / d) * min; nz = o.z + ((nz - o.z) / d) * min; }
       }
@@ -899,14 +953,17 @@ export class World {
 
     // ipuçları
     if (ui.mode === 'walk' || ui.mode === 'boat') {
-      this.scanZones();
+      this.zoneT -= dt;
+      if (this.zoneT <= 0) { this.zoneT = 0.1; this.scanZones(); }
       const lock = this.zoneE as Zone | null, f2 = this.zoneF as Zone | null;
-      setUi({ prompt: lock?.text ?? '', prompt2: f2?.text ?? '', region: this.region });
+      const prompt = lock?.text ?? '', prompt2 = f2?.text ?? '';
+      if (ui.prompt !== prompt || ui.prompt2 !== prompt2 || ui.region !== this.region) setUi({ prompt, prompt2, region: this.region });
     } else if (ui.mode === 'fishing') {
-      setUi({ prompt2: '', prompt:
+      const prompt =
         this.phase === 'aim' ? 'Güç barı yeşildeyken tıkla: isabetli atış ısırmayı hızlandırır' :
         this.phase === 'waiting' ? 'Bekle… şamandıra batınca tıkla' : this.phase === 'bite' ? 'ŞİMDİ! Tıkla!' :
-        this.phase === 'reeling' ? `${this.mg?.hint ?? ''} · Esc: iptal` : this.phase === 'caught' ? '[E] Tekrar at' : '' });
+        this.phase === 'reeling' ? `${this.mg?.hint ?? ''} · Esc: iptal` : this.phase === 'caught' ? '[E] Tekrar at' : '';
+      if (ui.prompt !== prompt || ui.prompt2 !== '') setUi({ prompt2: '', prompt });
     }
   }
   /** Kamera ışınının engel silindirlerine çarptığı en yakın mesafe oranını döndürür (0–1). */
@@ -917,25 +974,42 @@ export class World {
     const totalLen = Math.hypot(dx, eye.y - target.y, dz);
     const minT = Math.min(1, 0.65 / Math.max(0.001, totalLen));
     let bestT = 1;
-    for (const list of [this.scenery.obstacles, this.village.obstacles]) {
-      for (const o of list) {
-        const r = o.r + 0.32;
-        const maxH = o.r >= 2.2 ? 9.5 : 5.5;
-        const ox = target.x - o.x, oz = target.z - o.z;
-        const c = ox * ox + oz * oz - r * r;
-        const b = ox * dx + oz * dz;
-        if (c > 0 && b < 0) {
-          const disc = b * b - lenSq * c;
-          if (disc >= 0) {
-            const tHit = (-b - Math.sqrt(disc)) / lenSq;
-            if (tHit >= 0 && tHit < bestT) {
-              const yHit = lerp(target.y, eye.y, tHit);
-              if (yHit < maxH) bestT = Math.max(minT, tHit);
-            }
+    for (const o of this.scenery.obstacles) {
+      const r = o.r + 0.32;
+      const maxH = o.r >= 2.2 ? 9.5 : 5.5;
+      const ox = target.x - o.x, oz = target.z - o.z;
+      const c = ox * ox + oz * oz - r * r;
+      const b = ox * dx + oz * dz;
+      if (c > 0 && b < 0) {
+        const disc = b * b - lenSq * c;
+        if (disc >= 0) {
+          const tHit = (-b - Math.sqrt(disc)) / lenSq;
+          if (tHit >= 0 && tHit < bestT) {
+            const yHit = lerp(target.y, eye.y, tHit);
+            if (yHit < maxH) bestT = Math.max(minT, tHit);
           }
-        } else if (c <= 0 && Math.hypot(eye.x - o.x, eye.z - o.z) < r && eye.y < maxH) {
-          bestT = Math.min(bestT, minT);
         }
+      } else if (c <= 0 && Math.hypot(eye.x - o.x, eye.z - o.z) < r && eye.y < maxH) {
+        bestT = Math.min(bestT, minT);
+      }
+    }
+    for (const o of this.village.obstacles) {
+      const r = o.r + 0.32;
+      const maxH = o.r >= 2.2 ? 9.5 : 5.5;
+      const ox = target.x - o.x, oz = target.z - o.z;
+      const c = ox * ox + oz * oz - r * r;
+      const b = ox * dx + oz * dz;
+      if (c > 0 && b < 0) {
+        const disc = b * b - lenSq * c;
+        if (disc >= 0) {
+          const tHit = (-b - Math.sqrt(disc)) / lenSq;
+          if (tHit >= 0 && tHit < bestT) {
+            const yHit = lerp(target.y, eye.y, tHit);
+            if (yHit < maxH) bestT = Math.max(minT, tHit);
+          }
+        }
+      } else if (c <= 0 && Math.hypot(eye.x - o.x, eye.z - o.z) < r && eye.y < maxH) {
+        bestT = Math.min(bestT, minT);
       }
     }
     return bestT;
@@ -949,28 +1023,28 @@ export class World {
     this.dist = lerp(this.dist, this.targetDist, 1 - Math.exp(-12 * dt));
 
     const cp = Math.cos(this.smoothPitch);
-    const fwd = new THREE.Vector3(Math.sin(this.smoothYaw) * cp, Math.sin(this.smoothPitch), Math.cos(this.smoothYaw) * cp);
+    const fwd = this.cameraForward.set(Math.sin(this.smoothYaw) * cp, Math.sin(this.smoothPitch), Math.cos(this.smoothYaw) * cp);
     this.camPos.lerp(this.pos, 1 - Math.exp(-7.6 * dt));
 
     const boat = ui.mode === 'boat' || this.boatMode;
-    const fpEye = this.pos.clone().add(new THREE.Vector3(0, boat ? 2.1 : 1.7, 0));
-    const fpLook = fpEye.clone().add(fwd);
+    const fpEye = this.fpEye.copy(this.pos).add(this.cameraOffset.set(0, boat ? 2.1 : 1.7, 0));
+    const fpLook = this.fpLook.copy(fpEye).add(fwd);
 
-    const target = this.camPos.clone().add(new THREE.Vector3(0, boat ? 2.4 : 1.7, 0));
-    const desiredEye = target.clone().addScaledVector(fwd, -this.dist);
+    const target = this.cameraTarget.copy(this.camPos).add(this.cameraOffset.set(0, boat ? 2.4 : 1.7, 0));
+    const desiredEye = this.desiredEye.copy(target).addScaledVector(fwd, -this.dist);
     const clippedDist = this.dist * this.cameraClipDist(target, desiredEye);
     if (clippedDist < this.camDist) this.camDist = clippedDist;
     else this.camDist = lerp(this.camDist, clippedDist, 1 - Math.exp(-7 * dt));
 
-    const tpEye = target.clone().addScaledVector(fwd, -this.camDist);
+    const tpEye = this.tpEye.copy(target).addScaledVector(fwd, -this.camDist);
     const tpFloor = pierAt(tpEye.x, tpEye.z, 0.2) ? PIER_Y : Math.max(groundH(tpEye.x, tpEye.z), WATER_Y);
     tpEye.y = Math.max(tpEye.y, tpFloor + 0.5);
     const tpLook = target;
 
     this.viewBlend = clamp(this.viewBlend + (ui.view === 'fp' ? dt : -dt) * 3.5, 0, 1);
     const vk = this.viewBlend * this.viewBlend * (3 - 2 * this.viewBlend);
-    const eye = tpEye.lerp(fpEye, vk);
-    const look = tpLook.lerp(fpLook, vk);
+    const eye = this.cameraEye.copy(tpEye).lerp(fpEye, vk);
+    const look = this.cameraLook.copy(tpLook).lerp(fpLook, vk);
     if (vk > 0 && vk < 1) {
       const eyeFloor = pierAt(eye.x, eye.z, 0.2) ? PIER_Y : Math.max(groundH(eye.x, eye.z), WATER_Y);
       eye.y = Math.max(eye.y, eyeFloor + 0.5);
@@ -979,8 +1053,8 @@ export class World {
     this.camBlend = clamp(this.camBlend + (ui.mode === 'cleaning' ? dt : -dt) * 2.5, 0, 1);
     if (this.camBlend > 0 && this.bench >= 0) {
       const b = BENCHES[this.bench], k = this.camBlend * this.camBlend * (3 - 2 * this.camBlend);
-      eye.lerp(new THREE.Vector3(b.x, 2.55, b.z + 1.5), k);
-      look.lerp(new THREE.Vector3(b.x, 1.06, b.z), k);
+      eye.lerp(this.scratchA.set(b.x, 2.55, b.z + 1.5), k);
+      look.lerp(this.scratchB.set(b.x, 1.06, b.z), k);
     }
     this.camera.position.copy(eye);
     this.camera.lookAt(look);
@@ -1023,30 +1097,31 @@ export class World {
       }
     }
     const activeWeather: Weather = this.stormOn ? 'storm' : this.weather;
-    setUi({ weather: activeWeather });
+    if (getUi().weather !== activeWeather) setUi({ weather: activeWeather });
     const targetStorm = this.stormOn ? 1 : activeWeather === 'rain' ? 0.3 : 0;
     const targetFog = this.stormOn ? 1 : activeWeather === 'fog' ? 1 : activeWeather === 'rain' ? 0.55 : 0;
     const targetRain = this.stormOn ? 1 : activeWeather === 'rain' ? 0.75 : 0;
-    const step = (cur: number, target: number, rate: number) => clamp(cur + Math.sign(target - cur) * Math.min(Math.abs(target - cur), dt * rate), 0, 1);
-    this.storm = step(this.storm, targetStorm, 0.35);
-    this.fogAmt = step(this.fogAmt, targetFog, 0.28);
-    this.rainAmt = step(this.rainAmt, targetRain, 0.35);
+    this.storm = stepToward(this.storm, targetStorm, 0.35, dt);
+    this.fogAmt = stepToward(this.fogAmt, targetFog, 0.28, dt);
+    this.rainAmt = stepToward(this.rainAmt, targetRain, 0.35, dt);
     const st = this.storm, fg = this.fogAmt, rn = this.rainAmt;
     const overcast = Math.max(st, fg * 0.65);
-    const sunDir = new THREE.Vector3(Math.cos(ang) * 0.75, elev, 0.45).normalize();
-    const lightDir = elev > 0 ? sunDir : sunDir.clone().multiplyScalar(-1);
-    const zen = PAL.nightZen.clone().lerp(PAL.dayZen, D)
+    const sunDir = this.sunDirection.set(Math.cos(ang) * 0.75, elev, 0.45).normalize();
+    const lightDir = this.lightDirection.copy(sunDir);
+    if (elev <= 0) lightDir.multiplyScalar(-1);
+    const zen = this.envZenith.copy(PAL.nightZen).lerp(PAL.dayZen, D)
       .lerp(PAL.dawnZen, dawn * 0.65)
       .lerp(PAL.sunsetZen, sunset * 0.7)
       .lerp(PAL.storm, overcast * 0.7);
-    const hor = PAL.nightHor.clone().lerp(PAL.dayHor, D)
+    const hor = this.envHorizon.copy(PAL.nightHor).lerp(PAL.dayHor, D)
       .lerp(PAL.dawnHor, dawn * 0.85)
       .lerp(PAL.sunsetHor, sunset * 0.9)
       .lerp(PAL.storm, overcast * 0.75);
-    const sunBase = PAL.sun.clone().lerp(PAL.sunDawn, dawn).lerp(PAL.sunSunset, sunset);
+    const sunBase = this.envSun.copy(PAL.sun).lerp(PAL.sunDawn, dawn).lerp(PAL.sunSunset, sunset);
     const sunVis = sstep(elev, 0.0, 0.16);
     const moonVis = sstep(-elev, 0.02, 0.2);
-    const skySunCol = (elev > 0 ? sunBase.clone().multiplyScalar(sunVis) : PAL.moon.clone().multiplyScalar(0.65 * moonVis)).multiplyScalar(1 - overcast * 0.6);
+    const skySunCol = this.envSkySun.copy(elev > 0 ? sunBase : PAL.moon)
+      .multiplyScalar((elev > 0 ? sunVis : 0.65 * moonVis) * (1 - overcast * 0.6));
     sc.skyU.zenith.value.copy(zen); sc.skyU.horizon.value.copy(hor); sc.skyU.sunCol.value.copy(skySunCol); sc.skyU.sunDir.value.copy(lightDir);
     const fog = this.scene.fog as THREE.Fog;
     fog.color.copy(hor); fog.near = 70 - fg * 52; fog.far = 300 - fg * 190;
@@ -1066,21 +1141,23 @@ export class World {
     sc.stars.rotation.y += dt * 0.003;
     sc.sky.position.copy(this.camera.position); sc.stars.position.copy(this.camera.position);
     sc.cloudMat.emissiveIntensity = 0.06 + 0.19 * D;
-    sc.cloudMat.color.copy(C(0xffffff)).lerp(PAL.dawnHor, dawn * 0.45).lerp(PAL.sunsetHor, sunset * 0.55).lerp(PAL.storm, overcast * 0.8).multiplyScalar(0.4 + 0.6 * D);
+    sc.cloudMat.color.copy(PAL.white).lerp(PAL.dawnHor, dawn * 0.45).lerp(PAL.sunsetHor, sunset * 0.55).lerp(PAL.storm, overcast * 0.8).multiplyScalar(0.4 + 0.6 * D);
     this.hemi.intensity = (0.34 + 0.28 * D) * (1 - st * 0.25);
-    this.hemi.color.copy(zen).lerp(C(0xdde8ff), 0.35 + 0.2 * D);
+    this.hemi.color.copy(zen).lerp(PAL.hemi, 0.35 + 0.2 * D);
     this.hemi.groundColor.copy(PAL.groundNight).lerp(PAL.groundDay, D).lerp(PAL.groundDawn, dawn * 0.7).lerp(PAL.groundSunset, sunset * 0.7);
     this.sun.color.copy(elev > 0 ? sunBase : PAL.moon);
     this.sun.intensity = (elev > 0 ? 3.1 * sstep(elev, 0, 0.28) : 0.85 * sstep(-elev, 0.02, 0.26)) * (1 - st * 0.5);
     const focus = getUi().mode === 'boat' || this.boatMode ? this.boatPos : this.pos;
     this.sun.target.position.copy(focus);
-    this.sun.position.copy(focus).addScaledVector(lightDir.y < 0.15 ? lightDir.clone().setY(0.15).normalize() : lightDir, 80);
+    this.sunOffset.copy(lightDir);
+    if (this.sunOffset.y < 0.15) this.sunOffset.setY(0.15).normalize();
+    this.sun.position.copy(focus).addScaledVector(this.sunOffset, 80);
     this.scene.environmentIntensity = (0.28 + 0.47 * D) * (1 - st * 0.25);
     this.renderer.toneMappingExposure = lerp(1.24, 1.04, D) + twilight * 0.05;
     const night = 1 - D;
     for (const m of glowMats) m.emissiveIntensity = 0.4 + night * 2.4;
     for (const l of sc.lights) l.intensity = night * 22;
-    if (this.bloom) this.bloom.strength = 0.28 + night * 0.22;
+    if (this.bloom?.enabled) this.bloom.strength = 0.28 + night * 0.22;
 
     for (const c of sc.clouds) { c.position.x += dt * (1.2 + st * 6) * ((c.userData.sp as number) ?? 1); if (c.position.x > 420) c.position.x = -420; }
     for (const b of sc.birds) {
@@ -1096,7 +1173,12 @@ export class World {
       s.m.position.set(s.cx + Math.cos(a) * s.r, WATER_Y - 0.25, s.cz + Math.sin(a) * s.r * 0.7);
       s.m.rotation.y = -a + (s.sp > 0 ? -Math.PI / 2 : Math.PI / 2);
     }
-    for (const list of [sc.trees, sc.stones]) for (const n of list) {
+    for (const n of sc.trees) {
+      if (n.shake <= 0) continue;
+      n.shake = Math.max(0, n.shake - dt * 4);
+      n.obj.rotation.z = Math.sin(n.shake * 22) * 0.05 * n.shake;
+    }
+    for (const n of sc.stones) {
       if (n.shake <= 0) continue;
       n.shake = Math.max(0, n.shake - dt * 4);
       n.obj.rotation.z = Math.sin(n.shake * 22) * 0.05 * n.shake;
@@ -1113,7 +1195,9 @@ export class World {
     if (this.rain.visible) { this.rain.position.set(this.camera.position.x, this.camera.position.y - 10 - ((this.t * 22) % 8), this.camera.position.z); }
     // kıyı kasaları
     const cap = 20 + g.npc.fisher.bucket * 10;
-    sc.crates.forEach((c, i) => c.setFill(Math.min(1, (stockCount(g.shore[i]) + (i === 0 ? stockCount(g.shore[3]) + stockCount(g.shore[4]) : 0)) / cap)));
+    for (let i = 0; i < sc.crates.length; i++) {
+      sc.crates[i].setFill(Math.min(1, (stockCount(g.shore[i]) + (i === 0 ? stockCount(g.shore[3]) + stockCount(g.shore[4]) : 0)) / cap));
+    }
 
     // ses ortamı
     const r = Math.hypot(this.pos.x, this.pos.z);
@@ -1129,17 +1213,16 @@ export class World {
     const W = this.overlay.clientWidth, H = this.overlay.clientHeight;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, W, H);
-    const rr = (x: number, y: number, w: number, h: number, r: number) => { c.beginPath(); c.roundRect(x, y, w, Math.max(0, h), r); c.fill(); };
     if (this.phase === 'aim') {
       const w = Math.min(360, W * 0.5), x = W / 2 - w / 2, y = H * 0.72;
-      c.fillStyle = 'rgba(8,30,44,0.84)'; rr(x - 12, y - 30, w + 24, 62, 14);
+      c.fillStyle = 'rgba(8,30,44,0.84)'; fillRoundRect(c, x - 12, y - 30, w + 24, 62, 14);
       c.fillStyle = '#9fc3d4'; c.font = '700 13px system-ui'; c.textAlign = 'center'; c.fillText('ATIŞ GÜCÜ', W / 2, y - 10);
-      c.fillStyle = '#1d5a78'; rr(x, y, w, 18, 9);
-      c.fillStyle = '#7ed957'; rr(x + w * FISHING.sweet[0], y, w * (FISHING.sweet[1] - FISHING.sweet[0]), 18, 4);
-      c.fillStyle = '#fff'; rr(x + w * this.aimValue() - 3, y - 4, 6, 26, 3);
+      c.fillStyle = '#1d5a78'; fillRoundRect(c, x, y, w, 18, 9);
+      c.fillStyle = '#7ed957'; fillRoundRect(c, x + w * FISHING.sweet[0], y, w * (FISHING.sweet[1] - FISHING.sweet[0]), 18, 4);
+      c.fillStyle = '#fff'; fillRoundRect(c, x + w * this.aimValue() - 3, y - 4, 6, 26, 3);
     }
     if (this.phase === 'bite') {
-      const p = this.bobber.position.clone().project(this.camera);
+      const p = this.projectedBobber.copy(this.bobber.position).project(this.camera);
       const x = (p.x * 0.5 + 0.5) * W, y = (-p.y * 0.5 + 0.5) * H - 46;
       const big = this.bite?.boss || (this.bite?.off ?? 0) >= 2 || (this.bite?.z ?? 0) >= 2;
       const pulse = 1 + Math.sin(this.t * 28) * 0.14;
@@ -1152,7 +1235,7 @@ export class World {
       c.font = '700 14px system-ui';
       const bw = Math.max(280, Math.min(460, c.measureText(this.escapeMsg).width + 52));
       const bx = W / 2 - bw / 2, by = H * 0.24;
-      c.fillStyle = 'rgba(42,12,16,0.92)'; rr(bx, by, bw, 66, 14);
+      c.fillStyle = 'rgba(42,12,16,0.92)'; fillRoundRect(c, bx, by, bw, 66, 14);
       c.strokeStyle = '#e94f37'; c.lineWidth = 2; c.beginPath(); c.roundRect(bx, by, bw, 66, 14); c.stroke();
       c.fillStyle = '#ff8a7a'; c.font = '800 13px system-ui'; c.textAlign = 'center';
       c.fillText('✖ BAŞARISIZ', W / 2, by + 23);
@@ -1169,8 +1252,8 @@ export class World {
     }
     if (ui.mode === 'cleaning' && this.cur) {
       const need = this.cleanNeed(), p = clamp(this.work / need, 0, 1), w = 320, x = W / 2 - w / 2 - 150, y = H - 150;
-      c.fillStyle = 'rgba(8,30,44,0.8)'; rr(x, y, w, 22, 11);
-      c.fillStyle = '#7ed957'; rr(x + 3, y + 3, (w - 6) * p, 16, 8);
+      c.fillStyle = 'rgba(8,30,44,0.8)'; fillRoundRect(c, x, y, w, 22, 11);
+      c.fillStyle = '#7ed957'; fillRoundRect(c, x + 3, y + 3, (w - 6) * p, 16, 8);
       if (this.combo > 0) {
         c.fillStyle = this.combo >= 20 ? '#ffc93c' : '#fff'; c.font = `800 ${18 + this.combo * 0.6}px system-ui`; c.textAlign = 'left';
         c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,0.5)';
@@ -1200,11 +1283,16 @@ export class World {
     c.beginPath(); c.arc(cx, cy, R, 0, 7); c.clip();
     c.fillStyle = 'rgba(18,70,102,0.85)'; c.fillRect(cx - R, cy - R, R * 2, R * 2);
     if (boat) {
-      for (const [d, col] of [[BOAT.band4, 'rgba(255,255,255,0.35)'], [BOAT.band5, 'rgba(255,201,60,0.5)']] as const) { c.strokeStyle = col; c.lineWidth = 1; c.setLineDash([4, 4]); c.beginPath(); c.arc(cx, cy, d * k, 0, 7); c.stroke(); }
+      c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 1; c.setLineDash(MAP_DASH); c.beginPath(); c.arc(cx, cy, BOAT.band4 * k, 0, 7); c.stroke();
+      c.strokeStyle = 'rgba(255,201,60,0.5)'; c.beginPath(); c.arc(cx, cy, BOAT.band5 * k, 0, 7); c.stroke();
       c.setLineDash([]);
     }
     c.fillStyle = '#7fc06b'; c.beginPath();
-    this.outline.forEach(([x, z], i) => (i ? c.lineTo(cx - x * k, cy - z * k) : c.moveTo(cx - x * k, cy - z * k)));
+    for (let i = 0; i < this.outline.length; i++) {
+      const point = this.outline[i];
+      if (i) c.lineTo(cx - point[0] * k, cy - point[1] * k);
+      else c.moveTo(cx - point[0] * k, cy - point[1] * k);
+    }
     c.fill();
     c.fillStyle = '#2f9ec9';
     c.beginPath(); c.arc(cx - LAKE.x * k, cy - LAKE.z * k, LAKE.r * k, 0, 7); c.fill();
