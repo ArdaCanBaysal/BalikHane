@@ -1,11 +1,11 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { audio } from './audio';
 import { BOAT, DAY_LENGTH } from './data/balance';
 import { REGIONS, fishByLevel } from './data/fish';
 import { hooks, sizeLabel } from './game/actions';
 import { activeBait, clicksFor, fmt, fotdMult, holdCap, holdUsed, kovaCap, rawValue, villageLevel } from './game/logic';
 import { pk, stockCount } from './game/state';
-import { clearOffline, offlineReport, useGame } from './game/store';
+import { bump, clearOffline, offlineReport, save, useGame } from './game/store';
 import { pushFx, setUi, toast, useUi } from './game/ui';
 import { World } from './three/World';
 import { FishIcon } from './ui/FishIcon';
@@ -25,6 +25,10 @@ export function App() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
   const world = useRef<World | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideStep, setGuideStep] = useState(0);
+  const [controlsOpen, setControlsOpen] = useState(false);
+  const lastVolume = useRef(g.settings.master || 0.8);
 
   useEffect(() => {
     const w = new World(canvas.current!, overlay.current!);
@@ -41,6 +45,41 @@ export function App() {
   const cleanList = ui.mode === 'cleaning' ? [...raw(g.kova, 'kova'), ...raw(g.queue, 'queue')] : [];
   const hasMats = g.mats.wood + g.mats.stone + g.mats.iron > 0;
   const bait = activeBait(g);
+  const objective = g.stats.sold > 0
+    ? 'İlk satış tamamlandı · Yönetim panelinde olta veya köyünü geliştir'
+    : g.stats.caught > 0
+      ? 'Balığı pazarda sat · İstersen önce tezgahta soy'
+      : 'Güney iskelesine git ve E ile balık tut';
+  const guideSteps = [
+    { title: '1 · Hareket', text: 'WASD ile yürü, Shift ile koş. İskele başlangıç yerinin güneyindedir; ucuna kadar ilerle.' },
+    { title: '2 · Balık tut', text: 'İskele ucunda E ile oltayı at. Isırınca mini oyunu Boşluk ya da fare tıklamasıyla tamamla; balık kovana gelir.' },
+    { title: '3 · İsteğe bağlı: balığı soy', text: 'Tezgâha gidip E ile etkileş. Soyma mini oyununu tamamlayınca balık daha değerli olur; bu adımı atlayabilirsin.' },
+    { title: '4 · Balığı sat', text: 'Pazara gidip E ile etkileş ve kovandaki balığı sat. Sonraki hedefin yönetim panelinden gelişmek.' },
+  ];
+  const dismissGuide = () => {
+    g.tutorialSeen = true;
+    bump();
+    save();
+    setGuideOpen(false);
+  };
+  const startGame = () => {
+    audio.start();
+    setUi({ started: true });
+    if (!g.tutorialSeen && g.stats.caught === 0 && g.stats.cleaned === 0 && g.stats.sold === 0) {
+      setGuideStep(0);
+      setGuideOpen(true);
+    }
+  };
+  const toggleSound = () => {
+    if (g.settings.master > 0) {
+      lastVolume.current = g.settings.master;
+      g.settings.master = 0;
+    } else {
+      g.settings.master = lastVolume.current;
+    }
+    bump();
+    audio.setVolumes(g.settings.master, g.settings.sfx, g.settings.music);
+  };
 
   return (
     <div className="game">
@@ -67,7 +106,12 @@ export function App() {
       <div className="hud right">
         <button onClick={() => world.current?.togglePanel('yonetim')}>📋 Yönetim <kbd>Tab</kbd></button>
         <button onClick={() => world.current?.toggleView()}>🎥 {ui.view === 'tp' ? '3. şahıs' : '1. şahıs'} <kbd>V</kbd></button>
+        <button onClick={() => setControlsOpen(true)}>⌨ Kontroller</button>
+        <button onClick={toggleSound}>{g.settings.master > 0 ? '🔊 Sesi kapat' : '🔇 Sesi aç'}</button>
       </div>
+      <button className="hud objective" onClick={() => { setGuideStep(g.stats.sold > 0 ? 3 : g.stats.caught > 0 ? 2 : 0); setGuideOpen(true); }}>
+        🎯 Sıradaki hedef: {objective} · Rehberi aç
+      </button>
       {g.npc.fisher.n > 0 && !ui.panel && <div className="hud flowhud"><FlowBar g={g} /></div>}
       {ui.mode === 'boat' && !ui.panel && (
         <div className="hud boathud">
@@ -131,12 +175,45 @@ export function App() {
       )}
 
       {!ui.started && (
-        <div className="modal start" onClick={() => { audio.start(); setUi({ started: true }); }}>
+        <div className="modal start">
           <div className="panel small">
             <h1>Balıkhane</h1>
             <p>Tut, soy ya da soyma, sat. Önce her şeyi kendin yap; sonra balıkçılar, soyucular ve raylar işi devralsın.</p>
             <p className="muted"><kbd>WASD</kbd> yürü · fare ile bak · <kbd>E</kbd> etkileşim · <kbd>Tab</kbd> yönetim. İskele güneyde: ucuna yürü, <kbd>E</kbd> ile olta at.</p>
-            <button className="btn">Başla</button>
+            <button className="btn" onClick={startGame}>Başla</button>
+          </div>
+        </div>
+      )}
+
+      {guideOpen && (
+        <div className="modal">
+          <div className="panel small guide">
+            <button className="close" onClick={dismissGuide} aria-label="Rehberi kapat">✕</button>
+            <h1>İlk oyun rehberi</h1>
+            <p className="muted">Adım {guideStep + 1} / {guideSteps.length}</p>
+            <h2>{guideSteps[guideStep].title}</h2>
+            <p>{guideSteps[guideStep].text}</p>
+            <div className="row end">
+              <button className="btn ghost" onClick={dismissGuide}>Rehberi atla</button>
+              {guideStep > 0 && <button className="btn ghost" onClick={() => setGuideStep((step) => step - 1)}>Geri</button>}
+              {guideStep < guideSteps.length - 1
+                ? <button className="btn" onClick={() => setGuideStep((step) => step + 1)}>Sonraki</button>
+                : <button className="btn" onClick={dismissGuide}>Oyuna dön</button>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {controlsOpen && (
+        <div className="modal" onPointerDown={(e) => { if (e.target === e.currentTarget) setControlsOpen(false); }}>
+          <div className="panel small">
+            <button className="close" onClick={() => setControlsOpen(false)} aria-label="Kontrolleri kapat">✕</button>
+            <h1>Kontroller</h1>
+            <p><kbd>WASD</kbd> yürü / tekne kullan · <kbd>Shift</kbd> koş · fare ile bak</p>
+            <p><kbd>E</kbd> etkileşim · <kbd>F</kbd> ikinci eylem · <kbd>Tab</kbd> yönetim paneli</p>
+            <p><kbd>V</kbd> kamera değiştir · tekerlek yakınlaş · <kbd>Esc</kbd> fare kilidini bırak</p>
+            <p><kbd>Boşluk</kbd> / tıkla mini oyun · hamle oyununda <kbd>A</kbd>/<kbd>D</kbd> yön</p>
+            <button className="btn" onClick={() => setControlsOpen(false)}>Kapat</button>
           </div>
         </div>
       )}

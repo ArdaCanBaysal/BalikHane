@@ -26,8 +26,8 @@ kbd { font: inherit; font-size: 12px; background: rgba(0, 0, 0, 0.35); border: 1
 .toast { font-size: 21px; font-weight: 800; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.75); pointer-events: none; text-align: center; }
 .side { position: absolute; right: 12px; top: 130px; bottom: 60px; width: 290px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
 .side .list li { cursor: pointer; }
-.modal { position: absolute; inset: 0; background: rgba(5, 18, 26, 0.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
-.panel { position: relative; width: min(940px, 100%); max-height: 100%; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+.modal { position: absolute; inset: 0; background: rgba(5, 18, 26, 0.45); display: flex; align-items: center; justify-content: center; padding: 12px; }
+.panel { position: relative; width: min(940px, 100%); max-height: calc(100dvh - 24px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
 .close { position: absolute; top: 10px; right: 10px; font: inherit; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 8px; width: 32px; height: 32px; cursor: pointer; }
 h2 { margin: 0 0 8px; font-size: 15px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
 .market { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
@@ -57,7 +57,7 @@ small { color: var(--muted); }
 @media (max-width: 760px) { .market { grid-template-columns: 1fr; } .hud.help { display: none; } }
 
 .prompt { max-width: 92vw; white-space: normal; text-align: center; }
-.panel.wide { width: min(1040px, 100%); height: min(760px, 100%); display: flex; flex-direction: column; overflow: hidden; }
+.panel.wide { width: min(1040px, 100%); height: min(760px, calc(100dvh - 24px)); display: flex; flex-direction: column; overflow: hidden; }
 .panel.small { width: min(460px, 100%); text-align: center; }
 .panel.small h1 { margin: 0 0 8px; font-size: 34px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 40px 12px 0; }
@@ -83,6 +83,8 @@ textarea { width: 100%; margin-top: 8px; background: #0b2433; color: var(--text)
 .modal.start { background: rgba(5, 18, 26, 0.6); cursor: pointer; }
 .side { top: 60px; }
 .hud.top { max-width: calc(100vw - 210px); }
+.hud.objective { top: 88px; left: 12px; max-width: calc(100vw - 260px); padding: 8px 12px; border: 1px solid var(--accent); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.guide h2 { margin-top: 16px; }
 .fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 50; overflow: hidden; }
 .fx-pop { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); text-align: center; animation: fx-rise 1.35s cubic-bezier(0.18, 0.85, 0.3, 1) forwards; }
 .fx-pop.boss { animation-duration: 1.85s; }
