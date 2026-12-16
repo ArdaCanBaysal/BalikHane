@@ -160,6 +160,7 @@ export class World {
     const g = getG();
     const gfx = g.settings.gfx;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = gfx > 0;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1124,11 +1125,14 @@ export class World {
       .multiplyScalar((elev > 0 ? sunVis : 0.65 * moonVis) * (1 - overcast * 0.6));
     sc.skyU.zenith.value.copy(zen); sc.skyU.horizon.value.copy(hor); sc.skyU.sunCol.value.copy(skySunCol); sc.skyU.sunDir.value.copy(lightDir);
     const fog = this.scene.fog as THREE.Fog;
-    fog.color.copy(hor); fog.near = 70 - fg * 52; fog.far = 300 - fg * 190;
+    fog.color.copy(hor);
+    fog.near = lerp(60, 82, D) - dawn * 6 - sunset * 8 - fg * 36;
+    fog.far = lerp(220, 340, D) - dawn * 28 - sunset * 48 - fg * 110;
     const u = sc.waterU;
     u.uTime.value = this.t; u.uStorm.value = st;
     u.skyCol.value.copy(hor).lerp(zen, 0.35); u.sunCol.value.copy(skySunCol); u.fogCol.value.copy(hor); u.sunDir.value.copy(lightDir);
-    u.fogNear.value = 90 - fg * 65; u.fogFar.value = 420 - fg * 290;
+    u.fogNear.value = lerp(80, 110, D) - dawn * 7 - sunset * 10 - fg * 45;
+    u.fogFar.value = lerp(280, 430, D) - dawn * 35 - sunset * 55 - fg * 140;
     u.shallow.value.copy(PAL.shallowNight).lerp(PAL.shallow, D)
       .lerp(PAL.shallowDawn, dawn * 0.6)
       .lerp(PAL.shallowSunset, sunset * 0.75)
