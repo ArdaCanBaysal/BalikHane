@@ -109,5 +109,13 @@ export const RAIL_ROUTES: Route[] = [
   [[-2.5, 62], [-2.5, 37], [-5.6, 33]],
 ];
 export const MARKET_RAIL: Route = [[-5.2, 31.4], [10.5, 31.4]];
+export const SORTER_SLOT = { x: -5.2, z: 32.1 };
+export const MACHINE_SLOTS = [
+  { x: -7.0, z: 26.0 },
+  { x: -7.0, z: 27.6 },
+  { x: -7.0, z: 32.6 },
+  { x: -7.0, z: 34.2 },
+  { x: -8.8, z: 25.5 },
+];
 /** Hamalların yürüdüğü yol: iskele → balıkhane → pazar. */
 export const PORTER_ROUTE: Route = [[0.8, 57], [0.8, 31.2], [-8, 31.2], [0.8, 31.2], [11.5, 31.2], [0.8, 31.2]];

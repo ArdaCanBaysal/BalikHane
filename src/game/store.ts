@@ -1,6 +1,6 @@
 // Tarayıcı tarafı: kayıt/yükleme, React bağlantısı, çevrimdışı kazanç.
 import { useSyncExternalStore } from 'react';
-import { BOAT, COST, DAY_LENGTH, HATS, MAX_LEVEL, SIZES, SUB_MAX, TRAITS } from '../data/balance';
+import { BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, HATS, MAX_LEVEL, RAIL, SIZES, SUB_MAX, TRAITS } from '../data/balance';
 import { act, hooks } from './actions';
 import { offlineEff, offlineLimit } from './logic';
 import { BUILD_IDS, freshGame, freshMeta, mk, type Game, type Order, type Stock } from './state';
@@ -117,14 +117,14 @@ function sanitizeGame(g: Game): Game {
   g.npc.worker.iron = Math.floor(nonNeg(g.npc.worker.iron, 0));
   g.npc.worker.speed = Math.floor(nonNeg(g.npc.worker.speed, 0));
 
-  for (const id of BUILD_IDS) g.build[id] = Math.floor(nonNeg(g.build[id], 0));
+  for (const id of BUILD_IDS) g.build[id] = intRange(g.build[id], 0, BUILDING_BY_ID[id].max, 0);
 
   g.rail.lines = fixBoolArr(g.rail.lines, 5, false);
-  g.rail.wagons = Math.floor(nonNeg(g.rail.wagons, 0));
-  g.rail.speed = Math.floor(nonNeg(g.rail.speed, 0));
-  g.rail.cap = Math.floor(nonNeg(g.rail.cap, 0));
+  g.rail.wagons = intRange(g.rail.wagons, 0, RAIL.wagons.max, 0);
+  g.rail.speed = intRange(g.rail.speed, 0, RAIL.speed.max, 0);
+  g.rail.cap = intRange(g.rail.cap, 0, RAIL.cap.max, 0);
   g.rail.rawBelow = intRange(g.rail.rawBelow, 1, MAX_LEVEL, 1);
-  g.rail.machines = Math.floor(nonNeg(g.rail.machines, 0));
+  g.rail.machines = intRange(g.rail.machines, 0, RAIL.machine.max, 0);
   g.rail.machineLvl = intRange(g.rail.machineLvl, 1, MAX_LEVEL, 1);
 
   g.boat.hull = intRange(g.boat.hull, 0, BOAT.hulls.length - 1, 0);

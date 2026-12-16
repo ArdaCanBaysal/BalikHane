@@ -283,7 +283,7 @@ export const act = {
     return done('build');
   },
   buyLine(g: Game, r: number) {
-    if (g.build.rayAtolyesi < 1 || g.rail.lines[r] || !regionUnlocked(g, r) || !pay(g, lineCost(g))) return false;
+    if (r < 0 || r >= g.rail.lines.length || g.build.rayAtolyesi < 1 || g.rail.lines[r] || !regionUnlocked(g, r) || !pay(g, lineCost(g))) return false;
     g.rail.lines[r] = true;
     award(g, 'ray');
     hooks.toast(`🛤️ ${REGIONS[r].name} ray hattı döşendi`);

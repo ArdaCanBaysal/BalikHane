@@ -316,6 +316,35 @@ export function makeWheelbarrow(): THREE.Group {
   g.add(w, ball(0.14, CRATE_FISH[0], 0, 0.72, 0.5, { roughness: 0.3 }), ball(0.13, CRATE_FISH[1], 0.12, 0.7, 0.3, { roughness: 0.3 }));
   return shadows(g, true, false) as THREE.Group;
 }
+/** Ayıklayıcı: ray kavşağında yönlendirme kutusu. */
+export function makeSorter(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(
+    box(0.85, 0.75, 0.65, 0x4a5258, 0, 0.38, 0, { metalness: 0.6, roughness: 0.45 }),
+    box(0.95, 0.1, 0.75, 0x2f3438, 0, 0.78, 0, { metalness: 0.7, roughness: 0.4 }),
+    cyl(0.05, 0.05, 0.45, 0x8b99a2, -0.2, 0.98, 0.1, 8, { metalness: 0.8, roughness: 0.3 }),
+    ball(0.08, 0xd9483b, -0.2, 1.22, 0.1),
+    cyl(0.05, 0.05, 0.35, 0x8b99a2, 0.2, 0.93, -0.1, 8, { metalness: 0.8, roughness: 0.3 }),
+    ball(0.08, 0x7ed957, 0.2, 1.12, -0.1),
+    mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), glow(0xffd98a, 0xffb84d), 0, 0.92, 0.26),
+  );
+  return shadows(g) as THREE.Group;
+}
+/** Soyma makinesi: seviye arttıkça gövde ve dişli ayrıntısı artar. */
+export function makeMachine(lvl: number): THREE.Group {
+  const g = new THREE.Group();
+  const tier = Math.min(4, Math.floor((Math.max(1, lvl) - 1) / 10));
+  const bodyColor = [0x6f777c, 0x4f7a94, 0x3b6e5c, 0x8a5a35, 0x2f3438][tier];
+  g.add(
+    box(1.1, 0.85, 0.9, bodyColor, 0, 0.43, 0, { metalness: 0.55, roughness: 0.45 }),
+    box(1.2, 0.1, 1.0, 0x2f3438, 0, 0.88, 0, { metalness: 0.7, roughness: 0.35 }),
+    box(0.55, 0.24, 0.5, 0x8b99a2, -0.18, 1.05, 0, { metalness: 0.8, roughness: 0.3 }),
+    mesh(new THREE.TorusGeometry(0.18, 0.045, 6, 12), std(0xd9b27a, { metalness: 0.75, roughness: 0.3 }), 0.35, 0.65, 0.47),
+  );
+  if (tier >= 1) g.add(cyl(0.08, 0.1, 0.45, 0x2f3438, 0.3, 1.12, -0.2, 8, { metalness: 0.6, roughness: 0.4 }));
+  if (tier >= 2) g.add(mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), glow(0x7ed957, 0x4ca832), -0.35, 1.22, 0.3));
+  return shadows(g) as THREE.Group;
+}
 
 // ---------- binalar (önü +Z'ye bakar) ----------
 function roof(r: number, h: number, lo: number, hi: number, y: number) {

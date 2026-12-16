@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { BUILDINGS, type BuildingId } from '../data/balance';
 import { villageLevel, cleanerCps } from '../game/logic';
 import type { Game } from '../game/state';
-import { BENCHES, KULUBE_SLOTS, MARKET_RAIL, PIERS, PIER_Y, PORTER_ROUTE, RAIL_ROUTES, SLOTS, SPOT, WATER_Y, type Route } from './layout';
-import { makeBench, makeBoat, makeBuilding, makeCart, makeCharacter, makeLabel, makePlot, makeRod, makeTrack, makeWheelbarrow, shadows, type Character } from './models';
+import { BENCHES, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_RAIL, PIERS, PIER_Y, PORTER_ROUTE, RAIL_ROUTES, SLOTS, SORTER_SLOT, SPOT, WATER_Y, type Route } from './layout';
+import { makeBench, makeBoat, makeBuilding, makeCart, makeCharacter, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, shadows, type Character } from './models';
 import type { Obstacle } from './scenery';
 
 function disposeTree(o: THREE.Object3D) {
@@ -112,7 +112,16 @@ export class Village {
     const want = new Map<string, Route>();
     g.rail.lines.forEach((on, r) => { if (on) want.set('r' + Math.min(r, 3), RAIL_ROUTES[r]); });
     if (g.rail.market) want.set('m', MARKET_RAIL);
+    for (const [k, t] of this.tracks) {
+      if (!want.has(k)) { this.root.remove(t); disposeTree(t); this.tracks.delete(k); }
+    }
     for (const [k, route] of want) if (!this.tracks.has(k)) { const t = makeTrack(route); this.root.add(t); this.tracks.set(k, t); }
+    this.setBuilt('sorter', g.rail.sorter ? 1 : 0, () => (g.rail.sorter ? makeSorter() : null), SORTER_SLOT.x, SORTER_SLOT.z, 0);
+    MACHINE_SLOTS.forEach((s, i) => {
+      const shown = i < g.rail.machines ? g.rail.machineLvl : 0;
+      this.setBuilt('machine' + i, shown, () => (shown > 0 ? makeMachine(shown) : null), s.x, s.z, 0);
+      if (shown > 0) obs.push({ x: s.x, z: s.z, r: 0.75 });
+    });
     const ck = [...want.keys()].join(',') + '|' + g.rail.wagons;
     if (ck !== this.cartKey) {
       this.cartKey = ck;
