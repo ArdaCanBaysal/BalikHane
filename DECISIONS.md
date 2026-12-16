@@ -10,3 +10,6 @@
 - Komşuluk bonuslu kasaba, yüzen üs, sualtı şehri, pasif tuzak/sepet
 ## Kısıtlar
 - Ürün yönünü değiştiren öneriler görev olmaz, onay listesine yazılır
+
+## Sohbet kararları
+- Soru: Ajanlar komut çalıştırmadan kod yazdı. Düzeltirken build ve denge testini çalıştırmalarına izin veriyor musun? → Cevap: Evet, build ve denge çalıştırsınlar (2026-12-16)
