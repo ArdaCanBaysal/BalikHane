@@ -1,1 +1,4 @@
 - [ ] T1 | KNIFE_NAMES ve ROD_NAMES sabitlerini gearNames.ts modülüne taşı | S | Coder | kabul: İki sabit, değerleri birebir aynı kalarak yeni src/three/gearNames.ts içinde tanımlı ve export edilmiş; src/three/models.ts bunları aynı adlarla yeniden export ediyor (models.ts içinde de kullanılıyorlarsa ayrıca import ediyor); mevcut import yolları çalışıyor; models.ts baştan yazılmadan küçük yamayla değişmiş; görünür davranış ve denge sayıları değişmemiş; `npm run build` ve `npm run denge` geçiyor
+
+## Tur 2
+- [ ] T2 | scenery.ts içindeki kendi içinde bütün tek bir yardımcı bölümü (tercihen çimen üretimi, değilse bulut üretimi) yeni bir src/three/ modülüne taşı | S | Coder | kabul: seçilen bölüm yeni modülde, scenery.ts onu import ediyor, scenery.ts'in export'ları ve görünür davranış aynı, denge sayılarına dokunulmadı
