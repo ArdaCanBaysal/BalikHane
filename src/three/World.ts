@@ -331,6 +331,7 @@ export class World {
   private escape() {
     if (getUi().panel) setUi({ panel: null });
     else if (getUi().mode === 'cleaning') this.leaveCleaning();
+    else if (this.phase === 'reeling') { this.endFishing(); toast('Av iptal edildi.'); audio.play('click'); }
     else if (this.phase === 'aim' || this.phase === 'waiting' || this.phase === 'caught') this.endFishing();
   }
 
@@ -903,7 +904,7 @@ export class World {
       setUi({ prompt2: '', prompt:
         this.phase === 'aim' ? 'Güç barı yeşildeyken tıkla: isabetli atış ısırmayı hızlandırır' :
         this.phase === 'waiting' ? 'Bekle… şamandıra batınca tıkla' : this.phase === 'bite' ? 'ŞİMDİ! Tıkla!' :
-        this.phase === 'reeling' ? this.mg?.hint ?? '' : this.phase === 'caught' ? '[E] Tekrar at' : '' });
+        this.phase === 'reeling' ? `${this.mg?.hint ?? ''} · Esc: iptal` : this.phase === 'caught' ? '[E] Tekrar at' : '' });
     }
   }
   /** Kamera ışınının engel silindirlerine çarptığı en yakın mesafe oranını döndürür (0–1). */
