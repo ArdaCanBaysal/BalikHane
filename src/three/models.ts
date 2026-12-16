@@ -66,8 +66,8 @@ export function gradientColors(geo: THREE.BufferGeometry, low: number, high: num
   return geo;
 }
 export const leafMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
-const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 });
-const roofMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, map: getTexture('roof', 4, 2) });
+const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, map: getTexture('stone', 2, 2) });
+export const roofMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, map: getTexture('roof', 4, 2) });
 const barkMat = std(0x7a5533, { roughness: 1 });
 
 export function makePine(rnd: () => number) {
@@ -248,9 +248,11 @@ export function makeBoat(tier: number): THREE.Group {
 // ---------- tezgâh, kasa, ray ----------
 export function makeBench(): THREE.Group {
   const b = new THREE.Group();
-  b.add(box(2.4, 0.12, 1.2, 0xc99a63, 0, 0.96, 0), box(1.5, 0.04, 0.85, 0xb8935f, 0, 1.04, 0));
-  for (const [x, z] of [[-1.05, -0.5], [1.05, -0.5], [-1.05, 0.5], [1.05, 0.5]]) b.add(box(0.12, 0.9, 0.12, 0x7a5230, x, 0.45, z));
-  b.add(box(2.1, 0.08, 0.08, 0x7a5230, 0, 0.3, -0.5), cyl(0.26, 0.22, 0.45, 0x8b99a2, 1.5, 0.23, 0.1, 14, { metalness: 0.5, roughness: 0.4 }));
+  const wood = getTexture('pier', 2, 1);
+  const legWood = getTexture('pier', 1, 2);
+  b.add(box(2.4, 0.12, 1.2, 0xc99a63, 0, 0.96, 0, { map: wood }), box(1.5, 0.04, 0.85, 0xb8935f, 0, 1.04, 0, { map: wood }));
+  for (const [x, z] of [[-1.05, -0.5], [1.05, -0.5], [-1.05, 0.5], [1.05, 0.5]]) b.add(box(0.12, 0.9, 0.12, 0x7a5230, x, 0.45, z, { map: legWood }));
+  b.add(box(2.1, 0.08, 0.08, 0x7a5230, 0, 0.3, -0.5, { map: wood }), cyl(0.26, 0.22, 0.45, 0x8b99a2, 1.5, 0.23, 0.1, 14, { metalness: 0.5, roughness: 0.4 }));
   b.add(box(0.34, 0.02, 0.05, 0xdfe5e8, -0.95, 1.07, 0.3, { metalness: 0.9, roughness: 0.2 }), box(0.18, 0.04, 0.06, 0x4a3320, -0.7, 1.07, 0.3));
   return shadows(b) as THREE.Group;
 }
@@ -258,8 +260,9 @@ const CRATE_FISH = [0x7fb7d9, 0xd97f6a, 0xc9d27a, 0x9aa7d6];
 /** İçindeki balık miktarı fill (0–1) ile görünen kasa. */
 export function makeCrate(scale = 1): { group: THREE.Group; setFill: (f: number) => void } {
   const g = new THREE.Group();
-  g.add(box(0.9, 0.08, 0.65, 0xa9743f, 0, 0.04, 0));
-  for (const s of [-1, 1]) g.add(box(0.9, 0.42, 0.05, 0xb98a55, 0, 0.25, s * 0.325), box(0.05, 0.42, 0.65, 0xb98a55, s * 0.45, 0.25, 0));
+  const wood = getTexture('pier', 1, 1);
+  g.add(box(0.9, 0.08, 0.65, 0xa9743f, 0, 0.04, 0, { map: wood }));
+  for (const s of [-1, 1]) g.add(box(0.9, 0.42, 0.05, 0xb98a55, 0, 0.25, s * 0.325, { map: wood }), box(0.05, 0.42, 0.65, 0xb98a55, s * 0.45, 0.25, 0, { map: wood }));
   const fish: THREE.Mesh[] = [];
   for (let i = 0; i < 9; i++) {
     const f = ball(0.11, CRATE_FISH[i % 4], -0.26 + (i % 3) * 0.26, 0.14 + Math.floor(i / 3) * 0.13, (i % 2 ? 0.1 : -0.1), { roughness: 0.3 });
@@ -513,8 +516,9 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
       const W = 20, D = 10.4, H = 3.1 + lv * 0.15;
       for (const x of [-W / 2, -W / 4, 0, W / 4, W / 2]) for (const z of [-D / 2, D / 2]) g.add(cyl(0.12, 0.14, H, 0x6a4527, x, H / 2, z, 8, { map: getTexture('pier', 1, 2) }));
       g.add(box(W + 0.4, 0.14, 0.14, 0x6a4527, 0, H, -D / 2, { map: getTexture('pier', 6, 1) }), box(W + 0.4, 0.14, 0.14, 0x6a4527, 0, H, D / 2, { map: getTexture('pier', 6, 1) }));
+      const bhRoofMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, map: getTexture('roof', 10, 3) });
       for (const s of [-1, 1]) {
-        const r = mesh(gradientColors(new THREE.BoxGeometry(W + 1.6, 0.16, D / 2 + 1), 0xb08a4a, 0xe0bf74), roofMat, 0, H + 0.75, s * (D / 4 + 0.1));
+        const r = mesh(gradientColors(new THREE.BoxGeometry(W + 1.6, 0.16, D / 2 + 1), 0xb08a4a, 0xe0bf74), bhRoofMat, 0, H + 0.75, s * (D / 4 + 0.1));
         r.rotation.x = s * 0.32;
         g.add(r);
       }

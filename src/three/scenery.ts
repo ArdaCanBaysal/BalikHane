@@ -1,7 +1,7 @@
 // Sabit dünya: gökyüzü, deniz, arazi, çimen, ağaçlar, kayalar, iskeleler.
 import * as THREE from 'three';
 import { COVE, HMAP, LAKE, PIERS, PIER_Y, SLOTS, KULUBE_SLOTS, SPOT, WATER_Y, groundH, isLand, noise, pathMask, pierAt, BENCHES } from './layout';
-import { ball, box, cyl, gradientColors, lampPost, lantern, leafMat, makeCrate, makeLabel, makeLeafy, makePine, makeRock, mesh, rng, shadows, std } from './models';
+import { ball, box, cyl, gradientColors, lampPost, lantern, leafMat, makeCrate, makeLabel, makeLeafy, makePine, makeRock, mesh, rng, roofMat, shadows, std } from './models';
 import { getTexture } from './textures';
 
 export interface Obstacle { x: number; z: number; r: number }
@@ -314,8 +314,8 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     if (lights.length < 12) { const pl = new THREE.PointLight(0xffb84d, 0, 15, 1.6); pl.position.set(x + 0.4, 2.5, z); scene.add(pl); lights.push(pl); }
   }
   const well = new THREE.Group();
-  well.add(cyl(0.9, 1, 0.8, 0x9aa0a4, 0, 0.4, 0, 14, { flat: true }), cyl(0.7, 0.7, 0.05, 0x2f6585, 0, 0.7, 0, 14), cyl(0.07, 0.07, 2, 0x6a4527, -0.8, 1.4, 0, 6), cyl(0.07, 0.07, 2, 0x6a4527, 0.8, 1.4, 0, 6));
-  const wr = mesh(gradientColors(new THREE.ConeGeometry(1.4, 0.8, 4), 0x8f2f25, 0xc9553d), leafMat, 0, 2.8, 0); wr.rotation.y = Math.PI / 4;
+  well.add(cyl(0.9, 1, 0.8, 0x9aa0a4, 0, 0.4, 0, 14, { flat: true, map: getTexture('stone', 4, 1) }), cyl(0.7, 0.7, 0.05, 0x2f6585, 0, 0.7, 0, 14), cyl(0.07, 0.07, 2, 0x6a4527, -0.8, 1.4, 0, 6, { map: getTexture('pier', 1, 2) }), cyl(0.07, 0.07, 2, 0x6a4527, 0.8, 1.4, 0, 6, { map: getTexture('pier', 1, 2) }));
+  const wr = mesh(gradientColors(new THREE.ConeGeometry(1.4, 0.8, 4), 0x8f2f25, 0xc9553d), roofMat, 0, 2.8, 0); wr.rotation.y = Math.PI / 4;
   well.add(wr);
   well.position.set(6.5, 0, -10.5);
   world.add(well);
