@@ -109,6 +109,7 @@ export class World {
   private dist = 6.5; private targetDist = 6.5; private camDist = 6.5;
   private viewBlend = 0;
   private walkT = 0; private swing = 0;
+  private moveBlend = 0; private sprintBlend = 0; private fishingBlend = 0;
   private keys = new Set<string>();
   private held = false; private tap = false; private dir = 0;
   private dragging = false; private locked = false;
@@ -930,7 +931,7 @@ export class World {
       if (canMove && inp.lengthSq() > 0 && moved > 0.0001) this.facing = Math.atan2(this.vel.x, this.vel.y);
       if (moving && moved > 0.0001) {
         const before = Math.floor(this.walkT / Math.PI);
-        this.walkT += moved * 2.2;
+        this.walkT += moved * lerp(2.8, 2.2, this.sprintBlend);
         if (Math.floor(this.walkT / Math.PI) !== before) audio.play(pierAt(this.pos.x, this.pos.z) ? 'wood' : 'step');
       }
     } else if (targetVx === 0 && targetVz === 0) {
@@ -945,17 +946,32 @@ export class World {
     let d = (fp ? this.smoothYaw : ui.mode === 'boat' ? this.boatYaw : this.facing) - p.group.rotation.y;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     p.group.rotation.y += d * (1 - Math.exp(-12 * dt));
-    const moveAmp = moving ? clamp(speed / WALK, 0, 1.15) : 0;
+    const blend = 1 - Math.exp(-11 * dt);
+    this.moveBlend = lerp(this.moveBlend, canMove ? clamp(speed / WALK, 0, 1.15) : 0, blend);
+    const sprinting = maxSp === RUN && canMove;
+    this.sprintBlend = lerp(this.sprintBlend, sprinting ? clamp(speed / RUN, 0, 1) : 0, 1 - Math.exp(-8 * dt));
+    const moveAmp = this.moveBlend;
     const sw = Math.sin(this.walkT) * 0.75 * moveAmp;
+    const kneeL = Math.max(0, -Math.sin(this.walkT)) * 0.72 * moveAmp;
+    const kneeR = Math.max(0, Math.sin(this.walkT)) * 0.72 * moveAmp;
     p.legL.rotation.x = sw; p.legR.rotation.x = -sw;
-    p.torso.rotation.x = moving ? 0.08 * moveAmp : Math.sin(this.t * 1.6) * 0.015;
-    p.head.rotation.x = moving ? Math.sin(this.walkT * 2) * 0.03 * moveAmp : Math.sin(this.t * 1.6) * 0.02;
-    p.group.position.y += moving ? Math.abs(Math.sin(this.walkT)) * 0.05 * moveAmp : 0;
+    p.kneeL.rotation.x = kneeL; p.kneeR.rotation.x = kneeR;
+    const breath = Math.sin(this.t * 1.6) * 0.015;
+    p.torso.rotation.x = lerp(breath, lerp(0.06, 0.14, this.sprintBlend), moveAmp);
+    p.torso.rotation.y = -Math.sin(this.walkT) * 0.09 * moveAmp;
+    p.group.rotation.z = Math.cos(this.walkT) * 0.035 * moveAmp;
+    p.head.rotation.x = lerp(Math.sin(this.t * 1.6) * 0.02, Math.sin(this.walkT * 2) * 0.03, moveAmp);
+    p.group.position.y += Math.abs(Math.sin(this.walkT)) * 0.05 * moveAmp;
     this.swing = Math.max(0, this.swing - dt * 3.5);
     const fishing = ui.mode === 'fishing' && this.phase !== 'caught' && this.phase !== 'idle';
+    this.fishingBlend = lerp(this.fishingBlend, fishing ? 1 : 0, blend);
     const aim = this.phase === 'aim' ? -0.6 - this.aimValue() * 1.6 : 0;
-    p.armL.rotation.x = fishing ? -0.9 : -sw;
-    p.armR.rotation.x = fishing ? (this.phase === 'aim' ? aim : -1.1 + (this.phase === 'reeling' ? Math.sin(this.t * 24) * 0.06 - 0.25 : 0) - this.swing * 0.9) : sw - Math.sin(this.swing * Math.PI) * 1.9;
+    const leftArm = lerp(-sw * 0.55, -0.9, this.fishingBlend);
+    const rightArm = lerp(sw - Math.sin(this.swing * Math.PI) * 1.9, this.phase === 'aim' ? aim : -1.1 + (this.phase === 'reeling' ? Math.sin(this.t * 24) * 0.06 - 0.25 : 0) - this.swing * 0.9, this.fishingBlend);
+    p.armL.rotation.x = leftArm;
+    p.armR.rotation.x = rightArm;
+    p.elbowL.rotation.x = lerp(0.24 + kneeR * 0.2, 0.48, this.fishingBlend);
+    p.elbowR.rotation.x = lerp(0.24 + kneeL * 0.2, 0.56, this.fishingBlend);
     this.rod.setTier(g.rod.lvl); this.fpRod.setTier(g.rod.lvl);
     this.rod.rod.visible = fishing;
     this.fpRod.rod.visible = fishing && fp;

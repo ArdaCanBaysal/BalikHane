@@ -152,6 +152,7 @@ export type PackStyle = 'creel' | 'yoke' | 'pouch' | 'belt';
 export interface Character {
   group: THREE.Group;
   legL: THREE.Group; legR: THREE.Group; armL: THREE.Group; armR: THREE.Group;
+  kneeL: THREE.Group; kneeR: THREE.Group; elbowL: THREE.Group; elbowR: THREE.Group;
   hand: THREE.Object3D; handL: THREE.Object3D; head: THREE.Group; torso: THREE.Mesh;
   hat: THREE.MeshStandardMaterial; band: THREE.MeshStandardMaterial;
 }
@@ -161,21 +162,29 @@ export function makeCharacter(c: {
 }): Character {
   const group = new THREE.Group();
   const cap = (r: number, l: number, color: number) => mesh(sharedGeometry(`capsule:${r}:${l}:6:12`, () => new THREE.CapsuleGeometry(r, l, 6, 12)), std(color));
-  const limb = (r: number, l: number, color: number, x: number, y: number) => {
-    const g = new THREE.Group();
-    g.position.set(x, y, 0);
-    const m = cap(r, l, color);
-    m.position.y = -(l / 2 + r * 0.6);
-    g.add(m);
-    group.add(g);
-    return g;
+  const jointedLimb = (r: number, color: number, x: number, y: number, upperLength: number, lowerLength: number) => {
+    const upper = new THREE.Group();
+    upper.position.set(x, y, 0);
+    const upperPart = cap(r, upperLength, color);
+    upperPart.position.y = -(upperLength / 2 + r * 0.6);
+    upper.add(upperPart);
+    const joint = new THREE.Group();
+    joint.position.y = -(upperLength + r * 1.2);
+    const lowerPart = cap(r * 0.88, lowerLength, color);
+    lowerPart.position.y = -(lowerLength / 2 + r * 0.5);
+    joint.add(lowerPart);
+    upper.add(joint);
+    group.add(upper);
+    return { upper, joint };
   };
-  const legL = limb(0.115, 0.36, c.pants, -0.15, 0.72);
-  const legR = limb(0.115, 0.36, c.pants, 0.15, 0.72);
-  for (const leg of [legL, legR]) {
-    const boot = ball(0.14, PALETTE.wood.boot, 0, -0.6, 0.05);
+  const leftLeg = jointedLimb(0.115, c.pants, -0.15, 0.72, 0.18, 0.18);
+  const rightLeg = jointedLimb(0.115, c.pants, 0.15, 0.72, 0.18, 0.18);
+  const legL = leftLeg.upper, legR = rightLeg.upper;
+  const kneeL = leftLeg.joint, kneeR = rightLeg.joint;
+  for (const knee of [kneeL, kneeR]) {
+    const boot = ball(0.14, PALETTE.wood.boot, 0, -0.32, 0.05);
     boot.scale.set(1, 0.75, 1.45);
-    leg.add(boot);
+    knee.add(boot);
   }
   const torso = cap(0.27, 0.3, c.shirt);
   torso.position.y = 1.02;
@@ -205,16 +214,18 @@ export function makeCharacter(c: {
     group.add(box(0.34, 0.44, 0.22, PALETTE.wood.dark, 0, 1.08, -0.26), roll);
   }
 
-  const armL = limb(0.085, 0.36, c.shirt, -0.37, 1.27);
-  const armR = limb(0.085, 0.36, c.shirt, 0.37, 1.27);
-  armL.add(ball(0.095, c.skin, 0, -0.52, 0));
-  armR.add(ball(0.095, c.skin, 0, -0.52, 0));
+  const leftArm = jointedLimb(0.085, c.shirt, -0.37, 1.27, 0.16, 0.16);
+  const rightArm = jointedLimb(0.085, c.shirt, 0.37, 1.27, 0.16, 0.16);
+  const armL = leftArm.upper, armR = rightArm.upper;
+  const elbowL = leftArm.joint, elbowR = rightArm.joint;
+  elbowL.add(ball(0.095, c.skin, 0, -0.29, 0));
+  elbowR.add(ball(0.095, c.skin, 0, -0.29, 0));
   const handL = new THREE.Object3D();
-  handL.position.set(0, -0.54, 0);
-  armL.add(handL);
+  handL.position.set(0, -0.29, 0);
+  elbowL.add(handL);
   const hand = new THREE.Object3D();
-  hand.position.set(0, -0.54, 0);
-  armR.add(hand);
+  hand.position.set(0, -0.29, 0);
+  elbowR.add(hand);
 
   const head = new THREE.Group();
   head.position.set(0, 1.6, 0);
@@ -265,7 +276,7 @@ export function makeCharacter(c: {
     head.add(brim, crown, mesh(new THREE.CylinderGeometry(0.295, 0.3, 0.07, 22, 1, true), band, 0, 0.255, 0));
   }
   shadows(group, true, false);
-  return { group, legL, legR, armL, armR, hand, handL, head, torso, hat, band };
+  return { group, legL, legR, armL, armR, kneeL, kneeR, elbowL, elbowR, hand, handL, head, torso, hat, band };
 }
 
 export function makeKnife(): THREE.Group {

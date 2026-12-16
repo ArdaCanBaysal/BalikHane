@@ -22,6 +22,9 @@ function disposeTree(o: THREE.Object3D) {
   });
   materials.forEach((material) => material.dispose());
 }
+function poseAngle(node: THREE.Object3D, axis: 'x' | 'y' | 'z', target: number, dt: number) {
+  node.rotation[axis] += (target - node.rotation[axis]) * (1 - Math.exp(-12 * dt));
+}
 function routeLen(r: Route) { let l = 0; for (let i = 0; i < r.length - 1; i++) l += Math.hypot(r[i + 1][0] - r[i][0], r[i + 1][1] - r[i][1]); return l; }
 const PORTER_ROUTE_LEN = routeLen(PORTER_ROUTE);
 /** Güzergâh üzerinde d mesafesindeki nokta ve yön. */
@@ -66,7 +69,7 @@ export class Village {
   private npcKey = '';
   private fishers: { npc: Npc; x: number; z: number; ang: number }[] = [];
   private cleaners: { npc: Npc }[] = [];
-  private porters: { npc: Npc; ph: number }[] = [];
+  private porters: { npc: Npc; ph: number; walk: number }[] = [];
   private sellers: { npc: Npc }[] = [];
   private workers: { npc: Npc }[] = [];
   private npcBoats: { obj: THREE.Group; ph: number; r: number }[] = [];
@@ -211,7 +214,7 @@ export class Village {
         const npc = add('porter', 0, 0, 0);
         if (g.npc.porter.cart) { npc.extra = makeWheelbarrow(); npc.c.group.add(npc.extra); }
         else { const crate = shadows(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, 0.4), new THREE.MeshStandardMaterial({ color: 0xb98a55 }))); crate.position.set(0, 1.05, 0.38); npc.extra = crate; npc.c.group.add(crate); }
-        this.porters.push({ npc, ph: i / shownP });
+        this.porters.push({ npc, ph: i / shownP, walk: 0 });
       }
       const ps = SLOTS.pazar;
       for (let i = 0; i < shownS; i++) this.sellers.push({ npc: add('seller', ps.x + 1.2, ps.z + (i - (shownS - 1) / 2) * 4.2, -Math.PI / 2) });
@@ -246,50 +249,67 @@ export class Village {
       const cyc = (t * 0.45 * this.fisherSpeed + f.npc.ph) % 3.2;
       const cast = cyc < 0.4 ? Math.sin((cyc / 0.4) * Math.PI) : 0;
       const tug = cyc > 2.4 ? Math.sin((cyc - 2.4) * 10) * 0.28 : 0;
-      f.npc.c.armR.rotation.x = -1.05 - cast * 0.85 + tug + Math.sin(t * 2 * this.fisherSpeed + f.npc.ph) * 0.04;
-      f.npc.c.armL.rotation.x = -0.82 - cast * 0.35 + tug * 0.5;
-      f.npc.c.torso.rotation.x = cast * -0.14 + (cyc > 2.4 ? -0.08 : 0.03);
-      f.npc.c.head.rotation.x = tug * 0.25 + Math.sin(t * 1.6 + f.npc.ph) * 0.04;
+      poseAngle(f.npc.c.armR, 'x', -1.05 - cast * 0.85 + tug + Math.sin(t * 2 * this.fisherSpeed + f.npc.ph) * 0.04, dt);
+      poseAngle(f.npc.c.armL, 'x', -0.82 - cast * 0.35 + tug * 0.5, dt);
+      poseAngle(f.npc.c.elbowR, 'x', 0.48 + cast * 0.22, dt);
+      poseAngle(f.npc.c.elbowL, 'x', 0.4 + cast * 0.12, dt);
+      poseAngle(f.npc.c.torso, 'x', cast * -0.14 + (cyc > 2.4 ? -0.08 : 0.03) + Math.sin(t * 1.6 + f.npc.ph) * 0.012, dt);
+      poseAngle(f.npc.c.head, 'x', tug * 0.25 + Math.sin(t * 1.6 + f.npc.ph) * 0.04, dt);
     }
     for (const c of this.cleaners) {
       const rate = Math.min(18, 4 + this.cps * 2.2);
       const sw = Math.sin(t * rate + c.npc.ph);
-      c.npc.c.armR.rotation.x = -1.05 + sw * 0.48;
-      c.npc.c.armR.rotation.z = -0.12 + Math.cos(t * rate + c.npc.ph) * 0.14;
-      c.npc.c.armL.rotation.x = -0.85 + Math.sin(t * rate * 0.5 + c.npc.ph) * 0.08;
-      c.npc.c.torso.rotation.x = 0.12 + sw * 0.04;
-      c.npc.c.head.rotation.x = 0.18 + Math.abs(sw) * 0.05;
+      poseAngle(c.npc.c.armR, 'x', -1.05 + sw * 0.48, dt);
+      poseAngle(c.npc.c.armR, 'z', -0.12 + Math.cos(t * rate + c.npc.ph) * 0.14, dt);
+      poseAngle(c.npc.c.armL, 'x', -0.85 + Math.sin(t * rate * 0.5 + c.npc.ph) * 0.08, dt);
+      poseAngle(c.npc.c.elbowR, 'x', 0.55 + Math.max(0, sw) * 0.12, dt);
+      poseAngle(c.npc.c.elbowL, 'x', 0.4, dt);
+      poseAngle(c.npc.c.torso, 'x', 0.12 + sw * 0.04 + Math.sin(t * 1.6 + c.npc.ph) * 0.012, dt);
+      poseAngle(c.npc.c.head, 'x', 0.18 + Math.abs(sw) * 0.05, dt);
     }
     for (const s of this.sellers) {
       const sw = Math.sin(t * 3.5 * this.sellerSpeed + s.npc.ph) * 0.32;
-      s.npc.c.armR.rotation.x = -0.95 + sw;
-      s.npc.c.armL.rotation.x = -0.8 - sw;
-      s.npc.c.head.rotation.y = Math.sin(t * 1.4 * this.sellerSpeed + s.npc.ph) * 0.18;
+      poseAngle(s.npc.c.armR, 'x', -0.95 + sw, dt);
+      poseAngle(s.npc.c.armL, 'x', -0.8 - sw, dt);
+      poseAngle(s.npc.c.elbowR, 'x', 0.52, dt);
+      poseAngle(s.npc.c.elbowL, 'x', 0.42, dt);
+      poseAngle(s.npc.c.torso, 'x', Math.sin(t * 1.6 + s.npc.ph) * 0.014, dt);
+      poseAngle(s.npc.c.head, 'y', Math.sin(t * 1.4 * this.sellerSpeed + s.npc.ph) * 0.18, dt);
     }
     for (const w of this.workers) {
       const sw = Math.sin(t * 3.2 * this.workerSpeed + w.npc.ph);
-      w.npc.c.armR.rotation.x = -1.3 + sw * 0.9;
-      w.npc.c.armL.rotation.x = -1.2 + sw * 0.85;
-      w.npc.c.torso.rotation.x = sw * 0.14 + 0.12;
-      w.npc.c.legL.rotation.x = -0.12;
-      w.npc.c.legR.rotation.x = 0.12;
+      poseAngle(w.npc.c.armR, 'x', -1.3 + sw * 0.9, dt);
+      poseAngle(w.npc.c.armL, 'x', -1.2 + sw * 0.85, dt);
+      poseAngle(w.npc.c.elbowR, 'x', 0.62 + Math.max(0, sw) * 0.15, dt);
+      poseAngle(w.npc.c.elbowL, 'x', 0.56 + Math.max(0, -sw) * 0.15, dt);
+      poseAngle(w.npc.c.torso, 'x', sw * 0.14 + 0.12 + Math.sin(t * 1.6 + w.npc.ph) * 0.012, dt);
+      poseAngle(w.npc.c.legL, 'x', -0.12, dt);
+      poseAngle(w.npc.c.legR, 'x', 0.12, dt);
+      poseAngle(w.npc.c.kneeL, 'x', 0.18 + Math.max(0, sw) * 0.12, dt);
+      poseAngle(w.npc.c.kneeR, 'x', 0.18 + Math.max(0, -sw) * 0.12, dt);
     }
     const busy = flow[1] > 0.2 || flow[3] > 0.2;
     for (const p of this.porters) {
+      p.walk += ((busy ? 1 : 0) - p.walk) * (1 - Math.exp(-8 * dt));
       if (busy) p.ph = (p.ph + (dt * 2.6 * this.porterSpeed) / PORTER_ROUTE_LEN) % 1;
       const a = routeAt(PORTER_ROUTE, p.ph * PORTER_ROUTE_LEN, this.routePoint);
       const g = p.npc.c.group;
       const stride = t * 8 * Math.min(2.2, Math.max(1, this.porterSpeed)) + p.npc.ph;
-      const bob = busy ? Math.abs(Math.sin(stride)) * 0.05 : 0;
+      const bob = Math.abs(Math.sin(stride)) * 0.05 * p.walk;
       g.position.set(a.x + Math.sin(p.npc.ph) * 0.5, bob, a.z + Math.cos(p.npc.ph) * 0.3);
       let d = a.ang - g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
       g.rotation.y += d * Math.min(1, dt * 8);
-      const sw = busy ? Math.sin(stride) * 0.65 : 0;
-      p.npc.c.legL.rotation.x = sw; p.npc.c.legR.rotation.x = -sw;
-      p.npc.c.torso.rotation.x = busy ? 0.1 : Math.sin(t * 1.8 + p.npc.ph) * 0.02;
-      p.npc.c.armL.rotation.x = -0.92 + (busy ? Math.sin(stride) * 0.08 : 0);
-      p.npc.c.armR.rotation.x = -0.92 - (busy ? Math.sin(stride) * 0.08 : 0);
-      if (p.npc.extra) p.npc.extra.position.y = (p.npc.extra instanceof THREE.Mesh ? 1.05 : 0) + (busy ? Math.sin(stride * 2) * 0.02 : 0);
+      const sw = Math.sin(stride) * 0.65 * p.walk;
+      poseAngle(p.npc.c.legL, 'x', sw, dt);
+      poseAngle(p.npc.c.legR, 'x', -sw, dt);
+      poseAngle(p.npc.c.kneeL, 'x', Math.max(0, -sw) * 0.65, dt);
+      poseAngle(p.npc.c.kneeR, 'x', Math.max(0, sw) * 0.65, dt);
+      poseAngle(p.npc.c.torso, 'x', 0.1 * p.walk + Math.sin(t * 1.8 + p.npc.ph) * 0.02, dt);
+      poseAngle(p.npc.c.armL, 'x', -0.92 + Math.sin(stride) * 0.08 * p.walk, dt);
+      poseAngle(p.npc.c.armR, 'x', -0.92 - Math.sin(stride) * 0.08 * p.walk, dt);
+      poseAngle(p.npc.c.elbowL, 'x', 0.42 + p.walk * 0.08, dt);
+      poseAngle(p.npc.c.elbowR, 'x', 0.42 + p.walk * 0.08, dt);
+      if (p.npc.extra) p.npc.extra.position.y = (p.npc.extra instanceof THREE.Mesh ? 1.05 : 0) + Math.sin(stride * 2) * 0.02 * p.walk;
     }
     for (const c of this.carts) {
       c.ph = (c.ph + (dt * 5 * this.railSpeed) / (c.len * 2)) % 1;
