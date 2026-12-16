@@ -10,3 +10,5 @@
 - [ ] T30 | Son doğrulama raporu | S | Analyst | kabul: analiz/son-rapor.md, hedefin 0-3 maddelerini ayrı ayrı ele alıp "build/denge ile doğrulandı", "yalnız kod okunarak kontrol edildi" ve "doğrulanmadı" (tarayıcıda görünüm, oynanış hissi, gerçek FPS dahil) diye ayırır; dist boyutunu ve denge botunun bitişte ulaştığı olta seviyesini başlangıçla karşılaştırır
 
 ek-kontrol: ray, tekne, performans => npm run denge
+
+- [ ] T31 | Çim, ağaç, çalı ve kayayı dar yamayla yeniden yap | S | Artist | kabul: Yeni görünüm grass.ts ve flora modülünde yapılır; scenery.ts baştan yazılmaz ve buildScenery, makeSky, Node3, Scenery, Obstacle dışa aktarımları korunur; yerleşim yolları kapanmaz; npm run build ve npm run denge geçer
