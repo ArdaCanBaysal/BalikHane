@@ -1,33 +1,16 @@
-# BACKLOG
+- [ ] T1 | Oynanabilirlik denetimi ve hata listesi | M | Analyst | kabul: analiz/bitis.md içinde yeni oyun, av, soy/soyma, sat, köy, ray, tekne, göç ve kayıt/yükleme akışları koddan izlenmiş; her bulguda dosya, fonksiyon, önem derecesi ve önerilen düzeltme var; DECISIONS.md'deki her "Olsun" maddesi var/eksik/yarım olarak işaretli
+- [ ] T2 | Ana döngü ve kayıt hatalarını düzelt | L | Coder | kabul: T1'deki kritik bulgular giderilmiş; yeni oyunda tut → soy ya da soyma → sat → köyü geliştir akışı kilitlenmeden tamamlanıyor; eski ya da bozuk kayıt beyaz ekrana yol açmıyor; npm run build hatasız
+- [ ] T3 | Mini oyunları ve av hissini tamamla | M | Coder | kabul: her mini oyun kazanma, kaybetme ve iptal sonunda normal kontrole dönüyor; vuruş, gerilim ve sonuç için görsel ve sesli geri bildirim var; patron avı bitirilebiliyor
+- [ ] T4 | Olta sekmesi, yem ve çift para birimini tamamla | M | Coder | kabul: olta yükseltme ve yem satın alma/seçme arayüzden yapılıyor; yem kullanımda azalıyor ve bitince oyun kilitlenmiyor; iki para biriminin de kazanım ve harcama yeri arayüzde görünüyor
+- [ ] T5 | Slot geliştirmeleri, NPC sınıfları ve rayı tamamla | L | Coder | kabul: köy ve ray slotları kurulup yükseltilebiliyor; NPC'ler sınıf olarak yükseliyor; her yükseltmenin etkisi hem ekonomide hem 3D dünyada görülüyor; yetersiz kaynakta neden gösteriliyor
+- [ ] T6 | Kontratlar, gün-gece/hava ve çevrimdışı kazancı tamamla | M | Coder | kabul: kontrat alınıp teslim edilerek ödül alınıyor; gün-gece ve hava hem görünür hem oyunda etkili; çevrimdışı kazanç her durumda en fazla %10 ve dönüşte özetleniyor
+- [ ] T7 | Denge ve ilerleme temposu | M | Coder | kabul: balance.ts'de ilk satış, ilk işçi, ilk ray ve ilk tekne maliyetleri kademeli; hiçbir aşamada gelir sıfıra kilitlenmiyor; tools/denge-botu.ts bu dönüm noktalarını raporluyor ve hatasız çalışıyor
+- [ ] T8 | Arazi ve yapılara Gemini dokularını uygula | M | Artist | kabul: src/assets/scene içindeki çim, taş, ahşap ve çatı dokuları uygun yüzeylerde doğru ölçekle kullanılıyor; low-poly stil korunuyor; dokular dist/index.html içine gömülüyor; doku yüklenemezse düz renge düşüyor
+- [ ] T9 | Işık, su, gökyüzü ve hava görselleri | M | Artist | kabul: sis, gölge ve renk paleti günün saatine göre yumuşak geçiyor; denizde dalga ve kıyı köpüğü, yağmurda parçacık efekti var; gece yollar ve binalar okunabilir aydınlıkta
+- [ ] T10 | Karakter, NPC, balık ve bina modellerini iyileştir | L | Artist | kabul: NPC sınıfları uzaktan ayırt ediliyor; yürüme, avlanma, soyma ve taşıma animasyonları var; bina seviyeleri görsel olarak farklı; 1. ve 3. kişi kamerada belirgin kırpılma yok
+- [ ] T11 | Arayüz ve ilk oyun rehberi | M | Coder | kabul: başlangıçta atlanabilir adım adım rehber ve sıradaki hedef göstergesi var; kontroller oyun içinden açılabiliyor; paneller 1280x720 ve 1920x1080'de taşmıyor; ses kapatılabiliyor
+- [ ] T12 | Performans ve kaynak temizliği | M | Coder | kabul: tekrar eden dünya nesneleri instancing ya da ortak geometri/materyal kullanıyor; kaldırılan mesh'ler dispose ediliyor; kare döngüsünde gereksiz nesne üretimi yok; düşük/yüksek grafik kalitesi ayarı var
+- [ ] T13 | Son bütünlük kontrolü ve test rehberi | S | Analyst | kabul: T1 bulguları ve T2-T12 ölçütleri koddan tek tek doğrulanmış; TEST.md içinde çalıştırma adımları, 15 maddelik elle test listesi ve bilinen eksikler var; çalıştırılarak doğrulanmamış maddeler açıkça belirtilmiş
 
-Hedef: kalanı tamamla. Liste DECISIONS.md, README ve kod haritasından çıkarıldı; bir özellik zaten varsa görev "doğrula ve eksiğini kapat" olarak uygulanır. Önceki turların durumu için REPORT.md ve git geçmişine bakılmalı.
-
-Not: T2-T4 derleme çalıştırılmadan bitti, bu yüzden T16 öne alındı. T5 değişiklik üretmeden başarısız sayıldı; hedefin gerçekten sağlanıp sağlanmadığı T17'de kanıtlanır.
-
-Not: T16 `balance.ts` içinde yinelenen `DAY_LENGTH`/`OFFLINE` tanımı hatasıyla başarısız oldu; T17, T6, T7 ve T9 da derleme çalıştırılmadan bitti. Kalan görevlerden önce derleme T18 ile kapatılır.
-
-- [ ] T1 | Kalan iş denetimi: DECISIONS maddeleri ve REPORT.md açıkları | S | Analyst | kabul: analiz/kalan.md her "Olsun" maddesini var/kısmi/yok olarak dosya:satır kanıtıyla listeler ve eksikleri T2-T15 ile eşler
-- [ ] T2 | Kayıt/yükleme ve eski kayıt uyumu sağlamlaştırma | M | Coder | kabul: eksik alanlı ve bozuk kayıtla oyun çökmeden açılır, göç sonrası kaydet-yükle durumu korur, npm run build geçer
-- [ ] T3 | Çevrimdışı kazanç üst sınırı %10 | S | Coder | kabul: tüm çevrimdışı gelir yolları (bonuslar dahil) çevrimiçi kazancın en fazla %10'unu verir, saat geri alma kazanç üretmez
-- [ ] T4 | Slot tabanlı geliştirmeler: köy ve ray hattı tamamlama | M | Coder | kabul: her köy ve ray yuvasında al/yükselt/tavan durumu çalışır, 3D görünüm duruma uyar, yükleme sonrası korunur
-- [ ] T5 | NPC sınıf yükseltmeleri tamamlama | M | Coder | kabul: balıkçı, soyucu ve hamal sınıfları panelden yükselir, etkisi tick hızına yansır ve maliyeti balance.ts'ten gelir
-- [ ] T16 | T2-T4 değişikliklerinin derleme doğrulaması | S | Coder | kabul: npm run build hatasız geçer, T2-T4'ten gelen tip ve derleme hataları düzeltilmiştir
-- [ ] T17 | NPC sınıf yükseltmeleri kanıtlı doğrulama (T5 takibi) | S | Coder | kabul: analiz/npc-siniflari.md balıkçı, soyucu ve hamal için panel, balance.ts maliyeti ve tick etkisini dosya:satır ile gösterir; bulunan eksik kapatılır, npm run build geçer
-- [ ] T6 | Tut, soy/soyma, sat akışında uç durumlar | M | Coder | kabul: elle ve NPC ile iki yol da çalışır, dolu kapasite ve işçi değişiminde balık kaybolmaz ya da çoğalmaz
-- [ ] T7 | Olta sekmesi ve tüketilebilir yem | M | Coder | kabul: panelde olta sekmesinden olta ve yem seçilir, yem atışta azalır, bittiğinde oyun kilitlenmez
-- [ ] T9 | Kontratlar ve çift para birimi | M | Coder | kabul: kontrat alınır, ilerler, teslim edilir ve ödülü bir kez verilir; iki para biriminin kazanım ve harcama yeri UI'da görünür
-- [ ] T18 | Derlemeyi onar (T16 takibi; T2-T9 değişiklikleri) | S | Coder | kabul: balance.ts'te DAY_LENGTH ve OFFLINE tek kez tanımlıdır, OFFLINE T3'teki %6 taban ve %10 tavanı korur, T6/T7/T9 kaynaklı tip hataları dahil npm run build hatasız geçer
-- [ ] T8 | Mini oyun çeşitliliği ve patron doğrulaması | M | Coder | kabul: dört çekme oyunu ve patron klavye/fare ile kazanılıp kaybedilebilir, çıkışta girdi ve kamera kilidi takılı kalmaz, yem/olta etkileri ve patron inci ödülü bozulmaz, npm run build geçer
-- [ ] T10 | Gün-gece ve hava durumunun tamamlanması | M | Coder | kabul: gün-gece ve en az iki hava hali hem görselde hem oyun durumunda işler, geçişlerde konsol hatası yoktur, npm run build geçer
-- [ ] T12 | 3D performans ve kaynak sızıntısı | M | Coder | kabul: bina/NPC/balık/ray/makine (T4'te eklenen ayıklayıcı dahil) yeniden kurulumlarında geometri, materyal ve doku dispose edilir; tekrarlı kur-kaldır ile renderer.info sayaçları sürekli artmaz, npm run build geçer
-- [ ] T11 | Low-poly grafik kalitesi: mevcut Gemini assetlerini bağlama | M | Artist | kabul: src/assets/scene dokuları uygun yüzeylerde kullanılır, doku yüklenemezse kod üretimi görünüm kalır, dist/index.html tek dosya açılır
-- [ ] T13 | Arayüz cilası ve kontrol tutarlılığı | S | Coder | kabul: README'deki tüm tuşlar çalışır, paneller (yeni yem ve kontrat bölümleri dahil) 1280x720'de taşmaz, boş ve yetersiz para durumları açıklama gösterir, analiz/kalan.md'deki shore4 seçilememe açığı kapanır
-- [ ] T14 | Uçtan uca denge kontrolü | M | Analyst | kabul: npm run denge hatasız biter; olta 50 süresi, darboğazlar ve yem/kontrat ekonomisinin etkisi analiz/denge-son.md'de önceki analiz/T14.md ile karşılaştırılır
-- [ ] T15 | Yayın hazırlığı: build, oyna.html, README | S | Coder | kabul: npm run build geçer, dist/index.html çift tıkla açılır, oyna.html ve README güncel davranışla (yem, kontrat, %10 çevrimdışı tavan) uyuşur
-
-ek-kontrol: denge, ekonomi, maliyet => npm run denge
-ek-kontrol: build, derleme, grafik, arayüz, yayın, mini oyun, hava, performans => npm run build
-
-## Kullanıcı onayı gerekli
-- Eski dosyaları sil (`src/minigames/`, `src/art/`, `GEMINI-PROMPTLARI.md`) — README "silinebilir" diyor ama silme geri dönüşü olan bir kapsam kararıdır, kullanıcı onayıyla yapılmalı
-- Model/ses için harici asset dosyalarına geçiş — README "model ve ses dosyası yok, hepsi kodla" diyor; sahne dokularının ötesine geçmek mimari yönü değiştirir
+ek-kontrol: hata, kayıt, mini, arayüz, doku, model, performans => npm run build
+ek-kontrol: denge, ekonomi, maliyet, çevrimdışı => npm run denge
