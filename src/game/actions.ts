@@ -1,6 +1,6 @@
 // Oyuncu komutları. Hepsi durumu yerinde değiştirir; ses ve bildirim için hooks kullanılır
 // (tarayıcı dışında, örn. denge botunda, hooks boş kalır).
-import { ACHIEVEMENTS, BAITS, BOAT, COST, HATS, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
+import { ACHIEVEMENTS, BAITS, BOAT, COST, HATS, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
 import { REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import {
   baitDef, basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, hireCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
@@ -14,6 +14,7 @@ export const hooks = {
   sfx: (_name: string) => {},
   sell: (_info: { coins: number; count: number; rare: boolean; boss: boolean }) => {},
   changed: () => {},
+  persist: () => {},
 };
 const done = (sound = 'buy') => { hooks.sfx(sound); hooks.changed(); return true; };
 const coinsOnly = (g: Game, cost: number) => { if (g.coins < cost) return false; g.coins -= cost; return true; };
@@ -235,7 +236,9 @@ export const act = {
     addRep(g, o.rep);
     g.orders = g.orders.filter((x) => x.id !== id);
     hooks.toast(`📜 Sipariş teslim edildi: +${fmt(o.reward)} sikke, +${o.rep} itibar`);
-    return done('fanfare');
+    const result = done('fanfare');
+    hooks.persist();
+    return result;
   },
   acceptContract(g: Game, id: number) {
     if (g.contract) return false;
@@ -264,7 +267,9 @@ export const act = {
     g.contract = null;
     ensureContractOffers(g);
     hooks.toast(`📋 Kontrat teslim edildi: +${fmt(c.rewardCoins)} 🪙, +${c.rewardPearls} 🦪, +${c.rewardRep} itibar`);
-    return done('fanfare');
+    const result = done('fanfare');
+    hooks.persist();
+    return result;
   },
 
   // ---------- olta ve bıçak ----------
@@ -494,6 +499,7 @@ export const act = {
     const pool = TRAITS.filter((t) => t.id !== meta.trait);
     meta.trait = pool[Math.floor(Math.random() * pool.length)].id;
     const ng = freshGame(meta, g.settings);
+    ng.rep = VILLAGE_REP[1];
     ensureContractOffers(ng);
     hooks.toast(`🌅 Yeni kıyıya göçtün: +${gain} deniz incisi`);
     hooks.sfx('fanfare');

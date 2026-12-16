@@ -376,6 +376,7 @@ export function save() {
   try { localStorage.setItem(KEY, JSON.stringify(G)); dirty = false; } catch { /* yoksay */ }
 }
 hooks.changed = bump;
+hooks.persist = save;
 
 // ---------- çevrimdışı ----------
 export interface OfflineReport extends TickReport { seconds: number }
