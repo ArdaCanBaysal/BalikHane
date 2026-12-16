@@ -16,6 +16,20 @@ export function stockAdd(s: Stock, key: string, n: number) {
 }
 
 export interface Order { id: number; level: number; cleaned: boolean; count: number; left: number; reward: number; rep: number }
+export type ContractKind = 'catch' | 'clean' | 'sell' | 'catch_big';
+export interface Contract {
+  id: number;
+  title: string;
+  desc: string;
+  kind: ContractKind;
+  minLevel: number;
+  target: number;
+  progress: number;
+  claimed: boolean;
+  rewardCoins: number;
+  rewardPearls: number;
+  rewardRep: number;
+}
 
 export interface Meta {
   pearls: number; talents: Record<string, number>; migrations: number; trait: string | null;
@@ -51,6 +65,7 @@ export interface Game {
   day: { t: number; n: number; fotd: number };
   orders: Order[]; orderT: number; orderId: number;
   mUsed: number;
+  contract: Contract | null; contractOffers: Contract[]; contractId: number;
   /** tick biriktiricileri (kesirli üretim) */
   acc: { fish: number[]; port: number; rail: number[]; mrail: number; sell: number; wood: number; stone: number; iron: number; surge: number };
   /** çalışan soyucuların/makinelerin elindeki iş */
@@ -94,6 +109,7 @@ export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sf
     boss: [false, false, false, false, false],
     day: { t: 60, n: 1, fotd: 1 },
     orders: [], orderT: 60, orderId: 1, mUsed: 0,
+    contract: null, contractOffers: [], contractId: 1,
     acc: { fish: [0, 0, 0, 0, 0], port: 0, rail: [0, 0, 0, 0, 0], mrail: 0, sell: 0, wood: 0, stone: 0, iron: 0, surge: 0 },
     cl: [], flow: [0, 0, 0, 0],
     stats: { caught: 0, escaped: 0, cleaned: 0, sold: 0, playTime: 0 },

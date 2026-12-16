@@ -1,9 +1,9 @@
 // Tarayıcı tarafı: kayıt/yükleme, React bağlantısı, çevrimdışı kazanç.
 import { useSyncExternalStore } from 'react';
 import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, HATS, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
-import { act, hooks } from './actions';
+import { act, ensureContractOffers, hooks } from './actions';
 import { offlineEff, offlineLimit } from './logic';
-import { BUILD_IDS, freshGame, freshMeta, mk, type Game, type Order, type Stock } from './state';
+import { BUILD_IDS, freshGame, freshMeta, mk, type Contract, type ContractKind, type Game, type Order, type Stock } from './state';
 import { emptyReport, tick, type TickReport } from './tick';
 
 const KEY = 'balikhane-kayit-v2';
@@ -55,6 +55,30 @@ function sanitizeStock(s: unknown): Stock {
     }
   }
   return out;
+}
+
+const CONTRACT_KINDS = new Set<ContractKind>(['catch', 'clean', 'sell', 'catch_big']);
+function sanitizeContract(raw: unknown): Contract | null {
+  if (!isRecord(raw)) return null;
+  if (typeof raw.id !== 'number' || !Number.isFinite(raw.id)) return null;
+  if (typeof raw.kind !== 'string' || !CONTRACT_KINDS.has(raw.kind as ContractKind)) return null;
+  if (typeof raw.title !== 'string' || typeof raw.desc !== 'string') return null;
+  const target = typeof raw.target === 'number' && Number.isFinite(raw.target) ? Math.floor(raw.target) : 0;
+  if (target < 1) return null;
+  const progress = intRange(raw.progress, 0, target, 0);
+  return {
+    id: Math.floor(raw.id),
+    title: raw.title,
+    desc: raw.desc,
+    kind: raw.kind as ContractKind,
+    minLevel: intRange(raw.minLevel, 0, MAX_LEVEL, 0),
+    target,
+    progress,
+    claimed: Boolean(raw.claimed),
+    rewardCoins: nonNeg(raw.rewardCoins, 0),
+    rewardPearls: Math.floor(nonNeg(raw.rewardPearls, 0)),
+    rewardRep: Math.floor(nonNeg(raw.rewardRep, 0)),
+  };
 }
 
 function fixNumArr(arr: unknown, len: number, fallback = 0): number[] {
@@ -190,6 +214,19 @@ function sanitizeGame(g: Game): Game {
   g.orderId = Math.max(1, Math.floor(nonNeg(g.orderId, 1)));
   g.mUsed = nonNeg(g.mUsed, 0);
 
+  const activeContract = sanitizeContract(g.contract);
+  g.contract = activeContract && !activeContract.claimed ? activeContract : null;
+  const offers: Contract[] = [];
+  if (Array.isArray(g.contractOffers)) {
+    for (const raw of g.contractOffers as unknown[]) {
+      const c = sanitizeContract(raw);
+      if (c && !c.claimed) offers.push(c);
+    }
+  }
+  g.contractOffers = offers;
+  g.contractId = Math.max(1, Math.floor(nonNeg(g.contractId, 1)));
+  ensureContractOffers(g);
+
   g.acc.fish = fixNumArr(g.acc.fish, 5, 0);
   g.acc.rail = fixNumArr(g.acc.rail, 5, 0);
   g.acc.port = nonNeg(g.acc.port, 0);
@@ -318,7 +355,9 @@ function load(): Game {
       if (raw) { const g = parseSave(raw); if (g) return g; }
     }
   } catch { /* depo yok */ }
-  return freshGame();
+  const g = freshGame();
+  ensureContractOffers(g);
+  return g;
 }
 
 let G: Game = load();
@@ -372,7 +411,7 @@ export function doMigrate() {
   if (ng) { G = ng; save(); bump(); }
   return !!ng;
 }
-export function resetAll() { G = freshGame(); save(); bump(); }
+export function resetAll() { G = freshGame(); ensureContractOffers(G); save(); bump(); }
 export function exportSave(): string {
   save();
   return btoa(unescape(encodeURIComponent(JSON.stringify(G))));

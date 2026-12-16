@@ -7,7 +7,7 @@ import {
   kovaCap, lineCost, luckCap, marketCap, marketPay, matPrice, npcCap, npcCount, pay, pearlsForMigrate, pw, queueCap, rawValue, regionUnlocked,
   rodCap, rodCost, shoreCap, villageLevel, workerSlots, fmt,
 } from './logic';
-import { freshGame, mk, pk, stockAdd, stockCount, type Game, type Stock } from './state';
+import { freshGame, mk, pk, stockAdd, stockCount, type Contract, type ContractKind, type Game, type Stock } from './state';
 
 export const hooks = {
   toast: (_text: string) => {},
@@ -29,6 +29,71 @@ function addRep(g: Game, n: number) {
   g.rep += n;
   const after = villageLevel(g);
   if (after > before) { hooks.toast(`🏘️ Köy seviyesi ${after}! Yeni binalar açıldı.`); hooks.sfx('fanfare'); }
+}
+
+function makeContract(g: Game, kind: ContractKind): Contract {
+  const id = g.contractId++;
+  const lvl = g.rod.lvl;
+  const reg = regionOfLevel(lvl);
+  const price = basePrice(lvl);
+  const rep = 5 + reg * 3;
+  if (kind === 'clean') {
+    const target = 4 + Math.floor(Math.random() * 5);
+    return {
+      id, kind, minLevel: 0, target, progress: 0, claimed: false,
+      title: 'Tezgâh İşi', desc: `${target} balık soy`,
+      rewardCoins: Math.round(price * target * 2.5), rewardPearls: 1, rewardRep: rep,
+    };
+  }
+  if (kind === 'sell') {
+    const target = 6 + Math.floor(Math.random() * 7);
+    return {
+      id, kind, minLevel: 0, target, progress: 0, claimed: false,
+      title: 'Pazar Sevkiyatı', desc: `${target} balık sat`,
+      rewardCoins: Math.round(price * target * 1.6), rewardPearls: 1, rewardRep: rep,
+    };
+  }
+  if (kind === 'catch_big') {
+    const target = 2 + Math.floor(Math.random() * 2);
+    return {
+      id, kind, minLevel: 0, target, progress: 0, claimed: false,
+      title: 'Büyük Av', desc: `${target} adet İri, Dev veya Altın balık tut`,
+      rewardCoins: Math.round(price * target * 4), rewardPearls: 2, rewardRep: rep + 3,
+    };
+  }
+  const minLevel = lvl >= 4 && Math.random() < 0.5 ? Math.max(1, lvl - 2) : 0;
+  const target = 5 + Math.floor(Math.random() * 6);
+  return {
+    id, kind: 'catch', minLevel, target, progress: 0, claimed: false,
+    title: minLevel > 0 ? 'Seçkin Av' : 'Balık Avı',
+    desc: minLevel > 0 ? `Sv ${minLevel}+ ${target} balık tut` : `${target} balık tut`,
+    rewardCoins: Math.round(price * target * (minLevel > 0 ? 2.2 : 1.8)),
+    rewardPearls: minLevel > 0 ? 2 : 1,
+    rewardRep: rep,
+  };
+}
+
+export function ensureContractOffers(g: Game) {
+  const pool: ContractKind[] = g.benches > 0 ? ['catch', 'sell', 'clean', 'catch_big'] : ['catch', 'sell', 'catch_big'];
+  while (g.contractOffers.length < 3) {
+    const used = new Set(g.contractOffers.map((c) => c.kind));
+    const choices = pool.filter((k) => !used.has(k));
+    const kind = (choices.length ? choices : pool)[Math.floor(Math.random() * (choices.length || pool.length))];
+    g.contractOffers.push(makeContract(g, kind));
+  }
+}
+
+function progressContract(g: Game, kind: ContractKind, amount: number, level = 0, size = 0) {
+  const c = g.contract;
+  if (!c || c.claimed || c.progress >= c.target || amount <= 0) return;
+  if (c.kind !== kind) return;
+  if (kind === 'catch' && c.minLevel > 0 && level < c.minLevel) return;
+  if (kind === 'catch_big' && size < 1) return;
+  const prev = c.progress;
+  c.progress = Math.min(c.target, c.progress + amount);
+  if (prev < c.target && c.progress >= c.target) {
+    hooks.toast(`📋 Kontrat tamamlandı: ${c.title}! Pano'dan teslim et.`);
+  }
 }
 
 export type StockName = 'kova' | 'hold' | 'queue' | 'cleanOut' | 'market' | 'shore0' | 'shore1' | 'shore2' | 'shore3' | 'shore4';
@@ -72,6 +137,8 @@ export const act = {
       hooks.toast(`👑 Bölge patronu yakalandı: ${def.name}!`);
     }
     if (Object.keys(g.meta.log).length >= 50) award(g, 'elli');
+    progressContract(g, 'catch', 1, c.level, c.z);
+    progressContract(g, 'catch_big', 1, c.level, c.z);
     hooks.changed();
     return true;
   },
@@ -104,6 +171,7 @@ export const act = {
     stockAdd(src === 'kova' ? g.kova : g.cleanOut, mk(p.level, p.z, tidy ? 't' : 's', p.a), 1);
     g.stats.cleaned++;
     if (hard && p.z === 2) award(g, 'devSoy');
+    progressContract(g, 'clean', 1, p.level, p.z);
     hooks.changed();
     return true;
   },
@@ -128,6 +196,7 @@ export const act = {
     if (n === 0) return false;
     const paid = marketPay(g, total);
     g.coins += paid; g.earned += paid; g.stats.sold += n;
+    progressContract(g, 'sell', n);
     if (paid < total * 0.99) hooks.toast('Pazar doydu: bir kısmı yarı fiyata gitti. Pazarı büyüt.');
     hooks.sell({ coins: paid, count: n, rare, boss });
     return done(boss ? 'bosssell' : rare ? 'raresell' : 'coin');
@@ -166,6 +235,35 @@ export const act = {
     addRep(g, o.rep);
     g.orders = g.orders.filter((x) => x.id !== id);
     hooks.toast(`📜 Sipariş teslim edildi: +${fmt(o.reward)} sikke, +${o.rep} itibar`);
+    return done('fanfare');
+  },
+  acceptContract(g: Game, id: number) {
+    if (g.contract) return false;
+    const idx = g.contractOffers.findIndex((c) => c.id === id);
+    if (idx < 0) return false;
+    const [picked] = g.contractOffers.splice(idx, 1);
+    g.contract = { ...picked, progress: 0, claimed: false };
+    ensureContractOffers(g);
+    hooks.toast(`📋 Kontrat alındı: ${picked.desc}`);
+    return done('pop');
+  },
+  cancelContract(g: Game) {
+    if (!g.contract) return false;
+    g.contract = null;
+    ensureContractOffers(g);
+    return done('pop');
+  },
+  claimContract(g: Game) {
+    const c = g.contract;
+    if (!c || c.claimed || c.progress < c.target) return false;
+    c.claimed = true;
+    g.coins += c.rewardCoins;
+    g.earned += c.rewardCoins;
+    g.meta.pearls += c.rewardPearls;
+    addRep(g, c.rewardRep);
+    g.contract = null;
+    ensureContractOffers(g);
+    hooks.toast(`📋 Kontrat teslim edildi: +${fmt(c.rewardCoins)} 🪙, +${c.rewardPearls} 🦪, +${c.rewardRep} itibar`);
     return done('fanfare');
   },
 
@@ -396,6 +494,7 @@ export const act = {
     const pool = TRAITS.filter((t) => t.id !== meta.trait);
     meta.trait = pool[Math.floor(Math.random() * pool.length)].id;
     const ng = freshGame(meta, g.settings);
+    ensureContractOffers(ng);
     hooks.toast(`🌅 Yeni kıyıya göçtün: +${gain} deniz incisi`);
     hooks.sfx('fanfare');
     return ng;

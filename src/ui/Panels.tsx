@@ -312,12 +312,40 @@ function Tekne({ g }: { g: Game }) {
 
 function Pano({ g }: { g: Game }) {
   const f = fishByLevel(g.day.fotd);
+  const c = g.contract;
   const have = (o: Game['orders'][number]) => [g.kova, g.market, g.cleanOut].reduce((sum, s) => sum + Object.keys(s).filter((k) => { const p = pk(k); return p.level === o.level && (o.cleaned ? p.k !== 'r' : p.k === 'r'); }).reduce((x, k) => x + s[k], 0), 0);
   return (
     <>
-      <h2>Günün balığı · {g.day.n}. gün</h2>
+      <h2>Para Birimleri</h2>
+      <div className="assign">
+        <span><b>🪙 Sikke: {fmt(g.coins)}</b><small className="block">Kazanım: balık satışı, sipariş, kontrat · Harcama: olta, bıçak, yem, bina, köylüler</small></span>
+        <span><b>🦪 Deniz İncisi: {fmt(g.meta.pearls)}</b><small className="block">Kazanım: kontratlar, göç · Harcama: Göç sekmesinde kalıcı yetenekler</small></span>
+      </div>
+      <h2 style={{ marginTop: 14 }}>Kontratlar</h2>
+      {c ? (
+        <div className="upgrade">
+          <span className="big">📋</span>
+          <div>
+            <b>{c.title}</b> <small>Aktif · {c.progress}/{c.target}</small>
+            <small className="block">{c.desc} · Ödül: {fmt(c.rewardCoins)} 🪙 + {c.rewardPearls} 🦪 + {c.rewardRep} itibar</small>
+            <div className="meter"><i style={{ width: `${Math.min(100, (c.progress / c.target) * 100)}%`, background: c.progress >= c.target ? 'var(--good)' : 'var(--accent)' }} /></div>
+          </div>
+          <div className="row">
+            <button className="btn" disabled={c.claimed || c.progress < c.target} onClick={A.claimContract}>Teslim et</button>
+            <button className="btn ghost small" onClick={A.cancelContract}>İptal</button>
+          </div>
+        </div>
+      ) : (
+        <p className="muted">Bir kontrat seç; hedeflenen av, soyma veya satış ilerledikçe dolar ve iki para birimi kazandırır.</p>
+      )}
+      {g.contractOffers.map((o) => (
+        <Row key={o.id} icon="📋" name={o.title} sub={`Hedef: ${o.target}`}
+          desc={`${o.desc} · Ödül: ${fmt(o.rewardCoins)} 🪙 + ${o.rewardPearls} 🦪 + ${o.rewardRep} itibar`}
+          btn="Kabul et" disabled={!!c} onClick={() => A.acceptContract(o.id)} />
+      ))}
+      <h2 style={{ marginTop: 14 }}>Günün balığı · {g.day.n}. gün</h2>
       <div className="upgrade"><FishIcon level={f.level} z={0} w={64} /><div><b>{f.name}</b> <small>sv {f.level}</small><small className="block">Bugün ×{fotdMult(g)} eder. Her oyun günü (20 dk) değişir.</small></div></div>
-      <h2 style={{ marginTop: 14 }}>Siparişler</h2>
+      <h2 style={{ marginTop: 14 }}>Lonca Siparişleri</h2>
       {g.build.lonca === 0 && <p className="muted">Sipariş panosu Lonca kurulunca açılır (köy seviyesi 4).</p>}
       {g.build.lonca > 0 && g.orders.length === 0 && <p className="muted">Şu an sipariş yok; birkaç dakikada yenisi gelir.</p>}
       {g.orders.map((o) => {
@@ -372,7 +400,7 @@ function Goc({ g }: { g: Game }) {
   return (
     <>
       <h2>Göç · deniz incisi {m.pearls} · {m.migrations}. göç</h2>
-      <p className="muted">Köy seviyesi {MIGRATE_VLVL}'de yeni kıyıya göçebilirsin. Sikke, olta, bıçak, NPC'ler, tezgâhlar ve binalar sıfırlanır; ansiklopedi, müze, başarımlar, şapkalar ve yetenekler kalır. Her göç rastgele bir kıyı özelliği getirir.</p>
+      <p className="muted">Deniz incisi Pano'daki kontratlardan ve göçten kazanılır; aşağıdaki kalıcı yeteneklere harcanır. Köy seviyesi {MIGRATE_VLVL}'de yeni kıyıya göçebilirsin.</p>
       {trait && <p className="muted">Bu kıyı: <b>{trait.name}</b>: {trait.desc}</p>}
       <div className="row">
         {vl < MIGRATE_VLVL ? <span className="note">Köy seviyesi {vl} / {MIGRATE_VLVL}</span>

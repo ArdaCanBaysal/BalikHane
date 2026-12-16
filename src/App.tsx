@@ -48,7 +48,13 @@ export function App() {
       <canvas ref={overlay} className="view overlay" />
 
       <div className="hud top">
-        <span className="chip coin">🪙 {fmt(g.coins)}</span>
+        <span className="chip coin" title="Sikke: Balık satışı, sipariş ve kontratlardan kazanılır; olta, bıçak, yem, bina ve köylülere harcanır">🪙 {fmt(g.coins)}</span>
+        <span className="chip pearl" title="Deniz İncisi: Kontratlar ve göçten kazanılır; Göç sekmesinde kalıcı yeteneklere harcanır">🦪 {fmt(g.meta.pearls)}</span>
+        {g.contract && (
+          <span className={'chip' + (g.contract.progress >= g.contract.target ? ' ready' : '')} title={`${g.contract.title}: ${g.contract.desc}`}>
+            📋 {g.contract.progress}/{g.contract.target}
+          </span>
+        )}
         <span className={'chip' + (count >= cap ? ' warn' : '')}>🪣 {count}/{cap}</span>
         {g.boat.hull > 0 && <span className={'chip' + (holdUsed(g) >= holdCap(g) ? ' warn' : '')}>⛵ {holdUsed(g)}/{holdCap(g)}</span>}
         <span className="chip">🎣 {g.rod.lvl}</span>
