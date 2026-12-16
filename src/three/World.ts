@@ -123,6 +123,7 @@ export class World {
   private outline: [number, number][] = [];
   private speedup = 1;
   private perf = [0, 0];
+  private gameState = getG();
 
   constructor(private canvas: HTMLCanvasElement, private overlay: HTMLCanvasElement) {
     const g = getG();
@@ -235,6 +236,23 @@ export class World {
     this.renderer.dispose();
   }
 
+  private resetForGame(g: ReturnType<typeof getG>) {
+    this.gameState = g;
+    this.phase = 'idle'; this.mg = null; this.bite = null; this.boatMode = false;
+    this.bobber.visible = false; this.line.visible = false;
+    this.clearTrophy();
+    if (this.benchFish) { this.benchHolder.remove(this.benchFish); disposeFish(this.benchFish); this.benchFish = null; }
+    this.benchKey = ''; this.bench = -1; this.cur = null; this.work = 0; this.combo = 0;
+    this.pos.set(SPOT.spawn.x, 0, SPOT.spawn.z); this.vel.set(0, 0);
+    this.camPos.copy(this.pos); this.yaw = Math.PI; this.smoothYaw = Math.PI;
+    this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatSpeed = 0;
+    this.fuel = boatRange(g) * 3;
+    this.keys.clear(); this.held = false; this.tap = false; this.dir = 0;
+    this.stormOn = false; this.storm = 0; this.stormT = 200; this.slice.active = false;
+    this.unlock(); this.locked = false;
+    setUi({ mode: 'walk', panel: null, pick: null, prompt: '', prompt2: '', combo: 0, fuel: 1, storm: false, locked: false });
+  }
+
   // ====================================================================== girdi
   private bind() {
     const on = (target: Window | Document | HTMLElement, type: string, fn: (e: any) => void, opts?: AddEventListenerOptions) => {
@@ -318,7 +336,7 @@ export class World {
 
   private action() {
     const ui = getUi();
-    if (ui.panel) return;
+    if (ui.panel || ui.mode === 'cleaning') return;
     this.tap = true;
     switch (this.phase) {
       case 'idle': this.zoneE?.run(); break;
@@ -458,6 +476,7 @@ export class World {
     if (b.off < 0 && !b.boss && b.z < 2) { this.mg = null; this.land(false); return; }
     const lamp = 1 - (g.boat.lamp / 5) * 0.7;
     this.mg = makeMinigame(b.def.behavior, { diff: Math.max(0, b.off), z: b.z, reel: g.rod.reel + rodDef(g).reelBonus, line: g.rod.line, easy: g.meta.trait === 'sakin' ? 1.15 : 1, storm: this.storm * lamp, boss: b.boss });
+    this.tap = false;
     this.phase = 'reeling';
   }
   private escapeFish(msg: string, sound: 'miss' | 'fail', floatTxt: string) {
@@ -766,8 +785,13 @@ export class World {
       this.boatYaw -= inp.x * dt * 0.9 * clamp(Math.abs(this.boatSpeed) / 3, 0.25, 1);
       const nx = this.boatPos.x + Math.sin(this.boatYaw) * this.boatSpeed * dt, nz = this.boatPos.z + Math.cos(this.boatYaw) * this.boatSpeed * dt;
       if (groundH(nx, nz) > -1.5 || pierAt(nx, nz, 1.6) || Math.hypot(nx - LAKE.x, nz - LAKE.z) < LAKE.r + 3) this.boatSpeed *= -0.3;
-      else { this.fuel = Math.max(0, this.fuel - Math.abs(this.boatSpeed) * dt); this.boatPos.x = nx; this.boatPos.z = nz; }
-      if (this.fuel <= 0 && this.fuel !== -1) { toast('Yakıt bitti: kürekle yavaşça dönüyorsun.'); this.fuel = -1; }
+      else {
+        if (this.fuel > 0) {
+          this.fuel = Math.max(0, this.fuel - Math.abs(this.boatSpeed) * dt);
+          if (this.fuel === 0) toast('Yakıt bitti: kürekle yavaşça dönüyorsun.');
+        }
+        this.boatPos.x = nx; this.boatPos.z = nz;
+      }
       // fırtına: uzak bantlarda ara sıra
       if (this.region >= 3) {
         this.stormT -= dt;
@@ -1209,6 +1233,7 @@ export class World {
     const p0 = performance.now();
     if (Math.abs(this.canvas.clientWidth * this.renderer.getPixelRatio() - this.overlay.width) > 1) this.resize();
     const g = getG();
+    if (g !== this.gameState) this.resetForGame(g);
 
     tick(g, dt, undefined, getUi().mode === 'cleaning');
     this.syncT -= dt; this.bumpT -= dt;

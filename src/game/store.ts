@@ -17,7 +17,7 @@ const intRange = (v: unknown, lo: number, hi: number, def: number) =>
 
 function fill<T>(base: T, saved: unknown): T {
   if (saved === undefined) return base;
-  if (base === null) return (typeof saved === 'string' || saved === null ? saved : null) as T;
+  if (base === null) return (typeof saved === 'string' || saved === null || isRecord(saved) ? saved : null) as T;
   if (typeof base === 'number') return (typeof saved === 'number' && Number.isFinite(saved) ? saved : base) as T;
   if (typeof base === 'boolean') return (typeof saved === 'boolean' ? saved : base) as T;
   if (typeof base === 'string') return (typeof saved === 'string' ? saved : base) as T;
@@ -26,7 +26,7 @@ function fill<T>(base: T, saved: unknown): T {
     if (!isRecord(saved)) return base;
     const keys = Object.keys(base);
     if (keys.length === 0) return { ...saved } as T;
-    const out = { ...base } as Record<string, unknown>;
+    const out = { ...base, ...saved } as Record<string, unknown>;
     for (const k of keys) out[k] = fill(base[k], saved[k]);
     return out as T;
   }
