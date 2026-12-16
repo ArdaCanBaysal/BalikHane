@@ -20,6 +20,10 @@ hooks.sell = ({ coins, count, rare, boss }) => {
   pushFx(`${prefix}+${fmt(coins)} 🪙`, tier, `${count} balık satıldı`);
 };
 
+function asError(error: unknown): Error {
+  return error instanceof Error ? error : new Error(String(error));
+}
+
 export function App() {
   const g = useGame();
   const ui = useUi();
@@ -29,14 +33,35 @@ export function App() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [guideStep, setGuideStep] = useState(0);
   const [controlsOpen, setControlsOpen] = useState(false);
+  const [startupError, setStartupError] = useState<Error | null>(null);
   const lastVolume = useRef(g.settings.master || 0.8);
 
   useEffect(() => {
-    const w = new World(canvas.current!, overlay.current!);
-    world.current = w;
-    (window as unknown as { balikhane: World }).balikhane = w;
-    return () => w.dispose();
+    const canvasElement = canvas.current;
+    const overlayElement = overlay.current;
+    if (!canvasElement || !overlayElement) {
+      setStartupError(new Error('Oyun tuvali bulunamadı.'));
+      return;
+    }
+
+    const handleContextLost = () => setStartupError(new Error('WebGL bağlamı kayboldu.'));
+    canvasElement.addEventListener('webglcontextlost', handleContextLost);
+    let w: World | null = null;
+    try {
+      w = new World(canvasElement, overlayElement, (error) => setStartupError(asError(error)));
+      world.current = w;
+      (window as unknown as { balikhane: World }).balikhane = w;
+    } catch (error) {
+      setStartupError(asError(error));
+    }
+    return () => {
+      canvasElement.removeEventListener('webglcontextlost', handleContextLost);
+      w?.dispose();
+      world.current = null;
+    };
   }, []);
+
+  if (startupError) return <ErrorScreen error={startupError} />;
 
   const count = stockCount(g.kova), cap = kovaCap(g);
   const f = g.day.t / DAY_LENGTH;
@@ -244,5 +269,19 @@ export function App() {
         })}
       </div>
     </div>
+  );
+}
+
+export function ErrorScreen({ error }: { error: unknown }) {
+  const message = error instanceof Error ? error.message : String(error);
+  return (
+    <main className="startup-error" role="alert">
+      <section className="startup-error-panel">
+        <h1>Balıkhane açılamadı</h1>
+        <p>Oyun başlatılırken bir sorun oluştu. WebGL 2 desteğini ve tarayıcının donanım hızlandırma ayarını kontrol edin.</p>
+        <h2>Hata ayrıntısı</h2>
+        <pre>{message || 'Belirtilmemiş hata'}</pre>
+      </section>
+    </main>
   );
 }

@@ -156,7 +156,7 @@ export class World {
   private perf = [0, 0];
   private gameState = getG();
 
-  constructor(private canvas: HTMLCanvasElement, private overlay: HTMLCanvasElement) {
+  constructor(private canvas: HTMLCanvasElement, private overlay: HTMLCanvasElement, private onError: (error: unknown) => void) {
     const g = getG();
     const gfx = g.settings.gfx;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -1337,33 +1337,38 @@ export class World {
   }
 
   private loop = (now: number) => {
-    const dt = Math.min(0.05, (now - this.last) / 1000) * this.speedup;
-    this.last = now;
-    this.t += dt;
-    const p0 = performance.now();
-    if (Math.abs(this.canvas.clientWidth * this.renderer.getPixelRatio() - this.overlay.width) > 1) this.resize();
-    const g = getG();
-    if (g !== this.gameState) this.resetForGame(g);
+    try {
+      const dt = Math.min(0.05, (now - this.last) / 1000) * this.speedup;
+      this.last = now;
+      this.t += dt;
+      const p0 = performance.now();
+      if (Math.abs(this.canvas.clientWidth * this.renderer.getPixelRatio() - this.overlay.width) > 1) this.resize();
+      const g = getG();
+      if (g !== this.gameState) this.resetForGame(g);
 
-    tick(g, dt, undefined, getUi().mode === 'cleaning');
-    this.syncT -= dt; this.bumpT -= dt;
-    if (this.syncT <= 0) { this.syncT = 0.4; this.village.sync(g); }
-    if (this.bumpT <= 0) { this.bumpT = 0.33; bump(); }
+      tick(g, dt, undefined, getUi().mode === 'cleaning');
+      this.syncT -= dt; this.bumpT -= dt;
+      if (this.syncT <= 0) { this.syncT = 0.4; this.village.sync(g); }
+      if (this.bumpT <= 0) { this.bumpT = 0.33; bump(); }
 
-    this.updateBoat(dt);
-    this.updatePlayer(dt);
-    this.updateFishing(dt);
-    if (getUi().mode === 'cleaning') this.updateCleaning(dt);
-    this.village.update(dt, this.t, g.flow);
-    this.updateCamera(dt);
-    this.updateEnv(dt);
-    this.tap = false; this.dir = 0;
+      this.updateBoat(dt);
+      this.updatePlayer(dt);
+      this.updateFishing(dt);
+      if (getUi().mode === 'cleaning') this.updateCleaning(dt);
+      this.village.update(dt, this.t, g.flow);
+      this.updateCamera(dt);
+      this.updateEnv(dt);
+      this.tap = false; this.dir = 0;
 
-    const p1 = performance.now();
-    this.composer.render();
-    this.drawOverlay(dt);
-    this.perf = [p1 - p0, performance.now() - p1];
-    this.raf = requestAnimationFrame(this.loop);
+      const p1 = performance.now();
+      this.composer.render();
+      this.drawOverlay(dt);
+      this.perf = [p1 - p0, performance.now() - p1];
+      this.raf = requestAnimationFrame(this.loop);
+    } catch (error) {
+      this.raf = 0;
+      this.onError(error);
+    }
   };
 
   /** Test ve hata ayıklama için. */
