@@ -1166,7 +1166,7 @@ export class World {
     fog.near = lerp(60, 82, D) - dawn * 6 - sunset * 8 - fg * 36;
     fog.far = lerp(220, 340, D) - dawn * 28 - sunset * 48 - fg * 110;
     const u = sc.waterU;
-    u.uTime.value = this.t; u.uStorm.value = st;
+    u.uTime.value = this.t; u.uStorm.value = st; u.uDay.value = D; u.uRain.value = rn;
     u.skyCol.value.copy(hor).lerp(zen, 0.35); u.sunCol.value.copy(skySunCol); u.fogCol.value.copy(hor); u.sunDir.value.copy(lightDir);
     u.fogNear.value = lerp(80, 110, D) - dawn * 7 - sunset * 10 - fg * 45;
     u.fogFar.value = lerp(280, 430, D) - dawn * 35 - sunset * 55 - fg * 140;
@@ -1178,6 +1178,7 @@ export class World {
       .lerp(PAL.deepDawn, dawn * 0.5)
       .lerp(PAL.deepSunset, sunset * 0.65)
       .lerp(PAL.stormWater, st * 0.55);
+    sc.waterFloorMat.color.copy(u.deep.value).multiplyScalar(0.85);
     (sc.stars.material as THREE.PointsMaterial).opacity = (1 - D) * 0.9 * (1 - overcast);
     sc.stars.rotation.y += dt * 0.003;
     sc.sky.position.copy(this.camera.position); sc.stars.position.copy(this.camera.position);

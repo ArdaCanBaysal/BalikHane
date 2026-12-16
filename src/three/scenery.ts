@@ -5,6 +5,7 @@ import { ball, box, cyl, gradientColors, lampPost, lantern, leafMat, makeCrate, 
 import { PALETTE, ROUGHNESS, std, vertexStd } from './palette';
 import { getTexture } from './textures';
 import { blocked, makeGrass } from './grass';
+import { makeHeightMap, makeWater } from './water';
 
 export interface Obstacle { x: number; z: number; r: number }
 export interface Node3 { x: number; z: number; obj: THREE.Object3D; hits: number; shake: number }
@@ -49,90 +50,6 @@ function makeStars() {
   const p = new THREE.Points(g, m);
   p.frustumCulled = false;
   return p;
-}
-
-// ---------- su ----------
-function makeWater(hmap: THREE.DataTexture) {
-  const uniforms = {
-    uTime: { value: 0 }, uStorm: { value: 0 }, hmap: { value: hmap },
-    shallow: { value: new THREE.Color(PALETTE.water.shallow) }, deep: { value: new THREE.Color(PALETTE.water.deep) },
-    skyCol: { value: new THREE.Color(PALETTE.sky.waterReflection) }, sunCol: { value: new THREE.Color(PALETTE.sky.sun) },
-    fogCol: { value: new THREE.Color(PALETTE.sky.horizon) }, sunDir: { value: new THREE.Vector3(0.5, 0.6, 0.3).normalize() },
-    fogNear: { value: 90 }, fogFar: { value: 420 },
-  };
-  const waves = `
-    uniform float uStorm;
-    float waveH(vec2 p, float t){
-      float a = 1.0 + uStorm * 2.2;
-      return (sin(p.x*0.21 + t*1.1)*0.09 + sin(p.y*0.17 + t*0.8)*0.09 + sin((p.x+p.y)*0.43 + t*1.7)*0.035) * a;
-    }`;
-  const material = new THREE.ShaderMaterial({
-    uniforms, transparent: true,
-    vertexShader: `uniform float uTime; varying vec3 vW; ${waves}
-      void main(){ vec4 w = modelMatrix * vec4(position,1.0); w.y += waveH(w.xz, uTime); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `
-      uniform float uTime, fogNear, fogFar; uniform sampler2D hmap; uniform vec3 shallow, deep, skyCol, sunCol, fogCol, sunDir; varying vec3 vW; ${waves}
-      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
-      float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
-        return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
-      float surf(vec2 p){ return waveH(p,uTime) + (noise(p*1.7 + uTime*0.6) + noise(p*3.9 - uTime*0.9)*0.5)*0.035; }
-      void main(){
-        vec2 p = vW.xz; float e = 0.25;
-        float h0 = surf(p), hx = surf(p+vec2(e,0.0)), hz = surf(p+vec2(0.0,e));
-        vec3 smoothN = normalize(vec3(-(hx-h0)/e, 1.0, -(hz-h0)/e));
-        vec3 flatN = normalize(cross(dFdy(vW), dFdx(vW)));
-        if (flatN.y < 0.0) flatN = -flatN;
-        vec3 n = normalize(mix(flatN, smoothN, 0.14));
-        vec3 V = normalize(cameraPosition - vW);
-        vec2 uv = p / ${(HMAP * 2).toFixed(1)} + 0.5;
-        float ground = (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? -3.0 : texture2D(hmap, uv).r * 4.0 - 3.0;
-        float depth = max(0.0, vW.y - ground);
-        vec3 col = mix(shallow, deep, smoothstep(0.12, 2.0, depth));
-        float fres = pow(1.0 - max(dot(n, V), 0.0), 3.2);
-        col = mix(col, skyCol, fres * 0.72);
-        vec3 H = normalize(sunDir + V);
-        float glint = pow(max(dot(n, H), 0.0), 180.0) * 2.4 + pow(max(dot(n, H), 0.0), 24.0) * 0.25;
-        col += sunCol * glint;
-        float edge = depth + sin(uTime*1.3 + p.x*0.35 + p.y*0.25)*0.06;
-        float foam = smoothstep(0.42, 0.04, edge) * (0.58 + 0.42*noise(p*2.6 + uTime*0.55));
-        foam += smoothstep(0.11, 0.0, abs(edge - 0.68)) * 0.35 * noise(p*3.1 - uTime*0.45);
-        foam += uStorm * smoothstep(0.68, 0.94, noise(p*0.65 + uTime*0.35)) * 0.35;
-        vec3 foamCol = mix(vec3(0.96), skyCol * 0.6 + vec3(0.4), 0.35);
-        col = mix(col, foamCol, clamp(foam, 0.0, 1.0) * 0.88);
-        float alpha = mix(0.44, 0.96, smoothstep(0.0, 1.4, depth)) + foam*0.42 + fres*0.28;
-        float fog = smoothstep(fogNear, fogFar, distance(cameraPosition, vW));
-        col = mix(col, fogCol, fog);
-        gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
-      }`,
-  });
-  const geo = new THREE.PlaneGeometry(2, 2, 240, 240);
-  const pos = geo.attributes.position as THREE.BufferAttribute;
-  const warp = (u: number) => u * (95 + 805 * Math.pow(Math.abs(u), 3));
-  for (let i = 0; i < pos.count; i++) {
-    pos.setX(i, warp(pos.getX(i)));
-    pos.setY(i, warp(pos.getY(i)));
-  }
-  geo.rotateX(-Math.PI / 2);
-  geo.computeBoundingBox();
-  geo.computeBoundingSphere();
-  const water = new THREE.Mesh(geo, material);
-  water.position.y = WATER_Y;
-  water.renderOrder = 2;
-  water.frustumCulled = false;
-  return { water, uniforms };
-}
-
-function makeHeightMap() {
-  const N = 256, data = new Uint8Array(N * N * 4);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = ((i + 0.5) / N - 0.5) * HMAP * 2, z = ((j + 0.5) / N - 0.5) * HMAP * 2;
-    const v = Math.round(((groundH(x, z) + 3) / 4) * 255);
-    data.set([v, v, v, 255], (j * N + i) * 4);
-  }
-  const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
-  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter;
-  t.needsUpdate = true;
-  return t;
 }
 
 // ---------- zemin ----------
@@ -202,6 +119,7 @@ export interface Scenery {
   sky: THREE.Mesh; skyU: ReturnType<typeof makeSky>['uniforms'];
   stars: THREE.Points;
   waterU: ReturnType<typeof makeWater>['uniforms'];
+  waterFloorMat: THREE.MeshBasicMaterial;
   clouds: THREE.Group[]; cloudMat: THREE.MeshStandardMaterial;
   birds: { g: THREE.Group; wl: THREE.Mesh; wr: THREE.Mesh; r: number; h: number; sp: number; ph: number }[];
   shadowFish: { m: THREE.Mesh; cx: number; cz: number; r: number; sp: number; ph: number }[];
@@ -221,9 +139,8 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   const stars = makeStars();
   scene.add(sky, stars);
   const hmap = makeHeightMap();
-  const { water, uniforms: waterU } = makeWater(hmap);
-  scene.add(water, makeTerrain());
-  scene.add(mesh(new THREE.CircleGeometry(1000, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: PALETTE.water.floor }), 0, -2.65, 0));
+  const { water, floor, floorMat: waterFloorMat, uniforms: waterU } = makeWater(hmap);
+  scene.add(water, floor, makeTerrain());
 
   // --- iskeleler ve kıyı kasaları ---
   const crates: Scenery['crates'] = [];
@@ -404,5 +321,5 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     shadowFish.push({ m, cx: p.x + p.dx * (p.len + 2 + rnd() * 5) + (rnd() - 0.5) * 6, cz: p.z + p.dz * (p.len + 2 + rnd() * 5) + (rnd() - 0.5) * 6, r: 1.5 + rnd() * 3, sp: (0.25 + rnd() * 0.4) * (i % 2 ? 1 : -1), ph: rnd() * 6 });
   }
 
-  return { sky, skyU, stars, waterU, clouds, cloudMat, birds, shadowFish, obstacles, trees, stones, crates, lights };
+  return { sky, skyU, stars, waterU, waterFloorMat, clouds, cloudMat, birds, shadowFish, obstacles, trees, stones, crates, lights };
 }
