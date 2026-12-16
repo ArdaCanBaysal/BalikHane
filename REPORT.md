@@ -1,32 +1,32 @@
 # Otopilot raporu — balik-oyunu
 
-- Süre: 22 dk · yineleme: 10/10
-- Biten: 10 · başarısız: 0 · kalan: 8
-- Claude token (giriş/çıkış): planlama 15720/2260 · kontrol noktaları 59673/6530
-- Ajan token (giriş/çıkış): 938216/217395
+- Süre: 21 dk · yineleme: 10/10
+- Biten: 8 · başarısız: 2 · kalan: 8
+- Claude token (giriş/çıkış): planlama 15143/1983 · kontrol noktaları 53913/5941
+- Ajan token (giriş/çıkış): 1189110/196267
 
 ## Görevler
-- T1 [done] Işık, gölge, ton eşleme ve gün-gece renk geçişleri (Coder/M)
-- T2 [done] Low-poly su: dalga, fresnel, kıyı köpüğü, güneş parıltısı (Coder/M)
-- T3 [done] Gökyüzü, bulutlar, sis ve hava efektleri (Coder/M)
-- T4 [done] Gemini ile arazi, ahşap, taş, çatı dokuları üret (Artist/M)
-- T5 [done] Üretilen dokuları arazi, iskele ve binalara uygula (Coder/M)
-- T16 [done] T1-T5 build doğrulaması ve hata düzeltme (Coder/S)
-- T6 [done] Yakalama ve satış geri bildirimi: sıçrama, parçacık, sayı, ses (Coder/M)
-- T8 [done] Mini oyunların okunabilirliği ve adaleti (Coder/M)
-- T7 [done] Kontrol ve kamera hissi (Coder/M)
-- T14 [done] İlk 30 dakika ve ilerleme temposu dengesi (Analyst/M)
-- T17 [pending] T1-T14 birikmiş build doğrulaması ve regresyon düzeltme (Coder/S)
-- T18 [pending] T14 denge sonuçlarının ölçülerek doğrulanması (Analyst/S)
-- T13 [pending] Arayüz okunabilirliği ve etkileşim ipuçları (Coder/M)
-- T9 [pending] Karakter, NPC ve olta animasyonları (Coder/M)
-- T10 [pending] Çevre canlılığı: rüzgâr, martılar, sıçrayan balıklar, baca dumanı, gece fenerleri (Coder/M)
-- T15 [pending] Performans ve grafik kalite ayarı (Coder/M)
-- T11 [pending] Ortam sesleri ve uyarlanır müzik (Coder/S)
-- T12 [pending] Gemini ile arayüz ikon seti ve entegrasyonu (Artist/M)
+- T1 [done] Kalan iş denetimi: DECISIONS maddeleri ve REPORT.md açıkları (Analyst/S)
+- T2 [done] Kayıt/yükleme ve eski kayıt uyumu sağlamlaştırma (Coder/M)
+- T3 [done] Çevrimdışı kazanç üst sınırı %10 (Coder/S)
+- T4 [done] Slot tabanlı geliştirmeler: köy ve ray hattı tamamlama (Coder/M)
+- T5 [failed] NPC sınıf yükseltmeleri tamamlama (Coder/M) — değişiklik üretilmedi (hedef zaten sağlanıyor olabilir)
+- T16 [failed] T2-T4 değişikliklerinin derleme doğrulaması (Coder/S) — build:  --noEmit && vite build  src/data/balance.ts(37,14): error TS2451: Cannot redeclare block-scoped variable 'DAY_LENGTH'. src/data/balance.ts(38,14): error TS2451: Cannot redeclare block-scoped v
+- T17 [done] NPC sınıf yükseltmeleri kanıtlı doğrulama (T5 takibi) (Coder/S)
+- T6 [done] Tut, soy/soyma, sat akışında uç durumlar (Coder/M)
+- T7 [done] Olta sekmesi ve tüketilebilir yem (Coder/M)
+- T9 [done] Kontratlar ve çift para birimi (Coder/M)
+- T18 [pending] Derlemeyi onar (T16 takibi; T2-T9 değişiklikleri) (Coder/S)
+- T8 [pending] Mini oyun çeşitliliği ve patron doğrulaması (Coder/M)
+- T10 [pending] Gün-gece ve hava durumunun tamamlanması (Coder/M)
+- T12 [pending] 3D performans ve kaynak sızıntısı (Coder/M)
+- T11 [pending] Low-poly grafik kalitesi: mevcut Gemini assetlerini bağlama (Artist/M)
+- T13 [pending] Arayüz cilası ve kontrol tutarlılığı (Coder/S)
+- T14 [pending] Uçtan uca denge kontrolü (Analyst/M)
+- T15 [pending] Yayın hazırlığı: build, oyna.html, README (Coder/S)
 
 ## Kullanıcı onayı gerekli
-- Eski `src/minigames/`, `src/art/`, `GEMINI-PROMPTLARI.md` silinsin mi — README silinebilir diyor, ancak silme grafik/oynanış hedefinin dışında
-- Gemini ile 3D balık/karakter modellerinin dış model dosyalarıyla değiştirilmesi — prosedürel üretim mimarisini ve tek dosya boyutunu değiştiren büyük bir kapsam kararı
+- Eski dosyaları sil (`src/minigames/`, `src/art/`, `GEMINI-PROMPTLARI.md`) — README "silinebilir" diyor ama silme geri dönüşü olan bir kapsam kararıdır, kullanıcı onayıyla yapılmalı
+- Model/ses için harici asset dosyalarına geçiş — README "model ve ses dosyası yok, hepsi kodla" diyor; sahne dokularının ötesine geçmek mimari yönü değiştirir
 
 İnceleme: `git log otopilot` · birleştirme sana ait (otopilot hiçbir şeyi push etmez, main'e dokunmaz).
