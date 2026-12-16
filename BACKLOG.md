@@ -27,3 +27,7 @@
 
 ek-kontrol: grafik, model, doku, ışık, sahne, su, gökyüzü, arazi, derleme, scenery => npm run build
 ek-kontrol: onar, onarım, ayır, performans, bütünlük => npm run denge
+
+- [ ] T27 | Kırık derlemeyi build çalıştırarak onar | S | Coder | kabul: npm run build ve npm run denge gerçekten çalıştırılmış ve geçmiş, çıktıları raporda var; scenery.ts ve textures.ts tam ve geçerli; yeni görsel özellik eklenmemiş
+- [ ] T28 | scenery.ts'i su, gökyüzü ve arazi modüllerine böl | S | Coder | kabul: Derleme onarıldıktan sonra water.ts, sky.ts, terrain.ts ayrılmış; mevcut export'lar ve oynanış aynı; npm run build ve npm run denge çalıştırılıp geçmiş
+- [ ] T29 | Çamurlu zemin, kararan çatılar ve kömürleşen ahşapları düzelt | S | Artist | kabul: Bölmeden sonra doku ile renk çift çarpımı giderilmiş; çimen, kum, çatı ve ahşap kendi renginde görünüyor; npm run build ve npm run denge çalıştırılıp geçmiş
