@@ -16,6 +16,7 @@ import {
 import { getTexture, getTextureIfAvailable } from './textures';
 
 export { glowMats, isSharedMaterial, std, type MatOpts };
+export { KNIFE_NAMES, ROD_NAMES } from './gearNames';
 
 const geometryCache = new Map<string, THREE.BufferGeometry>();
 const sharedGeometries = new WeakSet<THREE.BufferGeometry>();
@@ -303,8 +304,6 @@ export function makeWorkTool(kind: 'axe' | 'pick'): THREE.Group {
 }
 
 const ROD_TIERS = PALETTE.accent.rodTiers; // söğüt, bambu, fiberglas, karbon, titanyum
-export const ROD_NAMES = ['Söğüt Dalı', 'Bambu Olta', 'Fiberglas Olta', 'Karbon Olta', 'Titanyum Olta'];
-export const KNIFE_NAMES = ['Çakı', 'Fileto Bıçağı', 'Satır', 'Usta Bıçağı', 'Kesim Testeresi'];
 export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; stick: THREE.MeshStandardMaterial; setTier: (lvl: number) => void } {
   const rod = new THREE.Group();
   const stick = std(ROD_TIERS[0], { roughness: ROUGHNESS.rodBase, metalness: 0 });
