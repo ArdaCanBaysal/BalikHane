@@ -18,3 +18,7 @@
 
 ek-kontrol: hata, build, regresyon, kayıt, mini, arayüz, doku, model, performans, görsel, ışık => npm run build
 ek-kontrol: denge, ekonomi, maliyet, çevrimdışı, itibar => npm run denge
+
+- [ ] T21 | Build'i çalıştırarak onar | S | Coder | kabul: scenery.ts dahil tüm hatalar giderilmiş; npm run build güncel kodda gerçekten çalıştırılıp hatasız bitmiş ve çıktısı rapora eklenmiş
+- [ ] T22 | İlk ray ve ilk tekneye ulaşılabilirliği doğrula | S | Coder | kabul: npm run denge çalıştırılmış; çıktıda ilk ray ve ilk tekne varış süreleri var; ulaşılamıyorsa denge düzeltilip yeniden ölçülmüş
+- [ ] T23 | Işık, su, gökyüzü ve hava görsellerini tamamla | S | Artist | kabul: Sis, gölge ve palet günün saatine göre değişiyor; su, gökyüzü ve hava efektleri oyunda görünüyor; npm run build çalıştırılmış ve hatasız
