@@ -8,3 +8,5 @@
 
 ek-kontrol: build, derleme, açılış, hata, kayıt, doğrula, README => npm run build
 ek-kontrol: denge, kayıt, ekonomi, doğrula, README => npm run denge
+
+- [ ] T8 | Build ve dengeyi gerçekten çalıştır, çıkan hataları düzelt, açılışı doğrula | S | Coder | kabul: npm run build ve npm run denge çalıştırılıp çıktıları raporda gösterilir, ikisi de hatasız biter; dist/index.html güncel kaynaktan üretilir ve file:// ile yakalanmamış hata olmadan açıldığı denenir (denenemiyorsa açıkça yazılır). Kod değişikliği gerekmemesi görevi atlama nedeni değildir.
