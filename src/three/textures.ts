@@ -8,6 +8,7 @@ export type { TextureKind };
 const ASSET_URLS = import.meta.glob(
   [
     '../assets/scene/**/*.{png,jpg,jpeg,webp}',
+    '!../assets/scene/README/**',
     '!../assets/scene/**/*_v[0-9]*.*',
     '!../assets/scene/**/*-v[0-9]*.*',
     '!../assets/scene/**/*_old.*',
@@ -97,14 +98,10 @@ function getBaseTexture(kind: TextureKind): THREE.Texture {
   if (url) {
     const img = new Image();
     img.onload = () => {
-      for (const t of kindSubscribers.get(kind) ?? []) {
+      const subscribers = kindSubscribers.get(kind) ?? [];
+      for (const t of subscribers) t.dispose();
+      for (const t of subscribers) {
         t.image = img;
-        t.needsUpdate = true;
-      }
-    };
-    img.onerror = () => {
-      for (const t of kindSubscribers.get(kind) ?? []) {
-        t.image = canvas;
         t.needsUpdate = true;
       }
     };

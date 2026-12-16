@@ -162,7 +162,7 @@ export class World {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = gfx > 0;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.octx = overlay.getContext('2d')!;
@@ -183,7 +183,15 @@ export class World {
     this.sun.shadow.bias = -0.0003; this.sun.shadow.normalBias = 0.03; this.sun.shadow.radius = 3;
     s.add(this.hemi, this.sun, this.sun.target);
 
-    const rt = new THREE.WebGLRenderTarget(1, 1, { samples: gfx === 0 ? 0 : 4, type: THREE.HalfFloatType });
+    const isWebGL2 = this.renderer.capabilities.isWebGL2;
+    const canRenderHalfFloat = isWebGL2
+      ? this.renderer.extensions.has('EXT_color_buffer_float')
+      : this.renderer.extensions.has('EXT_color_buffer_half_float');
+    const samples = gfx === 0 || !isWebGL2 ? 0 : Math.min(4, this.renderer.capabilities.maxSamples);
+    const rt = new THREE.WebGLRenderTarget(1, 1, {
+      samples,
+      type: canRenderHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
+    });
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(s, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), gfx > 0 ? 0.32 : 0, 0.7, 1.0);

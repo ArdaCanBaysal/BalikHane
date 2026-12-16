@@ -155,33 +155,52 @@ export function disposeFish(fish: THREE.Object3D) {
 let tr: THREE.WebGLRenderer | null = null;
 let ts: THREE.Scene;
 let tc: THREE.OrthographicCamera;
+let thumbRendererFailed = false;
 const thumbs = new Map<string, string>();
+const fallbackThumb = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 160"><path d="M43 80c28-38 91-46 137-13l36-24v74l-36-24C134 126 71 118 43 80zm-1 0-30-29v58z" fill="#6ba6c8"/><circle cx="87" cy="69" r="5" fill="#18384a"/></svg>',
+)}`;
 
 export function fishThumb(level: number, z: number, cleaned = false): string {
   const key = `${level}|${z}|${cleaned}`;
   const hit = thumbs.get(key);
   if (hit) return hit;
-  if (!tr) {
-    tr = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-    tr.setSize(256, 160);
-    tr.toneMapping = THREE.ACESFilmicToneMapping;
-    ts = new THREE.Scene();
-    ts.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 2.2));
-    const d = new THREE.DirectionalLight(0xffffff, 3);
-    d.position.set(1, 2, 3);
-    ts.add(d);
-    tc = new THREE.OrthographicCamera(-0.72, 0.72, 0.45, -0.45, 0.1, 10);
-    tc.position.set(0, 0.05, 3);
+  if (thumbRendererFailed) return fallbackThumb;
+  let fish: THREE.Object3D | null = null;
+  try {
+    if (!tr) {
+      tr = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+      tr.setSize(256, 160);
+      tr.toneMapping = THREE.ACESFilmicToneMapping;
+      ts = new THREE.Scene();
+      ts.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 2.2));
+      const d = new THREE.DirectionalLight(0xffffff, 3);
+      d.position.set(1, 2, 3);
+      ts.add(d);
+      tc = new THREE.OrthographicCamera(-0.72, 0.72, 0.45, -0.45, 0.1, 10);
+      tc.position.set(0, 0.05, 3);
+    }
+    fish = makeFish(level, z, cleaned);
+    fish.rotation.y = -0.4;
+    ts.add(fish);
+    tr.render(ts, tc);
+    const url = tr.domElement.toDataURL('image/png');
+    ts.remove(fish);
+    disposeFish(fish);
+    fish = null;
+    thumbs.set(key, url);
+    return url;
+  } catch (error) {
+    thumbRendererFailed = true;
+    if (fish) {
+      ts.remove(fish);
+      disposeFish(fish);
+    }
+    tr?.dispose();
+    tr = null;
+    console.warn('Balık küçük resmi oluşturulamadı; yedek görsel kullanılıyor.', error);
+    return fallbackThumb;
   }
-  const f = makeFish(level, z, cleaned);
-  f.rotation.y = -0.4;
-  ts.add(f);
-  tr.render(ts, tc);
-  const url = tr.domElement.toDataURL('image/png');
-  ts.remove(f);
-  disposeFish(f);
-  thumbs.set(key, url);
-  return url;
 }
 
 export const sizeScale = (z: number) => SIZES[z].scale;
