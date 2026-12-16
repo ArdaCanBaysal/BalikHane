@@ -307,7 +307,7 @@ function sanitizeGame(g: Game): Game {
   g.settings.music = Math.max(0, Math.min(1, nonNeg(g.settings.music, 0.35)));
   g.settings.gfx = intRange(g.settings.gfx, 0, 2, 1);
 
-  g.seen = typeof g.seen === 'number' && Number.isFinite(g.seen) && g.seen > 0 ? g.seen : Date.now();
+  g.seen = Math.min(Date.now(), typeof g.seen === 'number' && Number.isFinite(g.seen) && g.seen > 0 ? g.seen : Date.now());
   return g;
 }
 
@@ -342,17 +342,41 @@ export function parseSave(raw: string): Game | null {
   try {
     const s: unknown = JSON.parse(raw);
     if (!isRecord(s)) return null;
-    if (s.v === 2) return sanitizeGame(fill(freshGame(fill(freshMeta(), s.meta)), s));
-    if (s.version === 1) return migrateV1(s);
+    if (s.v === 2 || s.version === 2) return sanitizeGame(fill(freshGame(fill(freshMeta(), s.meta)), s));
+    if (isRecord(s.rod) && (s.v === 1 || s.version === 1 || (s.v === undefined && s.version === undefined))) {
+      return sanitizeGame(fill(freshGame(fill(freshMeta(), s.meta)), { ...s, v: 2 }));
+    }
+    if (s.v === 1 || s.version === 1) return migrateV1(s);
+    if (s.v === undefined && s.version === undefined) {
+      if (typeof s.coins === 'number' || typeof s.rod === 'number' || isRecord(s.inventory)) return migrateV1(s);
+    }
   } catch { /* bozuk kayıt */ }
   return null;
 }
 
+function backupUnreadableSave(raw: string): boolean {
+  try {
+    const base = `balikhane-kayit-yedek-${Date.now()}`;
+    let key = base;
+    let suffix = 1;
+    while (localStorage.getItem(key) !== null) key = `${base}-${suffix++}`;
+    localStorage.setItem(key, raw);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+let saveBlocked = false;
 function load(): Game {
   try {
     for (const k of [KEY, OLD_KEY]) {
       const raw = localStorage.getItem(k);
-      if (raw) { const g = parseSave(raw); if (g) return g; }
+      if (raw !== null) {
+        const g = parseSave(raw);
+        if (g) return g;
+        if (!backupUnreadableSave(raw) && k === KEY) saveBlocked = true;
+      }
     }
   } catch { /* depo yok */ }
   const g = freshGame();
@@ -372,7 +396,8 @@ export function useGame(): Game {
   return G;
 }
 export function save() {
-  G.seen = Math.max(G.seen, Date.now());
+  if (saveBlocked) return;
+  G.seen = Date.now();
   try { localStorage.setItem(KEY, JSON.stringify(G)); dirty = false; } catch { /* yoksay */ }
 }
 hooks.changed = bump;
