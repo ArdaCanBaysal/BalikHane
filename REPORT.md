@@ -25,3 +25,11 @@
 - T10 [done] Karakter, NPC, balık ve bina modellerini iyileştir (Artist/L)
 - T12 [done] Performans ve kaynak temizliği (Coder/M)
 - T13 [done] Son bütünlük kontrolü ve test rehberi (Analyst/S)
+
+## T6 — Entegrasyon doğrulaması
+
+- `DECISIONS.md` içindeki 2026-12-16 kullanıcı izni mevcut. Ancak bu görevdeki açık “komut çalıştırma” kısıtı nedeniyle `npm run build` **çalıştırılmadı**; başarılı sayılmaz. `npm run denge` de bu görevde **çalıştırılmadı**; başarılı sayılmaz.
+- Son kayıtlı gerçek denge çalıştırması T20'de (2026-12-16) raporlanmıştır: toplam 80.2 sa; ilk satış 0.0, ilk işçi 5.1, Olta Atölyesi 1/2/3: 1.1/6.9/16.0, Bıçakçı 1/2: 4.3/14.3, Ray Atölyesi 1: 68.1 sa. İlk ray ve ilk tekne çıktıda yok. Bu görevde yeni çalıştırma olmadığı için sayıların önceki değerlere göre değişip değişmediği **karşılaştırılamadı**.
+- T1 bulguları değişiklik üretmemiştir; ancak mevcut görev tablosunda T1 `[done]` yazdığı ve `analiz/T1.md`'de analiz tamamlandı denildiği için “başarısız kapandı” bilgisi mevcut kayıtlarda doğrulanamıyor. T4 `[failed]` olarak değişiklik üretmeden kapanmıştır. T5 `[done]` olsa da T13 kaydı, T5 değerlendirmesinin kod incelemesi olduğunu ve build'in çalıştırılmadığını belirtir; ikisinin durumu build başarısı kanıtı değildir.
+- Gemini'de üretilip depoya eklenmesi gerekenler: `src/assets/scene/wall_plaster.jpg` (1 dikişsiz duvar dokusu; tam tarif `src/assets/scene/README.md` içinde); `src/assets/icons/` altında şeffaf PNG biçiminde 65 çekirdek ikon ve 2 opsiyonel ikon (`bottle.png`, `whale.png`). 65 çekirdek ikonun tam dosya adları ve kullanım eşlemesi `analiz/gemini-assetler.md` §4.3 ve devamındaki gruplardadır. İkon dosyalarını eklemek tek başına arayüzde kullanıma almaz; ikon yükleme/bağlama kodu ayrıca mevcut değildir.
+- Gözle kontrol: oyunu açıp sahne dokularının dikişsiz ve paletle uyumlu olduğunu, 7 binanın duvarlarında yedek beyaz yüzey kalmadığını doğrulayın; ikonlar bağlandıktan sonra HUD/sekme ikonlarının doğru eşleşmesini, küçük boyutta okunurluğunu ve açık/koyu arka planlarda kontrastını kontrol edin. `TEST.md`'deki 1280×720 ve 1920×1080 ekran kontrolleriyle birlikte gündüz/gece ve yağmur/fırtına görünümlerini de gözden geçirin.
