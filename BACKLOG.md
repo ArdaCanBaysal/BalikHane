@@ -8,3 +8,5 @@
 
 ek-kontrol: ikon, doku, asset, build => npm run build
 ek-kontrol: denge, entegrasyon => npm run denge
+
+- [ ] T8 | Build ve denge testini gerçekten çalıştır, çıkan hataları düzelt | S | Coder | kabul: Kullanıcının 2026-12-16 izniyle (bu görevde komut çalıştırma kısıtı yok) `npm run build` hatasız biter, `npm run denge` çalışır ve sayılar önceki kayıtla karşılaştırılır; gerçek sonuçlar REPORT.md'ye yazılır, çalıştırılamazsa nedeni belirtilir
