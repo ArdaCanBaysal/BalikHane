@@ -11,6 +11,8 @@ npm run build    # dist/index.html üretir; tek dosya olarak tarayıcıda açıl
 npm run denge    # denge botu: olta 50'ye kaç saatte varılıyor
 ```
 
+Denge botunu çalıştırmak için `npm run denge` komutunu kullanın.
+
 Geliştirme sırasında `http://localhost:5173` adresini açın. Sunucusuz, tek dosyalık
 sürümü kullanmak için önce `npm run build` çalıştırıp `dist/index.html` dosyasını açın.
 Kök dizindeki `oyna.html`, Vite'ın giriş dosyası veya build çıktısı değildir; build
