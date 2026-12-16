@@ -92,6 +92,7 @@ export class World {
   private castFrom = new THREE.Vector3(); private castTo = new THREE.Vector3();
   private bite: Bite | null = null;
   private mg: Minigame | null = null;
+  private escapeMsg = '';
   private trophy: THREE.Group | null = null;
   private thumb: HTMLImageElement | null = null;
   private reelTick = 0;
@@ -266,7 +267,7 @@ export class World {
       this.mouse.x = e.clientX - r.left; this.mouse.y = e.clientY - r.top;
       const ui = getUi();
       if (ui.mode === 'cleaning') { this.cleanDown(); return; }
-      if (this.phase === 'reeling' && this.mg?.name === 'Hamle') { this.dir = this.mouse.x < r.width / 2 ? -1 : 1; return; }
+      if (this.phase === 'reeling' && this.mg?.activeName === 'Hamle') { this.dir = this.mouse.x < r.width / 2 ? -1 : 1; return; }
       const busy = this.phase !== 'idle';
       if (this.locked || busy || this.zoneE?.click) this.action();
       else this.lock();
@@ -401,6 +402,7 @@ export class World {
     }
     if (this.boatMode && this.region === 4 && this.day < 0.3 && g.boat.lamp < 1) { toast('Derin Çukur gece zifiri karanlık: tekneye fener al.'); audio.play('error'); this.endFishing(); return; }
     this.clearTrophy();
+    this.escapeMsg = '';
     setUi({ mode: 'fishing' });
     if (this.boatMode) this.fishDir.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     else {
@@ -452,7 +454,8 @@ export class World {
   }
   private escapeFish(msg: string, sound: 'miss' | 'fail', floatTxt: string) {
     this.phase = 'escaped';
-    this.timer = 0.85;
+    this.escapeMsg = msg;
+    this.timer = this.mg?.done === 'lose' ? 1.35 : 0.95;
     this.burst(0, this.bobber.position, 12, 3.4, 2.8);
     this.float(floatTxt, '#ff7b6b', 1.1);
     toast(msg);
@@ -479,7 +482,7 @@ export class World {
     this.bobber.visible = false; this.line.visible = false;
   }
   private endFishing() {
-    this.phase = 'idle'; this.mg = null;
+    this.phase = 'idle'; this.mg = null; this.escapeMsg = '';
     this.bobber.visible = false; this.line.visible = false;
     this.clearTrophy();
     if (getUi().mode === 'fishing') setUi({ mode: this.boatMode ? 'boat' : 'walk' });
@@ -1028,6 +1031,17 @@ export class World {
       c.fillStyle = big ? '#ff3b30' : '#ffdd33'; c.fillText(big ? '‼' : '!', x, y);
     }
     if (this.phase === 'reeling' && this.mg) this.mg.draw(c, W, H, this.t, this.thumb);
+    if (this.phase === 'escaped' && this.escapeMsg) {
+      c.font = '700 14px system-ui';
+      const bw = Math.max(280, Math.min(460, c.measureText(this.escapeMsg).width + 52));
+      const bx = W / 2 - bw / 2, by = H * 0.24;
+      c.fillStyle = 'rgba(42,12,16,0.92)'; rr(bx, by, bw, 66, 14);
+      c.strokeStyle = '#e94f37'; c.lineWidth = 2; c.beginPath(); c.roundRect(bx, by, bw, 66, 14); c.stroke();
+      c.fillStyle = '#ff8a7a'; c.font = '800 13px system-ui'; c.textAlign = 'center';
+      c.fillText('✖ BAŞARISIZ', W / 2, by + 23);
+      c.fillStyle = '#fff'; c.font = '700 14px system-ui';
+      c.fillText(this.escapeMsg, W / 2, by + 47);
+    }
     if (ui.mode === 'cleaning' && this.cur && this.isSlice()) {
       const l = this.sliceLine();
       c.setLineDash([12, 9]); c.lineWidth = 5; c.strokeStyle = this.slice.active ? '#ffc93c' : 'rgba(255,255,255,0.9)';
