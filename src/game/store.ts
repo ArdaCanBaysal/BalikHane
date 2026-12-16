@@ -1,49 +1,304 @@
 // Tarayıcı tarafı: kayıt/yükleme, React bağlantısı, çevrimdışı kazanç.
 import { useSyncExternalStore } from 'react';
+import { BOAT, COST, DAY_LENGTH, HATS, MAX_LEVEL, SIZES, SUB_MAX, TRAITS } from '../data/balance';
 import { act, hooks } from './actions';
 import { offlineEff, offlineLimit } from './logic';
-import { freshGame, freshMeta, mk, type Game } from './state';
+import { BUILD_IDS, freshGame, freshMeta, mk, type Game, type Order, type Stock } from './state';
 import { emptyReport, tick, type TickReport } from './tick';
 
 const KEY = 'balikhane-kayit-v2';
 const OLD_KEY = 'balikhane-kayit-v1';
 
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+const nonNeg = (v: unknown, def = 0) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : def);
+const intRange = (v: unknown, lo: number, hi: number, def: number) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.floor(v))) : def;
+
 function fill<T>(base: T, saved: unknown): T {
-  if (saved === null || typeof saved !== 'object' || Array.isArray(base) || typeof base !== 'object' || base === null) return (saved === undefined ? base : (saved as T));
-  const out = { ...(base as object) } as Record<string, unknown>;
-  for (const k of Object.keys(saved as object)) {
-    const b = (base as Record<string, unknown>)[k], s = (saved as Record<string, unknown>)[k];
-    out[k] = b !== undefined && typeof b === 'object' && b !== null && !Array.isArray(b) ? fill(b, s) : s;
+  if (saved === undefined) return base;
+  if (base === null) return (typeof saved === 'string' || saved === null ? saved : null) as T;
+  if (typeof base === 'number') return (typeof saved === 'number' && Number.isFinite(saved) ? saved : base) as T;
+  if (typeof base === 'boolean') return (typeof saved === 'boolean' ? saved : base) as T;
+  if (typeof base === 'string') return (typeof saved === 'string' ? saved : base) as T;
+  if (Array.isArray(base)) return (Array.isArray(saved) ? saved : [...base]) as T;
+  if (isRecord(base)) {
+    if (!isRecord(saved)) return base;
+    const keys = Object.keys(base);
+    if (keys.length === 0) return { ...saved } as T;
+    const out = { ...base } as Record<string, unknown>;
+    for (const k of keys) out[k] = fill(base[k], saved[k]);
+    return out as T;
   }
-  return out as T;
+  return base;
 }
 
-function migrateV1(s: { coins?: number; rod?: number; knife?: number; basket?: number; inventory?: Record<string, number>; log?: Record<string, Record<string, number>> }): Game {
+function isValidStockKey(key: string): boolean {
+  const parts = key.split('|');
+  if (parts.length !== 4) return false;
+  const level = Number(parts[0]), z = Number(parts[1]), k = parts[2], a = Number(parts[3]);
+  return (
+    Number.isInteger(level) && level >= 1 && level <= MAX_LEVEL &&
+    Number.isInteger(z) && z >= 0 && z < SIZES.length &&
+    (k === 'r' || k === 's' || k === 't') &&
+    Number.isInteger(a) && (a === 0 || a === 1)
+  );
+}
+
+function sanitizeStock(s: unknown): Stock {
+  if (!isRecord(s)) return {};
+  const out: Stock = {};
+  for (const [k, v] of Object.entries(s)) {
+    if (isValidStockKey(k) && typeof v === 'number' && Number.isFinite(v)) {
+      const n = Math.floor(v);
+      if (n > 0) out[k] = n;
+    }
+  }
+  return out;
+}
+
+function fixNumArr(arr: unknown, len: number, fallback = 0): number[] {
+  const src = Array.isArray(arr) ? arr : [];
+  return Array.from({ length: len }, (_, i) => nonNeg(src[i], fallback));
+}
+
+function fixBoolArr(arr: unknown, len: number, fallback = false): boolean[] {
+  const src = Array.isArray(arr) ? arr : [];
+  return Array.from({ length: len }, (_, i) => (typeof src[i] === 'boolean' ? src[i] : fallback));
+}
+
+function sanitizeGame(g: Game): Game {
+  g.coins = nonNeg(g.coins, 0);
+  g.rep = nonNeg(g.rep, 0);
+  g.earned = nonNeg(g.earned, 0);
+
+  g.rod.lvl = intRange(g.rod.lvl, 1, MAX_LEVEL, 1);
+  g.rod.reel = intRange(g.rod.reel, 0, SUB_MAX, 0);
+  g.rod.line = intRange(g.rod.line, 0, SUB_MAX, 0);
+  g.rod.luck = intRange(g.rod.luck, 0, SUB_MAX, 0);
+  g.bucket = intRange(g.bucket, 0, COST.bucket.max, 0);
+
+  g.knife.lvl = intRange(g.knife.lvl, 1, MAX_LEVEL, 1);
+  g.knife.crit = intRange(g.knife.crit, 0, COST.crit.max, 0);
+  g.knife.auto = intRange(g.knife.auto, 0, COST.auto.max, 0);
+  g.knife.tool = intRange(g.knife.tool, 0, COST.tool.max, 0);
+
+  g.kova = sanitizeStock(g.kova);
+  g.hold = sanitizeStock(g.hold);
+  g.queue = sanitizeStock(g.queue);
+  g.cleanOut = sanitizeStock(g.cleanOut);
+  g.market = sanitizeStock(g.market);
+  g.shore = Array.from({ length: 5 }, (_, i) => sanitizeStock(Array.isArray(g.shore) ? g.shore[i] : undefined));
+
+  g.benches = intRange(g.benches, 0, 10, 0);
+  g.queueLvl = intRange(g.queueLvl, 0, COST.queue.max, 0);
+
+  g.npc.fisher.n = Math.floor(nonNeg(g.npc.fisher.n, 0));
+  g.npc.fisher.assign = fixNumArr(g.npc.fisher.assign, 5, 0).map(Math.floor);
+  g.npc.fisher.mastery = intRange(g.npc.fisher.mastery, 1, MAX_LEVEL, 1);
+  g.npc.fisher.speed = Math.floor(nonNeg(g.npc.fisher.speed, 0));
+  g.npc.fisher.bucket = Math.floor(nonNeg(g.npc.fisher.bucket, 0));
+
+  g.npc.cleaner.n = Math.floor(nonNeg(g.npc.cleaner.n, 0));
+  g.npc.cleaner.mastery = intRange(g.npc.cleaner.mastery, 1, MAX_LEVEL, 1);
+  g.npc.cleaner.speed = Math.floor(nonNeg(g.npc.cleaner.speed, 0));
+
+  g.npc.porter.n = Math.floor(nonNeg(g.npc.porter.n, 0));
+  g.npc.porter.speed = Math.floor(nonNeg(g.npc.porter.speed, 0));
+  g.npc.porter.cap = Math.floor(nonNeg(g.npc.porter.cap, 0));
+
+  g.npc.seller.n = Math.floor(nonNeg(g.npc.seller.n, 0));
+  g.npc.seller.speed = Math.floor(nonNeg(g.npc.seller.speed, 0));
+  g.npc.seller.haggle = Math.floor(nonNeg(g.npc.seller.haggle, 0));
+
+  g.npc.worker.n = Math.floor(nonNeg(g.npc.worker.n, 0));
+  g.npc.worker.wood = Math.floor(nonNeg(g.npc.worker.wood, 0));
+  g.npc.worker.stone = Math.floor(nonNeg(g.npc.worker.stone, 0));
+  g.npc.worker.iron = Math.floor(nonNeg(g.npc.worker.iron, 0));
+  g.npc.worker.speed = Math.floor(nonNeg(g.npc.worker.speed, 0));
+
+  for (const id of BUILD_IDS) g.build[id] = Math.floor(nonNeg(g.build[id], 0));
+
+  g.rail.lines = fixBoolArr(g.rail.lines, 5, false);
+  g.rail.wagons = Math.floor(nonNeg(g.rail.wagons, 0));
+  g.rail.speed = Math.floor(nonNeg(g.rail.speed, 0));
+  g.rail.cap = Math.floor(nonNeg(g.rail.cap, 0));
+  g.rail.rawBelow = intRange(g.rail.rawBelow, 1, MAX_LEVEL, 1);
+  g.rail.machines = Math.floor(nonNeg(g.rail.machines, 0));
+  g.rail.machineLvl = intRange(g.rail.machineLvl, 1, MAX_LEVEL, 1);
+
+  g.boat.hull = intRange(g.boat.hull, 0, BOAT.hulls.length - 1, 0);
+  g.boat.motor = intRange(g.boat.motor, 0, BOAT.motor.max, 0);
+  g.boat.lamp = intRange(g.boat.lamp, 0, BOAT.lamp.max, 0);
+  g.boat.winch = intRange(g.boat.winch, 0, BOAT.winch.max, 0);
+  g.boat.npcBoats = Math.floor(nonNeg(g.boat.npcBoats, 0));
+
+  g.mats.wood = nonNeg(g.mats.wood, 0);
+  g.mats.stone = nonNeg(g.mats.stone, 0);
+  g.mats.iron = nonNeg(g.mats.iron, 0);
+  g.surge.wood = nonNeg(g.surge.wood, 0);
+  g.surge.stone = nonNeg(g.surge.stone, 0);
+  g.surge.iron = nonNeg(g.surge.iron, 0);
+
+  g.boss = fixBoolArr(g.boss, 5, false);
+  g.day.t = nonNeg(g.day.t, 60) % DAY_LENGTH;
+  g.day.n = Math.max(1, Math.floor(nonNeg(g.day.n, 1)));
+  g.day.fotd = intRange(g.day.fotd, 1, MAX_LEVEL, 1);
+
+  const orders: Order[] = [];
+  if (Array.isArray(g.orders)) {
+    for (const o of g.orders as unknown[]) {
+      if (!isRecord(o)) continue;
+      if (typeof o.id !== 'number' || !Number.isFinite(o.id)) continue;
+      if (typeof o.level !== 'number' || !Number.isFinite(o.level)) continue;
+      const level = Math.floor(o.level);
+      if (level < 1 || level > MAX_LEVEL) continue;
+      const count = typeof o.count === 'number' && Number.isFinite(o.count) ? Math.floor(o.count) : 0;
+      const left = typeof o.left === 'number' && Number.isFinite(o.left) ? o.left : 0;
+      if (count < 1 || left <= 0) continue;
+      orders.push({
+        id: Math.floor(o.id),
+        level,
+        cleaned: Boolean(o.cleaned),
+        count,
+        left,
+        reward: nonNeg(o.reward, 0),
+        rep: nonNeg(o.rep, 0),
+      });
+    }
+  }
+  g.orders = orders;
+  g.orderT = nonNeg(g.orderT, 60);
+  g.orderId = Math.max(1, Math.floor(nonNeg(g.orderId, 1)));
+  g.mUsed = nonNeg(g.mUsed, 0);
+
+  g.acc.fish = fixNumArr(g.acc.fish, 5, 0);
+  g.acc.rail = fixNumArr(g.acc.rail, 5, 0);
+  g.acc.port = nonNeg(g.acc.port, 0);
+  g.acc.mrail = nonNeg(g.acc.mrail, 0);
+  g.acc.sell = nonNeg(g.acc.sell, 0);
+  g.acc.wood = nonNeg(g.acc.wood, 0);
+  g.acc.stone = nonNeg(g.acc.stone, 0);
+  g.acc.iron = nonNeg(g.acc.iron, 0);
+  g.acc.surge = nonNeg(g.acc.surge, 0);
+
+  const cl: { key: string | null; left: number }[] = [];
+  if (Array.isArray(g.cl)) {
+    for (const c of g.cl as unknown[]) {
+      if (!isRecord(c)) continue;
+      const key = typeof c.key === 'string' && isValidStockKey(c.key) ? c.key : null;
+      cl.push({ key, left: key ? nonNeg(c.left, 0) : 0 });
+    }
+  }
+  g.cl = cl;
+  g.flow = fixNumArr(g.flow, 4, 0);
+
+  g.stats.caught = nonNeg(g.stats.caught, 0);
+  g.stats.escaped = nonNeg(g.stats.escaped, 0);
+  g.stats.cleaned = nonNeg(g.stats.cleaned, 0);
+  g.stats.sold = nonNeg(g.stats.sold, 0);
+  g.stats.playTime = nonNeg(g.stats.playTime, 0);
+
+  const m = g.meta;
+  m.pearls = Math.floor(nonNeg(m.pearls, 0));
+  m.migrations = Math.floor(nonNeg(m.migrations, 0));
+  if (m.trait !== null && !TRAITS.some((t) => t.id === m.trait)) m.trait = null;
+
+  const talents: Record<string, number> = {};
+  if (isRecord(m.talents)) {
+    for (const [k, v] of Object.entries(m.talents)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) talents[k] = Math.floor(v);
+    }
+  }
+  m.talents = talents;
+
+  const museumSet = new Set<number>();
+  if (Array.isArray(m.museum)) {
+    for (const v of m.museum) {
+      if (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_LEVEL) museumSet.add(v);
+    }
+  }
+  m.museum = [...museumSet];
+
+  const hatIds = new Set(HATS.map((h) => h.id as string));
+  const hats = Array.isArray(m.hats) ? m.hats.filter((h): h is string => typeof h === 'string' && hatIds.has(h)) : [];
+  if (!hats.includes('hasir')) hats.unshift('hasir');
+  m.hats = [...new Set(hats)];
+  if (!m.hats.includes(m.hat)) m.hat = m.hats[0];
+
+  const ach: Record<string, true> = {};
+  if (isRecord(m.ach)) {
+    for (const [k, v] of Object.entries(m.ach)) if (v === true) ach[k] = true;
+  }
+  m.ach = ach;
+
+  const log: Record<number, number[]> = {};
+  if (isRecord(m.log)) {
+    for (const [k, row] of Object.entries(m.log)) {
+      const lvl = Number(k);
+      if (Number.isInteger(lvl) && lvl >= 1 && lvl <= MAX_LEVEL && Array.isArray(row)) {
+        log[lvl] = fixNumArr(row, SIZES.length, 0).map(Math.floor);
+      }
+    }
+  }
+  m.log = log;
+
+  m.records.bestFish = nonNeg(m.records.bestFish, 0);
+  m.records.bestCombo = Math.floor(nonNeg(m.records.bestCombo, 0));
+  m.records.totalCaught = Math.floor(nonNeg(m.records.totalCaught, 0));
+
+  g.settings.master = Math.max(0, Math.min(1, nonNeg(g.settings.master, 0.8)));
+  g.settings.sfx = Math.max(0, Math.min(1, nonNeg(g.settings.sfx, 0.9)));
+  g.settings.music = Math.max(0, Math.min(1, nonNeg(g.settings.music, 0.35)));
+  g.settings.gfx = intRange(g.settings.gfx, 0, 2, 1);
+
+  g.seen = typeof g.seen === 'number' && Number.isFinite(g.seen) && g.seen > 0 ? g.seen : Date.now();
+  return g;
+}
+
+function migrateV1(s: Record<string, unknown>): Game {
   const g = freshGame();
   const sizes = ['normal', 'iri', 'dev', 'altin'];
-  g.coins = s.coins ?? 0;
-  g.rod.lvl = Math.min(10, s.rod ?? 1); g.knife.lvl = Math.min(10, s.knife ?? 1); g.bucket = Math.min(30, s.basket ?? 0);
-  for (const [k, n] of Object.entries(s.inventory ?? {})) {
-    const [l, size, c] = k.split('|');
-    g.kova[mk(Math.min(10, +l), Math.max(0, sizes.indexOf(size)), c === 's' ? 's' : 'r')] = n;
+  g.coins = nonNeg(s.coins, 0);
+  g.rod.lvl = intRange(s.rod, 1, 10, 1);
+  g.knife.lvl = intRange(s.knife, 1, 10, 1);
+  g.bucket = intRange(s.basket, 0, 30, 0);
+  if (isRecord(s.inventory)) {
+    for (const [k, n] of Object.entries(s.inventory)) {
+      if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) continue;
+      const [l, size, c] = k.split('|');
+      const lvl = Number(l);
+      if (!Number.isInteger(lvl) || lvl < 1 || lvl > 10) continue;
+      g.kova[mk(lvl, Math.max(0, sizes.indexOf(size)), c === 's' ? 's' : 'r')] = Math.floor(n);
+    }
   }
-  for (const [l, row] of Object.entries(s.log ?? {})) if (+l <= 10) g.meta.log[+l] = sizes.map((z) => row[z] ?? 0);
-  return g;
+  if (isRecord(s.log)) {
+    for (const [l, row] of Object.entries(s.log)) {
+      const lvl = Number(l);
+      if (Number.isInteger(lvl) && lvl >= 1 && lvl <= 10 && isRecord(row)) {
+        g.meta.log[lvl] = sizes.map((z) => Math.floor(nonNeg(row[z], 0)));
+      }
+    }
+  }
+  return sanitizeGame(g);
 }
 
 export function parseSave(raw: string): Game | null {
   try {
-    const s = JSON.parse(raw);
-    if (s && s.v === 2) return fill(freshGame(fill(freshMeta(), s.meta)), s);
-    if (s && s.version === 1) return migrateV1(s);
+    const s: unknown = JSON.parse(raw);
+    if (!isRecord(s)) return null;
+    if (s.v === 2) return sanitizeGame(fill(freshGame(fill(freshMeta(), s.meta)), s));
+    if (s.version === 1) return migrateV1(s);
   } catch { /* bozuk kayıt */ }
   return null;
 }
 
 function load(): Game {
   try {
-    const raw = localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY);
-    if (raw) { const g = parseSave(raw); if (g) return g; }
+    for (const k of [KEY, OLD_KEY]) {
+      const raw = localStorage.getItem(k);
+      if (raw) { const g = parseSave(raw); if (g) return g; }
+    }
   } catch { /* depo yok */ }
   return freshGame();
 }
