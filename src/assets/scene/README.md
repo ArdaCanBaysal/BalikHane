@@ -29,3 +29,19 @@ Bu klasör, Balıkhane'nin 3D sahnesi için Gemini (`image-generator` / Nano Ban
 - **Üretilen dosya:** `/home/arda/.gemini/antigravity-cli/brain/c7824029-875b-41c3-aea3-dbe87dd66abf/roof_tiles_1797397550167.jpg`
 - **Prompt:**
   > Generate a seamless tileable stylized hand-painted 3D game texture for terracotta clay roof tiles / shingles (used for coastal village cottages and guild hall roofs). Style: Cozy low-poly 3D fishing village game, stylized hand-painted aesthetic. Flat top-down orthographic view, even diffuse lighting, no directional shadows, no borders, seamlessly tileable on all edges. Colors: Warm Mediterranean terracotta red-orange tones (#a9412f, #c9553d, #d9694f) with clean overlapping curved/scalloped shingle rows and subtle weathered highlights. Clean, readable, not photorealistic.
+
+---
+
+## Eksik Assetler İçin Gemini Üretim Tarifleri (T3)
+
+> **Durum Notu:** Aşağıdaki varlıkların hiçbiri henüz üretilmemiştir (`eksik`). Üretilene kadar sahnede `wall` dokusu `src/three/textures.ts` içinde 1×1 beyaz yedek dokuya düşer; arayüz ikonları ise `src/App.tsx`, `src/ui/Panels.tsx` ve `src/data/balance.ts` içinde emoji olarak gösterilir.
+
+### Eksik Sahne Dokusu
+
+#### 5. Sıvalı Bina Duvarı (`wall`) — `wall-plaster.jpg`
+- **Durum:** Üretilmedi (eksik)
+- **Dosya adı:** `wall-plaster.jpg`
+- **Hedef klasör:** `src/assets/scene/`
+- **Boyut ve format:** `1024×1024` px (veya `512×512` px), JPEG (≤ 350 KB), **dikişsiz / kesintisiz döşenebilir (`seamless tileable`)**
+- **Not:** `src/three/models.ts` içinde duvarlar `o.wall` rengiyle (`0xf3e6cb`, `0xe6eef2`, `0x9aa0a6`, `0xf1e3c6` vb.) çarpıldığı için doku açık nötr/krem tonda olmalıdır.
+- **Kopyalanabilir Gemini Promptu:**
