@@ -15,3 +15,7 @@
 
 ek-kontrol: hata, build, regresyon, kayıt, mini, arayüz, doku, model, performans => npm run build
 ek-kontrol: denge, ekonomi, maliyet, çevrimdışı => npm run denge
+
+- [ ] T15 | Kırık build'i onar | S | Coder | kabul: scenery.ts ve models dışa aktarımları (Character, KNIFE_NAMES, ROD_NAMES dahil) onarılmış, kalan tip/import hataları giderilmiş; izin varsa npm run build hatasız, yoksa doğrulanmadığı açıkça yazılmış
+- [ ] T16 | Göç sonrası itibar tükenmesini düzelt | S | Coder | kabul: Göçten sonraki turda itibar kazanmanın işleyen bir yolu var ve kayıt/yükleme ile aynı ödül iki kez alınamıyor
+- [ ] T17 | Bina maliyet duvarını doğrula ve gider | S | Coder | kabul: oltaAtolyesi ve bicakci seviyeleri makul sürede alınabiliyor; denge botu bunu raporluyor, çalıştırılamadıysa açıkça belirtilmiş
