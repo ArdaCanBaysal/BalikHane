@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { COVE, HMAP, LAKE, PIERS, PIER_Y, SLOTS, KULUBE_SLOTS, SPOT, WATER_Y, groundH, isLand, noise, pathMask, pierAt, BENCHES } from './layout';
 import { ball, box, cyl, gradientColors, lampPost, lantern, leafMat, makeCrate, makeLabel, makeLeafy, makePine, makeRock, mesh, rng, shadows, std } from './models';
+import { getTexture } from './textures';
 
 export interface Obstacle { x: number; z: number; r: number }
 export interface Node3 { x: number; z: number; obj: THREE.Object3D; hits: number; shake: number }
@@ -159,7 +160,7 @@ function makeTerrain() {
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.computeVertexNormals();
-  const m = mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+  const m = mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, map: getTexture('terrain', 60, 60), roughness: 0.95 }));
   m.receiveShadow = true;
   return m;
 }
@@ -227,16 +228,19 @@ function makePier(p: (typeof PIERS)[number], rnd: () => number) {
   const g = new THREE.Group();
   const w = p.halfW * 2 + 0.2;
   const plank = [0xb07a45, 0xa36f3c, 0xbb8650, 0x9c6936];
+  const plankMap = getTexture('pier', 2, 1);
+  const beamMap = getTexture('pier', 1, 6);
+  const pileMap = getTexture('pier', 1, 2);
   const n = Math.floor((p.len + 1.5) / 0.5);
   for (let i = 0; i < n; i++) {
-    const b = box(w + (rnd() - 0.5) * 0.12, 0.12, 0.44, plank[i % 4], (rnd() - 0.5) * 0.05, PIER_Y - 0.06 + (rnd() - 0.5) * 0.015, -1.5 + i * 0.5 + 0.25, { roughness: 0.9 });
+    const b = box(w + (rnd() - 0.5) * 0.12, 0.12, 0.44, plank[i % 4], (rnd() - 0.5) * 0.05, PIER_Y - 0.06 + (rnd() - 0.5) * 0.015, -1.5 + i * 0.5 + 0.25, { roughness: 0.9, map: plankMap });
     b.rotation.y = (rnd() - 0.5) * 0.02;
     g.add(b);
   }
-  for (const s of [-1, 1]) g.add(box(0.14, 0.16, p.len + 1.5, 0x7a5230, s * (p.halfW + 0.02), PIER_Y - 0.2, (p.len - 1.5) / 2));
+  for (const s of [-1, 1]) g.add(box(0.14, 0.16, p.len + 1.5, 0x7a5230, s * (p.halfW + 0.02), PIER_Y - 0.2, (p.len - 1.5) / 2, { map: beamMap }));
   for (let z = 1; z <= p.len + 0.2; z += 4.3) {
     for (const s of [-1, 1]) {
-      g.add(cyl(0.17, 0.19, 4.2, 0x6a4527, s * (p.halfW + 0.2), -1.4, z, 10));
+      g.add(cyl(0.17, 0.19, 4.2, 0x6a4527, s * (p.halfW + 0.2), -1.4, z, 10, { map: pileMap }));
       g.add(mesh(new THREE.TorusGeometry(0.19, 0.035, 6, 14).rotateX(Math.PI / 2), std(0xd8c7a0), s * (p.halfW + 0.2), 0.45, z));
     }
   }

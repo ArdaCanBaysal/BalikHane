@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { BuildingId } from '../data/balance';
 import { hash } from './layout';
+import { getTexture } from './textures';
 
 export type MatOpts = THREE.MeshStandardMaterialParameters & { flat?: boolean };
 const matCache = new Map<string, THREE.MeshStandardMaterial>();
@@ -66,7 +67,7 @@ export function gradientColors(geo: THREE.BufferGeometry, low: number, high: num
 }
 export const leafMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
 const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 });
-const roofMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
+const roofMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, map: getTexture('roof', 4, 2) });
 const barkMat = std(0x7a5533, { roughness: 1 });
 
 export function makePine(rnd: () => number) {
@@ -325,13 +326,13 @@ function roof(r: number, h: number, lo: number, hi: number, y: number) {
 function house(o: { w: number; d: number; h: number; wall: number; lo: number; hi: number; chimney?: boolean; windows?: number; door?: number }) {
   const g = new THREE.Group();
   const { w, d, h } = o;
-  g.add(box(w + 0.3, 0.4, d + 0.3, 0x8d8a84, 0, 0.2, 0, { roughness: 1 }), box(w, h, d, o.wall, 0, 0.4 + h / 2, 0));
+  g.add(box(w + 0.3, 0.4, d + 0.3, 0x8d8a84, 0, 0.2, 0, { roughness: 1, map: getTexture('stone', 3, 1) }), box(w, h, d, o.wall, 0, 0.4 + h / 2, 0, { map: getTexture('wall', 2, 2) }));
   const r = roof(Math.max(w, d) * 0.92, Math.max(w, d) * 0.52, o.lo, o.hi, 0.4 + h);
   r.scale.set(w >= d ? 1 : w / d, 1, d >= w ? 1 : d / w);
   g.add(r);
-  if (o.chimney) g.add(box(0.5, 1.2, 0.5, 0x9a6b55, w * 0.26, h + 1.5, -d * 0.15), box(0.6, 0.12, 0.6, 0x7a5444, w * 0.26, h + 2.12, -d * 0.15));
+  if (o.chimney) g.add(box(0.5, 1.2, 0.5, 0x9a6b55, w * 0.26, h + 1.5, -d * 0.15, { map: getTexture('stone', 1, 2) }), box(0.6, 0.12, 0.6, 0x7a5444, w * 0.26, h + 2.12, -d * 0.15, { map: getTexture('stone', 1, 1) }));
   const fz = d / 2;
-  g.add(box(0.95, 1.7, 0.08, 0x4a3320, 0, 1.25, fz + 0.01), box(0.8, 1.55, 0.1, o.door ?? 0x7a5230, 0, 1.22, fz + 0.02), ball(0.045, 0xffc93c, 0.28, 1.2, fz + 0.09, { metalness: 0.8, roughness: 0.3 }), box(1.2, 0.14, 0.5, 0x8d8a84, 0, 0.42, fz + 0.25));
+  g.add(box(0.95, 1.7, 0.08, 0x4a3320, 0, 1.25, fz + 0.01), box(0.8, 1.55, 0.1, o.door ?? 0x7a5230, 0, 1.22, fz + 0.02, { map: getTexture('pier', 1, 2) }), ball(0.045, 0xffc93c, 0.28, 1.2, fz + 0.09, { metalness: 0.8, roughness: 0.3 }), box(1.2, 0.14, 0.5, 0x8d8a84, 0, 0.42, fz + 0.25, { map: getTexture('stone', 1, 1) }));
   const n = o.windows ?? 2;
   for (let i = 0; i < n; i++) {
     const wx = (i % 2 ? 1 : -1) * (w * 0.32) * (i < 2 ? 1 : 0.62), wy = i < 2 ? 1.75 : h - 0.3;
@@ -402,7 +403,7 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
       break;
     }
     case 'rayAtolyesi': {
-      g.add(box(5.4, 0.3, 4.2, 0x8d8a84, 0, 0.15, 0), box(5.2, 2.6, 0.2, 0x8a5c36, 0, 1.6, -2), box(0.2, 2.6, 4, 0x8a5c36, -2.6, 1.6, 0), box(0.2, 2.6, 4, 0x8a5c36, 2.6, 1.6, 0));
+      g.add(box(5.4, 0.3, 4.2, 0x8d8a84, 0, 0.15, 0, { map: getTexture('stone', 3, 3) }), box(5.2, 2.6, 0.2, 0x8a5c36, 0, 1.6, -2, { map: getTexture('pier', 3, 2) }), box(0.2, 2.6, 4, 0x8a5c36, -2.6, 1.6, 0, { map: getTexture('pier', 2, 2) }), box(0.2, 2.6, 4, 0x8a5c36, 2.6, 1.6, 0, { map: getTexture('pier', 2, 2) }));
       const r = mesh(gradientColors(new THREE.BoxGeometry(6, 0.25, 4.8), 0x4a5258, 0x7a8a94), roofMat, 0, 3.1, 0.1);
       r.rotation.x = 0.12;
       g.add(r);
@@ -411,7 +412,7 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
       break;
     }
     case 'oduncuKampi': {
-      for (const [x, z] of [[-1.8, -1.2], [1.8, -1.2], [-1.8, 1.2], [1.8, 1.2]]) g.add(cyl(0.09, 0.1, 2.4, 0x6a4527, x, 1.2, z, 8));
+      for (const [x, z] of [[-1.8, -1.2], [1.8, -1.2], [-1.8, 1.2], [1.8, 1.2]]) g.add(cyl(0.09, 0.1, 2.4, 0x6a4527, x, 1.2, z, 8, { map: getTexture('pier', 1, 2) }));
       const r = mesh(gradientColors(new THREE.BoxGeometry(4.4, 0.18, 3.2), 0x5d7c36, 0x8aad52), roofMat, 0, 2.5, 0);
       r.rotation.x = -0.18;
       g.add(r, cyl(0.4, 0.46, 0.5, 0x7a5533, 2.8, 0.25, 1.6, 10), box(0.06, 0.7, 0.06, 0x6a4527, 2.8, 0.85, 1.6), box(0.3, 0.2, 0.05, 0x8b99a2, 2.9, 1.15, 1.6, { metalness: 0.8, roughness: 0.3 }));
@@ -422,13 +423,13 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
       const rnd = rng(31);
       for (let i = 0; i < 5 + lv; i++) { const k = makeRock(0.9 + rnd() * 1.1, rnd); k.position.set(-3 + rnd() * 6, 0.5, -2.4 - rnd() * 1.4); g.add(k); }
       g.add(cyl(0.1, 0.12, 3.2, 0x6a4527, -1.2, 1.6, 0.6, 8), cyl(0.1, 0.12, 3.2, 0x6a4527, 1.2, 1.6, 0.6, 8), box(2.9, 0.16, 0.16, 0x6a4527, 0, 3.1, 0.6), cyl(0.02, 0.02, 1.6, 0x2f3438, 0, 2.3, 0.6, 5), box(0.5, 0.4, 0.5, 0x8d969b, 0, 1.3, 0.6, { flat: true }));
-      for (let i = 0; i < 2 + lv; i++) g.add(box(0.5, 0.35, 0.5, 0xa9b1b5, 2.2 + (i % 2) * 0.55, 0.18 + Math.floor(i / 2) * 0.36, 1.6, { flat: true }));
+      for (let i = 0; i < 2 + lv; i++) g.add(box(0.5, 0.35, 0.5, 0xa9b1b5, 2.2 + (i % 2) * 0.55, 0.18 + Math.floor(i / 2) * 0.36, 1.6, { flat: true, map: getTexture('stone', 1, 1) }));
       if (lv >= 3) g.add(box(0.5, 0.3, 0.5, 0x5a4a44, -2.6, 0.15, 1.6, { metalness: 0.6, roughness: 0.5 }), box(0.5, 0.3, 0.5, 0x5a4a44, -2.6, 0.45, 1.6, { metalness: 0.6, roughness: 0.5 }));
       break;
     }
     case 'tersane': {
       g.add(house({ w: 3.6, d: 3, h: 2.4, wall: 0xdfe8ee, lo: 0x2f5f7a, hi: 0x4f8fb0 }).translateX(-3.4));
-      const ramp = box(3, 0.2, 6.5, 0xa9743f, 1.6, 0.12, 1.2);
+      const ramp = box(3, 0.2, 6.5, 0xa9743f, 1.6, 0.12, 1.2, { map: getTexture('pier', 2, 4) });
       ramp.rotation.x = 0.07;
       g.add(ramp);
       for (let i = 0; i < 5; i++) { const rib = mesh(new THREE.TorusGeometry(0.9, 0.06, 6, 12, Math.PI), std(0xc29863), 1.6, 0.75, -0.8 + i * 0.95); rib.rotation.z = Math.PI; g.add(rib); }
@@ -440,26 +441,26 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
       const rnd = rng(5);
       for (let i = 0; i < 6; i++) { const k = makeRock(1.2 + rnd(), rnd); k.position.set(Math.cos(i) * 2.2, 0.2, Math.sin(i) * 2.2); g.add(k); }
       const n = 3 + lv;
-      for (let i = 0; i < n; i++) g.add(cyl(1.3 - i * 0.09, 1.4 - i * 0.09, 1.7, i % 2 ? 0xd9483b : 0xf7f3ea, 0, 0.85 + i * 1.7, 0, 20));
+      for (let i = 0; i < n; i++) g.add(cyl(1.3 - i * 0.09, 1.4 - i * 0.09, 1.7, i % 2 ? 0xd9483b : 0xf7f3ea, 0, 0.85 + i * 1.7, 0, 20, { map: getTexture('wall', 3, 1) }));
       const top = n * 1.7;
       g.add(cyl(1.15, 1.15, 0.2, 0x2f3438, 0, top + 0.1, 0, 20), mesh(new THREE.CylinderGeometry(0.62, 0.62, 1, 14), glow(0xfff2b0, 0xffc94a), 0, top + 0.7, 0));
-      g.add(mesh(new THREE.ConeGeometry(1, 1, 20), std(0xd9483b), 0, top + 1.7, 0), ball(0.12, 0x2f3438, 0, top + 2.3, 0), box(0.7, 1.4, 0.1, 0x4a3320, 0, 0.7, 1.36));
+      g.add(mesh(new THREE.ConeGeometry(1, 1, 20), std(0xd9483b), 0, top + 1.7, 0), ball(0.12, 0x2f3438, 0, top + 2.3, 0), box(0.7, 1.4, 0.1, 0x4a3320, 0, 0.7, 1.36, { map: getTexture('pier', 1, 2) }));
       break;
     }
     case 'muze': {
-      g.add(box(6.6, 0.5, 4.6, 0xe6e2d8, 0, 0.25, 0), box(5.6, 2.8, 3.6, 0xf2efe6, 0, 1.9, -0.2), box(6.6, 0.4, 4.6, 0xe6e2d8, 0, 3.5, 0));
-      for (let i = 0; i < 5; i++) g.add(cyl(0.22, 0.25, 2.8, 0xfaf8f2, -2.6 + i * 1.3, 1.9, 1.9, 12));
-      const ped = mesh(new THREE.CylinderGeometry(0.01, 3.6, 1.3, 3, 1), std(0xe6e2d8, { flat: true }), 0, 4.35, 0.6);
+      g.add(box(6.6, 0.5, 4.6, 0xe6e2d8, 0, 0.25, 0, { map: getTexture('stone', 3, 2) }), box(5.6, 2.8, 3.6, 0xf2efe6, 0, 1.9, -0.2, { map: getTexture('wall', 3, 2) }), box(6.6, 0.4, 4.6, 0xe6e2d8, 0, 3.5, 0, { map: getTexture('stone', 3, 2) }));
+      for (let i = 0; i < 5; i++) g.add(cyl(0.22, 0.25, 2.8, 0xfaf8f2, -2.6 + i * 1.3, 1.9, 1.9, 12, { map: getTexture('stone', 1, 2) }));
+      const ped = mesh(new THREE.CylinderGeometry(0.01, 3.6, 1.3, 3, 1), std(0xe6e2d8, { flat: true, map: getTexture('stone', 2, 1) }), 0, 4.35, 0.6);
       ped.rotation.set(0, Math.PI / 6, 0); ped.scale.z = 0.5;
-      g.add(ped, box(1.1, 2, 0.1, 0x4a3320, 0, 1.5, 1.62), box(3, 0.2, 1, 0xd8d4c8, 0, 0.1, 2.7));
+      g.add(ped, box(1.1, 2, 0.1, 0x4a3320, 0, 1.5, 1.62, { map: getTexture('pier', 1, 2) }), box(3, 0.2, 1, 0xd8d4c8, 0, 0.1, 2.7, { map: getTexture('stone', 2, 1) }));
       break;
     }
     case 'pazar': {
       const stalls = Math.min(3, 1 + Math.floor(lv / 3));
       for (let s = 0; s < stalls; s++) {
         const st = new THREE.Group();
-        st.add(box(3.2, 1, 1, 0xb98a55, 0, 0.5, 0), box(3.5, 0.1, 1.2, 0xe0bb84, 0, 1.05, 0));
-        for (const x of [-1.65, 1.65]) st.add(cyl(0.07, 0.08, 3, 0x6a4527, x, 1.5, 0.55, 8), cyl(0.07, 0.08, 3.4, 0x6a4527, x, 1.7, -1.25, 8));
+        st.add(box(3.2, 1, 1, 0xb98a55, 0, 0.5, 0, { map: getTexture('pier', 2, 1) }), box(3.5, 0.1, 1.2, 0xe0bb84, 0, 1.05, 0, { map: getTexture('pier', 2, 1) }));
+        for (const x of [-1.65, 1.65]) st.add(cyl(0.07, 0.08, 3, 0x6a4527, x, 1.5, 0.55, 8, { map: getTexture('pier', 1, 2) }), cyl(0.07, 0.08, 3.4, 0x6a4527, x, 1.7, -1.25, 8, { map: getTexture('pier', 1, 2) }));
         for (let i = 0; i < 8; i++) {
           const col = i % 2 ? 0xf7f3ea : [0xe2574c, 0x2f7fb0, 0x5d9c4a][s];
           const a = box(0.435, 0.06, 2.2, col, -1.52 + i * 0.435, 3.16, -0.35);
@@ -481,8 +482,8 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
     case 'balikhane': {
       // uzun çatı: tezgâhlar altında durur
       const W = 20, D = 10.4, H = 3.1 + lv * 0.15;
-      for (const x of [-W / 2, -W / 4, 0, W / 4, W / 2]) for (const z of [-D / 2, D / 2]) g.add(cyl(0.12, 0.14, H, 0x6a4527, x, H / 2, z, 8));
-      g.add(box(W + 0.4, 0.14, 0.14, 0x6a4527, 0, H, -D / 2), box(W + 0.4, 0.14, 0.14, 0x6a4527, 0, H, D / 2));
+      for (const x of [-W / 2, -W / 4, 0, W / 4, W / 2]) for (const z of [-D / 2, D / 2]) g.add(cyl(0.12, 0.14, H, 0x6a4527, x, H / 2, z, 8, { map: getTexture('pier', 1, 2) }));
+      g.add(box(W + 0.4, 0.14, 0.14, 0x6a4527, 0, H, -D / 2, { map: getTexture('pier', 6, 1) }), box(W + 0.4, 0.14, 0.14, 0x6a4527, 0, H, D / 2, { map: getTexture('pier', 6, 1) }));
       for (const s of [-1, 1]) {
         const r = mesh(gradientColors(new THREE.BoxGeometry(W + 1.6, 0.16, D / 2 + 1), 0xb08a4a, 0xe0bf74), roofMat, 0, H + 0.75, s * (D / 4 + 0.1));
         r.rotation.x = s * 0.32;
