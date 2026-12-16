@@ -315,7 +315,7 @@ export function useGame(): Game {
   return G;
 }
 export function save() {
-  G.seen = Date.now();
+  G.seen = Math.max(G.seen, Date.now());
   try { localStorage.setItem(KEY, JSON.stringify(G)); dirty = false; } catch { /* yoksay */ }
 }
 hooks.changed = bump;
@@ -323,14 +323,15 @@ hooks.changed = bump;
 // ---------- çevrimdışı ----------
 export interface OfflineReport extends TickReport { seconds: number }
 export function simulateAway(seconds: number): OfflineReport | null {
-  if (seconds < 60) return null;
-  const used = Math.min(seconds, offlineLimit(G)) * offlineEff(G);
+  if (!Number.isFinite(seconds) || seconds < 60) return null;
+  const clamped = Math.min(seconds, offlineLimit(G));
+  const used = clamped * offlineEff(G);
   const rep = emptyReport();
   const step = used > 3600 ? 4 : 2;
-  for (let t = 0; t < used; t += step) tick(G, step, rep);
-  G.seen = Date.now();
+  for (let t = 0; t < used; t += step) tick(G, Math.min(step, used - t), rep);
+  G.seen = Math.max(G.seen, Date.now());
   bump();
-  return rep.caught + rep.sold + rep.cleaned > 0 ? { ...rep, seconds: Math.min(seconds, offlineLimit(G)) } : null;
+  return rep.caught + rep.sold + rep.cleaned > 0 ? { ...rep, seconds: clamped } : null;
 }
 export let offlineReport: OfflineReport | null = simulateAway((Date.now() - G.seen) / 1000);
 export const clearOffline = () => { offlineReport = null; bump(); };

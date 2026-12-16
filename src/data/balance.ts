@@ -102,7 +102,7 @@ export const TALENTS = [
   { id: 'value', name: 'Tüccar Kanı', desc: 'Bütün gelir +%10', max: 20, cost: 3 },
   { id: 'click', name: 'Usta Eli', desc: 'Tık gücü +%15', max: 10, cost: 2 },
   { id: 'luck', name: 'Uğurlu Yem', desc: 'Bedava +1 şans seviyesi', max: 5, cost: 3 },
-  { id: 'offline', name: 'Gece Vardiyası', desc: 'Çevrimdışı süre +2 saat, verim +%10', max: 4, cost: 4 },
+  { id: 'offline', name: 'Gece Vardiyası', desc: 'Çevrimdışı süre +2 saat, verim +%1 (en fazla %10)', max: 4, cost: 4 },
   { id: 'start', name: 'Miras', desc: 'Başlangıç sikkesi ×10 (500\'den)', max: 5, cost: 2 },
   { id: 'starter', name: 'Eski Dostlar', desc: 'Kulübe, tezgâh, bir balıkçı ve bir soyucuyla başla', max: 1, cost: 6 },
   { id: 'rail', name: 'Hurda Demir', desc: 'Ray maliyeti −%15', max: 4, cost: 3 },
@@ -149,4 +149,4 @@ export const ACHIEVEMENTS = [
 export type AchId = (typeof ACHIEVEMENTS)[number]['id'];
 
 export const DAY_LENGTH = 20 * 60; // bir oyun günü (sn)
-export const OFFLINE = { baseHours: 4, eff: 0.5 };
+export const OFFLINE = { baseHours: 4, eff: 0.06, talentEff: 0.01, maxEff: 0.1 };
