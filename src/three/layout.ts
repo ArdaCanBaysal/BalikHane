@@ -3,6 +3,11 @@
 import type { BuildingId } from '../data/balance';
 
 export const WATER_Y = -0.6;
+export function waveH(x: number, z: number, t: number, storm = 0): number {
+  const a = 1 + storm * 2.2;
+  return (Math.sin(x * 0.21 + t * 1.1) * 0.09 + Math.sin(z * 0.17 + t * 0.8) * 0.09 + Math.sin((x + z) * 0.43 + t * 1.7) * 0.035) * a;
+}
+export const waterH = (x: number, z: number, t: number, storm = 0) => WATER_Y + waveH(x, z, t, storm);
 export const HMAP = 150; // yükseklik haritası ±HMAP'i kapsar
 export const LAKE = { x: -28, z: -33, r: 11 };
 export const COVE = { x: 62, z: 2, r: 12 };

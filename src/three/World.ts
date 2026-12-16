@@ -18,7 +18,7 @@ import { A, bump, getG, setOffline, simulateAway } from '../game/store';
 import { tick } from '../game/tick';
 import { getUi, setUi, toast, type Tab } from '../game/ui';
 import { disposeFish, fishThumb, makeFish, setScrape, sizeScale } from './fishMesh';
-import { BENCHES, COVE, KULUBE_SLOTS, LAKE, PIERS, PIER_Y, SLOTS, SPOT, WATER_Y, groundH, isLand, islandR, pierAt } from './layout';
+import { BENCHES, COVE, KULUBE_SLOTS, LAKE, PIERS, PIER_Y, SLOTS, SPOT, WATER_Y, groundH, isLand, islandR, pierAt, waterH } from './layout';
 import { makeMinigame, type Minigame } from './minigames';
 import { glowMats, makeBoat, makeCharacter, makeRod, type Character } from './models';
 import { buildScenery, makeSky, type Node3, type Scenery } from './scenery';
@@ -40,6 +40,10 @@ const PAL = {
   sun: C(0xfff2d6), sunDawn: C(0xffb884), sunSunset: C(0xff7d42), moon: C(0xaec4ff), storm: C(0x56626c),
   groundDay: C(0x7fa060), groundDawn: C(0x6e5f5c), groundSunset: C(0x6b4b42), groundNight: C(0x24344d),
   shallow: C(0x4fd3d0), deep: C(0x12628f),
+  shallowDawn: C(0x6ab7c4), deepDawn: C(0x1d4d73),
+  shallowSunset: C(0x8a6b7a), deepSunset: C(0x242854),
+  shallowNight: C(0x1a4459), deepNight: C(0x071a2e),
+  stormWater: C(0x2c4a57),
 };
 
 export class World {
@@ -411,7 +415,7 @@ export class World {
     const base = this.boatMode ? this.boatPos : this.pos;
     this.castFrom.copy(base).add(new THREE.Vector3(0, 2.6, 0)).addScaledVector(this.fishDir, 0.8);
     this.castTo.copy(base).addScaledVector(this.fishDir, 5 + v * 6.5);
-    this.castTo.x += (Math.random() - 0.5) * 1.5; this.castTo.y = WATER_Y;
+    this.castTo.x += (Math.random() - 0.5) * 1.5; this.castTo.y = waterH(this.castTo.x, this.castTo.z, this.t, this.storm);
     const windy = getG().meta.trait === 'ruzgarli' ? 0.7 : 1;
     this.timer = (FISHING.waitMin + Math.random() * (FISHING.waitMax - FISHING.waitMin)) * (perfect ? 0.5 : 1 + Math.abs(v - 0.77) * 0.6) * windy;
     if (perfect) this.float('İsabetli atış!', '#7ed957');
@@ -474,12 +478,15 @@ export class World {
       case 'casting': {
         this.aimT += dt / 0.65;
         const k = Math.min(1, this.aimT);
-        b.lerpVectors(this.castFrom, this.castTo, k); b.y += Math.sin(k * Math.PI) * 3;
+        const wy = waterH(this.castTo.x, this.castTo.z, this.t, this.storm);
+        b.x = lerp(this.castFrom.x, this.castTo.x, k);
+        b.z = lerp(this.castFrom.z, this.castTo.z, k);
+        b.y = lerp(this.castFrom.y, wy, k) + Math.sin(k * Math.PI) * 3;
         if (k >= 1) { this.phase = 'waiting'; audio.play('plop'); }
         break;
       }
       case 'waiting':
-        b.copy(this.castTo); b.y += Math.sin(this.t * 2.4) * 0.04;
+        b.copy(this.castTo); b.y = waterH(b.x, b.z, this.t, this.storm) + Math.sin(this.t * 2.4) * 0.03;
         this.timer -= dt;
         if (this.timer <= 0) {
           this.bite = this.rollBite();
@@ -490,7 +497,7 @@ export class World {
         } else if (this.moveInput().lengthSq() > 0 && !this.boatMode) this.endFishing();
         break;
       case 'bite':
-        b.copy(this.castTo); b.y += -0.2 + Math.sin(this.t * 30) * 0.05;
+        b.copy(this.castTo); b.y = waterH(b.x, b.z, this.t, this.storm) - 0.18 + Math.sin(this.t * 30) * 0.05;
         this.timer -= dt;
         if (this.timer <= 0) { this.phase = 'escaped'; this.timer = 0.9; A.escaped(); toast('Geç kaldın, yemi alıp gitti.'); audio.play('miss'); }
         break;
@@ -502,7 +509,7 @@ export class World {
         const k = clamp(mg.progress, 0, 1) * 0.8;
         b.x = lerp(this.castTo.x, base.x + this.fishDir.x * 2.5, k) + Math.sin(this.t * 5) * 0.7;
         b.z = lerp(this.castTo.z, base.z + this.fishDir.z * 2.5, k);
-        b.y -= 0.25;
+        b.y = waterH(b.x, b.z, this.t, this.storm) - 0.22;
         if (mg.done === 'win') this.land(mg.clean);
         else if (mg.done === 'lose') { this.phase = 'escaped'; this.timer = 0.9; A.escaped(); toast(mg.loseText); audio.play('fail'); }
         break;
@@ -540,7 +547,7 @@ export class World {
       r.visible = rip;
       if (!rip) return;
       const k = (this.t * (this.phase === 'waiting' ? 0.45 : 1.3) + i * 0.5) % 1;
-      r.position.set(b.x, WATER_Y + 0.07, b.z);
+      r.position.set(b.x, waterH(b.x, b.z, this.t, this.storm) + 0.04, b.z);
       r.scale.setScalar(0.4 + k * 2.6);
       (r.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.6;
     });
@@ -725,10 +732,17 @@ export class World {
     } else if (!active) {
       this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatYaw = 0; this.boatSpeed = 0;
     } else this.boatSpeed *= Math.pow(0.2, dt);
-    const sw = 1 + this.storm * 2.5;
-    this.boat.position.set(this.boatPos.x, WATER_Y + 0.72 + Math.sin(this.t * 1.3) * 0.06 * sw, this.boatPos.z);
-    this.boat.rotation.set(Math.sin(this.t * 0.9) * 0.03 * sw, this.boatYaw, Math.sin(this.t * 1.1) * 0.05 * sw);
-    if (active) this.pos.set(this.boatPos.x - Math.sin(this.boatYaw) * 0.6, WATER_Y + 0.5, this.boatPos.z - Math.cos(this.boatYaw) * 0.6);
+    const wy = waterH(this.boatPos.x, this.boatPos.z, this.t, this.storm);
+    this.boatPos.y = wy + 0.42;
+    const sx = Math.sin(this.boatYaw), cz = Math.cos(this.boatYaw);
+    const hBow = waterH(this.boatPos.x + sx * 1.6, this.boatPos.z + cz * 1.6, this.t, this.storm);
+    const hStern = waterH(this.boatPos.x - sx * 1.6, this.boatPos.z - cz * 1.6, this.t, this.storm);
+    const hRight = waterH(this.boatPos.x + cz * 1.0, this.boatPos.z - sx * 1.0, this.t, this.storm);
+    const hLeft = waterH(this.boatPos.x - cz * 1.0, this.boatPos.z + sx * 1.0, this.t, this.storm);
+    this.boat.rotation.order = 'YXZ';
+    this.boat.position.set(this.boatPos.x, wy + 0.72, this.boatPos.z);
+    this.boat.rotation.set(-Math.atan2(hBow - hStern, 3.2) * 0.85, this.boatYaw, Math.atan2(hRight - hLeft, 2.0) * 0.85);
+    if (active) this.pos.set(this.boatPos.x - sx * 0.6, wy + 0.5, this.boatPos.z - cz * 0.6);
   }
 
   // ====================================================================== oyuncu ve kamera
@@ -872,8 +886,14 @@ export class World {
     u.uTime.value = this.t; u.uStorm.value = st;
     u.skyCol.value.copy(hor).lerp(zen, 0.35); u.sunCol.value.copy(skySunCol); u.fogCol.value.copy(hor); u.sunDir.value.copy(lightDir);
     u.fogNear.value = 90 - st * 60; u.fogFar.value = 420 - st * 260;
-    const wk = 0.32 + 0.68 * D;
-    u.shallow.value.copy(PAL.shallow).multiplyScalar(wk * (1 - st * 0.4)); u.deep.value.copy(PAL.deep).multiplyScalar(wk * (1 - st * 0.3));
+    u.shallow.value.copy(PAL.shallowNight).lerp(PAL.shallow, D)
+      .lerp(PAL.shallowDawn, dawn * 0.6)
+      .lerp(PAL.shallowSunset, sunset * 0.75)
+      .lerp(PAL.stormWater, st * 0.65);
+    u.deep.value.copy(PAL.deepNight).lerp(PAL.deep, D)
+      .lerp(PAL.deepDawn, dawn * 0.5)
+      .lerp(PAL.deepSunset, sunset * 0.65)
+      .lerp(PAL.stormWater, st * 0.55);
     (sc.stars.material as THREE.PointsMaterial).opacity = (1 - D) * 0.9 * (1 - st);
     sc.sky.position.copy(this.camera.position); sc.stars.position.copy(this.camera.position);
     sc.cloudMat.emissiveIntensity = 0.06 + 0.19 * D;

@@ -74,31 +74,44 @@ function makeWater(hmap: THREE.DataTexture) {
         return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
       float surf(vec2 p){ return waveH(p,uTime) + (noise(p*1.7 + uTime*0.6) + noise(p*3.9 - uTime*0.9)*0.5)*0.035; }
       void main(){
-        vec2 p = vW.xz; float e = 0.15;
+        vec2 p = vW.xz; float e = 0.25;
         float h0 = surf(p), hx = surf(p+vec2(e,0.0)), hz = surf(p+vec2(0.0,e));
-        vec3 n = normalize(vec3(-(hx-h0)/e, 1.0, -(hz-h0)/e));
+        vec3 smoothN = normalize(vec3(-(hx-h0)/e, 1.0, -(hz-h0)/e));
+        vec3 flatN = normalize(cross(dFdy(vW), dFdx(vW)));
+        if (flatN.y < 0.0) flatN = -flatN;
+        vec3 n = normalize(mix(flatN, smoothN, 0.14));
         vec3 V = normalize(cameraPosition - vW);
         vec2 uv = p / ${(HMAP * 2).toFixed(1)} + 0.5;
         float ground = (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? -3.0 : texture2D(hmap, uv).r * 4.0 - 3.0;
-        float depth = max(0.0, ${WATER_Y.toFixed(2)} - ground);
-        vec3 col = mix(shallow, deep, smoothstep(0.15, 2.1, depth));
-        float fres = pow(1.0 - max(dot(n, V), 0.0), 3.0);
-        col = mix(col, skyCol, fres * 0.65);
+        float depth = max(0.0, vW.y - ground);
+        vec3 col = mix(shallow, deep, smoothstep(0.12, 2.0, depth));
+        float fres = pow(1.0 - max(dot(n, V), 0.0), 3.2);
+        col = mix(col, skyCol, fres * 0.72);
         vec3 H = normalize(sunDir + V);
-        col += sunCol * pow(max(dot(n, H), 0.0), 220.0) * 2.2;
-        float edge = depth + sin(uTime*1.1 + p.x*0.3 + p.y*0.2)*0.07;
-        float foam = smoothstep(0.42, 0.05, edge) * (0.55 + 0.45*noise(p*2.5 + uTime*0.5));
-        foam += smoothstep(0.12, 0.0, abs(edge - 0.75)) * 0.3 * noise(p*3.0 - uTime*0.4);
-        foam += uStorm * smoothstep(0.7, 0.95, noise(p*0.6 + uTime*0.3)) * 0.3;
-        col = mix(col, vec3(1.0), clamp(foam, 0.0, 1.0) * 0.85);
-        float alpha = mix(0.42, 0.96, smoothstep(0.0, 1.5, depth)) + foam*0.4 + fres*0.3;
+        float glint = pow(max(dot(n, H), 0.0), 180.0) * 2.4 + pow(max(dot(n, H), 0.0), 24.0) * 0.25;
+        col += sunCol * glint;
+        float edge = depth + sin(uTime*1.3 + p.x*0.35 + p.y*0.25)*0.06;
+        float foam = smoothstep(0.42, 0.04, edge) * (0.58 + 0.42*noise(p*2.6 + uTime*0.55));
+        foam += smoothstep(0.11, 0.0, abs(edge - 0.68)) * 0.35 * noise(p*3.1 - uTime*0.45);
+        foam += uStorm * smoothstep(0.68, 0.94, noise(p*0.65 + uTime*0.35)) * 0.35;
+        vec3 foamCol = mix(vec3(0.96), skyCol * 0.6 + vec3(0.4), 0.35);
+        col = mix(col, foamCol, clamp(foam, 0.0, 1.0) * 0.88);
+        float alpha = mix(0.44, 0.96, smoothstep(0.0, 1.4, depth)) + foam*0.42 + fres*0.28;
         float fog = smoothstep(fogNear, fogFar, distance(cameraPosition, vW));
         col = mix(col, fogCol, fog);
         gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
       }`,
   });
-  const geo = new THREE.PlaneGeometry(1800, 1800, 200, 200);
+  const geo = new THREE.PlaneGeometry(2, 2, 240, 240);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const warp = (u: number) => u * (95 + 805 * Math.pow(Math.abs(u), 3));
+  for (let i = 0; i < pos.count; i++) {
+    pos.setX(i, warp(pos.getX(i)));
+    pos.setY(i, warp(pos.getY(i)));
+  }
   geo.rotateX(-Math.PI / 2);
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
   const water = new THREE.Mesh(geo, material);
   water.position.y = WATER_Y;
   water.renderOrder = 2;
