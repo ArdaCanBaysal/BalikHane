@@ -81,3 +81,15 @@ textarea { width: 100%; margin-top: 8px; background: #0b2433; color: var(--text)
 .modal.start { background: rgba(5, 18, 26, 0.6); cursor: pointer; }
 .side { top: 60px; }
 .hud.top { max-width: calc(100vw - 210px); }
+.fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 50; overflow: hidden; }
+.fx-pop { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); text-align: center; animation: fx-rise 1.35s cubic-bezier(0.18, 0.85, 0.3, 1) forwards; }
+.fx-pop.boss { animation-duration: 1.85s; }
+.fx-num { font-size: 30px; font-weight: 900; color: var(--accent); text-shadow: 0 3px 10px rgba(0, 0, 0, 0.85); white-space: nowrap; }
+.fx-pop.rare .fx-num { font-size: 38px; color: #ffe066; text-shadow: 0 0 18px rgba(255, 201, 60, 0.7), 0 3px 10px rgba(0, 0, 0, 0.85); }
+.fx-pop.boss .fx-num { font-size: 46px; color: #ffd700; text-shadow: 0 0 24px rgba(255, 180, 0, 0.9), 0 4px 12px rgba(0, 0, 0, 0.9); }
+.fx-sub { font-size: 14px; font-weight: 700; color: #fff; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85); }
+.fx-pt { position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: fx-burst 0.95s ease-out forwards; }
+.fx-pop.rare .fx-pt { width: 11px; height: 11px; background: #ffe875; }
+.fx-pop.boss .fx-pt { width: 13px; height: 13px; background: #ffd700; box-shadow: 0 0 14px #ffae00; animation-duration: 1.25s; }
+@keyframes fx-rise { 0% { opacity: 0; transform: translate(-50%, -20%) scale(0.7); } 15% { opacity: 1; transform: translate(-50%, -55%) scale(1.08); } 100% { opacity: 0; transform: translate(-50%, -150%) scale(1); } }
+@keyframes fx-burst { 0% { opacity: 1; transform: translate(0, 0) scale(1); } 100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0.2); } }

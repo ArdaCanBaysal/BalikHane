@@ -12,6 +12,7 @@ import { freshGame, mk, pk, stockAdd, stockCount, type Game, type Stock } from '
 export const hooks = {
   toast: (_text: string) => {},
   sfx: (_name: string) => {},
+  sell: (_info: { coins: number; count: number; rare: boolean; boss: boolean }) => {},
   changed: () => {},
 };
 const done = (sound = 'buy') => { hooks.sfx(sound); hooks.changed(); return true; };
@@ -113,10 +114,13 @@ export const act = {
   // ---------- satış ve aktarım ----------
   sell(g: Game, from: 'kova' | 'market', key?: string, onlyCleaned = false) {
     const s = from === 'kova' ? g.kova : g.market;
-    let total = 0, n = 0;
+    let total = 0, n = 0, rare = false, boss = false;
     for (const k of Object.keys(s)) {
       if (key && k !== key) continue;
       if (onlyCleaned && pk(k).k === 'r') continue;
+      const p = pk(k);
+      if (p.z >= 2) rare = true;
+      if (fishByLevel(p.level).boss) boss = true;
       total += keyValue(g, k) * s[k]; n += s[k];
       delete s[k];
     }
@@ -124,7 +128,8 @@ export const act = {
     const paid = marketPay(g, total);
     g.coins += paid; g.earned += paid; g.stats.sold += n;
     if (paid < total * 0.99) hooks.toast('Pazar doydu: bir kısmı yarı fiyata gitti. Pazarı büyüt.');
-    return done('coin');
+    hooks.sell({ coins: paid, count: n, rare, boss });
+    return done(boss ? 'bosssell' : rare ? 'raresell' : 'coin');
   },
   /** Bir yığından ötekine sığdığı kadar taşır. */
   transfer(g: Game, from: StockName, to: StockName, key?: string, filter?: (k: string) => boolean) {

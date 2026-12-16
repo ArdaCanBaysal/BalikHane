@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import { audio } from './audio';
 import { BOAT, DAY_LENGTH } from './data/balance';
 import { REGIONS, fishByLevel } from './data/fish';
@@ -6,13 +6,18 @@ import { hooks, sizeLabel } from './game/actions';
 import { clicksFor, fmt, fotdMult, holdCap, holdUsed, kovaCap, rawValue, villageLevel } from './game/logic';
 import { pk, stockCount } from './game/state';
 import { clearOffline, offlineReport, useGame } from './game/store';
-import { setUi, toast, useUi } from './game/ui';
+import { pushFx, setUi, toast, useUi } from './game/ui';
 import { World } from './three/World';
 import { FishIcon } from './ui/FishIcon';
 import { Aktarim, FlowBar, Pazar, Yonetim } from './ui/Panels';
 
 hooks.toast = toast;
 hooks.sfx = (n) => audio.play(n);
+hooks.sell = ({ coins, count, rare, boss }) => {
+  const tier = boss ? 'boss' : rare ? 'rare' : 'normal';
+  const prefix = boss ? '👑 ' : rare ? '✨ ' : '';
+  pushFx(`${prefix}+${fmt(coins)} 🪙`, tier, `${count} balık satıldı`);
+};
 
 export function App() {
   const g = useGame();
@@ -127,6 +132,23 @@ export function App() {
           </div>
         </div>
       )}
+
+      <div className="fx-layer">
+        {ui.fx.map((f) => {
+          const count = f.tier === 'boss' ? 14 : f.tier === 'rare' ? 10 : 6;
+          return (
+            <div key={f.id} className={`fx-pop ${f.tier}`}>
+              <div className="fx-num">{f.text}</div>
+              {f.sub && <div className="fx-sub">{f.sub}</div>}
+              {Array.from({ length: count }, (_, i) => {
+                const a = (i / count) * Math.PI * 2;
+                const r = f.tier === 'boss' ? 110 : f.tier === 'rare' ? 85 : 60;
+                return <span key={i} className="fx-pt" style={{ '--tx': `${Math.cos(a) * r}px`, '--ty': `${Math.sin(a) * r - 20}px` } as CSSProperties} />;
+              })}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

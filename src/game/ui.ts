@@ -5,6 +5,7 @@ import type { StockName } from './actions';
 export type Tab = 'olta' | 'bicak' | 'koy' | 'koyluler' | 'hat' | 'tekne' | 'pano' | 'defter' | 'goc' | 'ayarlar';
 export type Panel = null | 'yonetim' | 'pazar' | 'aktarim';
 export type Weather = 'clear' | 'fog' | 'rain' | 'storm';
+export interface FxBurst { id: number; text: string; sub?: string; tier: 'normal' | 'rare' | 'boss' }
 
 export interface UiState {
   mode: 'walk' | 'fishing' | 'cleaning' | 'gather' | 'boat';
@@ -17,6 +18,7 @@ export interface UiState {
   xfer: StockName | null;
   view: 'tp' | 'fp';
   toasts: { id: number; text: string }[];
+  fx: FxBurst[];
   /** tezgâhta seçili balık */
   pick: { src: 'kova' | 'queue'; key: string } | null;
   locked: boolean;
@@ -28,9 +30,10 @@ export interface UiState {
   started: boolean;
 }
 
-let ui: UiState = { mode: 'walk', prompt: '', prompt2: '', panel: null, tab: 'olta', xfer: null, view: 'tp', toasts: [], pick: null, locked: false, region: 0, combo: 0, fuel: 1, storm: false, weather: 'clear', started: false };
+let ui: UiState = { mode: 'walk', prompt: '', prompt2: '', panel: null, tab: 'olta', xfer: null, view: 'tp', toasts: [], fx: [], pick: null, locked: false, region: 0, combo: 0, fuel: 1, storm: false, weather: 'clear', started: false };
 const subs = new Set<() => void>();
 let toastId = 1;
+let fxId = 1;
 
 export const getUi = () => ui;
 export function setUi(patch: Partial<UiState>) {
@@ -44,5 +47,10 @@ export function toast(text: string) {
   const id = toastId++;
   setUi({ toasts: [...ui.toasts.slice(-3), { id, text }] });
   setTimeout(() => setUi({ toasts: ui.toasts.filter((t) => t.id !== id) }), 4200);
+}
+export function pushFx(text: string, tier: FxBurst['tier'] = 'normal', sub?: string) {
+  const id = fxId++;
+  setUi({ fx: [...ui.fx.slice(-4), { id, text, sub, tier }] });
+  setTimeout(() => setUi({ fx: ui.fx.filter((f) => f.id !== id) }), tier === 'boss' ? 1900 : 1400);
 }
 export const useUi = () => useSyncExternalStore((cb) => { subs.add(cb); return () => subs.delete(cb); }, getUi);

@@ -10,10 +10,10 @@ import { BOAT, BUILDINGS, DAY_LENGTH, FISHING, SIZES } from '../data/balance';
 import { REGIONS, fishByLevel, regionOfLevel, type FishDef } from '../data/fish';
 import { sizeLabel, type StockName } from '../game/actions';
 import {
-  autoRate, boatRange, boatSpeed, clickPower, clicksFor, critChance, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, rawValue, regionUnlocked,
+  autoRate, boatRange, boatSpeed, clickPower, clicksFor, critChance, fmt, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, rawValue, regionUnlocked,
   rollLevel, rollSize, villageLevel,
 } from '../game/logic';
-import { pk, stockCount } from '../game/state';
+import { mk, pk, stockCount } from '../game/state';
 import { A, bump, getG, setOffline, simulateAway } from '../game/store';
 import { tick } from '../game/tick';
 import { getUi, setUi, toast, type Tab, type Weather } from '../game/ui';
@@ -105,8 +105,8 @@ export class World {
   private work = 0; private combo = 0; private lastClick = -9; private tidyBroken = false; private autoAcc = 0;
   private shake = 0; private camBlend = 0;
   private slice: { active: boolean; dev: number; idx: number } = { active: false, dev: 0, idx: 0 };
-  private floats: { x: number; y: number; text: string; life: number; color: string }[] = [];
-  private parts: { m: THREE.Mesh; v: THREE.Vector3; life: number }[][] = [[], [], []];
+  private floats: { x: number; y: number; text: string; life: number; color: string; scale?: number }[] = [];
+  private parts: { m: THREE.Mesh; v: THREE.Vector3; life: number }[][] = [[], [], [], []];
 
   // tekne
   private boat: THREE.Group | null = null; private boatHull = 0;
@@ -196,10 +196,13 @@ export class World {
       new THREE.MeshStandardMaterial({ color: 0xe6f6ff, side: THREE.DoubleSide, roughness: 0.2, metalness: 0.4, emissive: 0x9fd0e6, emissiveIntensity: 0.15 }),
       new THREE.MeshStandardMaterial({ color: 0xb98a55, side: THREE.DoubleSide, roughness: 0.9 }),
       new THREE.MeshStandardMaterial({ color: 0xa9b1b5, side: THREE.DoubleSide, roughness: 0.9 }),
+      new THREE.MeshStandardMaterial({ color: 0xffd24c, side: THREE.DoubleSide, roughness: 0.2, metalness: 0.7, emissive: 0xffaa00, emissiveIntensity: 0.9 }),
     ];
     pmats.forEach((m, k) => {
-      for (let i = 0; i < (k === 0 ? 80 : 30); i++) {
-        const p = new THREE.Mesh(k === 0 ? new THREE.CircleGeometry(0.03, 6) : new THREE.BoxGeometry(0.07, 0.07, 0.07), m);
+      const count = k === 0 ? 80 : k === 3 ? 60 : 30;
+      const geo = k === 0 ? new THREE.CircleGeometry(0.03, 6) : k === 3 ? new THREE.OctahedronGeometry(0.055, 0) : new THREE.BoxGeometry(0.07, 0.07, 0.07);
+      for (let i = 0; i < count; i++) {
+        const p = new THREE.Mesh(geo, m);
         p.visible = false; s.add(p);
         this.parts[k].push({ m: p, v: new THREE.Vector3(), life: 0 });
       }
@@ -314,7 +317,7 @@ export class World {
     switch (this.phase) {
       case 'idle': this.zoneE?.run(); break;
       case 'aim': this.cast(); break;
-      case 'waiting': this.phase = 'escaped'; this.timer = 0.8; toast('Erken çektin, balık ürktü.'); audio.play('miss'); break;
+      case 'waiting': this.escapeFish('Erken çektin, balık ürktü.', 'miss', 'Ürktü!'); break;
       case 'bite': this.hook(); break;
       case 'caught': if (this.canFishHere()) this.startAim(); else this.endFishing(); break;
     }
@@ -447,17 +450,32 @@ export class World {
     this.mg = makeMinigame(b.def.behavior, { diff: Math.max(0, b.off), z: b.z, reel: g.rod.reel, line: g.rod.line, easy: g.meta.trait === 'sakin' ? 1.15 : 1, storm: this.storm * lamp, boss: b.boss });
     this.phase = 'reeling';
   }
+  private escapeFish(msg: string, sound: 'miss' | 'fail', floatTxt: string) {
+    this.phase = 'escaped';
+    this.timer = 0.85;
+    this.burst(0, this.bobber.position, 12, 3.4, 2.8);
+    this.float(floatTxt, '#ff7b6b', 1.1);
+    toast(msg);
+    audio.play(sound);
+  }
   private land(clean: boolean) {
     const b = this.bite!;
     const ok = A.catchFish({ level: b.level, z: b.z, clean, off: b.off, toHold: this.boatMode });
     if (!ok) { toast(this.boatMode ? 'Ambar dolu, balık geri atıldı.' : 'Kova dolu, balık geri atıldı.'); this.phase = 'escaped'; this.timer = 0.6; return; }
+    const rare = b.z >= 2, boss = b.boss;
+    const val = rawValue(mk(b.level, b.z, 'r', clean ? 1 : 0));
     toast(`${sizeLabel(b.level, b.z)} (sv ${b.level})${clean ? ' · temiz av +%20' : ''}`);
-    audio.play(b.z === 3 || b.boss ? 'goldcatch' : 'catch');
+    audio.play(boss ? 'bosscatch' : rare ? 'goldcatch' : 'catch');
     this.trophy = makeFish(b.level, b.z);
     this.trophy.position.copy(this.bobber.position);
     this.scene.add(this.trophy);
-    this.burst(0, this.bobber.position, 26, 4.5, 5.5);
-    this.phase = 'caught'; this.timer = 2.2;
+    this.burst(0, this.bobber.position, boss ? 42 : rare ? 34 : 24, boss ? 6 : 4.5, boss ? 6.5 : 5.5);
+    if (rare || boss) this.burst(3, this.bobber.position, boss ? 36 : 22, boss ? 5.5 : 4, boss ? 6.5 : 5);
+    if (boss) this.float(`👑 PATRON! +${fmt(val)} 🪙`, '#ffd700', 1.45);
+    else if (b.z === 3) this.float(`✨ ALTIN! +${fmt(val)} 🪙`, '#ffc93c', 1.3);
+    else if (b.z === 2) this.float(`🐋 DEV! +${fmt(val)} 🪙`, '#d896ff', 1.25);
+    else this.float(`+${fmt(val)} 🪙`, clean ? '#7ed957' : '#fff', 1.05);
+    this.phase = 'caught'; this.timer = boss ? 3.2 : rare ? 2.6 : 2.2;
     this.bobber.visible = false; this.line.visible = false;
   }
   private endFishing() {
@@ -492,8 +510,9 @@ export class World {
         this.timer -= dt;
         if (this.timer <= 0) {
           this.bite = this.rollBite();
-          const big = this.bite.boss || this.bite.off >= 2;
+          const big = this.bite.boss || this.bite.off >= 2 || this.bite.z >= 2;
           this.bobTop.color.setHex(big ? 0xff1a1a : 0xe94f37); this.bobTop.emissiveIntensity = big ? 2.5 : 0;
+          this.burst(0, this.bobber.position, big ? 16 : 9, big ? 3.2 : 2.2, big ? 4 : 2.8);
           audio.play(big ? 'bigbite' : 'bite');
           this.phase = 'bite'; this.timer = FISHING.biteWindow;
         } else if (this.moveInput().lengthSq() > 0 && !this.boatMode) this.endFishing();
@@ -501,7 +520,7 @@ export class World {
       case 'bite':
         b.copy(this.castTo); b.y = waterH(b.x, b.z, this.t, this.storm) - 0.18 + Math.sin(this.t * 30) * 0.05;
         this.timer -= dt;
-        if (this.timer <= 0) { this.phase = 'escaped'; this.timer = 0.9; A.escaped(); toast('Geç kaldın, yemi alıp gitti.'); audio.play('miss'); }
+        if (this.timer <= 0) { A.escaped(); this.escapeFish('Geç kaldın, yemi alıp gitti.', 'miss', 'Kaçtı!'); }
         break;
       case 'reeling': {
         const mg = this.mg!;
@@ -513,7 +532,7 @@ export class World {
         b.z = lerp(this.castTo.z, base.z + this.fishDir.z * 2.5, k);
         b.y = waterH(b.x, b.z, this.t, this.storm) - 0.22;
         if (mg.done === 'win') this.land(mg.clean);
-        else if (mg.done === 'lose') { this.phase = 'escaped'; this.timer = 0.9; A.escaped(); toast(mg.loseText); audio.play('fail'); }
+        else if (mg.done === 'lose') { A.escaped(); this.escapeFish(mg.loseText, 'fail', mg.loseText.includes('koptu') ? 'Misina koptu!' : 'Kaçtı!'); }
         break;
       }
       case 'caught': {
@@ -524,6 +543,7 @@ export class World {
           tr.position.lerp(target, Math.min(1, dt * 5));
           tr.rotation.y += dt * 2.2;
           tr.scale.setScalar((fp ? 1.1 : 2.4) * sizeScale(this.bite.z) + Math.sin(this.t * 6) * 0.03);
+          if ((this.bite.boss || this.bite.z >= 2) && Math.random() < dt * 14) this.burst(3, tr.position, 2, 1.8, 2.2);
         }
         this.timer -= dt;
         if (this.timer <= 0 || (this.moveInput().lengthSq() > 0 && !this.boatMode)) this.endFishing();
@@ -617,20 +637,27 @@ export class World {
       A.combo(this.combo);
     }
     this.lastClick = this.t;
+    const at = this.benchHolder.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.9, 0.15, (Math.random() - 0.5) * 0.2));
     let power = clickPower(g) * mult * (1 + (manual ? this.combo : Math.min(this.combo, 5)) / 10);
-    if (manual && Math.random() < critChance(g)) { power = need; this.float('KRİTİK!', '#ffc93c'); audio.play('crit'); }
+    if (manual && Math.random() < critChance(g)) { power = need; this.float('KRİTİK!', '#ffc93c', 1.2); audio.play('crit'); this.burst(3, at, 10, 3, 3.2); }
     else if (mult === 1) audio.play('scrape', 1 + this.combo * 0.04);
     this.work += power;
     this.shake = 1;
     if (this.benchFish) setScrape(this.benchFish, Math.min(1, this.work / need));
-    const at = this.benchHolder.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.9, 0.15, (Math.random() - 0.5) * 0.2));
     this.burst(0, at, 7, 2.6, 2.4);
     if (manual) this.float(`+${power >= 10 ? Math.round(power) : power.toFixed(1)}`, '#fff');
     if (this.work >= need - 0.001) {
       const tidy = !this.tidyBroken && !hard;
+      const rare = p.z >= 2, boss = fishByLevel(p.level).boss;
       A.cleanDone(cur.src, cur.key, tidy, hard);
-      audio.play('done');
-      this.float(tidy ? 'Temiz soyma ×3' : 'Soyuldu ×2,5', tidy ? '#7ed957' : '#fff');
+      audio.play(boss || rare ? 'goldcatch' : tidy ? 'tidydone' : 'done');
+      const doneAt = this.benchHolder.position.clone().add(new THREE.Vector3(0, 0.25, 0));
+      this.burst(tidy || rare || boss ? 3 : 0, doneAt, boss ? 30 : rare ? 22 : tidy ? 16 : 12, 3.6, 3.8);
+      this.float(
+        boss ? '👑 Patron soyuldu!' : rare ? (tidy ? '✨ Temiz soyma ×3' : '✨ Soyuldu ×2,5') : (tidy ? 'Temiz soyma ×3' : 'Soyuldu ×2,5'),
+        boss || rare ? '#ffc93c' : tidy ? '#7ed957' : '#fff',
+        boss ? 1.3 : rare || tidy ? 1.15 : 1,
+      );
       this.work = 0; this.tidyBroken = false; this.benchKey = 'yenile';
     }
   }
@@ -849,9 +876,9 @@ export class World {
       if (++k >= n) break;
     }
   }
-  private float(text: string, color: string) {
+  private float(text: string, color: string, scale = 1) {
     const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
-    this.floats.push({ x: W / 2 + (Math.random() - 0.5) * 160, y: H * 0.42 + (Math.random() - 0.5) * 40, text, life: 1, color });
+    this.floats.push({ x: W / 2 + (Math.random() - 0.5) * 160, y: H * 0.42 + (Math.random() - 0.5) * 40, text, life: 1, color, scale });
     if (this.floats.length > 14) this.floats.shift();
   }
   private updateEnv(dt: number) {
@@ -994,8 +1021,9 @@ export class World {
     if (this.phase === 'bite') {
       const p = this.bobber.position.clone().project(this.camera);
       const x = (p.x * 0.5 + 0.5) * W, y = (-p.y * 0.5 + 0.5) * H - 46;
-      const big = this.bite?.boss || (this.bite?.off ?? 0) >= 2;
-      c.font = 'bold 72px system-ui'; c.textAlign = 'center';
+      const big = this.bite?.boss || (this.bite?.off ?? 0) >= 2 || (this.bite?.z ?? 0) >= 2;
+      const pulse = 1 + Math.sin(this.t * 28) * 0.14;
+      c.font = `bold ${Math.round((big ? 78 : 68) * pulse)}px system-ui`; c.textAlign = 'center';
       c.lineWidth = 8; c.strokeStyle = big ? '#5a0000' : '#7a4b00'; c.strokeText(big ? '‼' : '!', x, y);
       c.fillStyle = big ? '#ff3b30' : '#ffdd33'; c.fillText(big ? '‼' : '!', x, y);
     }
@@ -1024,7 +1052,7 @@ export class World {
       f.life -= dt * 0.9; f.y -= dt * 46;
       if (f.life <= 0) { this.floats.splice(i, 1); continue; }
       c.globalAlpha = Math.min(1, f.life * 2);
-      c.font = '800 22px system-ui'; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,0.6)';
+      c.font = `800 ${Math.round(22 * (f.scale ?? 1))}px system-ui`; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,0.6)';
       c.strokeText(f.text, f.x, f.y); c.fillStyle = f.color; c.fillText(f.text, f.x, f.y);
       c.globalAlpha = 1;
     }
