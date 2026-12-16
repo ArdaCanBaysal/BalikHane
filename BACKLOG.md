@@ -2,3 +2,5 @@
 
 ## Tur 2
 - [ ] T2 | scenery.ts içindeki kendi içinde bütün tek bir yardımcı bölümü (tercihen çimen üretimi, değilse bulut üretimi) yeni bir src/three/ modülüne taşı | S | Coder | kabul: seçilen bölüm yeni modülde, scenery.ts onu import ediyor, scenery.ts'in export'ları ve görünür davranış aynı, denge sayılarına dokunulmadı
+
+- [ ] T3 | README.md dosyasına denge botunun `npm run denge` ile çalıştırıldığını anlatan tek bir cümle ekle | S | Coder | kabul: kullanıcının sohbetten yazdığı istek yerine getirildi: README.md dosyasına denge botunun `npm run denge` ile çalıştırıldığını anlatan tek bir cümle ekle
