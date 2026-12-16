@@ -171,7 +171,7 @@ export function makeBoat(tier: number): THREE.Group {
   const g = new THREE.Group();
   const L = [0, 1.9, 2.4, 3.2, 4.2][tier] ?? 1.9, W = [0, 0.78, 0.95, 1.25, 1.6][tier] ?? 0.78;
   const hullColor = PALETTE.accent.boatHulls[tier] ?? PALETTE.accent.boatHulls[1];
-  const hg = new THREE.SphereGeometry(1, 22, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+  const hg = sharedGeometry('boat-hull', () => new THREE.SphereGeometry(1, 22, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2));
   const hull = mesh(hg, std(hullColor, { side: THREE.DoubleSide, roughness: ROUGHNESS.hull }));
   hull.scale.set(W, 0.72, L);
   const inner = mesh(hg, std(0x6a3f22, { side: THREE.BackSide }));
@@ -226,16 +226,22 @@ export function makeCrate(scale = 1): { group: THREE.Group; setFill: (f: number)
 }
 export function makeTrack(route: [number, number][]): THREE.Group {
   const g = new THREE.Group();
-  const rail = std(PALETTE.metal.iron, { metalness: 0.8, roughness: ROUGHNESS.metalBrushed }), sleeper = std(PALETTE.wood.dark, { map: getTexture('pier', 1, 1) });
+  const rail = std(PALETTE.metal.iron, { metalness: 0.45, roughness: 0.55 }), sleeper = std(PALETTE.wood.dark, { map: getTexture('pier', 1, 1) });
+  const railGeo = sharedGeometry('track-rail', () => new THREE.BoxGeometry(0.07, 0.08, 1));
+  const sleeperGeo = sharedGeometry('track-sleeper', () => new THREE.BoxGeometry(0.95, 0.07, 0.18));
   for (let i = 0; i < route.length - 1; i++) {
     const [ax, az] = route[i], [bx, bz] = route[i + 1];
     const len = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az);
     const seg = new THREE.Group();
     seg.position.set((ax + bx) / 2, 0.02, (az + bz) / 2);
     seg.rotation.y = ang;
-    for (const s of [-0.32, 0.32]) seg.add(mesh(new THREE.BoxGeometry(0.07, 0.08, len + 0.2), rail, s, 0.1, 0));
+    for (const s of [-0.32, 0.32]) {
+      const r = mesh(railGeo, rail, s, 0.1, 0);
+      r.scale.z = len + 0.2;
+      seg.add(r);
+    }
     const n = Math.floor(len / 0.7);
-    const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.95, 0.07, 0.18), sleeper, n);
+    const inst = new THREE.InstancedMesh(sleeperGeo, sleeper, n);
     const d = new THREE.Object3D();
     for (let k = 0; k < n; k++) { d.position.set(0, 0.03, -len / 2 + (k + 0.5) * (len / n)); d.updateMatrix(); inst.setMatrixAt(k, d.matrix); }
     inst.receiveShadow = true;

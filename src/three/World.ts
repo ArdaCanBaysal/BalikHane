@@ -20,7 +20,7 @@ import { getUi, setUi, toast, type Tab, type Weather } from '../game/ui';
 import { disposeFish, fishThumb, makeFish, setScrape, sizeScale } from './fishMesh';
 import { BENCHES, COVE, KULUBE_SLOTS, LAKE, PIERS, PIER_Y, SLOTS, SPOT, WATER_Y, groundH, isLand, islandR, pierAt, waterH } from './layout';
 import { makeMinigame, type Minigame } from './minigames';
-import { glowMats, makeBoat, makeCharacter, makeRod, type Character } from './models';
+import { glowMats, isSharedGeometry, isSharedMaterial, makeBoat, makeCharacter, makeRod, type Character } from './models';
 import { PALETTE } from './palette';
 import { cameraEase, castFeedback, catchFeedback, cleanFeedback, smoothCameraValue, smoothCameraVector } from './playerFeedback';
 import { buildScenery, makeSky, type Node3, type Scenery } from './scenery';
@@ -36,6 +36,20 @@ const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, sstep = THREE.
 const C = (hex: number) => new THREE.Color(hex);
 const stepToward = (cur: number, target: number, rate: number, dt: number) => clamp(cur + Math.sign(target - cur) * Math.min(Math.abs(target - cur), dt * rate), 0, 1);
 const MAP_DASH = [4, 4];
+function disposeObject(o: THREE.Object3D) {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  o.traverse((child) => {
+    const m = child as THREE.Mesh;
+    if (!m.isMesh) return;
+    if (!isSharedGeometry(m.geometry)) geometries.add(m.geometry);
+    for (const material of Array.isArray(m.material) ? m.material : [m.material]) {
+      if (!isSharedMaterial(material)) materials.add(material);
+    }
+  });
+  geometries.forEach((geometry) => geometry.dispose());
+  materials.forEach((material) => material.dispose());
+}
 function fillRoundRect(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   c.beginPath(); c.roundRect(x, y, w, Math.max(0, h), r); c.fill();
 }
@@ -156,7 +170,7 @@ export class World {
 
   private outline: [number, number][] = [];
   private speedup = 1;
-  private perf = [0, 0];
+  private perf: [number, number] = [0, 0];
   private gameState = getG();
 
   constructor(private canvas: HTMLCanvasElement, private overlay: HTMLCanvasElement, private onError: (error: unknown) => void) {
@@ -278,6 +292,7 @@ export class World {
   dispose() {
     cancelAnimationFrame(this.raf);
     this.cleanups.forEach((c) => c());
+    if (this.boat) disposeObject(this.boat);
     this.renderer.dispose();
   }
 
@@ -838,7 +853,10 @@ export class World {
   private updateBoat(dt: number) {
     const g = getG(), ui = getUi();
     if (g.boat.hull !== this.boatHull) {
-      if (this.boat) this.scene.remove(this.boat);
+      if (this.boat) {
+        this.scene.remove(this.boat);
+        disposeObject(this.boat);
+      }
       this.boatHull = g.boat.hull;
       this.boat = g.boat.hull > 0 ? makeBoat(g.boat.hull) : null;
       if (this.boat) { this.boat.scale.setScalar(1.25); this.scene.add(this.boat); }
@@ -1393,7 +1411,8 @@ export class World {
       const p1 = performance.now();
       this.composer.render();
       this.drawOverlay(dt);
-      this.perf = [p1 - p0, performance.now() - p1];
+      this.perf[0] = p1 - p0;
+      this.perf[1] = performance.now() - p1;
       this.raf = requestAnimationFrame(this.loop);
     } catch (error) {
       this.raf = 0;
