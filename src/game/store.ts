@@ -388,7 +388,7 @@ export function simulateAway(seconds: number): OfflineReport | null {
   for (let t = 0; t < used; t += step) tick(G, Math.min(step, used - t), rep);
   G.seen = Math.max(G.seen, Date.now());
   bump();
-  return rep.caught + rep.sold + rep.cleaned > 0 ? { ...rep, seconds: clamped } : null;
+  return { ...rep, seconds: clamped };
 }
 export let offlineReport: OfflineReport | null = simulateAway((Date.now() - G.seen) / 1000);
 export const clearOffline = () => { offlineReport = null; bump(); };

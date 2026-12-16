@@ -465,7 +465,8 @@ export class World {
     const { level, off } = rollLevel(g, this.region, Math.random, this.castBait.luckBonus);
     const def = fishByLevel(level);
     const boss = def.boss && !g.boss[regionOfLevel(level)];
-    return { level, z: rollSize(g, false, Math.random, (1 + this.storm) * this.castBait.sizeBoost, this.castBait.luckBonus), off: Math.max(off, level - g.rod.lvl), boss, weird: false, def };
+    const nightBoost = 1 + (1 - this.day) * 0.15;
+    return { level, z: rollSize(g, false, Math.random, (1 + this.storm) * nightBoost * this.castBait.sizeBoost, this.castBait.luckBonus), off: Math.max(off, level - g.rod.lvl), boss, weird: false, def };
   }
   private hook() {
     const g = getG(), b = this.bite!;
@@ -1110,7 +1111,7 @@ export class World {
     const r = Math.hypot(this.pos.x, this.pos.z);
     const shore = clamp(1 - Math.abs(islandR(Math.atan2(this.pos.z, this.pos.x)) - r) / 22, 0, 1);
     audio.setVolumes(g.settings.master, g.settings.sfx, g.settings.music);
-    audio.update(dt, Math.max(shore, getUi().mode === 'boat' ? 1 : 0, Math.hypot(this.pos.x - LAKE.x, this.pos.z - LAKE.z) < 18 ? 0.5 : 0, Math.hypot(this.pos.x - COVE.x, this.pos.z - COVE.z) < 22 ? 0.8 : 0), night, st);
+    audio.update(dt, Math.max(shore, getUi().mode === 'boat' ? 1 : 0, Math.hypot(this.pos.x - LAKE.x, this.pos.z - LAKE.z) < 18 ? 0.5 : 0, Math.hypot(this.pos.x - COVE.x, this.pos.z - COVE.z) < 22 ? 0.8 : 0), night, st, rn);
   }
 
   // ====================================================================== 2D kaplama

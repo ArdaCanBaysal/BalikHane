@@ -36,7 +36,7 @@ export function App() {
   const count = stockCount(g.kova), cap = kovaCap(g);
   const f = g.day.t / DAY_LENGTH;
   const clock = f < 0.6 ? '☀️' : f < 0.7 ? '🌇' : f < 0.94 ? '🌙' : '🌅';
-  const weatherIcon = ui.weather === 'storm' ? '⛈️' : ui.weather === 'rain' ? '🌧️' : ui.weather === 'fog' ? '🌫️' : '';
+  const weatherIcon = ui.weather === 'storm' ? '⛈️' : ui.weather === 'rain' ? '🌧️' : ui.weather === 'fog' ? '🌫️' : '☀️';
   const raw = (s: Record<string, number>, src: 'kova' | 'queue') => Object.keys(s).filter((k) => pk(k).k === 'r').sort((a, b) => rawValue(b) - rawValue(a)).map((key) => ({ src, key, n: s[key], ...pk(key) }));
   const cleanList = ui.mode === 'cleaning' ? [...raw(g.kova, 'kova'), ...raw(g.queue, 'queue')] : [];
   const hasMats = g.mats.wood + g.mats.stone + g.mats.iron > 0;

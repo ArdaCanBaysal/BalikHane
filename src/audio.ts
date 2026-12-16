@@ -123,13 +123,13 @@ class GameAudio {
   }
 
   /** Her karede: ortam seslerini ve müziği günceller. shore 0–1 (denize yakınlık), night 0–1, storm 0–1. */
-  update(dt: number, shore: number, night: number, storm: number) {
+  update(dt: number, shore: number, night: number, storm: number, rain: number) {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
     const t = ctx.currentTime;
     this.seaGain.gain.setTargetAtTime(0.1 + shore * 0.5 + storm * 0.4, t, 0.5);
     this.windGain.gain.setTargetAtTime(0.03 + storm * 0.25, t, 0.8);
-    this.rainGain.gain.setTargetAtTime(storm * 0.2, t, 0.6);
+    this.rainGain.gain.setTargetAtTime(rain * 0.2, t, 0.6);
     this.nextGull -= dt;
     if (this.nextGull <= 0) { this.nextGull = 6 + Math.random() * 14; if (night < 0.5 && shore > 0.3) this.play('gull'); }
     this.nextCricket -= dt;

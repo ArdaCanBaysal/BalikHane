@@ -129,7 +129,7 @@ export const railRate = (g: Game) => ((1 + g.rail.wagons) * (10 + g.rail.cap * 5
 export const sellerRate = (g: Game) => g.npc.seller.n * 0.2 * Math.pow(1.2, g.npc.seller.speed);
 export const workerRate = (g: Game) => (1 / 30) * Math.pow(1.12, g.npc.worker.speed);
 export const offlineLimit = (g: Game) => (OFFLINE.baseHours + tal(g, 'offline') * 2) * 3600;
-export const offlineEff = (g: Game) => Math.min(OFFLINE.maxEff, OFFLINE.eff + tal(g, 'offline') * OFFLINE.talentEff);
+export const offlineEff = (g: Game) => Math.min(0.1, OFFLINE.maxEff, OFFLINE.eff + tal(g, 'offline') * OFFLINE.talentEff);
 
 // ---------- maliyetler ----------
 export const rodCost = (g: Game) => pw(COST.rod, g.rod.lvl - 1);
