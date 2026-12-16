@@ -71,8 +71,12 @@ export class World {
   // oyuncu
   private player: Character;
   private pos = new THREE.Vector3(SPOT.spawn.x, 0, SPOT.spawn.z);
+  private vel = new THREE.Vector2();
   private camPos = new THREE.Vector3();
-  private facing = Math.PI; private yaw = Math.PI; private pitch = -0.28; private dist = 6.5;
+  private facing = Math.PI; private yaw = Math.PI; private pitch = -0.28;
+  private smoothYaw = Math.PI; private smoothPitch = -0.28;
+  private dist = 6.5; private targetDist = 6.5; private camDist = 6.5;
+  private viewBlend = 0;
   private walkT = 0; private swing = 0;
   private keys = new Set<string>();
   private held = false; private tap = false; private dir = 0;
@@ -284,7 +288,7 @@ export class World {
       const fp = getUi().view === 'fp';
       this.pitch = clamp(this.pitch - e.movementY * 0.0028, fp ? -1.4 : -1.25, fp ? 1.4 : 0.35);
     });
-    on(this.canvas, 'wheel', (e: WheelEvent) => { this.dist = clamp(this.dist + Math.sign(e.deltaY) * 0.8, 3.5, 16); }, { passive: true });
+    on(this.canvas, 'wheel', (e: WheelEvent) => { this.targetDist = clamp(this.targetDist + Math.sign(e.deltaY) * 0.8, 3.5, 16); }, { passive: true });
     on(document, 'pointerlockchange', () => { this.locked = document.pointerLockElement === this.canvas; setUi({ locked: this.locked }); });
   }
   private lock() {
@@ -716,7 +720,8 @@ export class World {
     this.boatMode = true;
     setUi({ mode: 'boat' });
     this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatYaw = 0; this.boatSpeed = 0;
-    this.yaw = 0; this.dist = 11;
+    this.vel.set(0, 0);
+    this.yaw = 0; this.targetDist = 11;
     this.fuel = boatRange(getG()) * 3;
     audio.play('horn');
     toast('WASD ile sür. Kıyıdan uzaklaştıkça balık seviyesi artar; durup [E] ile olta at.');
@@ -727,7 +732,8 @@ export class World {
     setUi({ mode: 'walk', storm: false });
     this.stormOn = false;
     this.pos.set(PIERS[0].x + 0.6, PIER_Y, SPOT.boat.z);
-    this.dist = 6.5;
+    this.vel.set(0, 0);
+    this.targetDist = 6.5;
     audio.play('horn');
     if (stockCount(getG().hold) > 0) this.openPanel('aktarim', { xfer: 'hold' });
   }
@@ -744,7 +750,7 @@ export class World {
     if (active && ui.mode === 'boat' && !ui.panel) {
       const inp = this.moveInput();
       const max = boatSpeed(g) * (this.fuel > 0 ? 1 : 0.3);
-      this.boatSpeed += (inp.y * max - this.boatSpeed) * Math.min(1, dt * 0.9);
+      this.boatSpeed += (inp.y * max - this.boatSpeed) * (1 - Math.exp(-0.9 * dt));
       this.boatYaw -= inp.x * dt * 0.9 * clamp(Math.abs(this.boatSpeed) / 3, 0.25, 1);
       const nx = this.boatPos.x + Math.sin(this.boatYaw) * this.boatSpeed * dt, nz = this.boatPos.z + Math.cos(this.boatYaw) * this.boatSpeed * dt;
       if (groundH(nx, nz) > -1.5 || pierAt(nx, nz, 1.6) || Math.hypot(nx - LAKE.x, nz - LAKE.z) < LAKE.r + 3) this.boatSpeed *= -0.3;
@@ -790,39 +796,58 @@ export class World {
     const g = getG(), ui = getUi();
     const inp = this.moveInput();
     const canMove = ui.mode === 'walk' && !ui.panel && this.phase === 'idle';
-    let moving = false;
+    const maxSp = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? RUN : WALK;
+    let targetVx = 0, targetVz = 0;
     if (canMove && inp.lengthSq() > 0) {
       inp.normalize();
-      const sp = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? RUN : WALK) * dt;
-      const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
-      const dx = (fx * inp.y - fz * inp.x) * sp, dz = (fz * inp.y + fx * inp.x) * sp;
+      const fx = Math.sin(this.smoothYaw), fz = Math.cos(this.smoothYaw);
+      targetVx = (fx * inp.y - fz * inp.x) * maxSp;
+      targetVz = (fz * inp.y + fx * inp.x) * maxSp;
+    }
+    const rate = targetVx !== 0 || targetVz !== 0 ? 11 : 13;
+    const k = 1 - Math.exp(-rate * dt);
+    this.vel.x = lerp(this.vel.x, targetVx, k);
+    this.vel.y = lerp(this.vel.y, targetVz, k);
+    if (!canMove && (ui.mode === 'boat' || ui.mode === 'cleaning')) this.vel.set(0, 0);
+
+    const speed = this.vel.length();
+    const moving = speed > 0.2;
+    if (speed > 0.05) {
+      const dx = this.vel.x * dt, dz = this.vel.y * dt;
       let nx = this.pos.x + dx, nz = this.pos.z + dz;
       for (const list of [this.scenery.obstacles, this.village.obstacles]) for (const o of list) {
         const d = Math.hypot(nx - o.x, nz - o.z), min = o.r + 0.35;
         if (d < min && d > 0.0001) { nx = o.x + ((nx - o.x) / d) * min; nz = o.z + ((nz - o.z) / d) * min; }
       }
+      const prevX = this.pos.x, prevZ = this.pos.z;
       if (this.walkable(nx, nz)) { this.pos.x = nx; this.pos.z = nz; }
-      else if (this.walkable(nx, this.pos.z)) this.pos.x = nx;
-      else if (this.walkable(this.pos.x, nz)) this.pos.z = nz;
-      this.facing = Math.atan2(dx, dz);
-      const before = Math.floor(this.walkT / Math.PI);
-      this.walkT += sp * 2.2;
-      if (Math.floor(this.walkT / Math.PI) !== before) audio.play(pierAt(this.pos.x, this.pos.z) ? 'wood' : 'step');
-      moving = true;
+      else if (this.walkable(nx, this.pos.z)) { this.pos.x = nx; this.vel.y = 0; }
+      else if (this.walkable(this.pos.x, nz)) { this.pos.z = nz; this.vel.x = 0; }
+      else { this.vel.set(0, 0); }
+      const moved = Math.hypot(this.pos.x - prevX, this.pos.z - prevZ);
+      if (canMove && inp.lengthSq() > 0 && moved > 0.0001) this.facing = Math.atan2(this.vel.x, this.vel.y);
+      if (moving && moved > 0.0001) {
+        const before = Math.floor(this.walkT / Math.PI);
+        this.walkT += moved * 2.2;
+        if (Math.floor(this.walkT / Math.PI) !== before) audio.play(pierAt(this.pos.x, this.pos.z) ? 'wood' : 'step');
+      }
+    } else if (targetVx === 0 && targetVz === 0) {
+      this.vel.set(0, 0);
     }
-    if (ui.mode !== 'boat' && !this.boatMode) this.pos.y = lerp(this.pos.y, pierAt(this.pos.x, this.pos.z, 0.2) ? PIER_Y : 0, Math.min(1, dt * 12));
+    if (ui.mode !== 'boat' && !this.boatMode) this.pos.y = lerp(this.pos.y, pierAt(this.pos.x, this.pos.z, 0.2) ? PIER_Y : 0, 1 - Math.exp(-12 * dt));
 
-    const p = this.player, fp = ui.view === 'fp';
+    const p = this.player, fp = this.viewBlend >= 0.75;
     if (g.meta.hat !== this.hatId) { this.hatId = g.meta.hat; const h = hatDef(g.meta.hat); p.hat.color.setHex(h.color); p.band.color.setHex(h.band); }
     p.group.visible = !fp && ui.mode !== 'cleaning';
     p.group.position.copy(this.pos);
-    let d = (fp ? this.yaw : ui.mode === 'boat' ? this.boatYaw : this.facing) - p.group.rotation.y;
+    let d = (fp ? this.smoothYaw : ui.mode === 'boat' ? this.boatYaw : this.facing) - p.group.rotation.y;
     d = Math.atan2(Math.sin(d), Math.cos(d));
-    p.group.rotation.y += d * Math.min(1, dt * 12);
-    const sw = moving ? Math.sin(this.walkT) * 0.75 : 0;
+    p.group.rotation.y += d * (1 - Math.exp(-12 * dt));
+    const moveAmp = moving ? clamp(speed / WALK, 0, 1.15) : 0;
+    const sw = Math.sin(this.walkT) * 0.75 * moveAmp;
     p.legL.rotation.x = sw; p.legR.rotation.x = -sw;
-    p.torso.rotation.x = moving ? 0.08 : Math.sin(this.t * 1.6) * 0.015;
-    p.group.position.y += moving ? Math.abs(Math.sin(this.walkT)) * 0.05 : 0;
+    p.torso.rotation.x = moving ? 0.08 * moveAmp : Math.sin(this.t * 1.6) * 0.015;
+    p.group.position.y += moving ? Math.abs(Math.sin(this.walkT)) * 0.05 * moveAmp : 0;
     this.swing = Math.max(0, this.swing - dt * 3.5);
     const fishing = ui.mode === 'fishing' && this.phase !== 'caught' && this.phase !== 'idle';
     const aim = this.phase === 'aim' ? -0.6 - this.aimValue() * 1.6 : 0;
@@ -845,20 +870,66 @@ export class World {
         this.phase === 'reeling' ? this.mg?.hint ?? '' : this.phase === 'caught' ? '[E] Tekrar at' : '' });
     }
   }
+  /** Kamera ışınının engel silindirlerine çarptığı en yakın mesafe oranını döndürür (0–1). */
+  private cameraClipDist(target: THREE.Vector3, eye: THREE.Vector3): number {
+    const dx = eye.x - target.x, dz = eye.z - target.z;
+    const lenSq = dx * dx + dz * dz;
+    if (lenSq < 1e-6) return 1;
+    const totalLen = Math.hypot(dx, eye.y - target.y, dz);
+    const minT = Math.min(1, 0.65 / Math.max(0.001, totalLen));
+    let bestT = 1;
+    for (const list of [this.scenery.obstacles, this.village.obstacles]) {
+      for (const o of list) {
+        const r = o.r + 0.32;
+        const ox = target.x - o.x, oz = target.z - o.z;
+        const c = ox * ox + oz * oz - r * r;
+        const b = ox * dx + oz * dz;
+        if (c > 0 && b < 0) {
+          const disc = b * b - lenSq * c;
+          if (disc >= 0) {
+            const tHit = (-b - Math.sqrt(disc)) / lenSq;
+            if (tHit >= 0 && tHit < bestT) {
+              const yHit = lerp(target.y, eye.y, tHit);
+              if (yHit < 5.5) bestT = Math.max(minT, tHit);
+            }
+          }
+        }
+      }
+    }
+    return bestT;
+  }
   private updateCamera(dt: number) {
     const ui = getUi();
-    const cp = Math.cos(this.pitch);
-    const fwd = new THREE.Vector3(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
-    this.camPos.lerp(this.pos, 1 - Math.pow(0.0005, dt));
-    const eye = new THREE.Vector3(), look = new THREE.Vector3();
+    const angK = 1 - Math.exp(-24 * dt);
+    const dy = Math.atan2(Math.sin(this.yaw - this.smoothYaw), Math.cos(this.yaw - this.smoothYaw));
+    this.smoothYaw += dy * angK;
+    this.smoothPitch += (this.pitch - this.smoothPitch) * angK;
+    this.dist = lerp(this.dist, this.targetDist, 1 - Math.exp(-12 * dt));
+
+    const cp = Math.cos(this.smoothPitch);
+    const fwd = new THREE.Vector3(Math.sin(this.smoothYaw) * cp, Math.sin(this.smoothPitch), Math.cos(this.smoothYaw) * cp);
+    this.camPos.lerp(this.pos, 1 - Math.exp(-7.6 * dt));
+
     const boat = ui.mode === 'boat' || this.boatMode;
-    if (ui.view === 'fp') { eye.copy(this.pos).add(new THREE.Vector3(0, boat ? 2.1 : 1.7, 0)); look.copy(eye).add(fwd); }
-    else {
-      const target = this.camPos.clone().add(new THREE.Vector3(0, boat ? 2.4 : 1.7, 0));
-      eye.copy(target).addScaledVector(fwd, -this.dist);
-      eye.y = Math.max(eye.y, Math.max(groundH(eye.x, eye.z), WATER_Y) + 0.5);
-      look.copy(target);
-    }
+    const fpEye = this.pos.clone().add(new THREE.Vector3(0, boat ? 2.1 : 1.7, 0));
+    const fpLook = fpEye.clone().add(fwd);
+
+    const target = this.camPos.clone().add(new THREE.Vector3(0, boat ? 2.4 : 1.7, 0));
+    const desiredEye = target.clone().addScaledVector(fwd, -this.dist);
+    const clippedDist = this.dist * this.cameraClipDist(target, desiredEye);
+    if (clippedDist < this.camDist) this.camDist = clippedDist;
+    else this.camDist = lerp(this.camDist, clippedDist, 1 - Math.exp(-7 * dt));
+
+    const tpEye = target.clone().addScaledVector(fwd, -this.camDist);
+    tpEye.y = Math.max(tpEye.y, Math.max(groundH(tpEye.x, tpEye.z), WATER_Y) + 0.5);
+    const tpLook = target;
+
+    this.viewBlend = clamp(this.viewBlend + (ui.view === 'fp' ? dt : -dt) * 3.5, 0, 1);
+    const vk = this.viewBlend * this.viewBlend * (3 - 2 * this.viewBlend);
+    const eye = tpEye.lerp(fpEye, vk);
+    const look = tpLook.lerp(fpLook, vk);
+    if (vk > 0 && vk < 1) eye.y = Math.max(eye.y, Math.max(groundH(eye.x, eye.z), WATER_Y) + 0.5);
+
     this.camBlend = clamp(this.camBlend + (ui.mode === 'cleaning' ? dt : -dt) * 2.5, 0, 1);
     if (this.camBlend > 0 && this.bench >= 0) {
       const b = BENCHES[this.bench], k = this.camBlend * this.camBlend * (3 - 2 * this.camBlend);
@@ -1070,7 +1141,7 @@ export class World {
       c.strokeText(f.text, f.x, f.y); c.fillStyle = f.color; c.fillText(f.text, f.x, f.y);
       c.globalAlpha = 1;
     }
-    if (ui.view === 'fp' && ui.mode === 'walk' && !ui.panel) { c.fillStyle = 'rgba(255,255,255,0.8)'; c.beginPath(); c.arc(W / 2, H / 2, 2.5, 0, 7); c.fill(); }
+    if (this.viewBlend > 0.75 && ui.mode === 'walk' && !ui.panel) { c.fillStyle = 'rgba(255,255,255,0.8)'; c.beginPath(); c.arc(W / 2, H / 2, 2.5, 0, 7); c.fill(); }
     if (!ui.panel && ui.mode !== 'cleaning') this.drawMap(c, W, H);
   }
   private drawMap(c: CanvasRenderingContext2D, W: number, H: number) {
@@ -1150,7 +1221,7 @@ export class World {
 
   /** Test ve hata ayıklama için. */
   debug = {
-    teleport: (x: number, z: number, yaw = 0) => { this.pos.set(x, 0, z); this.camPos.copy(this.pos); this.yaw = yaw; this.facing = yaw; },
+    teleport: (x: number, z: number, yaw = 0) => { this.pos.set(x, 0, z); this.vel.set(0, 0); this.camPos.copy(this.pos); this.yaw = yaw; this.smoothYaw = yaw; this.facing = yaw; },
     phase: () => this.phase,
     game: () => this.mg?.name ?? null,
     win: () => { if (this.mg) this.mg.done = 'win'; },
