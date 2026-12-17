@@ -31,11 +31,13 @@ export interface UiState {
   stormWarn: number;
   /** açık kasa animasyonu: sonuç animasyondan önce belirlenir */
   feedbackOpen: boolean;
+  /** emote menüsü açık mı ve oynayan emote (yerel; çok oyunculu için bu alan yayınlanabilir) */
+  emoteMenu: boolean; emote: string | null;
   crate: { source: string; seed: number; id: string; dupe: boolean; coins: number } | null;
   started: boolean;
 }
 
-let ui: UiState = { mode: 'walk', prompt: '', prompt2: '', panel: null, pauseOverlay: true, tab: 'olta', xfer: null, view: 'fp', toasts: [], fx: [], pick: null, locked: false, region: 0, combo: 0, storm: false, weather: 'clear', stormWarn: 0, feedbackOpen: false, crate: null, started: false };
+let ui: UiState = { mode: 'walk', prompt: '', prompt2: '', panel: null, pauseOverlay: true, tab: 'olta', xfer: null, view: 'fp', toasts: [], fx: [], pick: null, locked: false, region: 0, combo: 0, storm: false, weather: 'clear', stormWarn: 0, feedbackOpen: false, emoteMenu: false, emote: null, crate: null, started: false };
 const subs = new Set<() => void>();
 const upgradeSubs = new Set<() => void>();
 let toastId = 1;
@@ -50,6 +52,9 @@ export function setUi(patch: Partial<UiState>) {
   ui = { ...ui, ...patch };
   subs.forEach((s) => s());
 }
+/** World kendini buraya bağlar: arayüz emote'u buradan oynatır. */
+export const emoteHook: { play: (id: string) => void } = { play: () => {} };
+
 /** Son bildirimler (Bildir penceresi teknik bilgisi için) */
 export const toastLog: string[] = [];
 export function toast(text: string) {

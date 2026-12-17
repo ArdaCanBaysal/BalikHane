@@ -17,7 +17,7 @@ import { A, bump, getG, isRemote, setOffline, simulateAway } from '../game/store
 import { tick } from '../game/tick';
 import { logEvent, teleCtx } from '../game/telemetry';
 import { watchVisibilityAway } from './visibilityAway';
-import { getUi, isPaused, onUpgradeFeedback, setUi, toast, type Tab, type Weather } from '../game/ui';
+import { emoteHook, getUi, isPaused, onUpgradeFeedback, setUi, toast, type Tab, type Weather } from '../game/ui';
 import { disposeFish, makeFish, sizeScale } from './fishMesh';
 import { Cleaning } from './cleaning';
 import type { Bite } from './fishing';
@@ -37,12 +37,14 @@ import { routeTarget, steerYaw } from './boatRoute';
 import { SeaEvents } from './seaEvents';
 import { EventVisuals } from './eventVisuals';
 import { Gull } from './gull';
+import { applyEmote } from './emotes';
+import { EMOTES, emoteDef, type EmoteId } from '../data/emotes';
 import { feedbackCtx } from '../game/feedback';
 import { GULL } from '../data/gull';
 import { eventDef } from '../data/events';
 import { DIG_SPOTS, DIG_TIME } from '../data/crates';
 import { openCrateUi } from '../game/crate';
-import { cyl, glowMats, isSharedGeometry, isSharedMaterial, makeBoat, lantern, makeCharacter, makeRod, windowGlass, type Character } from './models';
+import { cyl, glowMats, isSharedGeometry, isSharedMaterial, makeBoat, lantern, makeCharacter, makeLabel, makeRod, windowGlass, type Character } from './models';
 import { PALETTE } from './palette';
 import { Peers } from '../net/peers3d';
 import { PlayerCamera, RUN, WALK, type PlayerCameraContext } from './playerCamera';
@@ -413,8 +415,11 @@ export class World {
       if (e.code === 'Escape' && getUi().panel) { this.escape(); return; }
       if (isPaused()) return;
       this.keys.add(e.code);
-      if (e.code === 'Escape') this.escape();
+      if (e.code === 'Escape' && getUi().emoteMenu) setUi({ emoteMenu: false });
+      else if (e.code === 'Escape') this.escape();
       else if (e.code === 'KeyV') this.toggleView();
+      else if (e.code === 'KeyT') { if (getUi().mode === 'walk') { this.keys.delete('KeyT'); emoteHook.play = (x) => this.playEmote(x as EmoteId); if (!getUi().emoteMenu && document.pointerLockElement) document.exitPointerLock(); setUi({ emoteMenu: !getUi().emoteMenu }); } }
+      else if (getUi().emoteMenu && /^Digit[1-8]$/.test(e.code)) { this.playEmote(EMOTES[+e.code.slice(5) - 1].id); }
       else if (e.code === 'KeyB') { this.keys.clear(); this.held = false; if (document.pointerLockElement) document.exitPointerLock(); setUi({ feedbackOpen: true }); }
       else if (e.code === 'KeyE') { if (getUi().mode === 'cleaning') this.cleaning.leave(); else this.action(); }
       else if (e.code === 'KeyF') this.zoneF?.run();
@@ -1206,6 +1211,27 @@ export class World {
     } else if (this.digT > 0 && !(z?.dig !== undefined)) this.digT = 0;
     else if (this.digT > 0 && !this.keys.has('KeyE')) this.digT = Math.max(0, this.digT - dt * 2);
   }
+  private emote: { id: EmoteId; t0: number } | null = null;
+  private emoteBubbles = new Map<string, THREE.Sprite>();
+  playEmote(id: EmoteId) {
+    emoteHook.play = (x) => this.playEmote(x as EmoteId);
+    const def = emoteDef(id);
+    if (!def || getUi().mode !== 'walk' || this.phase !== 'idle') return;
+    this.stopEmote();
+    this.emote = { id, t0: this.t };
+    let b = this.emoteBubbles.get(id);
+    if (!b) { b = makeLabel(def.emoji, 1.4); this.emoteBubbles.set(id, b); }
+    b.position.set(0, 2.35, 0); this.player.group.add(b);
+    setUi({ emote: id, emoteMenu: false });
+  }
+  private stopEmote() {
+    if (!this.emote) return;
+    const b = this.emoteBubbles.get(this.emote.id);
+    if (b) this.player.group.remove(b);
+    this.emote = null;
+    this.player.group.rotation.z = 0;
+    setUi({ emote: null });
+  }
   private crateAt(i: number) {
     const p = PIERS[i];
     return new THREE.Vector3(p.x - p.dz * 2.6 - p.dx * 2.2, groundH(p.x - p.dz * 2.6 - p.dx * 2.2, p.z + p.dx * 2.6 - p.dz * 2.2) + 0.4, p.z + p.dx * 2.6 - p.dz * 2.2);
@@ -1388,6 +1414,13 @@ export class World {
     p.armR.rotation.x = rightArm;
     p.elbowL.rotation.x = lerp(0.24 + kneeR * 0.2, 0.48, this.fishingBlend);
     p.elbowR.rotation.x = lerp(0.24 + kneeL * 0.2, 0.56, this.fishingBlend);
+    // emote: yürümek, balık tutmak ya da mod değişimi iptal eder
+    if (ui.emoteMenu && ui.mode !== 'walk') setUi({ emoteMenu: false });
+    if (this.emote) {
+      const el = this.t - this.emote.t0, def = emoteDef(this.emote.id);
+      if (!def || el > def.dur || ui.mode !== 'walk' || this.moveInput().lengthSq() > 0 || this.phase !== 'idle') this.stopEmote();
+      else p.group.position.y += applyEmote(p, this.emote.id, el);
+    }
     if (g.meta.rodSkin !== this.rodSkinId) { this.rodSkinId = g.meta.rodSkin; this.rod.setSkin(g.meta.rodSkin); }
     this.rod.setTier(g.rod.lvl, g.rod.selected);
     this.rod.rod.visible = fishing;
@@ -1850,6 +1883,7 @@ export class World {
       this.waterEffects.update(dt, this.t, this.storm);
       if (getUi().mode === 'cleaning') this.cleaning.update(dt, this.t, this.held);
       this.village.update(dt, this.t, g.flow);
+      this.village.updateLabels(g, this.pos.x, this.pos.z);
       this.updateCamera(dt);
       this.updateEnv(dt);
       this.tap = false; this.dir = 0;

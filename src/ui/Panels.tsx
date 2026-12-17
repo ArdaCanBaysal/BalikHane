@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { BOSS_REWARDS } from '../data/bossRewards';
 import { QUIRKS } from '../data/quirks';
+import { NPC_NAME_MAX, defaultNpcName } from '../data/names';
 import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, COLOR_PALETTE, HAIR_PALETTE, HAIR_STYLES, ROD_SKINS, SKIN_TONES, type Outfit } from '../data/cosmetics';
 import { hatBonusText, type HatDef } from '../data/balance';
 import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, FURNACE, GATHER, HATS, MARKET_DEMAND, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type Mats } from '../data/balance';
@@ -287,6 +288,30 @@ function Koy({ g }: { g: Game }) {
 }
 
 const CLASS_NAME = { fisher: 'Balıkçı', cleaner: 'Soyucu', porter: 'Hamal', seller: 'Satıcı', worker: 'İşçi' } as const;
+/** Köylü adları: kalem simgesiyle yeniden adlandır (en çok 16 karakter). */
+function NpcNames({ g }: { g: Game }) {
+  const [edit, setEdit] = useState<{ c: NpcClass; i: number; v: string } | null>(null);
+  const classes = (['fisher', 'cleaner', 'porter', 'seller', 'worker'] as NpcClass[]).filter((c) => g.npc[c].n > 0);
+  if (!classes.length) return null;
+  const commit = () => { if (edit) A.renameNpc(edit.c, edit.i, edit.v); setEdit(null); };
+  return (
+    <details className="npcnames">
+      <summary>✏️ Köylü adları</summary>
+      {classes.map((c) => (
+        <div key={c} className="assign">
+          <b>{CLASS_NAME[c]}</b>
+          {Array.from({ length: Math.min(g.npc[c].n, 40) }, (_, i) => {
+            const name = g.npc[c].names[i] || defaultNpcName(c, i);
+            return edit && edit.c === c && edit.i === i
+              ? <span key={i}><input className="nameinput" autoFocus maxLength={NPC_NAME_MAX} value={edit.v} onChange={(e) => setEdit({ ...edit, v: e.target.value })} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') commit(); if (e.key === 'Escape') setEdit(null); }} onBlur={commit} /></span>
+              : <span key={i}>{name} <button title="Adını değiştir" aria-label={`${name} adını değiştir`} onClick={() => setEdit({ c, i, v: name })}>✏️</button></span>;
+          })}
+        </div>
+      ))}
+    </details>
+  );
+}
+
 function Koyluler({ g }: { g: Game }) {
   const full = npcCount(g) >= npcCap(g), cc = classCap(g), n = g.npc;
   const hire = (cls: NpcClass, icon: string, desc: string, need?: string) => {
@@ -321,6 +346,7 @@ function Koyluler({ g }: { g: Game }) {
           ))}
         </div>
       </div>
+      <NpcNames g={g} />
       <p className="muted">Yükseltmeler sınıfın tamamına işler. Maaş yok; gider yalnız alım ve yükseltme. Sınıf yükseltme tavanı {cc} (Lonca ile artar).</p>
       <p className="muted">Kilitler: Balıkçı serbest · Satıcı için Pazar 1 · Hamal için Kulübe 2 + tuğla · Soyucu için Balıkhane 1 + tuğla. Tuğlayı Köy sekmesindeki fırında sen pişirirsin; sonra bu işi ocakçıya devredebilirsin.</p>
       {hire('fisher', '🎣', `Atandığı bölgede ${fisherInterval(g).toFixed(1)} sn'de bir balık tutar (sv ${n.fisher.mastery}, Normal ve İri).`)}

@@ -1,6 +1,7 @@
 // Kayıt ayrıştırma ve temizleme. Tarayıcıdan bağımsız: store.ts ve server/ birlikte kullanır.
 import { DIG_SPOTS, MAP_MAX } from '../data/crates';
 import { GULL } from '../data/gull';
+import { cleanNpcName } from '../data/names';
 import { EVENTS, firstEventGap } from '../data/events';
 import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, DEFAULT_OUTFIT, ROD_SKINS } from '../data/cosmetics';
 import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, FURNACE, HATS, MARKET_DEMAND, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
@@ -160,6 +161,11 @@ function sanitizeGame(g: Game): Game {
   g.npc.worker.iron = Math.floor(nonNeg(g.npc.worker.iron, 0));
   g.npc.worker.speed = Math.floor(nonNeg(g.npc.worker.speed, 0));
   g.npc.worker.brick = Math.floor(nonNeg(g.npc.worker.brick, 0));
+  for (const c of ['fisher', 'cleaner', 'porter', 'seller', 'worker'] as const) {
+    const raw = (g.npc[c] as { names?: unknown }).names;
+    const n = g.npc[c].n;
+    g.npc[c].names = Array.from({ length: Math.min(n, 300) }, (_, i) => cleanNpcName(Array.isArray(raw) ? raw[i] : ''));
+  }
   if (g.npc.worker.policy !== 'least' && !WORKER_TASKS.includes(g.npc.worker.policy)) g.npc.worker.policy = 'least';
   // eski kayıtta görevli sayısı kişi sayısını aşamaz
   {

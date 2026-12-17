@@ -3,6 +3,7 @@
 import { QUIRKS } from '../data/quirks';
 import { eventReward } from './events';
 import { GULL } from '../data/gull';
+import { cleanNpcName } from '../data/names';
 import { BOSS_REWARDS } from '../data/bossRewards';
 import { DIG_SPOTS, MAP_CHANCE, MAP_MAX } from '../data/crates';
 import { DUPE_COIN, rollCrateItem, seeded, type CrateSource } from '../data/crates';
@@ -459,6 +460,13 @@ export const act = {
       if (k) g.npc.worker[k]++;
     }
     return done('hire');
+  },
+  renameNpc(g: Game, cls: NpcClass, i: number, name: string) {
+    if (!Number.isInteger(i) || i < 0 || i >= g.npc[cls].n) return false;
+    const names = g.npc[cls].names;
+    while (names.length < g.npc[cls].n) names.push('');
+    names[i] = cleanNpcName(name);
+    return true;
   },
   setWorkerPolicy(g: Game, policy: WorkerPolicy) {
     if (policy !== 'least' && !WORKER_TASKS.includes(policy)) return false;

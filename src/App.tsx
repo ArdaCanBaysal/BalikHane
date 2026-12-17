@@ -14,6 +14,7 @@ import { World } from './three/World';
 import { FishIcon } from './ui/FishIcon';
 import { Icon } from './ui/Icon';
 import { FeedbackModal } from './ui/FeedbackModal';
+import { EmoteWheel } from './ui/EmoteWheel';
 import { CrateOpening } from './ui/CrateOpening';
 import { eventDef } from './data/events';
 import { Aktarim, FlowBar, Pazar, Yonetim } from './ui/Panels';
@@ -212,6 +213,7 @@ export function App() {
         <button className="eye" onClick={toggleTasks} title={hideTasks ? 'Görev alanını göster (G)' : 'Görev alanını gizle (G)'} aria-label="Görev alanını aç/kapat">{hideTasks ? '👁' : '✕'}</button>
       </div>
       {g.npc.fisher.n > 0 && !ui.panel && <div className="hud flowhud"><FlowBar g={g} /></div>}
+      {ui.emoteMenu && <EmoteWheel />}
       {ui.crate && <CrateOpening crate={ui.crate} />}
       {ui.feedbackOpen && <FeedbackModal onClose={() => setUi({ feedbackOpen: false })} />}
       {ui.stormWarn > 0 && <div className="stormwarn">⛈️ Fırtına geliyor, iskeleye dön! <b>{ui.stormWarn}</b> sn</div>}
@@ -222,7 +224,7 @@ export function App() {
         </div>
       )}
       <div className="hud help">
-        <kbd>WASD</kbd> {ui.mode === 'boat' ? 'tekne' : 'yürü'} · <kbd>Shift</kbd> koş · fare: bak{ui.locked ? ' (Esc: bırak)' : ' (tıkla ya da sürükle)'} · <kbd>E</kbd> / <kbd>F</kbd> etkileşim · <kbd>Tab</kbd> yönetim · <kbd>G</kbd> görevler · <kbd>B</kbd> bildir
+        <kbd>WASD</kbd> {ui.mode === 'boat' ? 'tekne' : 'yürü'} · <kbd>Shift</kbd> koş · fare: bak{ui.locked ? ' (Esc: bırak)' : ' (tıkla ya da sürükle)'} · <kbd>E</kbd> / <kbd>F</kbd> etkileşim · <kbd>Tab</kbd> yönetim · <kbd>G</kbd> görevler · <kbd>B</kbd> bildir · <kbd>T</kbd> emote
       </div>
       <div className="toasts">{ui.toasts.map((t) => <div key={t.id} className="toast">{t.text}</div>)}</div>
       {!ui.panel && (ui.prompt || ui.prompt2) && (
@@ -306,7 +308,7 @@ export function App() {
             <h1>Kontroller</h1>
             <p><kbd>WASD</kbd> yürü / tekne kullan · <kbd>Shift</kbd> koş · fare ile bak</p>
             <p><kbd>E</kbd> etkileşim · <kbd>F</kbd> ikinci eylem · <kbd>Tab</kbd> yönetim paneli</p>
-            <p><kbd>V</kbd> kamera değiştir · <kbd>G</kbd> görev alanını aç/kapat · <kbd>B</kbd> hata/öneri bildir · tekerlek yakınlaş · <kbd>Esc</kbd> fare kilidini bırak</p>
+            <p><kbd>V</kbd> kamera değiştir · <kbd>G</kbd> görev alanını aç/kapat · <kbd>B</kbd> hata/öneri bildir · <kbd>T</kbd> emote (1–8) · tekerlek yakınlaş · <kbd>Esc</kbd> fare kilidini bırak</p>
             <p><kbd>Boşluk</kbd> / tıkla mini oyun · hamle oyununda <kbd>A</kbd>/<kbd>D</kbd> yön</p>
             <button className="btn" onClick={() => setControlsOpen(false)}>Kapat</button>
           </div>

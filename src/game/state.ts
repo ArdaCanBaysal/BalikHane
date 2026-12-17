@@ -66,12 +66,13 @@ export interface Game {
   benches: number; queueLvl: number;
   npc: {
     idle: number;
-    fisher: { n: number; assign: number[]; mastery: number; speed: number; bucket: number };
-    cleaner: { n: number; mastery: number; speed: number };
-    porter: { n: number; speed: number; cap: number; cart: boolean };
-    seller: { n: number; speed: number; haggle: number };
+    /** names: sıra numarasına göre özel ad (boş = varsayılan, data/names.ts) */
+    fisher: { n: number; assign: number[]; mastery: number; speed: number; bucket: number; names: string[] };
+    cleaner: { n: number; mastery: number; speed: number; names: string[] };
+    porter: { n: number; speed: number; cap: number; cart: boolean; names: string[] };
+    seller: { n: number; speed: number; haggle: number; names: string[] };
     /** brick: ocakçı (tuğla pişirir) · policy: yeni alınan işçinin varsayılan görevi */
-    worker: { n: number; wood: number; stone: number; iron: number; brick: number; speed: number; policy: WorkerPolicy };
+    worker: { n: number; wood: number; stone: number; iron: number; brick: number; speed: number; policy: WorkerPolicy; names: string[] };
   };
   /** Fırın: her yuva için kalan pişme süresi (sn, 0 = boş/bitti) ve yuvada bekleyen biten tuğla (0/1). Yuva sayısı = Taş Ocağı seviyesi. */
   furnace: { left: number[]; done: number[] };
@@ -132,11 +133,11 @@ export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sf
     benches: starter ? 1 : 0, queueLvl: 0,
     npc: {
       idle: 0,
-      fisher: { n: starter ? 1 : 0, assign: [starter ? 1 : 0, 0, 0, 0, 0], mastery: 1, speed: 0, bucket: 0 },
-      cleaner: { n: starter ? 1 : 0, mastery: 1, speed: 0 },
-      porter: { n: 0, speed: 0, cap: 0, cart: false },
-      seller: { n: 0, speed: 0, haggle: 0 },
-      worker: { n: 0, wood: 0, stone: 0, iron: 0, brick: 0, speed: 0, policy: 'least' },
+      fisher: { n: starter ? 1 : 0, assign: [starter ? 1 : 0, 0, 0, 0, 0], mastery: 1, speed: 0, bucket: 0, names: [] },
+      cleaner: { n: starter ? 1 : 0, mastery: 1, speed: 0, names: [] },
+      porter: { n: 0, speed: 0, cap: 0, cart: false, names: [] },
+      seller: { n: 0, speed: 0, haggle: 0, names: [] },
+      worker: { n: 0, wood: 0, stone: 0, iron: 0, brick: 0, speed: 0, policy: 'least', names: [] },
     },
     furnace: { left: Array(FURNACE_MAX).fill(0), done: Array(FURNACE_MAX).fill(0) },
     build: Object.fromEntries(BUILD_IDS.map((id) => [id, 0])) as Record<BuildingId, number>,

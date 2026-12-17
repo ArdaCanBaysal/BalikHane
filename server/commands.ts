@@ -54,7 +54,7 @@ const SPEC: Record<keyof typeof act, Check[]> = {
   build: [oneOf(...BUILD_IDS)],
   gather: [oneOf('wood', 'stone'), opt(int(1, 1000))], buyMat: [oneOf('wood', 'stone', 'iron'), int(1, 10_000)],
   donate: [int(1, MAX_LEVEL)],
-  hire: [cls], setWorkerPolicy: [oneOf('least', ...WORKER_TASKS)],
+  hire: [cls], renameNpc: [cls, int(0, 999), (v) => (typeof v === 'string' && v.length <= 64 ? v : BAD)], setWorkerPolicy: [oneOf('least', ...WORKER_TASKS)],
   furnaceStart: [opt(bool)], furnaceCollect: [],
   classUp: [cls, oneOf('mastery', 'speed', 'bucket', 'cap', 'haggle')],
   assignFisher: [int(0, 4), step], unassignJob: [cls], assignJob: [cls], assignWorker: [oneOf(...WORKER_TASKS), step],
