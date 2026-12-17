@@ -18,6 +18,9 @@ type Effects = {
   burst: (kind: number, at: THREE.Vector3, count: number, spread: number, up: number) => void;
 };
 
+const CRIT_RING_DURATION = 0.8;
+const CRIT_PERFECT_REMAINING = [0.12, 0.22];
+
 export class Cleaning {
   readonly holder = new THREE.Group();
   private bench = -1;
@@ -37,6 +40,8 @@ export class Cleaning {
   private goldPending = false;
   private targetGold = false;
   private targetLocal = new THREE.Vector3();
+  private critTimer = 0;
+  private critLocal = new THREE.Vector3();
   private targetHits = 0;
   private emptyClicks = 0;
   private raycaster = new THREE.Raycaster();
@@ -55,6 +60,7 @@ export class Cleaning {
     this.goldTimer = 0;
     this.goldPending = false;
     this.targetGold = false;
+    this.clearCritRing();
     this.targetHits = 0;
     this.emptyClicks = 0;
     this.holder.position.set(BENCHES[i].x, 1.06, BENCHES[i].z);
@@ -72,6 +78,7 @@ export class Cleaning {
     this.goldTimer = 0;
     this.goldPending = false;
     this.targetGold = false;
+    this.clearCritRing();
     this.targetHits = 0;
     this.emptyClicks = 0;
   }
@@ -89,12 +96,19 @@ export class Cleaning {
     this.goldTimer = 0;
     this.goldPending = false;
     this.targetGold = false;
+    this.clearCritRing();
     this.targetHits = 0;
     this.emptyClicks = 0;
   }
 
   pointerDown(time: number, x: number, y: number, width: number, height: number, camera: THREE.Camera) {
     if (!this.current || !this.fish) return;
+    if (this.critTimer > 0) {
+      const remaining = this.critTimer / CRIT_RING_DURATION;
+      const perfect = remaining >= CRIT_PERFECT_REMAINING[0] && remaining <= CRIT_PERFECT_REMAINING[1];
+      this.resolveCrit(time, perfect ? 'perfect' : 'near');
+      return;
+    }
     this.pointer.set((x / width) * 2 - 1, -(y / height) * 2 + 1);
     this.raycaster.setFromCamera(this.pointer, camera);
     const onFish = this.raycaster.intersectObject(this.fish, true).length > 0;
@@ -103,6 +117,13 @@ export class Cleaning {
     if (onFish && this.targetTimer > 0 && target && Math.hypot(x - target.x, y - target.y) <= radius * CLEAN_TARGET.hitScale) {
       this.targetHits++;
       this.targetTimer = 0;
+      if (this.targetGold) {
+        this.critTimer = CRIT_RING_DURATION;
+        this.critLocal.copy(this.targetLocal);
+        this.targetGold = false;
+        this.goldTimer = 0;
+        return;
+      }
       this.targetGold = false;
       this.goldTimer = 0;
       this.strike(2, true, 0.75, time);
@@ -113,6 +134,7 @@ export class Cleaning {
   }
 
   update(dt: number, time: number, held: boolean) {
+    if (getUi().panel) this.clearCritRing();
     const g = getG();
     const tier = Math.min(4, Math.floor((g.knife.lvl - 1) / 10));
     if (tier !== this.knifeTier) {
@@ -136,6 +158,7 @@ export class Cleaning {
       this.work = 0;
       this.targetTimer = 0;
       this.goldTimer = 0;
+      this.clearCritRing();
       this.targetHits = 0;
       this.emptyClicks = 0;
       this.targetGold = false;
@@ -153,15 +176,19 @@ export class Cleaning {
       }
     }
     if (this.current && this.fish) {
+      if (this.critTimer > 0) {
+        this.critTimer = Math.max(0, this.critTimer - dt);
+        if (this.critTimer === 0) this.resolveCrit(time, 'miss');
+      }
       this.targetTimer -= dt;
       this.goldTimer -= dt;
       if (this.goldTimer <= 0) this.targetGold = false;
-      if (this.targetTimer <= 0) this.moveTarget();
+      if (this.targetTimer <= 0 && this.critTimer === 0) this.moveTarget();
     }
     if (this.combo > 0 && time - this.lastClick > 0.95) {
       this.combo = 0;
     }
-    if (held && target && autoRate(g) > 0) {
+    if (held && target && this.critTimer === 0 && autoRate(g) > 0) {
       this.autoAcc += autoRate(g) * dt;
       while (this.autoAcc >= 1 && this.current) {
         this.autoAcc -= 1;
@@ -187,6 +214,16 @@ export class Cleaning {
   draw(c: CanvasRenderingContext2D, width: number, height: number, camera: THREE.Camera) {
     if (getUi().mode !== 'cleaning') return;
     if (!this.current) return;
+    if (this.critTimer > 0) {
+      const target = this.targetScreen(camera, width, height, this.critLocal);
+      if (target) {
+        const radius = this.targetRadius(), left = this.critTimer / CRIT_RING_DURATION;
+        c.beginPath(); c.arc(target.x, target.y, radius * 0.42, 0, Math.PI * 2);
+        c.lineWidth = 2; c.strokeStyle = 'rgba(255,239,160,0.9)'; c.stroke();
+        c.beginPath(); c.arc(target.x, target.y, radius * 2.4 * left, 0, Math.PI * 2);
+        c.lineWidth = 4; c.strokeStyle = '#ff9d26'; c.stroke();
+      }
+    }
     const target = this.targetScreen(camera, width, height);
     if (target && this.targetTimer > 0) {
       const radius = this.targetRadius(), left = Math.min(1, this.targetTimer / this.targetDuration());
@@ -217,6 +254,23 @@ export class Cleaning {
     this.holder.remove(this.fish);
     disposeFish(this.fish);
     this.fish = null;
+  }
+
+  private clearCritRing() {
+    this.critTimer = 0;
+  }
+
+  private resolveCrit(time: number, result: 'perfect' | 'near' | 'miss') {
+    this.clearCritRing();
+    if (result === 'perfect') {
+      this.strike(0, true, 0.75, time, this.cleanNeed());
+      audio.play('crit');
+      this.effects.float('KRİTİK!', '#ffc93c', 1.25);
+    } else if (result === 'near') {
+      this.strike(4, true, 0.75, time);
+    } else {
+      this.strike(0, true, 0.75, time, 1);
+    }
   }
 
   private targetDuration() {
@@ -250,9 +304,9 @@ export class Cleaning {
     if (this.targetGold) this.targetTimer = Math.max(this.targetTimer, this.goldTimer);
   }
 
-  private targetScreen(camera: THREE.Camera, width: number, height: number) {
+  private targetScreen(camera: THREE.Camera, width: number, height: number, local = this.targetLocal) {
     if (!this.fish) return null;
-    const point = this.fish.localToWorld(this.targetLocal.clone()).project(camera);
+    const point = this.fish.localToWorld(local.clone()).project(camera);
     if (point.z < -1 || point.z > 1) return null;
     return { x: (point.x * 0.5 + 0.5) * width, y: (-point.y * 0.5 + 0.5) * height };
   }
@@ -288,7 +342,7 @@ export class Cleaning {
     return clicksFor(p.level, p.z, getG().knife.lvl);
   }
 
-  private strike(mult: number, manual: boolean, window: number, time: number) {
+  private strike(mult: number, manual: boolean, window: number, time: number, powerOverride?: number) {
     const g = getG(), current = this.current!;
     const p = pk(current.key), need = this.cleanNeed(), hard = p.level - g.knife.lvl >= 3;
     if (manual) {
@@ -302,7 +356,7 @@ export class Cleaning {
     this.lastClick = time;
     this.slash = 1;
     const at = this.holder.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.9, 0.15, (Math.random() - 0.5) * 0.2));
-    let power = clickPower(g) * mult * (1 + (manual ? this.combo : Math.min(this.combo, 5)) / 10);
+    let power = powerOverride ?? clickPower(g) * mult * (1 + (manual ? this.combo : Math.min(this.combo, 5)) / 10);
     if (mult === 1) audio.play('scrape', 1 + this.combo * 0.04);
     this.work += power;
     this.shake = 1;
