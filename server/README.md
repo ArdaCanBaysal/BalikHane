@@ -1,0 +1,84 @@
+# Balıkhane çok oyunculu sunucusu (MP-1)
+
+Tek Node süreci: `/api` (HTTP JSON), `/ws` (WebSocket), istenirse `dist/` statik servisi. İstemci bağlantısı MP-2'de gelecek.
+
+## Kurulum ve çalıştırma
+
+Node 22.24+ gerekir (`node:sqlite` bayraksız).
+
+```sh
+npm ci
+npm run server        # http://127.0.0.1:4180
+npm run server:dev    # dosya değişince yeniden başlar
+npm run server:test   # tip kontrolü + uçtan uca test (geçici DB, rastgele port)
+```
+
+## Ortam değişkenleri
+
+| Ad | Varsayılan | Açıklama |
+|---|---|---|
+| `PORT` | `4180` | dinlenecek port |
+| `HOST` | `127.0.0.1` | dinlenecek adres (ağa açmak için Tailscale IP'si) |
+| `DB_PATH` | `server/data/balikhane.db` | SQLite dosyası |
+| `STATIC_DIR` | boş (kapalı) | örn. `dist`: derlenmiş oyunu aynı porttan sunar |
+| `CORS_ORIGIN` | boş (kapalı) | geliştirmede Vite adresi, örn. `http://localhost:5173` |
+
+## Protokol
+
+HTTP (`Authorization: Bearer <token>`, register/login hariç):
+
+| Uç | Gövde |
+|---|---|
+| `POST /api/register`, `POST /api/login` | `{username, password}` → `{token, user}` |
+| `GET /api/worlds` | → `{worlds}` |
+| `POST /api/worlds` | `{name, sahipYokkenGirilebilir?}` → `{world}` |
+| `POST /api/worlds/join` | `{code}` → `{world}` |
+| `PATCH /api/worlds/:id` | `{name?, sahipYokkenGirilebilir?}` (yalnızca sahip) |
+| `POST /api/worlds/:id/leave` | → `{deleted}`; sahiplik en eski üyeye geçer, son üyede dünya silinir |
+
+WebSocket `/ws?world=ID&token=T` (401: oturum yok, 403: üye değil ya da sahip yokken kapalı):
+
+- istemci → `{t:'cmd', name, args}`; adlar ve argümanlar `server/commands.ts` beyaz listesinden geçer.
+  `build` yalnızca bina id'si alır; `transfer`'in 4. argümanı fonksiyon yerine `'raw'` olabilir.
+- sunucu → `{t:'snap', shared, players, seq, personal?}`; `personal` girişte ve kullanıcının kendi komutundan sonra gelir.
+- sunucu → `{t:'reject', name, reason}`; reason: `gecersiz`, `yetki`, `yalniz-sahip`, `uygulanamadi`, `hata`.
+- kapanış kodları: `4001` üyelik bitti, `4003` sahip yok, `1001` sunucu kapanıyor.
+
+Ortak/kişisel alan ayrımı `server/split.ts` başında belgelidir.
+
+## Notlar
+
+- Parolalar scrypt ile, oturum token'ları sha256 ile saklanır. URL'ler loglanmaz; önüne ters vekil konursa `/ws` sorgu dizesindeki token'ı access log'a yazmadığından emin ol.
+- Hız sınırı bağlantı IP'sine bakar; ters vekil arkasında herkes aynı IP görünür.
+- Bağlı oyuncusu olan dünya 12 sn'de bir ve kapanışta kaydedilir; boş dünya tick almaz, diske yazmaz.
+
+## systemd --user birimi (örnek, etkinleştirilmedi)
+
+`~/.config/systemd/user/balikhane-mp.service` (yolları kendine göre düzelt):
+
+```ini
+[Unit]
+Description=Balıkhane çok oyunculu sunucusu
+After=network.target
+
+[Service]
+WorkingDirectory=%h/ardai-projects/balik-oyunu-mp
+Environment=PORT=4180
+Environment=HOST=127.0.0.1
+Environment=DB_PATH=%h/.local/share/balikhane-mp/balikhane.db
+Environment=STATIC_DIR=dist
+ExecStart=/usr/bin/env node --import tsx server/index.ts
+Restart=on-failure
+RestartSec=5
+MemoryMax=300M
+
+[Install]
+WantedBy=default.target
+```
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now balikhane-mp
+```
+
+`node` systemd'nin PATH'inde değilse `ExecStart`'a tam yolunu yaz (`command -v node`).
