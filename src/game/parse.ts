@@ -1,5 +1,6 @@
 // Kayıt ayrıştırma ve temizleme. Tarayıcıdan bağımsız: store.ts ve server/ birlikte kullanır.
 import { DIG_SPOTS, MAP_MAX } from '../data/crates';
+import { EVENTS, firstEventGap } from '../data/events';
 import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, DEFAULT_OUTFIT, ROD_SKINS } from '../data/cosmetics';
 import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, FURNACE, HATS, MARKET_DEMAND, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
 import type { Behavior } from '../data/fish';
@@ -343,6 +344,17 @@ function sanitizeGame(g: Game): Game {
   m.outfit = { shirt: col(o.shirt, DEFAULT_OUTFIT.shirt), pants: col(o.pants, DEFAULT_OUTFIT.pants), hair: col(o.hair, DEFAULT_OUTFIT.hair), skin: col(o.skin, DEFAULT_OUTFIT.skin), hairStyle: hs };
 
   g.maps = Array.isArray(g.maps) ? [...new Set(g.maps.filter((x): x is number => Number.isInteger(x) && x >= 0 && x < DIG_SPOTS.length))].slice(0, MAP_MAX) : [];
+  g.eventT = typeof g.eventT === 'number' && Number.isFinite(g.eventT) ? Math.min(3600, Math.max(0, g.eventT)) : firstEventGap();
+  {
+    const ev = g.event as unknown;
+    const def = isRecord(ev) ? EVENTS.find((e) => e.id === ev.id) : undefined;
+    if (isRecord(ev) && def && typeof ev.left === 'number' && Number.isFinite(ev.left) && ev.left > 0) {
+      const refs: Record<string, Set<string>> = { hat: new Set(HATS.map((h) => h.id as string)), skin: new Set(ROD_SKINS.map((x) => x.id)), paint: new Set(BOAT_PAINTS.map((x) => x.id)), flag: new Set(BOAT_FLAGS.map((x) => x.id)) };
+      const offers = (Array.isArray(ev.offers) ? ev.offers : []).filter((o): o is { kind: 'hat' | 'skin' | 'paint' | 'flag'; ref: string; price: number; sold: boolean } =>
+        isRecord(o) && typeof o.kind === 'string' && !!refs[o.kind] && typeof o.ref === 'string' && refs[o.kind].has(o.ref) && typeof o.price === 'number' && Number.isFinite(o.price) && o.price > 0 && typeof o.sold === 'boolean').slice(0, 8);
+      g.event = { id: def.id, left: Math.min(def.dur, ev.left), offers: def.id === 'tuccar' ? offers : [], done: ev.done === true };
+    } else g.event = null;
+  }
   const qs: Record<number, number> = {};
   if (isRecord(m.quirks)) for (const [k, v] of Object.entries(m.quirks)) { const i = Number(k); if (Number.isInteger(i) && i >= 1 && i <= 7 && typeof v === 'number' && v > 0) qs[i] = Math.floor(v); }
   m.quirks = qs;

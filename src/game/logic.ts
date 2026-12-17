@@ -3,6 +3,7 @@ import {
   ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, FISHING, FURNACE, GATHER, GOLD_SPOT, HATS, HIRE_REQ, HIRE_TUGLA, HIRE_TUGLA_GROWTH, LEVEL_ROLL, MARKET_DEMAND, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
   SUB_MAX, VILLAGE_REP, type BaitId, type BuildingId, type HatPassiveKind, type Mats,
 } from '../data/balance';
+import { FESTIVAL_BONUS } from '../data/events';
 import { quirkMult } from '../data/quirks';
 import { FISH, REGIONS, fishByLevel, regionOfLevel, type Behavior } from '../data/fish';
 import { FURNACE_MAX, pk, stockCount, type DemandKind, type Game, type NpcClass } from './state';
@@ -44,6 +45,7 @@ export function saleMult(g: Game, level: number, seller = false) {
   if (trait(g, 'sakin')) m *= 0.95;
   if (level === g.day.fotd) m *= fotdMult(g);
   if (seller) m *= 1 + g.npc.seller.haggle * 0.02;
+  if (g.event?.id === 'festival' && !sim.offline) m *= 1 + FESTIVAL_BONUS;
   return m;
 }
 export const keyValue = (g: Game, key: string, seller = false) => rawValue(key) * saleMult(g, pk(key).level, seller);

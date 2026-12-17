@@ -1,6 +1,7 @@
 // Oyuncu komutları. Hepsi durumu yerinde değiştirir; ses ve bildirim için hooks kullanılır
 // (tarayıcı dışında, örn. denge botunda, hooks boş kalır).
 import { QUIRKS } from '../data/quirks';
+import { eventReward } from './events';
 import { DIG_SPOTS, MAP_CHANCE, MAP_MAX } from '../data/crates';
 import { DUPE_COIN, rollCrateItem, seeded, type CrateSource } from '../data/crates';
 import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, HAIR_STYLES, ROD_SKINS, type Outfit } from '../data/cosmetics';
@@ -683,6 +684,27 @@ export const act = {
     g.maps.splice(i, 1);
     hooks.changed();
     return true;
+  },
+  /** Gezgin tüccardan kozmetik al (sikkeyle). */
+  buyOffer(g: Game, idx: number) {
+    const o = g.event?.id === 'tuccar' ? g.event.offers[idx] : undefined;
+    if (!o || o.sold || g.coins < o.price) return false;
+    const ok = o.kind === 'hat' ? grantHat(g, o.ref) : o.kind === 'skin' ? grantRodSkin(g, o.ref) : o.kind === 'paint' ? grantBoatPaint(g, o.ref) : grantBoatFlag(g, o.ref);
+    if (!ok) return false;
+    g.coins -= o.price; o.sold = true;
+    return done('buy', { title: 'Tüccardan alındı' });
+  },
+  /** Şişe / misafir balıkçı hediyesini alır (olay başına bir kez). */
+  claimEvent(g: Game) {
+    const ev = g.event;
+    if (!ev || ev.done || (ev.id !== 'sise' && ev.id !== 'misafir')) return false;
+    ev.done = true; ev.left = Math.min(ev.left, 25);
+    const r = eventReward(g, ev.id);
+    const bait = r.baitId ? BAITS.find((b) => b.id === r.baitId) : null;
+    hooks.toast(ev.id === 'sise'
+      ? (r.map ? '🗺️ Şişeden hazine haritası çıktı!' : `🍾 Şişeden: ${r.coins ? fmt(r.coins) + ' sikke' : `${r.baitN} ${bait?.name}`}`)
+      : `🎁 Misafir balıkçının hediyesi: ${fmt(r.coins)} sikke + ${r.baitN} ${bait?.name}`);
+    return done('fanfare');
   },
   setRodSkin(g: Game, id: string) { if (g.meta.rodSkins.includes(id)) { g.meta.rodSkin = id; hooks.changed(); } },
 };

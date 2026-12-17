@@ -731,12 +731,31 @@ export function Yonetim({ g, ui }: { g: Game; ui: UiState }) {
   );
 }
 
+const OFFER_NAME: Record<string, (id: string) => string> = {
+  hat: (id) => HATS.find((h) => h.id === id)?.name ?? id, skin: (id) => 'Olta: ' + (ROD_SKINS.find((s) => s.id === id)?.name ?? id),
+  paint: (id) => 'Tekne boyası: ' + (BOAT_PAINTS.find((p) => p.id === id)?.name ?? id), flag: (id) => 'Bayrak: ' + (BOAT_FLAGS.find((f) => f.id === id)?.name ?? id),
+};
+function Tuccar({ g }: { g: Game }) {
+  const ev = g.event;
+  if (ev?.id !== 'tuccar') return null;
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <h2>🧙 Gezgin tüccar · {Math.floor(ev.left / 60)} dk kaldı</h2>
+      <div className="assign">{ev.offers.map((o, i) => (
+        <button key={i} disabled={o.sold || g.coins < o.price} onClick={() => A.buyOffer(i)}>{o.sold ? '✔ ' : ''}{OFFER_NAME[o.kind](o.ref)}<small className="block">{o.sold ? 'satıldı' : `${fmt(o.price)} 🪙`}</small></button>
+      ))}</div>
+      {!ev.offers.length && <p className="muted">Tüccarın satacağı kalmadı.</p>}
+    </div>
+  );
+}
+
 export function Pazar({ g }: { g: Game }) {
   const budget = marketBudget(g), used = Math.min(1, g.mUsed / budget);
   const anyClean = Object.keys(g.kova).some((k) => pk(k).k !== 'r');
   const demand = g.marketDemand;
   return (
     <div className="market">
+      {g.event?.id === 'tuccar' && <section style={{ gridColumn: '1 / -1' }}><Tuccar g={g} /></section>}
       <section>
         <h2>Kovanı sat · {stockCount(g.kova)}/{kovaCap(g)}</h2>
         <div className="row">

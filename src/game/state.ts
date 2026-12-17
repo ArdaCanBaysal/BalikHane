@@ -2,6 +2,8 @@
 import type { BaitId, BuildingId, RodId } from '../data/balance';
 import { MARKET_DEMAND } from '../data/balance';
 import type { Behavior } from '../data/fish';
+import { firstEventGap } from '../data/events';
+import type { VillageEvent } from './events';
 import { BOAT_FLAGS, BOAT_PAINTS, DEFAULT_OUTFIT, type Outfit } from '../data/cosmetics';
 
 /** Balık yığını: anahtar "seviye|boy|durum|temizAv". durum: r çiğ, s soyulmuş, t temiz soyulmuş. */
@@ -98,6 +100,8 @@ export interface Game {
   tutorialSeen: boolean;
   /** hazine haritaları: kazılmamış nokta indisleri (data/crates.ts DIG_SPOTS), kişisel */
   maps: number[];
+  /** köy olayı (data/events.ts) ve bir sonrakine kalan süre; yalnız oyuncu aktifken işler */
+  event: VillageEvent | null; eventT: number;
   seen: number;
 }
 
@@ -145,7 +149,7 @@ export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sf
     acc: { fish: [0, 0, 0, 0, 0], port: 0, rail: [0, 0, 0, 0, 0], mrail: 0, sell: 0, wood: 0, stone: 0, iron: 0, brick: 0, surge: 0 },
     cl: [], flow: [0, 0, 0, 0],
     stats: { caught: 0, escaped: 0, cleaned: 0, sold: 0, playTime: 0 },
-    meta, settings, tutorialSeen: false, maps: [], seen: Date.now(),
+    meta, settings, tutorialSeen: false, maps: [], event: null, eventT: firstEventGap(), seen: Date.now(),
   };
   if (starter) g.build.kulube = 1;
   return g;

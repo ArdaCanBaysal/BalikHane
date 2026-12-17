@@ -14,6 +14,7 @@ import { World } from './three/World';
 import { FishIcon } from './ui/FishIcon';
 import { Icon } from './ui/Icon';
 import { CrateOpening } from './ui/CrateOpening';
+import { eventDef } from './data/events';
 import { Aktarim, FlowBar, Pazar, Yonetim } from './ui/Panels';
 
 hooks.toast = toast;
@@ -189,6 +190,7 @@ export function App() {
         <span className="chip"><Icon emoji="🔪" /> {g.knife.lvl}</span>
         {hasMats && <span className="chip"><Icon emoji="🪵" /> {fmt(g.mats.wood)} · <Icon emoji="🪨" /> {fmt(g.mats.stone)} · <Icon emoji="⛓️" /> {fmt(g.mats.iron)}{g.build.tasOcagi > 0 || g.mats.tugla > 0 ? <> · <Icon emoji="🧱" /> {fmt(g.mats.tugla)}{g.furnace.done.some((d) => d > 0) ? ' ✅' : ''}</> : null}</span>}
         <span className="chip"><Icon emoji="🏘️" /> {villageLevel(g)}</span>
+        {g.event && <span className="chip" title={eventDef(g.event.id)?.desc}>{eventDef(g.event.id)?.icon} {eventDef(g.event.id)?.name} {Math.floor(g.event.left / 60)}:{String(Math.floor(g.event.left % 60)).padStart(2, '0')}</span>}
         <span className="chip" title="Günün balığı"><Icon emoji={clock} /> <Icon emoji={weatherIcon} /> {fishByLevel(g.day.fotd).name} ×{fotdMult(g)}</span>
       </div>
       <div className="hud right">

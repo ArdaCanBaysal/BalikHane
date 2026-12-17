@@ -35,6 +35,8 @@ import { drawMinigameResult } from './minigames/shared';
 import { applyLook } from './humans';
 import { routeTarget, steerYaw } from './boatRoute';
 import { SeaEvents } from './seaEvents';
+import { EventVisuals } from './eventVisuals';
+import { eventDef } from '../data/events';
 import { DIG_SPOTS, DIG_TIME } from '../data/crates';
 import { openCrateUi } from '../game/crate';
 import { cyl, glowMats, isSharedGeometry, isSharedMaterial, makeBoat, lantern, makeCharacter, makeRod, windowGlass, type Character } from './models';
@@ -153,6 +155,7 @@ export class World {
   private zoneE: Zone | null = null; private zoneF: Zone | null = null;
   private hatId = '';
   private sea = new SeaEvents(this.scene);
+  private eventVis = new EventVisuals(this.scene);
   private schoolCast = false; private digT = 0; private digSfx = 0; private digV = new THREE.Vector3();
   private autoReturn = false; private autoT = 0; private boatLookKey = '';
   private rodSkinId = '';
@@ -552,6 +555,9 @@ export class World {
       }
       if (!e && g.benches === 0 && near(SPOT.balikhane.x, SPOT.balikhane.z, 6)) e = { text: '[E] Tezgâh yok: ilk tezgâhı al', run: () => this.openPanel('yonetim', { tab: 'bicak' }) };
       if (near(SLOTS.pazar.x - 2.2, SLOTS.pazar.z, 3.4)) { e = { text: '[E] Pazar: sat, malzeme al', run: () => this.openPanel('pazar') }; }
+      const evd = g.event ? eventDef(g.event.id) : null;
+      if (g.event && evd && !g.event.done && evd.interact && near(evd.pos[0] + (g.event.id === 'misafir' ? 1.6 : 0), evd.pos[1], 2.6)) e = { text: `[E] ${evd.interact} (${evd.name})`, run: () => A.claimEvent() };
+      if (g.event?.id === 'tuccar' && near(evd!.pos[0], evd!.pos[1], 3.6)) e = { text: '[E] Gezgin tüccar: kozmetik alışverişi', run: () => this.openPanel('pazar') };
       if (!e) g.maps.forEach((si) => {
         const [mx, mz] = DIG_SPOTS[si];
         if (near(mx, mz, 2.8)) e = { text: `[E] basılı tut: hazine kaz ${this.digT > 0 ? `(%${Math.min(99, Math.floor((this.digT / DIG_TIME) * 100))})` : ''}`, run: () => {}, dig: si };
@@ -1720,6 +1726,15 @@ export class World {
     c.fillStyle = '#ff5a3c'; c.strokeStyle = '#fff'; c.lineWidth = 1.4; c.lineJoin = 'round';
     c.beginPath(); c.moveTo(0, -7.5); c.lineTo(5.5, 6); c.lineTo(0, 3); c.lineTo(-5.5, 6); c.closePath(); c.fill(); c.stroke();
     c.restore();
+    if (!boat && g.event) {
+      const d = eventDef(g.event.id);
+      if (d && !g.event.done) {
+        const x = cx + d.pos[0] * kq, y = cy + d.pos[1] * kq, pulse = 0.5 + 0.5 * Math.sin(this.t * 4);
+        c.save(); c.beginPath(); c.arc(cx, cy, R, 0, 7); c.clip();
+        c.fillStyle = `rgba(255,201,60,${0.5 + pulse * 0.5})`; c.strokeStyle = '#fff'; c.lineWidth = 1.5;
+        c.beginPath(); c.arc(x, y, 5 + pulse * 1.5, 0, 7); c.fill(); c.stroke(); c.restore();
+      }
+    }
     if (!boat && g.maps.length) {
       c.save(); c.beginPath(); c.arc(cx, cy, R, 0, 7); c.clip();
       c.strokeStyle = '#ff3b30'; c.lineWidth = 2.6; c.lineCap = 'round';
@@ -1767,6 +1782,7 @@ export class World {
 
       this.updateBoat(dt);
       this.updateSea(dt);
+      this.eventVis.sync(g, this.t);
       this.updateDig(dt);
       this.updatePlayer(dt);
       if (isRemote()) (this.peers ??= new Peers(this.scene)).update(now, dt, this.pos, this.player.group.rotation.y);

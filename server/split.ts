@@ -30,7 +30,7 @@ export const SHARED_KEYS = [
   'v', 'seen', 'coins', 'rep', 'earned', 'knife', 'bucket', 'benches', 'queueLvl',
   'shore', 'queue', 'cleanOut', 'market', 'npc', 'build', 'rail', 'boat', 'mats', 'surge', 'furnace',
   'boss', 'day', 'orders', 'orderT', 'orderId', 'mUsed', 'marketDemand',
-  'contract', 'contractOffers', 'contractId', 'acc', 'cl', 'flow', 'stats',
+  'contract', 'contractOffers', 'contractId', 'event', 'eventT', 'acc', 'cl', 'flow', 'stats',
 ] as const satisfies readonly (keyof Game)[];
 export const PERSONAL_KEYS = ['kova', 'hold', 'bait', 'settings', 'tutorialSeen', 'maps'] as const satisfies readonly (keyof Game)[];
 /** Alt alanlarına bölünen üst düzey anahtarlar. */

@@ -2,6 +2,7 @@
 // Çevrimdışı kazanç da aynı fonksiyonun büyük adımlarla çağrılmasıdır.
 import { DAY_LENGTH, FURNACE, MARKET_DEMAND, SIZES } from '../data/balance';
 import { REGIONS, fishByLevel, type Behavior } from '../data/fish';
+import { tickEvents } from './events';
 import { QUIRK_CHANCE_NPC, rollQuirk } from '../data/quirks';
 import {
   basePrice, brickRate, cleanOutCap, furnaceSlots, cleanerCps, clicksFor, machineCps, fisherInterval, keyValue, marketCap, marketPay, porterRate, queueCap, railRate,
@@ -110,6 +111,7 @@ export function newOrder(g: Game, rnd: () => number = Math.random) {
 export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playerAtBench = false, quiet = false): TickReport {
   const say = quiet ? quietSay : (t: string) => hooks.toast(t);
   advanceMarketDemand(g, dt);
+  if (!quiet) tickEvents(g, dt, say, (n) => hooks.sfx(n), (t, s) => hooks.upgrade?.({ title: t, sub: s }));
   const before = { c: rep.caught, m: rep.moved, k: rep.cleaned, s: rep.sold };
   const f = g.npc.fisher;
 
