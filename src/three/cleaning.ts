@@ -129,7 +129,11 @@ export class Cleaning {
       }
     }
     this.shake = Math.max(0, this.shake - dt * 8);
-    if (this.fish) this.fish.position.x = (Math.random() - 0.5) * 0.06 * this.shake;
+    if (this.fish) {
+      this.fish.position.x = (Math.random() - 0.5) * 0.06 * this.shake;
+      this.fish.position.y = 0.12 + this.shake * 0.025;
+      this.fish.rotation.z = Math.sin(time * 36) * this.shake * 0.1;
+    }
     setUi({ combo: this.combo });
     if (target) {
       const need = this.cleanNeed();

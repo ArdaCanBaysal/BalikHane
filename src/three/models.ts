@@ -144,18 +144,23 @@ export function makeWorkTool(kind: 'axe' | 'pick'): THREE.Group {
 }
 
 const ROD_TIERS = PALETTE.accent.rodTiers; // söğüt, bambu, fiberglas, karbon, titanyum
-export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; stick: THREE.MeshStandardMaterial; setTier: (lvl: number) => void } {
+export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.Group; stick: THREE.MeshStandardMaterial; setTier: (lvl: number) => void } {
   const rod = new THREE.Group();
   const stick = std(ROD_TIERS[0], { roughness: ROUGHNESS.rodBase, metalness: 0 });
-  rod.add(mesh(new THREE.CylinderGeometry(0.01, 0.03, 2.4, 8), stick, 0, 1.2, 0));
+  rod.add(mesh(new THREE.CylinderGeometry(0.02, 0.03, 1.5, 8), stick, 0, 0.75, 0));
   rod.add(mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.42, 10), std(PALETTE.neutral.rodGrip), 0, 0.18, 0));
   const reel = mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.06, 16), std(PALETTE.metal.steel, { metalness: 0.85, roughness: ROUGHNESS.metalPolished }), 0.06, 0.45, 0);
   reel.rotation.z = Math.PI / 2;
   rod.add(reel);
-  for (const y of [0.9, 1.5, 2.0]) rod.add(mesh(new THREE.TorusGeometry(0.022, 0.005, 5, 10), std(PALETTE.metal.steel, { metalness: 0.8, roughness: ROUGHNESS.metalPolished }), 0.025, y, 0));
+  rod.add(mesh(new THREE.TorusGeometry(0.022, 0.005, 5, 10), std(PALETTE.metal.steel, { metalness: 0.8, roughness: ROUGHNESS.metalPolished }), 0.025, 0.9, 0));
+  const bend = new THREE.Group();
+  bend.position.y = 1.5;
+  bend.add(mesh(new THREE.CylinderGeometry(0.01, 0.02, 0.9, 8), stick, 0, 0.45, 0));
+  for (const y of [0.05, 0.5]) bend.add(mesh(new THREE.TorusGeometry(0.022, 0.005, 5, 10), std(PALETTE.metal.steel, { metalness: 0.8, roughness: ROUGHNESS.metalPolished }), 0.025, y, 0));
   const tip = new THREE.Object3D();
-  tip.position.y = 2.4;
-  rod.add(tip);
+  tip.position.y = 0.9;
+  bend.add(tip);
+  rod.add(bend);
   shadows(rod, true, false);
   const setTier = (lvl: number) => {
     const t = Math.min(4, Math.floor((lvl - 1) / 10));
@@ -163,7 +168,7 @@ export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; stick: THREE
     stick.metalness = t >= 3 ? 0.7 : 0.05;
     stick.roughness = t >= 2 ? ROUGHNESS.metalBrushed : ROUGHNESS.hull;
   };
-  return { rod, tip, stick, setTier };
+  return { rod, tip, bend, stick, setTier };
 }
 
 // ---------- tekne ----------

@@ -142,10 +142,13 @@ export class World {
   private region = 0; private fishDir = new THREE.Vector3(0, 0, 1);
   private castFrom = new THREE.Vector3(); private castTo = new THREE.Vector3();
   private bite: Bite | null = null;
+  private biteDip = 0;
   private castBait: BaitDef = BAITS[0];
   private mg: Minigame | null = null;
   private escapeMsg = '';
   private trophy: THREE.Group | null = null;
+  private catchOrigin = new THREE.Vector3();
+  private catchT = 0;
   private thumb: HTMLImageElement | null = null;
   private reelTick = 0;
   private cleaning: Cleaning;
@@ -527,6 +530,7 @@ export class World {
     castFeedback(perfect);
     if (perfect) this.float('İsabetli atış!', '#7ed957');
     this.aimT = 0; this.phase = 'casting';
+    this.biteDip = 0;
     this.bobber.visible = true; this.line.visible = true;
     this.bobTop.color.setHex(0xe94f37); this.bobTop.emissiveIntensity = 0;
     this.swing = 1;
@@ -565,8 +569,12 @@ export class World {
     catchFeedback({ title: caughtTitle, value: val, boss, rare, clean });
     audio.play(boss ? 'bosscatch' : rare ? 'goldcatch' : 'catch');
     this.trophy = makeFish(b.level, b.z);
-    this.trophy.position.copy(this.bobber.position);
+    this.catchOrigin.copy(this.bobber.position);
+    this.catchOrigin.y = waterH(this.bobber.position.x, this.bobber.position.z, this.t, this.storm) - 0.35;
+    this.catchT = 0;
+    this.trophy.position.copy(this.catchOrigin);
     this.scene.add(this.trophy);
+    this.burst(0, this.bobber.position, 18, 3.2, 4.4);
     this.burst(0, this.bobber.position, boss ? 42 : rare ? 34 : 24, boss ? 6 : 4.5, boss ? 6.5 : 5.5);
     if (rare || boss) this.burst(3, this.bobber.position, boss ? 36 : 22, boss ? 5.5 : 4, boss ? 6.5 : 5);
     if (boss) this.float(`👑 PATRON! +${fmt(val)} 🪙`, '#ffd700', 1.45);
@@ -600,7 +608,11 @@ export class World {
         b.x = lerp(this.castFrom.x, this.castTo.x, k);
         b.z = lerp(this.castFrom.z, this.castTo.z, k);
         b.y = lerp(this.castFrom.y, wy, k) + Math.sin(k * Math.PI) * 3;
-        if (k >= 1) { this.phase = 'waiting'; audio.play('plop'); }
+        if (k >= 1) {
+          b.copy(this.castTo); b.y = wy;
+          this.burst(0, b, 13, 2.8, 3.6);
+          this.phase = 'waiting'; audio.play('plop');
+        }
         break;
       }
       case 'waiting':
@@ -616,7 +628,8 @@ export class World {
         } else if (this.moveInput().lengthSq() > 0 && !this.boatMode) this.endFishing();
         break;
       case 'bite':
-        b.copy(this.castTo); b.y = waterH(b.x, b.z, this.t, this.storm) - 0.18 + Math.sin(this.t * 30) * 0.05;
+        this.biteDip = Math.min(1, this.biteDip + dt * 6);
+        b.copy(this.castTo); b.y = waterH(b.x, b.z, this.t, this.storm) - 0.18 - sstep(this.biteDip, 0, 1) * 0.52 + Math.sin(this.t * 30) * 0.035;
         this.timer -= dt;
         if (this.timer <= 0) { A.escaped(); this.escapeFish('Geç kaldın, yemi alıp gitti.', 'miss', 'Kaçtı!'); }
         break;
@@ -636,9 +649,15 @@ export class World {
       case 'caught': {
         const tr = this.trophy, fp = getUi().view === 'fp';
         if (tr && this.bite) {
+          this.catchT += dt;
           const fwd = this.fishForward.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
           const target = this.fishTarget.copy(base).addScaledVector(fwd, fp ? 1.6 : 0).add(this.cameraOffset.set(0, fp ? 1.6 : 3.3, fp ? 0 : 0.2));
-          tr.position.lerp(target, Math.min(1, dt * 5));
+          const rise = sstep(this.catchT, 0, 0.48);
+          tr.position.set(
+            lerp(this.catchOrigin.x, target.x, rise),
+            lerp(this.catchOrigin.y, target.y, rise) + Math.sin(rise * Math.PI) * 1.45,
+            lerp(this.catchOrigin.z, target.z, rise),
+          );
           tr.rotation.y += dt * 2.2;
           tr.scale.setScalar((fp ? 1.1 : 2.4) * sizeScale(this.bite.z) + Math.sin(this.t * 6) * 0.03);
           if ((this.bite.boss || this.bite.z >= 2) && Math.random() < dt * 14) this.burst(3, tr.position, 2, 1.8, 2.2);
@@ -862,8 +881,13 @@ export class World {
     const fishing = ui.mode === 'fishing' && this.phase !== 'caught' && this.phase !== 'idle';
     this.fishingBlend = lerp(this.fishingBlend, fishing ? 1 : 0, blend);
     const aim = this.phase === 'aim' ? -0.6 - this.aimValue() * 1.6 : 0;
+    const castArm = this.phase !== 'casting' ? 0 : this.aimT < 0.28
+      ? lerp(-1.15, -2.25, this.aimT / 0.28)
+      : lerp(-2.25, -0.75, (this.aimT - 0.28) / 0.72);
     const leftArm = lerp(-sw * 0.55, -0.9, this.fishingBlend);
-    const rightArm = lerp(sw - Math.sin(this.swing * Math.PI) * 1.9, this.phase === 'aim' ? aim : -1.1 + (this.phase === 'reeling' ? Math.sin(this.t * 24) * 0.06 - 0.25 : 0) - this.swing * 0.9, this.fishingBlend);
+    const fishingArm = this.phase === 'casting' ? castArm : this.phase === 'aim' ? aim :
+      -1.1 + (this.phase === 'reeling' ? Math.sin(this.t * 24) * 0.06 - 0.25 : 0) - this.swing * 0.9;
+    const rightArm = lerp(sw - Math.sin(this.swing * Math.PI) * 1.9, fishingArm, this.fishingBlend);
     p.armL.rotation.x = leftArm;
     p.armR.rotation.x = rightArm;
     p.elbowL.rotation.x = lerp(0.24 + kneeR * 0.2, 0.48, this.fishingBlend);
@@ -871,7 +895,13 @@ export class World {
     this.rod.setTier(g.rod.lvl); this.fpRod.setTier(g.rod.lvl);
     this.rod.rod.visible = fishing;
     this.fpRod.rod.visible = fishing && fp;
-    this.fpRod.rod.rotation.x = -0.95 + (this.phase === 'reeling' ? 0.25 + Math.sin(this.t * 24) * 0.03 : this.phase === 'aim' ? -this.aimValue() * 0.5 : 0);
+    const tension = this.phase === 'bite' ? 0.9 : this.phase === 'reeling' ? 0.35 + (1 - (this.mg?.progress ?? 0)) * 0.35 + Math.sin(this.t * 13) * 0.14 : 0;
+    this.rod.bend.rotation.z = -tension * 0.24;
+    this.fpRod.bend.rotation.z = -tension * 0.24;
+    const castRod = this.phase !== 'casting' ? 0 : this.aimT < 0.28
+      ? lerp(-0.15, -0.55, this.aimT / 0.28)
+      : lerp(-0.55, 0.2, (this.aimT - 0.28) / 0.72);
+    this.fpRod.rod.rotation.x = -0.95 + (this.phase === 'reeling' ? 0.25 + Math.sin(this.t * 24) * 0.03 : this.phase === 'aim' ? -this.aimValue() * 0.5 : this.phase === 'casting' ? castRod : 0);
 
     // ipuçları
     if (ui.mode === 'walk' || ui.mode === 'boat') {
