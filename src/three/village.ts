@@ -65,6 +65,7 @@ export class Village {
   private npcBoats: { obj: THREE.Group; ph: number; r: number }[] = [];
   private routePoint = { x: 0, z: 0, ang: 0 };
   private boatKey = '';
+  hutLights: THREE.PointLight[] = [];
   private porterSpeed = 1;
   private railSpeed = 1;
   private fisherSpeed = 1;
@@ -82,6 +83,14 @@ export class Village {
     obj.position.set(x, 0, z); obj.rotation.y = ry;
     this.root.add(obj);
     this.built.set(key, { level, obj });
+  }
+
+  private hut(i: number) {
+    const b = makeBuilding('kulube', 1, i);
+    const pl = new THREE.PointLight(0xffc27a, 0, 7, 2);
+    pl.position.set(0, 1.75, 2.5);
+    b.add(pl); b.userData.light = pl;
+    return b;
   }
 
   /** Durum değiştikçe çağrılır (saniyede birkaç kez). */
@@ -109,9 +118,10 @@ export class Village {
     KULUBE_SLOTS.forEach((s, i) => {
       const has = i < g.build.kulube;
       const shown = has ? 1 : i === g.build.kulube ? -1 : -2;
-      this.setBuilt('kulube' + i, shown, () => (shown === 1 ? makeBuilding('kulube', 1, i) : shown === -1 ? makePlot('Kulübe') : null), s.x, s.z, 0);
+      this.setBuilt('kulube' + i, shown, () => (shown === 1 ? this.hut(i) : shown === -1 ? makePlot('Kulübe') : null), s.x, s.z, 0);
       if (has) obs.push({ x: s.x, z: s.z, r: 2.5 });
     });
+    this.hutLights = KULUBE_SLOTS.flatMap((_, i) => this.built.get('kulube' + i)?.obj.userData.light ?? []);
     // tezgâhlar
     while (this.benches.length < g.benches) {
       const b = makeBench();
@@ -243,7 +253,15 @@ export class Village {
       this.boatKey = String(nb);
       for (const b of this.npcBoats) { this.root.remove(b.obj); disposeTree(b.obj); }
       this.npcBoats = [];
-      for (let i = 0; i < nb; i++) { const obj = makeBoat(2); this.root.add(obj); this.npcBoats.push({ obj, ph: i * 2.1, r: 105 + i * 22 }); }
+      for (let i = 0; i < nb; i++) {
+        const obj = makeBoat(2);
+        const c = makeCharacter(getNpcLook('fisher', npcTier(g, 'fisher')));
+        c.group.position.set(0, -0.15, -0.2); c.group.scale.setScalar(0.7);
+        poseAngle(c.armR, 'x', -1.05, 1); poseAngle(c.armL, 'x', -0.82, 1);
+        const rod = makeRod(); rod.setTier(f.mastery);
+        rod.rod.rotation.x = 1.9; rod.rod.scale.setScalar(0.85);
+        c.hand.add(rod.rod); obj.add(c.group);
+        this.root.add(obj); this.npcBoats.push({ obj, ph: i * 2.1, r: 105 + i * 22 }); }
     }
     this.obstacles = obs;
   }

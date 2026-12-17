@@ -61,7 +61,7 @@ export interface Game {
     worker: { n: number; wood: number; stone: number; iron: number; speed: number };
   };
   build: Record<BuildingId, number>;
-  rail: { lines: boolean[]; market: boolean; sorter: boolean; wagons: number; speed: number; cap: number; rawBelow: number; normalRaw: boolean; npcToMarket: boolean; machines: number; machineLvl: number };
+  rail: { lines: boolean[]; market: boolean; sorter: boolean; wagons: number; speed: number; cap: number; rawBelow: number; normalRaw: boolean; npcToMarket: boolean; machines: number; machineLvl: number; machineSpeed: number; peelMode: 'both' | 'npc' | 'machine' };
   boat: { hull: number; motor: number; lamp: number; winch: number; npcBoats: number };
   mats: { wood: number; stone: number; iron: number };
   surge: { wood: number; stone: number; iron: number };
@@ -109,7 +109,7 @@ export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sf
       worker: { n: 0, wood: 0, stone: 0, iron: 0, speed: 0 },
     },
     build: Object.fromEntries(BUILD_IDS.map((id) => [id, 0])) as Record<BuildingId, number>,
-    rail: { lines: [false, false, false, false, false], market: false, sorter: false, wagons: 0, speed: 0, cap: 0, rawBelow: 1, normalRaw: false, npcToMarket: true, machines: 0, machineLvl: 1 },
+    rail: { lines: [false, false, false, false, false], market: false, sorter: false, wagons: 0, speed: 0, cap: 0, rawBelow: 1, normalRaw: false, npcToMarket: true, machines: 0, machineLvl: 1, machineSpeed: 0, peelMode: 'both' },
     boat: { hull: 0, motor: 0, lamp: 0, winch: 0, npcBoats: 0 },
     mats: { wood: 0, stone: 0, iron: 0 }, surge: { wood: 0, stone: 0, iron: 0 },
     boss: [false, false, false, false, false],

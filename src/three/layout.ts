@@ -103,12 +103,18 @@ export type Route = [number, number][];
 /** Kıyıdan balıkhaneye ray güzergâhları (bölgeye göre). 3 ve 4 (tekne) ana iskeleyi kullanır. */
 export const RAIL_ROUTES: Route[] = [
   [[2.5, 62], [2.5, 37], [-5.6, 34.6]],
-  [[-25.4, -20.5], [-9, -9.5], [-3.2, 6], [-3.2, 24.5], [-5.6, 26]],
+  [[-25.4, -20.5], [-27, -19], [-27, -13], [19.5, -13], [19.5, 0.5], [-3.2, 6], [-3.2, 24.5], [-5.6, 26]],
   [[46, 4.6], [15, 4.6], [3.4, 13], [3.4, 24.5], [-4.6, 27.6]],
   [[-2.5, 62], [-2.5, 37], [-5.6, 33]],
   [[-2.5, 62], [-2.5, 37], [-5.6, 33]],
 ];
 export const MARKET_RAIL: Route = [[-5.2, 31.4], [10.5, 31.4]];
+/** (x,z) noktasının tüm ray hatlarına en kısa uzaklığı. */
+export function railDist(x: number, z: number) {
+  let d = 99;
+  for (const r of [...RAIL_ROUTES, MARKET_RAIL]) for (let i = 0; i < r.length - 1; i++) d = Math.min(d, segDist(x, z, r[i][0], r[i][1], r[i + 1][0], r[i + 1][1]));
+  return d;
+}
 export const SORTER_SLOT = { x: -5.2, z: 32.1 };
 export const MACHINE_SLOTS = [
   { x: -7.0, z: 26.0 },

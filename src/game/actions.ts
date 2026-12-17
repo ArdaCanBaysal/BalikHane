@@ -404,10 +404,10 @@ export const act = {
     return bought > 0 ? done('coin') : false;
   },
   donate(g: Game, level: number) {
-    if (g.build.muze < 1 || g.meta.museum.includes(level)) return false;
+    if (g.build.muze < 1 || g.meta.museum.includes(level) || !g.meta.log[level]) return false;
     const key = Object.keys(g.kova).find((k) => pk(k).level === level);
-    if (!key) return false;
-    stockAdd(g.kova, key, -1);
+    if (key) stockAdd(g.kova, key, -1);
+    else if (!coinsOnly(g, rawValue(mk(level, 0)))) return false;
     g.meta.museum.push(level);
     addRep(g, 4);
     return done('fanfare');
@@ -445,12 +445,35 @@ export const act = {
     const a = g.npc.fisher.assign;
     if (r < 0 || r >= a.length) return false;
     if (d > 0) {
+      if (r >= 3 && a[3] + a[4] >= g.boat.npcBoats) { hooks.toast('⛵ NPC teknesi gerek'); return false; }
       const from = a.findIndex((n, i) => i !== r && n > 0);
       const idle = g.npc.fisher.n - a.reduce((x, y) => x + y, 0);
       if (!regionUnlocked(g, r) || g.npc.fisher.mastery < REGIONS[r].min) return false;
       if (idle > 0) a[r]++; else if (from >= 0) { a[from]--; a[r]++; } else return false;
     } else { if (a[r] <= 0 || r === 0) return false; a[r]--; a[0]++; }
     return done('pop');
+  },
+  reassign(g: Game, from: keyof Game['npc'], to: keyof Game['npc']) {
+    if (from === to || g.npc[from].n <= 0) return false;
+    if (to === 'worker' && g.build.oduncuKampi + g.build.tasOcagi === 0) return false;
+    if (from === 'fisher') {
+      const a = g.npc.fisher.assign;
+      if (g.npc.fisher.n - a.reduce((x, y) => x + y, 0) <= 0) {
+        let r = -1;
+        a.forEach((n, i) => { if (n > 0 && (r < 0 || n >= a[r])) r = i; });
+        a[r]--;
+      }
+    } else if (from === 'worker') {
+      const w = g.npc.worker;
+      if (w.n - w.wood - w.stone - w.iron <= 0) { if (w.iron > 0) w.iron--; else if (w.stone > 0) w.stone--; else w.wood--; }
+    }
+    g.npc[from].n--; g.npc[to].n++;
+    if (to === 'fisher') g.npc.fisher.assign[0]++;
+    if (to === 'worker') {
+      const s = workerSlots(g), w = g.npc.worker;
+      if (w.wood < s.wood) w.wood++; else if (w.stone < s.stone) w.stone++; else if (w.iron < s.iron) w.iron++;
+    }
+    return done('hire');
   },
   assignWorker(g: Game, kind: 'wood' | 'stone' | 'iron', d: number) {
     const w = g.npc.worker, s = workerSlots(g);
@@ -486,7 +509,7 @@ export const act = {
   },
   buyMachine(g: Game) {
     if (g.build.rayAtolyesi < 3 || g.rail.machines >= RAIL.machine.max || !coinsOnly(g, pw(RAIL.machine, g.rail.machines))) return false;
-    g.rail.machines++;
+    if (g.rail.machines++ === 0) g.rail.machineLvl = Math.max(g.rail.machineLvl, g.npc.cleaner.mastery);
     return done('build', { title: `Soyma makinesi ${g.rail.machines}` });
   },
   machineUp(g: Game) {
@@ -494,6 +517,12 @@ export const act = {
     g.rail.machineLvl++;
     return done('upgrade', { title: `Makine seviyesi sv ${g.rail.machineLvl}` });
   },
+  machineSpeedUp(g: Game) {
+    if (g.rail.machines === 0 || g.rail.machineSpeed >= COST.machineSpeed.max || !coinsOnly(g, pw(COST.machineSpeed, g.rail.machineSpeed))) return false;
+    g.rail.machineSpeed++;
+    return done('upgrade', { title: `Makine hızı sv ${g.rail.machineSpeed}` });
+  },
+  setPeelMode(g: Game, m: Game['rail']['peelMode']) { g.rail.peelMode = m; hooks.changed(); },
   setRule(g: Game, patch: Partial<Pick<Game['rail'], 'rawBelow' | 'normalRaw' | 'npcToMarket'>>) { Object.assign(g.rail, patch); hooks.changed(); },
 
   // ---------- tekne ----------

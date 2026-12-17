@@ -10,7 +10,7 @@ import { BAITS, BOAT, BUILDINGS, DAY_LENGTH, FISHING, SIZES, type BaitDef } from
 import { REGIONS, type Behavior } from '../data/fish';
 import { type StockName } from '../game/actions';
 import {
-  boatRange, boatSpeed, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, regionUnlocked, villageLevel,
+  boatSpeed, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, regionUnlocked, villageLevel,
 } from '../game/logic';
 import { stockCount } from '../game/state';
 import { A, bump, getG, setOffline, simulateAway } from '../game/store';
@@ -30,7 +30,7 @@ import { FishingCameraFeedback } from './fishingCameraFeedback';
 import { BENCHES, COVE, KULUBE_SLOTS, LAKE, PIERS, PIER_Y, SLOTS, SPOT, WATER_Y, groundH, islandR, pierAt, waterH } from './layout';
 import type { Minigame } from './minigames';
 import { drawMinigameResult } from './minigames/shared';
-import { glowMats, isSharedGeometry, isSharedMaterial, makeBoat, makeCharacter, makeRod, type Character } from './models';
+import { cyl, glowMats, isSharedGeometry, isSharedMaterial, makeBoat, lantern, makeCharacter, makeRod, windowGlass, type Character } from './models';
 import { PALETTE } from './palette';
 import { PlayerCamera, RUN, WALK, type PlayerCameraContext } from './playerCamera';
 import { onSaleFeedback } from './playerFeedback';
@@ -172,9 +172,9 @@ export class World {
   private parts: { m: THREE.Mesh; v: THREE.Vector3; life: number }[][] = [[], [], [], []];
 
   // tekne
-  private boat: THREE.Group | null = null; private boatHull = 0;
+  private boat: THREE.Group | null = null; private boatHull = 0; private boatLamp = 0; private boatLight: THREE.PointLight | null = null;
   private boatPos = new THREE.Vector3(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z);
-  private boatYaw = 0; private boatSpeed = 0; private fuel = 0;
+  private boatYaw = 0; private boatSpeed = 0;
   private rain: THREE.LineSegments;
 
   private outline: [number, number][] = [];
@@ -297,7 +297,6 @@ export class World {
     s.add(this.rain);
 
     for (let i = 0; i <= 72; i++) { const a = (i / 72) * Math.PI * 2; this.outline.push([Math.cos(a) * islandR(a), Math.sin(a) * islandR(a)]); }
-    this.fuel = boatRange(g) * 3;
     this.camPos.copy(this.pos);
     this.bind();
     this.cleanups.push(onUpgradeFeedback(() => {
@@ -342,11 +341,10 @@ export class World {
     this.pos.set(SPOT.spawn.x, 0, SPOT.spawn.z); this.vel.set(0, 0);
     this.camPos.copy(this.pos); this.yaw = Math.PI; this.smoothYaw = Math.PI;
     this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatSpeed = 0;
-    this.fuel = boatRange(g) * 3;
     this.keys.clear(); this.held = false; this.tap = false; this.dir = 0; this.lastMinigameBehavior = null;
     this.stormOn = false; this.storm = 0; this.stormT = 200;
     this.unlock(); this.locked = false;
-    setUi({ mode: 'walk', panel: null, pick: null, prompt: '', prompt2: '', combo: 0, fuel: 1, storm: false, locked: false });
+    setUi({ mode: 'walk', panel: null, pick: null, prompt: '', prompt2: '', combo: 0, storm: false, locked: false });
   }
 
   // ====================================================================== girdi
@@ -866,7 +864,6 @@ export class World {
     this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatYaw = 0; this.boatSpeed = 0;
     this.vel.set(0, 0);
     this.yaw = 0; this.targetDist = 11;
-    this.fuel = boatRange(getG()) * 3;
     audio.play('horn');
     toast('WASD ile sür. Kıyıdan uzaklaştıkça balık seviyesi artar; durup [E] ile olta at.');
   }
@@ -883,29 +880,36 @@ export class World {
   }
   private updateBoat(dt: number) {
     const g = getG(), ui = getUi();
-    if (g.boat.hull !== this.boatHull) {
+    if (g.boat.hull !== this.boatHull || g.boat.lamp !== this.boatLamp) {
       if (this.boat) {
         this.scene.remove(this.boat);
         disposeObject(this.boat);
       }
-      this.boatHull = g.boat.hull;
+      this.boatHull = g.boat.hull; this.boatLamp = g.boat.lamp; this.boatLight = null;
       this.boat = g.boat.hull > 0 ? makeBoat(g.boat.hull) : null;
-      if (this.boat) { this.boat.scale.setScalar(1.25); this.scene.add(this.boat); }
+      if (this.boat) {
+        if (g.boat.lamp >= 1) {
+          const pole = new THREE.Group();
+          pole.add(cyl(0.03, 0.03, 0.9, PALETTE.wood.lampPost, 0, 0.25, 0, 6), lantern(0, 0.85, 0));
+          pole.position.set(0, 0, 0.9);
+          this.boatLight = new THREE.PointLight(PALETTE.glow.lampEmissive, 0, 12 + g.boat.lamp * 4, 1.6);
+          this.boatLight.position.set(0, 0.9, 0);
+          pole.add(this.boatLight);
+          this.boat.add(pole);
+        }
+        this.boat.scale.setScalar(1.25); this.scene.add(this.boat);
+      }
     }
     if (!this.boat) return;
     const active = ui.mode === 'boat' || this.boatMode;
     if (active && ui.mode === 'boat' && !ui.panel) {
       const inp = this.moveInput();
-      const max = boatSpeed(g) * (this.fuel > 0 ? 1 : 0.3);
+      const max = boatSpeed(g);
       this.boatSpeed += (inp.y * max - this.boatSpeed) * (1 - Math.exp(-0.9 * dt));
       this.boatYaw -= inp.x * dt * 0.9 * clamp(Math.abs(this.boatSpeed) / 3, 0.25, 1);
       const nx = this.boatPos.x + Math.sin(this.boatYaw) * this.boatSpeed * dt, nz = this.boatPos.z + Math.cos(this.boatYaw) * this.boatSpeed * dt;
       if (groundH(nx, nz) > -1.5 || pierAt(nx, nz, 1.6) || Math.hypot(nx - LAKE.x, nz - LAKE.z) < LAKE.r + 3) this.boatSpeed *= -0.3;
       else {
-        if (this.fuel > 0) {
-          this.fuel = Math.max(0, this.fuel - Math.abs(this.boatSpeed) * dt);
-          if (this.fuel === 0) toast('Yakıt bitti: kürekle yavaşça dönüyorsun.');
-        }
         this.boatPos.x = nx; this.boatPos.z = nz;
       }
       // fırtına: uzak bantlarda ara sıra
@@ -918,7 +922,7 @@ export class World {
           setUi({ storm: this.stormOn });
         }
       } else if (this.stormOn) { this.stormOn = false; setUi({ storm: false }); }
-      setUi({ fuel: clamp(this.fuel / (boatRange(g) * 3), 0, 1), region: this.region });
+      setUi({ region: this.region });
     } else if (!active) {
       this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatYaw = 0; this.boatSpeed = 0;
     } else this.boatSpeed *= Math.pow(0.2, dt);
@@ -1194,7 +1198,10 @@ export class World {
     this.renderer.toneMappingExposure = lerp(1.22, 1.0, D) + twilight * 0.04;
     const night = 1 - D;
     for (const m of glowMats) m.emissiveIntensity = 0.3 + night * 2.0;
+    windowGlass.emissiveIntensity = 0.2 + night * 0.9;
     for (const l of sc.lights) l.intensity = night * 18;
+    for (const l of this.village.hutLights) l.intensity = night * 10;
+    if (this.boatLight) this.boatLight.intensity = night * (8 + this.boatLamp * 3);
     if (this.bloom?.enabled) this.bloom.strength = 0.18 + night * 0.16;
 
     for (const c of sc.clouds) { c.position.x += dt * (1.2 + st * 6) * ((c.userData.sp as number) ?? 1); if (c.position.x > 420) c.position.x = -420; }
