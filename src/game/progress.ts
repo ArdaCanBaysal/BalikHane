@@ -2,7 +2,7 @@
 // say = bildirim işlevi; çevrimdışı simülasyonda sessiz (noop) verilir.
 import { MARKET_DEMAND } from '../data/balance';
 import { regionOfLevel } from '../data/fish';
-import { marketDemandMultiplier, matchesMarketDemand, villageLevel } from './logic';
+import { hatPassive, marketDemandMultiplier, matchesMarketDemand, villageLevel } from './logic';
 import type { ContractKind, Game } from './state';
 
 export type Say = (text: string) => void;
@@ -10,7 +10,7 @@ export const quietSay: Say = () => {};
 
 export function addRep(g: Game, n: number, say: Say, sfx?: (name: string) => void) {
   const before = villageLevel(g);
-  g.rep += n;
+  g.rep += n * (1 + hatPassive(g, 'rep'));
   const after = villageLevel(g);
   if (after > before) { say(`🏘️ Köy seviyesi ${after}! Yeni binalar açıldı.`); sfx?.('fanfare'); }
 }

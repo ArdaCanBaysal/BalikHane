@@ -1,10 +1,12 @@
 // Yönetim paneli (sekmeli), pazar ve aktarım panelleri.
 import { useState, type ReactNode } from 'react';
+import { COLOR_PALETTE, HAIR_PALETTE, HAIR_STYLES, ROD_SKINS, SKIN_TONES, type Outfit } from '../data/cosmetics';
+import { hatBonusText, type HatDef } from '../data/balance';
 import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, FURNACE, GATHER, HATS, MARKET_DEMAND, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type Mats } from '../data/balance';
 import { FISH, REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import { sizeLabel, stockOf, stockRoom, type StockName } from '../game/actions';
 import {
-  autoRate, baitExtraIncome, baitTargets, basePrice, benchCost, benchSlots, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, machineCps, crackLife, crackRadius, effLuck, fisherInterval, gatherClicks, goldSpotChance, goldSpotDuration, weakSpotOn,
+  hatDef, autoRate, baitExtraIncome, baitTargets, basePrice, benchCost, benchSlots, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, machineCps, crackLife, crackRadius, effLuck, fisherInterval, gatherClicks, goldSpotChance, goldSpotDuration, weakSpotOn,
   MAT_HINT, brickRate, buildBlocks, furnaceSlots, hireBlocks, hireMats, hireTugla, payBlocks, type Block,
   fmt, fotdMult, holdCap, holdUsed, keyValue, knifeCap, knifeCost, kovaCap, lineCost, luckCap, marketBudget, marketCap, matPrice, npcCap,
   npcCount, offlineEff, offlineLimit, pearlsForMigrate, porterCap, porterRate, pw, queueCap, railRate, rawValue, regionComplete, regionUnlocked,
@@ -568,10 +570,7 @@ function Defter({ g }: { g: Game }) {
       <p className="muted">Müze: {m.museum.length} tür bağışlandı → kalıcı +%{m.museum.length} gelir.{g.build.muze === 0 ? ' (Müze kurulunca yakaladığın türleri bağışlarsın; kovada yoksa değeri kadar sikke ödenir.)' : ''}</p>
       <h2 style={{ marginTop: 14 }}>Başarımlar · {Object.keys(m.ach).length}/{ACHIEVEMENTS.length} (her biri +%1 gelir)</h2>
       <div className="assign">{ACHIEVEMENTS.map((a) => <span key={a.id} className={m.ach[a.id] ? 'on' : 'off'} title={a.desc}>{m.ach[a.id] ? <Icon emoji="🏆" /> : '▫️'} {a.name}<small className="block">{a.desc}</small></span>)}</div>
-      <h2 style={{ marginTop: 14 }}>Şapkalar (oltaya takılır; her biri +%2 gelir)</h2>
-      <div className="assign">{HATS.map((h) => m.hats.includes(h.id)
-        ? <button key={h.id} className={m.hat === h.id ? 'on' : ''} onClick={() => A.setHat(h.id)}><Icon emoji="🎩" /> {h.name}</button>
-        : <span key={h.id} className="off">??? </span>)}</div>
+      <p className="muted" style={{ marginTop: 14 }}>🎩 Şapka ve görünüm seçimi artık <b>Gardırop</b> sekmesinde (pazarın yanındaki dolap, <kbd>E</kbd>). Şapkalar: {m.hats.length}/{HATS.length}.</p>
       <h2 style={{ marginTop: 14 }}>Rekorlar</h2>
       <p className="muted">En değerli balık: {fmt(m.records.bestFish)} 🪙 · en uzun kombo: {m.records.bestCombo} · toplam av: {fmt(m.records.totalCaught)} · bu tur kazanç: {fmt(g.earned)} 🪙 · oyun süresi: {(g.stats.playTime / 3600).toFixed(1)} sa</p>
     </>
@@ -640,12 +639,67 @@ function Ayarlar({ g }: { g: Game }) {
   );
 }
 
+const HAT_SOURCE_TEXT: Record<string, string> = { start: 'Başlangıç', sea: 'Denizden (tuhaf av)', boss: 'Bölge patronundan', treasure: 'Hazine/kasadan', event: 'Köy olayından' };
+const RARITY_TEXT: Record<string, string> = { common: 'sıradan', rare: 'nadir', epic: 'destansı', legend: 'efsanevi' };
+const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
+function Swatches({ list, value, onPick }: { list: readonly number[]; value: number; onPick: (c: number) => void }) {
+  return (
+    <span className="swatches">
+      {list.map((c) => <button key={c} className={'sw' + (c === value ? ' on' : '')} style={{ background: hex(c) }} title={hex(c)} onClick={() => onPick(c)} />)}
+      <label className="sw custom" title="Serbest renk"><input type="color" value={hex(value)} onChange={(e) => onPick(parseInt(e.target.value.slice(1), 16))} />＋</label>
+    </span>
+  );
+}
+function Preview({ o, hat }: { o: Outfit; hat: HatDef }) {
+  return (
+    <svg className="wardprev" viewBox="0 0 80 130" width="96" height="156" aria-label="Karakter önizleme">
+      <rect x="27" y="82" width="11" height="40" rx="4" fill={hex(o.pants)} /><rect x="42" y="82" width="11" height="40" rx="4" fill={hex(o.pants)} />
+      <rect x="24" y="44" width="32" height="42" rx="9" fill={hex(o.shirt)} />
+      <rect x="14" y="46" width="9" height="34" rx="4" fill={hex(o.shirt)} /><rect x="57" y="46" width="9" height="34" rx="4" fill={hex(o.shirt)} />
+      <circle cx="18.5" cy="82" r="5" fill={hex(o.skin)} /><circle cx="61.5" cy="82" r="5" fill={hex(o.skin)} />
+      <circle cx="40" cy="30" r="15" fill={hex(o.skin)} />
+      {o.hairStyle > 0 && <path d="M25 28 Q40 6 55 28 Q40 18 25 28Z" fill={hex(o.hair)} />}
+      {o.hairStyle === 2 && <rect x="24" y="26" width="6" height="24" rx="3" fill={hex(o.hair)} />}
+      {o.hairStyle === 3 && <path d="M36 14 L40 2 L44 14Z" fill={hex(o.hair)} />}
+      <circle cx="35" cy="31" r="1.8" fill="#222" /><circle cx="45" cy="31" r="1.8" fill="#222" />
+      <rect x="14" y="14" width="52" height="5" rx="2.5" fill={hex(hat.color)} /><rect x="26" y="5" width="28" height="12" rx="5" fill={hex(hat.color)} /><rect x="26" y="13" width="28" height="3" fill={hex(hat.band)} />
+    </svg>
+  );
+}
+function Gardirop({ g }: { g: Game }) {
+  const m = g.meta, o = m.outfit, hat = hatDef(m.hat);
+  return (
+    <>
+      <h2>Gardırop</h2>
+      <p className="muted">Görünüm yalnız süstür. Şapkaların küçük pasifleri vardır; aynı anda tek şapka takılı olur, çevrimdışı gelire etki etmez.</p>
+      <div className="row" style={{ alignItems: 'flex-start', gap: 18 }}>
+        <Preview o={o} hat={hat} />
+        <div style={{ flex: 1 }}>
+          <div className="wardrow"><b>Gömlek</b><Swatches list={COLOR_PALETTE} value={o.shirt} onPick={(c) => A.setOutfit({ shirt: c })} /></div>
+          <div className="wardrow"><b>Pantolon</b><Swatches list={COLOR_PALETTE} value={o.pants} onPick={(c) => A.setOutfit({ pants: c })} /></div>
+          <div className="wardrow"><b>Saç</b><Swatches list={HAIR_PALETTE} value={o.hair} onPick={(c) => A.setOutfit({ hair: c })} /></div>
+          <div className="wardrow"><b>Saç modeli</b><span className="assign">{HAIR_STYLES.map((n, i) => <button key={n} className={o.hairStyle === i ? 'on' : ''} onClick={() => A.setOutfit({ hairStyle: i })}>{n}</button>)}</span></div>
+          <div className="wardrow"><b>Ten</b><Swatches list={SKIN_TONES} value={o.skin} onPick={(c) => A.setOutfit({ skin: c })} /></div>
+        </div>
+      </div>
+      <h2 style={{ marginTop: 14 }}>Şapkalar · {m.hats.length}/{HATS.length}</h2>
+      <div className="assign">{HATS.map((h) => m.hats.includes(h.id)
+        ? <button key={h.id} className={m.hat === h.id ? 'on' : ''} onClick={() => A.setHat(h.id)} title={hatBonusText(h)}><Icon emoji="🎩" /> {h.name}<small className="block">{hatBonusText(h)}</small></button>
+        : <span key={h.id} className="off" title="Henüz bulunmadı">??? <small className="block">{HAT_SOURCE_TEXT[h.source]}</small></span>)}</div>
+      <h2 style={{ marginTop: 14 }}>Olta kaplamaları · {m.rodSkins.length}/{ROD_SKINS.length}</h2>
+      <div className="assign">{ROD_SKINS.map((s) => m.rodSkins.includes(s.id)
+        ? <button key={s.id} className={m.rodSkin === s.id ? 'on' : ''} onClick={() => A.setRodSkin(s.id)}><span className="sw mini" style={{ background: s.color ? hex(s.color) : '#c8a45b' }} /> {s.name}<small className="block">{RARITY_TEXT[s.rarity]}</small></button>
+        : <span key={s.id} className="off">??? <small className="block">{s.source === 'boss' ? 'Bölge patronundan' : 'Hazine/kasadan'}</small></span>)}</div>
+    </>
+  );
+}
+
 const TABS: { id: Tab; icon: string; label: string }[] = [
   { id: 'olta', icon: '🎣', label: 'Olta' }, { id: 'bicak', icon: '🔪', label: 'Bıçak' }, { id: 'koy', icon: '🏘️', label: 'Köy' }, { id: 'koyluler', icon: '👥', label: 'Köylüler' }, { id: 'hat', icon: '🛤️', label: 'Hat' },
-  { id: 'tekne', icon: '⛵', label: 'Tekne' }, { id: 'pano', icon: '📜', label: 'Pano' }, { id: 'defter', icon: '📖', label: 'Defter' }, { id: 'goc', icon: '🌅', label: 'Göç' }, { id: 'ayarlar', icon: '⚙️', label: 'Ayarlar' },
+  { id: 'tekne', icon: '⛵', label: 'Tekne' }, { id: 'gardirop', icon: '👔', label: 'Gardırop' }, { id: 'pano', icon: '📜', label: 'Pano' }, { id: 'defter', icon: '📖', label: 'Defter' }, { id: 'goc', icon: '🌅', label: 'Göç' }, { id: 'ayarlar', icon: '⚙️', label: 'Ayarlar' },
 ];
 export function Yonetim({ g, ui }: { g: Game; ui: UiState }) {
-  const T = { olta: Olta, bicak: Bicak, koy: Koy, koyluler: Koyluler, hat: Hat, tekne: Tekne, pano: Pano, defter: Defter, goc: Goc, ayarlar: Ayarlar }[ui.tab];
+  const T = { olta: Olta, bicak: Bicak, koy: Koy, koyluler: Koyluler, hat: Hat, tekne: Tekne, gardirop: Gardirop, pano: Pano, defter: Defter, goc: Goc, ayarlar: Ayarlar }[ui.tab];
   return (
     <>
       <div className="tabs">{TABS.map((t) => <button key={t.id} className={ui.tab === t.id ? 'on' : ''} onClick={() => setUi({ tab: t.id })}><Icon emoji={t.icon} /> {t.label}</button>)}</div>

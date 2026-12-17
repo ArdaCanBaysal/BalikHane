@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import type { StockName } from './actions';
 
-export type Tab = 'olta' | 'bicak' | 'koy' | 'koyluler' | 'hat' | 'tekne' | 'pano' | 'defter' | 'goc' | 'ayarlar';
+export type Tab = 'olta' | 'bicak' | 'koy' | 'koyluler' | 'hat' | 'tekne' | 'gardirop' | 'pano' | 'defter' | 'goc' | 'ayarlar';
 export type Panel = null | 'yonetim' | 'pazar' | 'aktarim';
 export type Weather = 'clear' | 'fog' | 'rain' | 'storm';
 export interface FxBurst { id: number; text: string; sub?: string; tier: 'normal' | 'rare' | 'boss' }

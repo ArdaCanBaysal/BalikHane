@@ -186,15 +186,45 @@ export const TRAITS = [
 ] as const;
 export type TraitId = (typeof TRAITS)[number]['id'];
 
-export const HATS = [
-  { id: 'hasir', name: 'Hasır Şapka', color: 0xe2b85a, band: 0xd9483b, bonus: 'Başlangıç şapkası' },
-  { id: 'kaptan', name: 'Kaptan Kasketi', color: 0x2b3a67, band: 0xf2d16b, bonus: 'Gelir +%2' },
-  { id: 'bere', name: 'Yün Bere', color: 0xc0392b, band: 0xf5efe0, bonus: 'Gelir +%2' },
-  { id: 'yagmurluk', name: 'Sarı Yağmurluk Şapkası', color: 0xf4c430, band: 0x2f3438, bonus: 'Gelir +%2' },
-  { id: 'kovboy', name: 'Kovboy Şapkası', color: 0x8a5a35, band: 0x2f3438, bonus: 'Gelir +%2' },
-  { id: 'korsan', name: 'Korsan Şapkası', color: 0x1d1d22, band: 0xd9483b, bonus: 'Gelir +%2' },
-  { id: 'tac', name: 'Balıkçı Tacı', color: 0xffc93c, band: 0x7fd6ff, bonus: 'Gelir +%2' },
-] as const;
+/** Şapka pasifi: aynı anda yalnız bir şapka takılı. Değerler küçük ve üst sınırlıdır (logic.ts hatPassive). */
+export type HatPassiveKind = 'sell' | 'kova' | 'hold' | 'bite' | 'tension' | 'rep' | 'fotd' | 'peel' | 'weird' | 'boss' | 'size' | 'gather';
+export type HatSource = 'start' | 'sea' | 'boss' | 'treasure' | 'event';
+export type HatStyleId = 'brim' | 'cap' | 'beanie' | 'merchant' | 'helmet' | 'cowboy' | 'pirate' | 'crown' | 'top' | 'chef' | 'fez' | 'cone' | 'bandana' | 'admiral';
+export const HAT_PASSIVE_TEXT: Record<HatPassiveKind, (v: number) => string> = {
+  sell: (v) => `Satış fiyatı +%${Math.round(v * 100)}`,
+  kova: (v) => `Kova kapasitesi +${v}`,
+  hold: (v) => `Tekne ambarı +${v}`,
+  bite: (v) => `Isırma bekleme süresi −%${Math.round(v * 100)}`,
+  tension: (v) => `Misina gerilim toleransı +%${Math.round(v * 100)}`,
+  rep: (v) => `İtibar kazancı +%${Math.round(v * 100)}`,
+  fotd: (v) => `Günün balığı çarpanı +%${Math.round(v * 100)}`,
+  peel: (v) => `Soyma tıkı −%${Math.round(v * 100)}`,
+  weird: (v) => `Nadir tuhaf av şansı +%${Math.round(v * 100)}`,
+  boss: (v) => `Boss mücadelesi +%${Math.round(v * 100)} kolay`,
+  size: (v) => `İri balık şansı +%${Math.round(v * 100)}`,
+  gather: (v) => `Odun/taş toplama gücü −%${Math.round(v * 100)} iş`,
+};
+export interface HatDef { id: string; name: string; color: number; band: number; style: HatStyleId; source: HatSource; passive: { kind: HatPassiveKind; value: number } }
+/** Yeni şapka eklemek: yalnız bu listeye satır ekle. Şekil humans.ts'te style ile seçilir. */
+export const HATS: readonly HatDef[] = [
+  { id: 'hasir', name: 'Hasır Şapka', color: 0xe2b85a, band: 0xd9483b, style: 'brim', source: 'start', passive: { kind: 'sell', value: 0.01 } },
+  { id: 'kaptan', name: 'Kaptan Kasketi', color: 0x2b3a67, band: 0xf2d16b, style: 'cap', source: 'sea', passive: { kind: 'hold', value: 2 } },
+  { id: 'bere', name: 'Yün Bere', color: 0xc0392b, band: 0xf5efe0, style: 'beanie', source: 'sea', passive: { kind: 'bite', value: 0.04 } },
+  { id: 'yagmurluk', name: 'Sarı Yağmurluk Şapkası', color: 0xf4c430, band: 0x2f3438, style: 'brim', source: 'sea', passive: { kind: 'tension', value: 0.03 } },
+  { id: 'kovboy', name: 'Kovboy Şapkası', color: 0x8a5a35, band: 0x2f3438, style: 'cowboy', source: 'sea', passive: { kind: 'sell', value: 0.02 } },
+  { id: 'silindir', name: 'Silindir Şapka', color: 0x26262c, band: 0xb03a48, style: 'top', source: 'sea', passive: { kind: 'fotd', value: 0.03 } },
+  { id: 'sef', name: 'Aşçı Başlığı', color: 0xf4f1e8, band: 0xd8d2c0, style: 'chef', source: 'sea', passive: { kind: 'peel', value: 0.04 } },
+  { id: 'madenci', name: 'Madenci Başlığı', color: 0xe6a21f, band: 0x4a4f55, style: 'helmet', source: 'sea', passive: { kind: 'gather', value: 0.03 } },
+  { id: 'bandana', name: 'Kırmızı Bandana', color: 0xb8322c, band: 0xf5efe0, style: 'bandana', source: 'sea', passive: { kind: 'kova', value: 2 } },
+  { id: 'yelkenci', name: 'Yelkenci Kasketi', color: 0xf0f3f6, band: 0x2e6fb0, style: 'cap', source: 'sea', passive: { kind: 'size', value: 0.03 } },
+  { id: 'fes', name: 'Köy Feski', color: 0xa3262a, band: 0xffd75a, style: 'fez', source: 'event', passive: { kind: 'rep', value: 0.05 } },
+  { id: 'tuccar', name: 'Gezgin Tüccar Şapkası', color: 0x5a3b7a, band: 0xf2c14e, style: 'merchant', source: 'event', passive: { kind: 'sell', value: 0.03 } },
+  { id: 'korsan', name: 'Korsan Şapkası', color: 0x1d1d22, band: 0xd9483b, style: 'pirate', source: 'treasure', passive: { kind: 'weird', value: 0.1 } },
+  { id: 'kulah', name: 'Büyülü Külah', color: 0x4b3fa8, band: 0xf2e26b, style: 'cone', source: 'treasure', passive: { kind: 'bite', value: 0.05 } },
+  { id: 'tac', name: 'Balıkçı Tacı', color: 0xffc93c, band: 0x7fd6ff, style: 'crown', source: 'boss', passive: { kind: 'rep', value: 0.08 } },
+  { id: 'amiral', name: 'Amiral Şapkası', color: 0x1f2f55, band: 0xffd75a, style: 'admiral', source: 'boss', passive: { kind: 'boss', value: 0.08 } },
+];
+export const hatBonusText = (h: HatDef) => HAT_PASSIVE_TEXT[h.passive.kind](h.passive.value);
 
 export const ACHIEVEMENTS = [
   { id: 'ilk', name: 'İlk Av', desc: 'İlk balığını tut' },

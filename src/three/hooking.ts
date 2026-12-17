@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { BaitDef } from '../data/balance';
 import { type Behavior } from '../data/fish';
-import { rodDef } from '../game/logic';
+import { hatPassive, rodDef } from '../game/logic';
 import { A, getG } from '../game/store';
 import { audio } from '../audio';
 import { makeMinigame, type Minigame } from './minigames';
@@ -55,7 +55,7 @@ export function hookFishing(ctx: HookContext): {
     z: b.z,
     reel: g.rod.reel + rodDef(g).reelBonus,
     line: g.rod.line,
-    easy: g.meta.trait === 'sakin' ? 1.15 : 1,
+    easy: (g.meta.trait === 'sakin' ? 1.15 : 1) * (1 + hatPassive(g, 'tension')) * (b.boss ? 1 + hatPassive(g, 'boss') : 1),
     storm: ctx.storm * lamp,
     boss: b.boss,
     pull: ctx.castBait.pullMult,

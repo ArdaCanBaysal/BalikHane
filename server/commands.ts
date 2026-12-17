@@ -63,6 +63,16 @@ const SPEC: Record<keyof typeof act, Check[]> = {
   buyHull: [], boatUp: [oneOf('motor', 'lamp', 'winch')], buyNpcBoat: [],
   buyTalent: [oneOf(...TALENTS.map((t) => t.id))], migrate: [],
   setHat: [(v) => (typeof v === 'string' && v.length <= 64 ? v : BAD)],
+  setOutfit: [(v) => {
+    if (!isRecord(v)) return BAD;
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v)) {
+      if (k === 'hairStyle') { if (int(0, 3)(x) === BAD) return BAD; } else if (!['shirt', 'pants', 'hair', 'skin'].includes(k) || int(0, 0xffffff)(x) === BAD) return BAD;
+      out[k] = x;
+    }
+    return out;
+  }],
+  setRodSkin: [(v) => (typeof v === 'string' && v.length <= 64 ? v : BAD)],
 };
 
 /** classUp: her sınıfın gerçekten sahip olduğu yükseltmeler. */

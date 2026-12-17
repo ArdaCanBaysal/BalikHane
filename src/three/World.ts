@@ -32,6 +32,7 @@ import { shoreCastDir } from './castDir';
 import { BENCHES, COVE, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, RAIL_PATHS, SLOTS, SPOT, WATER_Y, groundH, islandR, pierAt, pierEnd, waterH } from './layout';
 import type { Minigame } from './minigames';
 import { drawMinigameResult } from './minigames/shared';
+import { applyLook } from './humans';
 import { cyl, glowMats, isSharedGeometry, isSharedMaterial, makeBoat, lantern, makeCharacter, makeRod, windowGlass, type Character } from './models';
 import { PALETTE } from './palette';
 import { Peers } from '../net/peers3d';
@@ -147,6 +148,8 @@ export class World {
   gatherTimes: { kind: 'wood' | 'stone'; sec: number; hits: number }[] = [];
   private zoneE: Zone | null = null; private zoneF: Zone | null = null;
   private hatId = '';
+  private rodSkinId = '';
+  private lookKey = '';
 
   // olta
   private rod = makeRod();
@@ -541,6 +544,7 @@ export class World {
       }
       if (!e && g.benches === 0 && near(SPOT.balikhane.x, SPOT.balikhane.z, 6)) e = { text: '[E] Tezgâh yok: ilk tezgâhı al', run: () => this.openPanel('yonetim', { tab: 'bicak' }) };
       if (near(SLOTS.pazar.x - 2.2, SLOTS.pazar.z, 3.4)) { e = { text: '[E] Pazar: sat, malzeme al', run: () => this.openPanel('pazar') }; }
+      if (near(SPOT.dolap.x, SPOT.dolap.z, 2.6)) e = { text: '[E] Gardırop: görünüm, şapka, olta kaplaması', run: () => this.openPanel('yonetim', { tab: 'gardirop' }) };
       if (near(SPOT.pano.x - 1, SPOT.pano.z, 2.4)) e = { text: g.build.lonca > 0 ? `[E] Sipariş panosu (${g.orders.length})` : '[E] Pano (Lonca kurulunca siparişler gelir)', run: () => this.openPanel('yonetim', { tab: 'pano' }) };
       const node = (list: Node3[], kind: 'wood' | 'stone') => {
         let best: Node3 | null = null, bd = kind === 'wood' ? 2.3 : 2.9;
@@ -1207,7 +1211,9 @@ export class World {
     );
 
     const p = this.player, fp = this.viewBlend >= 0.5;
-    if (g.meta.hat !== this.hatId) { this.hatId = g.meta.hat; const h = hatDef(g.meta.hat); p.hat.color.setHex(h.color); p.band.color.setHex(h.band); }
+    if (g.meta.hat !== this.hatId) { this.hatId = g.meta.hat; const h = hatDef(g.meta.hat); p.hat.color.setHex(h.color); p.band.color.setHex(h.band); applyLook(p, { hatStyle: h.style }); }
+    const ou = g.meta.outfit, lk = `${ou.shirt}|${ou.pants}|${ou.skin}|${ou.hair}|${ou.hairStyle}`;
+    if (lk !== this.lookKey) { this.lookKey = lk; applyLook(p, ou); }
     p.group.visible = !fp && ui.mode !== 'cleaning';
     p.group.position.copy(this.pos);
     let d = (fp ? this.smoothYaw : ui.mode === 'boat' ? this.boatYaw : this.facing) - p.group.rotation.y;
@@ -1245,6 +1251,7 @@ export class World {
     p.armR.rotation.x = rightArm;
     p.elbowL.rotation.x = lerp(0.24 + kneeR * 0.2, 0.48, this.fishingBlend);
     p.elbowR.rotation.x = lerp(0.24 + kneeL * 0.2, 0.56, this.fishingBlend);
+    if (g.meta.rodSkin !== this.rodSkinId) { this.rodSkinId = g.meta.rodSkin; this.rod.setSkin(g.meta.rodSkin); }
     this.rod.setTier(g.rod.lvl, g.rod.selected);
     this.rod.rod.visible = fishing;
     const castFlex = this.phase === 'casting' ? Math.sin(Math.max(0, this.aimT - 0.28) / 0.72 * Math.PI) * 0.55 : 0;
@@ -1262,7 +1269,7 @@ export class World {
     this.rod.rod.rotation.x = 1.9 + castRod + (this.phase === 'reeling' ? 0.1 + tension * 0.1 : 0) + biteKick * 0.18;
     this.rod.rod.rotation.z = this.phase === 'reeling' ? rodTurn : 0;
     this.firstPersonView.update({
-      fishing, firstPerson: fp, phase: this.phase, rodLevel: g.rod.lvl, rodId: g.rod.selected,
+      fishing, firstPerson: fp, phase: this.phase, rodLevel: g.rod.lvl, rodId: g.rod.selected, rodSkin: g.meta.rodSkin,
       aimValue: this.phase === 'aim' ? this.aimValue() : 0, time: this.t,
       walkT: this.walkT, moveBlend: this.moveBlend,
       biteKick, tension, rodTurn, castRod,

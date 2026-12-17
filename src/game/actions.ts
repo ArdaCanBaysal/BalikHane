@@ -1,6 +1,7 @@
 // Oyuncu komutları. Hepsi durumu yerinde değiştirir; ses ve bildirim için hooks kullanılır
 // (tarayıcı dışında, örn. denge botunda, hooks boş kalır).
-import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
+import { HAIR_STYLES, ROD_SKINS, type Outfit } from '../data/cosmetics';
+import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MIGRATE_VLVL, hatBonusText, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
 import { REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import {
   baitDef, basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, furnaceSlots, hireBlocks, hireMats, hireTugla, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
@@ -32,6 +33,20 @@ export function award(g: Game, id: AchId) {
   hooks.toast(`🏆 Başarım: ${ACHIEVEMENTS.find((a) => a.id === id)!.name}`);
   hooks.sfx('fanfare');
 }
+/** Şapkayı koleksiyona ekler (varsa false). equip: hemen tak. Kasa/boss/olay ödülleri de bunu kullanır. */
+export function grantHat(g: Game, id: string, equip = false) {
+  if (!HATS.some((h) => h.id === id) || g.meta.hats.includes(id)) return false;
+  g.meta.hats.push(id);
+  if (equip) g.meta.hat = id;
+  return true;
+}
+export function grantRodSkin(g: Game, id: string, equip = false) {
+  if (!ROD_SKINS.some((x) => x.id === id) || g.meta.rodSkins.includes(id)) return false;
+  g.meta.rodSkins.push(id);
+  if (equip) g.meta.rodSkin = id;
+  return true;
+}
+
 function addRep(g: Game, n: number) { addRepShared(g, n, (t) => hooks.toast(t), (s) => hooks.sfx(s)); }
 
 function makeContract(g: Game, kind: ContractKind): Contract {
@@ -156,13 +171,14 @@ export const act = {
     return { firstSpecies, sizeRecord };
   },
   escaped(g: Game) { g.stats.escaped++; hooks.changed(); },
-  /** Oltaya gelen tuhaf av: sandık, şapka, şişe. */
+  /** Oltaya gelen tuhaf av: sandık, şapka, şişe. Şapka: denizden gelebilen kalan şapkalardan rastgele; hepsi bitince başka ödül. */
   weird(g: Game) {
     const r = Math.random();
-    const next = HATS.find((h) => !g.meta.hats.includes(h.id));
-    if (r < 0.25 && next) {
-      g.meta.hats.push(next.id); g.meta.hat = next.id;
-      hooks.toast(`🎩 Oltaya bir şapka takıldı: ${next.name} (${next.bonus})`);
+    const left = HATS.filter((h) => h.source === 'sea' && !g.meta.hats.includes(h.id));
+    if (r < 0.25 && left.length) {
+      const next = left[Math.floor(Math.random() * left.length)];
+      grantHat(g, next.id, true);
+      hooks.toast(`🎩 Oltaya bir şapka takıldı: ${next.name} (${hatBonusText(next)})`);
     } else if (r < 0.6) {
       addRep(g, 6 + regionOfLevel(g.rod.lvl) * 2);
       hooks.toast('🍾 Şişede mektup: köyde adın duyuldu (+itibar)');
@@ -603,6 +619,18 @@ export const act = {
     return ng;
   },
   setHat(g: Game, id: string) { if (g.meta.hats.includes(id)) { g.meta.hat = id; hooks.changed(); } },
+  /** Gardırop: karakter renkleri. Yalnız verilen alanlar değişir; değerler 0..0xffffff / saç modeli 0..3. */
+  setOutfit(g: Game, part: Partial<Outfit>) {
+    const o = g.meta.outfit;
+    for (const k of ['shirt', 'pants', 'hair', 'skin'] as const) {
+      const v = part[k];
+      if (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 0xffffff) o[k] = v;
+    }
+    const hs = part.hairStyle;
+    if (typeof hs === 'number' && Number.isInteger(hs) && hs >= 0 && hs <= HAIR_STYLES.length - 1) o.hairStyle = hs;
+    hooks.changed();
+  },
+  setRodSkin(g: Game, id: string) { if (g.meta.rodSkins.includes(id)) { g.meta.rodSkin = id; hooks.changed(); } },
 };
 
 export const sizeLabel = (level: number, z: number) => `${z === 0 ? '' : SIZES[z].name + ' '}${fishByLevel(level).name}`;

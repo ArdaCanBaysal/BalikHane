@@ -1,5 +1,5 @@
 // Çevrimdışı geçen sürenin saf hesabı. Tarayıcıdan bağımsız: store.ts ve server/ birlikte kullanır.
-import { offlineEff, offlineLimit } from './logic';
+import { offlineEff, offlineLimit, sim } from './logic';
 import type { Game } from './state';
 import { emptyReport, tick, type TickReport } from './tick';
 
@@ -12,7 +12,8 @@ export function advanceAway(g: Game, seconds: number, full = false): OfflineRepo
   const used = clamped * (full ? 1 : offlineEff(g));
   const rep = emptyReport();
   const step = used > 3600 ? 4 : 2;
-  for (let t = 0; t < used; t += step) tick(g, Math.min(step, used - t), rep, false, true);
+  sim.offline = true;
+  try { for (let t = 0; t < used; t += step) tick(g, Math.min(step, used - t), rep, false, true); } finally { sim.offline = false; }
   g.seen = Math.max(g.seen, Date.now());
   return { ...rep, seconds: clamped };
 }

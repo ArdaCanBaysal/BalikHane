@@ -10,6 +10,7 @@ interface FirstPersonViewFrame {
   phase: Phase;
   rodLevel: number;
   rodId: RodId;
+  rodSkin: string;
   aimValue: number;
   time: number;
   walkT: number;
@@ -57,6 +58,7 @@ function makeCatchBucket(): THREE.Group {
 
 export class FirstPersonView {
   private rod = makeRod();
+  private skinId = '';
   private leftHand = makeHandArm(0x2f7fb0, 0xf4c9a0);
   private rightHand = makeHandArm(0x2f7fb0, 0xf4c9a0);
   private catchBucket = makeCatchBucket();
@@ -82,6 +84,7 @@ export class FirstPersonView {
 
   update(frame: FirstPersonViewFrame) {
     const rodTier = Math.min(4, Math.floor((frame.rodLevel - 1) / 10));
+    if (frame.rodSkin !== this.skinId) { this.skinId = frame.rodSkin; this.rod.setSkin(frame.rodSkin); }
     this.rod.setTier(frame.rodLevel, frame.rodId);
     this.rod.rod.visible = frame.fishing && frame.firstPerson;
     const visible = frame.firstPerson && (frame.fishing || frame.phase === 'caught');

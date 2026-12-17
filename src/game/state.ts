@@ -2,6 +2,7 @@
 import type { BaitId, BuildingId, RodId } from '../data/balance';
 import { MARKET_DEMAND } from '../data/balance';
 import type { Behavior } from '../data/fish';
+import { DEFAULT_OUTFIT, type Outfit } from '../data/cosmetics';
 
 /** Balık yığını: anahtar "seviye|boy|durum|temizAv". durum: r çiğ, s soyulmuş, t temiz soyulmuş. */
 export type Stock = Record<string, number>;
@@ -38,6 +39,8 @@ export interface Contract {
 export interface Meta {
   pearls: number; talents: Record<string, number>; migrations: number; trait: string | null;
   museum: number[]; hats: string[]; hat: string; ach: Record<string, true>;
+  /** Gardırop: karakter görünümü ve olta kaplaması (kişisel); sahip olunan kaplamalar ortaktır. */
+  outfit: Outfit; rodSkins: string[]; rodSkin: string;
   /** ansiklopedi: seviye -> boy başına tutulan sayı */
   log: Record<number, number[]>;
   records: { bestFish: number; bestCombo: number; totalCaught: number };
@@ -99,7 +102,7 @@ export const FURNACE_MAX = 5;
 export const BUILD_IDS: BuildingId[] = ['kulube', 'balikhane', 'oltaAtolyesi', 'bicakci', 'oduncuKampi', 'tasOcagi', 'pazar', 'lonca', 'rayAtolyesi', 'tersane', 'denizFeneri', 'muze'];
 
 export function freshMeta(): Meta {
-  return { pearls: 0, talents: {}, migrations: 0, trait: null, museum: [], hats: ['hasir'], hat: 'hasir', ach: {}, log: {}, records: { bestFish: 0, bestCombo: 0, totalCaught: 0 } };
+  return { pearls: 0, talents: {}, migrations: 0, trait: null, museum: [], hats: ['hasir'], hat: 'hasir', outfit: { ...DEFAULT_OUTFIT }, rodSkins: ['klasik'], rodSkin: 'klasik', ach: {}, log: {}, records: { bestFish: 0, bestCombo: 0, totalCaught: 0 } };
 }
 
 export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sfx: 0.9, music: 0.35, gfx: 1 }): Game {

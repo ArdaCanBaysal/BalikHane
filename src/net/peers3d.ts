@@ -1,7 +1,7 @@
 // Aynı dünyadaki diğer oyuncuların 3B görselleri: humans.ts modeli, şapka renkleri ve isim etiketi.
 import * as THREE from 'three';
 import { hatDef } from '../game/logic';
-import { makeCharacter, type Character } from '../three/humans';
+import { applyLook, makeCharacter, type Character } from '../three/humans';
 import { isSharedMaterial } from '../three/palette';
 import { isSharedGeometry } from '../three/primitives';
 import { getPeers, reportPose, smoothToward, type Smooth } from './presence';
@@ -67,7 +67,9 @@ export class Peers {
         peer.hat = info.hat;
         const h = hatDef(info.hat);
         peer.c.hat.color.setHex(h.color); peer.c.band.color.setHex(h.band);
+        applyLook(peer.c, { hatStyle: h.style });
       }
+      if (info.outfit) applyLook(peer.c, info.outfit);
       const moved = smoothToward(peer.s, info.p, dt);
       const speed = dt > 0 ? moved / dt : 0;
       peer.blend += (Math.min(1, speed / 3) - peer.blend) * (1 - Math.exp(-10 * dt));

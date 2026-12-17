@@ -1,6 +1,7 @@
 // Kodla üretilen low-poly modeller: karakter, olta, tekne, binalar, tezgâh, ray, ağaç, kaya.
 import * as THREE from 'three';
 import type { RodId } from '../data/balance';
+import { rodSkinDef } from '../data/cosmetics';
 import { hash, roadCrossings } from './layout';
 import {
   PALETTE,
@@ -152,7 +153,7 @@ export function makeWorkTool(kind: 'axe' | 'pick'): THREE.Group {
 }
 
 const ROD_TIERS = PALETTE.accent.rodTiers; // söğüt, bambu, fiberglas, karbon, titanyum
-export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.Group; stick: THREE.MeshStandardMaterial; setTier: (lvl: number, model?: RodId) => void } {
+export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.Group; stick: THREE.MeshStandardMaterial; setTier: (lvl: number, model?: RodId) => void; setSkin: (id: string) => void } {
   const rod = new THREE.Group();
   const stick = std(ROD_TIERS[0], { roughness: ROUGHNESS.rodBase, metalness: 0 });
   rod.add(mesh(new THREE.CylinderGeometry(0.02, 0.03, 1.5, 8), stick, 0, 0.75, 0));
@@ -178,6 +179,24 @@ export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.
   bend.add(tip);
   rod.add(bend);
   shadows(rod, true, false);
+  // Kaplama süsleri (yalnız görsel): çizgi / benek / sarmal; hepsi bir kez kurulur, görünürlük değişir
+  const decoMat = std(0xffffff, { roughness: 0.5 });
+  const stripes = new THREE.Group(), dots = new THREE.Group(), spiral = new THREE.Group();
+  for (let i = 0; i < 6; i++) stripes.add(mesh(new THREE.TorusGeometry(0.0245 - i * 0.0012, 0.0055, 5, 10), decoMat, 0, 0.3 + i * 0.22, 0).rotateX(Math.PI / 2));
+  for (let i = 0; i < 10; i++) { const a = i * 2.4, y = 0.32 + i * 0.12, r = 0.027 - i * 0.0012; dots.add(mesh(new THREE.SphereGeometry(0.0075, 5, 4), decoMat, Math.cos(a) * r, y, Math.sin(a) * r)); }
+  for (let i = 0; i < 16; i++) { const a = i * 0.9, y = 0.3 + i * 0.07, r = 0.026 - i * 0.0008; spiral.add(mesh(new THREE.SphereGeometry(0.0065, 5, 4), decoMat, Math.cos(a) * r, y, Math.sin(a) * r)); }
+  stripes.visible = dots.visible = spiral.visible = false;
+  rod.add(stripes, dots, spiral);
+  let skinColor = 0;
+  const setSkin = (id: string) => {
+    const k = rodSkinDef(id);
+    skinColor = k.color;
+    stripes.visible = k.pattern === 'stripe'; dots.visible = k.pattern === 'dots'; spiral.visible = k.pattern === 'spiral';
+    decoMat.color.setHex(k.pat || 0xffffff);
+    if (k.color) { stick.color.setHex(k.color); stick.metalness = k.rarity === 'legend' ? 0.7 : 0.1; }
+    skinAccent = k.accent;
+  };
+  let skinAccent = 0;
   const modelColors: Record<RodId, number> = {
     standart: 0xc8a45b,
     hizli: 0x4ab8ff,
@@ -187,15 +206,15 @@ export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.
   const setTier = (lvl: number, model: RodId = 'standart') => {
     const t = Math.min(4, Math.floor((lvl - 1) / 10));
     rod.scale.set(1 + t * 0.025, 1 + t * 0.08, 1 + t * 0.025);
-    stick.color.setHex(ROD_TIERS[t]);
+    stick.color.setHex(skinColor || ROD_TIERS[t]);
     stick.metalness = t >= 3 ? 0.7 : 0.05;
     stick.roughness = t >= 2 ? ROUGHNESS.metalBrushed : ROUGHNESS.hull;
     tierRing.visible = t >= 1;
     tierReel.visible = t >= 2;
     bend.scale.y = 1 + t * 0.035;
-    accent.color.setHex(modelColors[model]);
+    accent.color.setHex(skinAccent || modelColors[model]);
   };
-  return { rod, tip, bend, stick, setTier };
+  return { rod, tip, bend, stick, setTier, setSkin };
 }
 
 // ---------- tekne ----------

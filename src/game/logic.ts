@@ -1,7 +1,7 @@
 // Saf oyun kuralları: fiyat, zar, tavanlar, maliyetler. React ve Three'den habersizdir; denge botu da bunu kullanır.
 import {
   ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, FISHING, FURNACE, GATHER, GOLD_SPOT, HATS, HIRE_REQ, HIRE_TUGLA, HIRE_TUGLA_GROWTH, LEVEL_ROLL, MARKET_DEMAND, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
-  SUB_MAX, VILLAGE_REP, type BaitId, type BuildingId, type Mats,
+  SUB_MAX, VILLAGE_REP, type BaitId, type BuildingId, type HatPassiveKind, type Mats,
 } from '../data/balance';
 import { FISH, REGIONS, fishByLevel, regionOfLevel, type Behavior } from '../data/fish';
 import { FURNACE_MAX, pk, stockCount, type DemandKind, type Game, type NpcClass } from './state';
@@ -22,13 +22,21 @@ export function regionComplete(g: Game, r: number) {
   for (let l = REGIONS[r].min; l <= REGIONS[r].max; l++) if (!g.meta.log[l]) return false;
   return true;
 }
-export const fotdMult = (g: Game) => 2 + g.build.denizFeneri * 0.5;
+/** Çevrimdışı/NPC simülasyonu çalışırken true: şapka pasifleri uygulanmaz (çevrimdışı gelir artmasın). */
+export const sim = { offline: false };
+/** Takılı şapkanın bu türdeki pasifi (yoksa 0). Aynı anda tek şapka takılı olduğu için tek yerde toplanır. */
+export function hatPassive(g: Game, kind: HatPassiveKind): number {
+  if (sim.offline) return 0;
+  const h = hatDef(g.meta.hat);
+  return h.passive.kind === kind ? h.passive.value : 0;
+}
+export const fotdMult = (g: Game) => (2 + g.build.denizFeneri * 0.5) * (1 + hatPassive(g, 'fotd'));
 /** Satış çarpanı: pazar, müze, başarımlar, şapkalar, yetenekler, kıyı özelliği, günün balığı. */
 export function saleMult(g: Game, level: number, seller = false) {
   let m = 1 + g.build.pazar * 0.05;
   m *= 1 + g.meta.museum.length * 0.01;
   m *= 1 + Object.keys(g.meta.ach).length * 0.01;
-  m *= 1 + Math.max(0, g.meta.hats.length - 1) * 0.02;
+  m *= 1 + hatPassive(g, 'sell');
   m *= 1 + tal(g, 'value') * 0.1;
   if (regionComplete(g, regionOfLevel(level))) m *= 1.1;
   if (trait(g, 'zengin')) m *= 1.15;
@@ -105,7 +113,7 @@ export function rollLevel(g: Game, region: number, rnd: () => number = Math.rand
   return { level, off: level - S, weak: g.rod.lvl < R.min };
 }
 function sizeDistribution(g: Game, boost: number, extraLuck: number) {
-  const m = (1 + effLuck(g, extraLuck)) * boost;
+  const m = (1 + effLuck(g, extraLuck)) * boost * (1 + hatPassive(g, 'size'));
   const iri = SIZES[1].chance * m * (trait(g, 'bereketli') ? 2 : 1);
   const dev = SIZES[2].chance * m, altin = SIZES[3].chance * m;
   const altinChance = Math.min(1, altin);
@@ -143,14 +151,14 @@ export function clicksFor(level: number, z: number, knife: number) {
   const base = d <= -3 ? 1 : d >= 3 ? 14 * Math.pow(1.5, d - 3) : CLICK_TABLE[d];
   return Math.max(1, Math.ceil(base * SIZES[z].work));
 }
-export const clickPower = (g: Game) => 1 + tal(g, 'click') * 0.15;
+export const clickPower = (g: Game) => (1 + tal(g, 'click') * 0.15) / (1 - hatPassive(g, 'peel'));
 const critLevel = (g: Game) => clamp(g.knife.crit, 0, COST.crit.max);
 export const goldSpotChance = (g: Game) => critLevel(g) === 0 ? 0 : Math.min(GOLD_SPOT.chanceMax, GOLD_SPOT.chanceBase + critLevel(g) * GOLD_SPOT.chanceStep);
 export const goldSpotDuration = (g: Game) => critLevel(g) === 0 ? 0 : Math.min(GOLD_SPOT.durationMax, GOLD_SPOT.durationBase + critLevel(g) * GOLD_SPOT.durationStep);
 export const autoRate = (g: Game) => (g.knife.auto > 0 ? 3 + g.knife.auto * 0.5 : 0);
 /** Bir ağacı/kayayı bitirmek için gereken toplam güç (eski adıyla korunur; artık tık değil güç). */
 export const gatherClicks = (g: Game, kind: 'wood' | 'stone') =>
-  Math.max(1, Math.round(GATHER[kind].need / (1 + clamp(g.knife.tool, 0, COST.tool.max) * GATHER.toolStep) * (kind === 'wood' && trait(g, 'tasli') ? 2 : 1) / (kind === 'stone' && trait(g, 'tasli') ? 2 : 1) * 10) / 10);
+  Math.max(1, Math.round(GATHER[kind].need * (1 - hatPassive(g, 'gather')) / (1 + clamp(g.knife.tool, 0, COST.tool.max) * GATHER.toolStep) * (kind === 'wood' && trait(g, 'tasli') ? 2 : 1) / (kind === 'stone' && trait(g, 'tasli') ? 2 : 1) * 10) / 10);
 /** Ağaçtaki zayıf noktanın görünür kaldığı süre (sn). */
 export const weakSpotOn = (g: Game) => GATHER.wood.weakOn + clamp(g.knife.tool, 0, COST.tool.max) * GATHER.wood.weakOnTool;
 /** Kayadaki çatlak noktası: ömür (sn) ve isabet yarıçapı (px). */
@@ -175,8 +183,8 @@ export const queueCap = (g: Game) => Math.max(1, g.benches) * (5 + g.queueLvl * 
 export const cleanOutCap = (g: Game) => 20 + g.benches * 10;
 export const shoreCap = (g: Game) => 20 + g.npc.fisher.bucket * 10;
 export const marketCap = (g: Game) => 40 + g.build.pazar * 40;
-export const kovaCap = (g: Game) => 10 + g.bucket * 5;
-export const holdCap = (g: Game) => BOAT.hulls[g.boat.hull].hold;
+export const kovaCap = (g: Game) => 10 + g.bucket * 5 + hatPassive(g, 'kova');
+export const holdCap = (g: Game) => BOAT.hulls[g.boat.hull].hold + hatPassive(g, 'hold');
 export const holdUsed = (g: Game) => { let n = 0; for (const k in g.hold) n += g.hold[k] * (pk(k).z === 2 ? Math.max(1, 4 - g.boat.winch) : 1); return n; };
 export const boatRange = (g: Game) => BOAT.hulls[g.boat.hull].range * (1 + g.boat.motor * 0.12);
 export const boatSpeed = (g: Game) => 9 * (1 + g.boat.motor * 0.1);

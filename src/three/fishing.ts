@@ -1,6 +1,6 @@
 import { FISHING, type BaitDef } from '../data/balance';
 import { fishByLevel, regionOfLevel, REGIONS, type FishDef } from '../data/fish';
-import { baitTargets, rollLevel, rollSize } from '../game/logic';
+import { baitTargets, hatPassive, rollLevel, rollSize } from '../game/logic';
 import { getG } from '../game/store';
 
 export interface Bite {
@@ -14,7 +14,7 @@ export interface Bite {
 }
 
 export function rollBite(g: ReturnType<typeof getG>, region: number, day: number, storm: number, bait: BaitDef): Bite {
-  if (Math.random() < FISHING.weirdChance) return { level: 1, z: 0, off: 0, boss: false, weird: true, baitTargeted: false, def: fishByLevel(1) };
+  if (Math.random() < FISHING.weirdChance * (1 + hatPassive(g, 'weird'))) return { level: 1, z: 0, off: 0, boss: false, weird: true, baitTargeted: false, def: fishByLevel(1) };
   const rolled = rollLevel(g, region, Math.random, bait.luckBonus);
   const targets = baitTargets(bait.id, region, g.rod.lvl);
   const baitTargeted = targets.length > 0 && Math.random() < bait.targetChance;

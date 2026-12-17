@@ -11,13 +11,14 @@
 //   boss, day (günün balığı dahil), orders, orderT, orderId
 //   mUsed, marketDemand, contract, contractOffers, contractId
 //   acc, cl, flow, stats                     tick biriktiricileri, işteki balıklar, akış ve istatistik
-//   meta.* (hat hariç)                       inci, yetenekler, göç, özellik, müze, sahip olunan şapkalar, başarımlar, ansiklopedi, rekorlar
+//   meta.* (hat, outfit, rodSkin hariç)                       inci, yetenekler, göç, özellik, müze, sahip olunan şapkalar, başarımlar, ansiklopedi, rekorlar
 //
 // KİŞİSEL (members.personal_json, her üyenin kendisi):
 //   kova, hold                               taşıdığı balık ve ambar
 //   bait                                     yem envanteri + seçili yem
 //   rod.selected  -> personal.rodSelected    seçili olta
 //   meta.hat      -> personal.hat            takılı şapka (görünüm)
+//   meta.outfit, meta.rodSkin -> personal    karakter renkleri ve takılı olta kaplaması (sahip olunanlar ortak: meta.hats, meta.rodSkins)
 //   settings, tutorialSeen                   ses/grafik ayarı ve öğretici: kişiye ait, dünyayı etkilemez
 //   (konum kalıcı değildir; MP-3'te yalnızca bellekte tutulacak)
 import { ensureContractOffers } from '../src/game/actions';
@@ -39,13 +40,19 @@ type Unassigned = Exclude<keyof Game, (typeof SHARED_KEYS)[number] | (typeof PER
 const _allAssigned: [Unassigned] extends [never] ? true : Unassigned = true;
 void _allAssigned;
 
+/** meta içinde kişiye ait (görünüm) alanlar */
+const PERSONAL_META = ['hat', 'outfit', 'rodSkin'] as const;
+type PersonalMeta = (typeof PERSONAL_META)[number];
+
 export type Shared = Pick<Game, (typeof SHARED_KEYS)[number]> & {
   rod: Omit<Game['rod'], 'selected'>;
-  meta: Omit<Meta, 'hat'>;
+  meta: Omit<Meta, PersonalMeta>;
 };
 export type Personal = Pick<Game, (typeof PERSONAL_KEYS)[number]> & {
   rodSelected: Game['rod']['selected'];
   hat: string;
+  outfit: Meta['outfit'];
+  rodSkin: string;
 };
 
 /** Üst düzey anahtarları birleştirir. Nesne alanları referansla paylaşılır; act sonrası splitGame çağrılmalı. */
@@ -54,7 +61,12 @@ export function composeGame(shared: Shared, personal: Personal): Game {
   for (const k of SHARED_KEYS) g[k] = shared[k];
   for (const k of PERSONAL_KEYS) g[k] = personal[k];
   g.rod = { ...shared.rod, selected: shared.rod.owned.includes(personal.rodSelected) ? personal.rodSelected : 'standart' };
-  g.meta = { ...shared.meta, hat: shared.meta.hats.includes(personal.hat) ? personal.hat : shared.meta.hats[0] };
+  g.meta = {
+    ...shared.meta,
+    hat: shared.meta.hats.includes(personal.hat) ? personal.hat : shared.meta.hats[0],
+    outfit: personal.outfit,
+    rodSkin: shared.meta.rodSkins.includes(personal.rodSkin) ? personal.rodSkin : 'klasik',
+  };
   return g as unknown as Game;
 }
 
@@ -64,11 +76,13 @@ export function splitGame(g: Game, shared: Shared, personal: Personal): void {
   for (const k of SHARED_KEYS) s[k] = g[k];
   for (const k of PERSONAL_KEYS) p[k] = g[k];
   const { selected, ...rod } = g.rod;
-  const { hat, ...meta } = g.meta;
+  const { hat, outfit, rodSkin, ...meta } = g.meta;
   shared.rod = rod;
   shared.meta = meta;
   personal.rodSelected = selected;
   personal.hat = hat;
+  personal.outfit = outfit;
+  personal.rodSkin = rodSkin;
 }
 
 export function freshPersonal(): Personal {

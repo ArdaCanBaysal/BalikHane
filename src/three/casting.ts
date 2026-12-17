@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FISHING, type BaitDef } from '../data/balance';
-import { rodDef } from '../game/logic';
+import { hatPassive, rodDef } from '../game/logic';
 import { A, getG } from '../game/store';
 import { audio } from '../audio';
 import { castFeedback } from './playerFeedback';
@@ -36,7 +36,7 @@ export function castFishing(ctx: CastContext): { bait: BaitDef; timer: number; p
   const windy = g.meta.trait === 'ruzgarli' ? 0.7 : 1;
   const timer = (FISHING.waitMin + Math.random() * (FISHING.waitMax - FISHING.waitMin))
     * (perfect ? 0.5 : 1 + Math.abs(v - 0.77) * 0.6)
-    * windy * rod.waitMult * bait.waitMult;
+    * windy * rod.waitMult * bait.waitMult * (1 - hatPassive(g, 'bite'));
   castFeedback(perfect);
   if (perfect) ctx.float('İsabetli atış!', '#7ed957');
   ctx.bobber.visible = true;

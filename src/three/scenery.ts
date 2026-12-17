@@ -187,6 +187,17 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   pano.position.set(SPOT.pano.x, 0, SPOT.pano.z); pano.rotation.y = -Math.PI / 2;
   world.add(pano);
   obstacles.push({ x: SPOT.pano.x, z: SPOT.pano.z, r: 1.1 });
+  const dolap = new THREE.Group();
+  dolap.add(
+    box(1.5, 2.1, 0.7, PALETTE.wood.oak, 0, 1.05, 0, { map: panoWood }),
+    box(0.68, 1.9, 0.05, PALETTE.wood.walnut, -0.36, 1.05, 0.37), box(0.68, 1.9, 0.05, PALETTE.wood.walnut, 0.36, 1.05, 0.37),
+    box(0.06, 0.2, 0.06, PALETTE.metal.goldWarm, -0.06, 1.05, 0.42), box(0.06, 0.2, 0.06, PALETTE.metal.goldWarm, 0.06, 1.05, 0.42),
+    box(1.64, 0.1, 0.8, PALETTE.wood.dark, 0, 2.15, 0),
+  );
+  dolap.position.set(SPOT.dolap.x, 0, SPOT.dolap.z); dolap.rotation.y = -Math.PI / 2;
+  world.add(dolap);
+  obstacles.push({ x: SPOT.dolap.x, z: SPOT.dolap.z, r: 0.95 });
+  const lw = makeLabel('GARDIROP', 1.8); lw.position.set(SPOT.dolap.x, 3.0, SPOT.dolap.z); scene.add(lw);
   const l2 = makeLabel('PANO', 1.8); l2.position.set(SPOT.pano.x, 3.3, SPOT.pano.z); scene.add(l2);
   for (const [x, z] of [[1.9, 42], [1.8, 36], [-1.8, 24], [1.8, 12], [-1.8, 4], [8, 3.8], [-10, 3.8], [-20, 3.8], [1.8, -8], [-12, -11.4], [12, -11.4], [9, 28], [-8, 37.5]]) {
     world.add(lampPost(x, z));

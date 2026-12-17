@@ -1,4 +1,5 @@
 // Kayıt ayrıştırma ve temizleme. Tarayıcıdan bağımsız: store.ts ve server/ birlikte kullanır.
+import { DEFAULT_OUTFIT, ROD_SKINS } from '../data/cosmetics';
 import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, FURNACE, HATS, MARKET_DEMAND, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
 import type { Behavior } from '../data/fish';
 import { ensureContractOffers } from './actions';
@@ -317,6 +318,17 @@ function sanitizeGame(g: Game): Game {
   if (!hats.includes('hasir')) hats.unshift('hasir');
   m.hats = [...new Set(hats)];
   if (!m.hats.includes(m.hat)) m.hat = m.hats[0];
+
+  // Gardırop: eski kayıtlarda bu alanlar yok; varsayılan ve doğrulama
+  const skinIds = new Set(ROD_SKINS.map((x) => x.id));
+  const skins = Array.isArray(m.rodSkins) ? m.rodSkins.filter((x): x is string => typeof x === 'string' && skinIds.has(x)) : [];
+  if (!skins.includes('klasik')) skins.unshift('klasik');
+  m.rodSkins = [...new Set(skins)];
+  if (typeof m.rodSkin !== 'string' || !m.rodSkins.includes(m.rodSkin)) m.rodSkin = 'klasik';
+  const o: Record<string, unknown> = isRecord(m.outfit) ? m.outfit : {};
+  const col = (v: unknown, d: number) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 0xffffff ? v : d);
+  const hs = typeof o.hairStyle === 'number' && Number.isInteger(o.hairStyle) && o.hairStyle >= 0 && o.hairStyle <= 3 ? o.hairStyle : DEFAULT_OUTFIT.hairStyle;
+  m.outfit = { shirt: col(o.shirt, DEFAULT_OUTFIT.shirt), pants: col(o.pants, DEFAULT_OUTFIT.pants), hair: col(o.hair, DEFAULT_OUTFIT.hair), skin: col(o.skin, DEFAULT_OUTFIT.skin), hairStyle: hs };
 
   const ach: Record<string, true> = {};
   if (isRecord(m.ach)) {
