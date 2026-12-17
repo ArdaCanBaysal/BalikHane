@@ -7,7 +7,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { audio } from '../audio';
 import { BAITS, BOAT, BUILDINGS, DAY_LENGTH, FISHING, SIZES, type BaitDef } from '../data/balance';
-import { REGIONS } from '../data/fish';
+import { REGIONS, type Behavior } from '../data/fish';
 import { sizeLabel, type StockName } from '../game/actions';
 import {
   boatRange, boatSpeed, fmt, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, rawValue, regionUnlocked,
@@ -145,6 +145,7 @@ export class World {
   private biteDip = 0;
   private castBait: BaitDef = BAITS[0];
   private mg: Minigame | null = null;
+  private lastMinigameBehavior: Behavior | null = null;
   private escapeMsg = '';
   private trophy: THREE.Group | null = null;
   private catchOrigin = new THREE.Vector3();
@@ -322,7 +323,7 @@ export class World {
     this.camPos.copy(this.pos); this.yaw = Math.PI; this.smoothYaw = Math.PI;
     this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatSpeed = 0;
     this.fuel = boatRange(g) * 3;
-    this.keys.clear(); this.held = false; this.tap = false; this.dir = 0;
+    this.keys.clear(); this.held = false; this.tap = false; this.dir = 0; this.lastMinigameBehavior = null;
     this.stormOn = false; this.storm = 0; this.stormT = 200;
     this.unlock(); this.locked = false;
     setUi({ mode: 'walk', panel: null, pick: null, prompt: '', prompt2: '', combo: 0, fuel: 1, storm: false, locked: false });
@@ -549,7 +550,12 @@ export class World {
     this.thumb.src = fishThumb(b.level, b.z);
     if (b.off < 0 && !b.boss && b.z < 2) { this.mg = null; this.land(false); return; }
     const lamp = 1 - (g.boat.lamp / 5) * 0.7;
-    this.mg = makeMinigame(b.def.behavior, { diff: Math.max(0, b.off), z: b.z, reel: g.rod.reel + rodDef(g).reelBonus, line: g.rod.line, easy: g.meta.trait === 'sakin' ? 1.15 : 1, storm: this.storm * lamp, boss: b.boss, pull: this.castBait.pullMult });
+    const behaviors: Behavior[] = ['titrek', 'agir', 'duzenli', 'hamle', 'direncli'];
+    const behavior = !b.boss && b.def.behavior === this.lastMinigameBehavior
+      ? behaviors.filter((candidate) => candidate !== b.def.behavior)[Math.floor(Math.random() * (behaviors.length - 1))]
+      : b.def.behavior;
+    this.lastMinigameBehavior = behavior;
+    this.mg = makeMinigame(behavior, { diff: Math.max(0, b.off), z: b.z, reel: g.rod.reel + rodDef(g).reelBonus, line: g.rod.line, easy: g.meta.trait === 'sakin' ? 1.15 : 1, storm: this.storm * lamp, boss: b.boss, pull: this.castBait.pullMult });
     this.tap = false;
     this.phase = 'reeling';
   }
