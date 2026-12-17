@@ -32,6 +32,12 @@ export const CLEAN_TARGET = {
   smallFishScale: 1.25, bigFishScale: 0.7, bossScale: 0.75, hitScale: 1.4,
   bigFishDuration: 0.72, bossDuration: 0.7,
 };
+// Balık başına tek üretim zarı: sv 1'de %0,325, sv 20'de %1,75 (eski tık başı %5–25'in altında).
+// En fazla bir altın nokta üretildiğinden balık başı kritik beklentisi de bu oranı aşmaz.
+export const GOLD_SPOT = {
+  chanceBase: 0.0025, chanceStep: 0.00075, chanceMax: 0.02,
+  durationBase: 0.2, durationStep: 0.025, durationMax: 0.7,
+};
 export const MARKET_DEMAND = {
   firstIn: 60, duration: 300, cooldown: 60, satRelief: 0.5, quotaBase: 8, quotaStep: 2, rodStep: 4, quotaMax: 20,
   multipliers: { big: 1.4, clean_catch: 1.45, cleaned: 1.35, behavior: 1.35 },

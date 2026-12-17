@@ -4,7 +4,7 @@ import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, HATS, MARKET_DEMAND, MIGRAT
 import { FISH, REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import { sizeLabel, stockOf, stockRoom, type StockName } from '../game/actions';
 import {
-  autoRate, baitExtraIncome, baitTargets, basePrice, benchCost, benchSlots, boatRange, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, critChance, effLuck, fisherInterval, gatherClicks,
+  autoRate, baitExtraIncome, baitTargets, basePrice, benchCost, benchSlots, boatRange, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, effLuck, fisherInterval, gatherClicks, goldSpotChance, goldSpotDuration,
   fmt, fotdMult, hireCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost, kovaCap, lineCost, luckCap, marketBudget, marketCap, matPrice, npcCap,
   npcCount, offlineEff, offlineLimit, pearlsForMigrate, porterCap, porterRate, pw, queueCap, railRate, rawValue, regionComplete, regionUnlocked,
   rodCap, rodCost, rodDef, sellerRate, shoreCap, villageLevel, workerRate, workerSlots, matchesMarketDemand, boatSpeed,
@@ -161,6 +161,8 @@ function Bicak({ g }: { g: Game }) {
   const same = clicksFor(g.knife.lvl, 0, g.knife.lvl), up = clicksFor(g.rod.lvl, 0, g.knife.lvl);
   const nextUp = clicksFor(g.rod.lvl, 0, g.knife.lvl + 1);
   const nextTool = { ...g, knife: { ...g.knife, tool: g.knife.tool + 1 } };
+  const nextCrit = { ...g, knife: { ...g.knife, crit: g.knife.crit + 1 } };
+  const frequency = (chance: number) => chance > 0 ? `her ~${Math.round(1 / chance)} balıkta` : 'kapalı';
   return (
     <>
       <h2>{KNIFE_NAMES[tier(g.knife.lvl)]} · seviye {g.knife.lvl}</h2>
@@ -168,8 +170,8 @@ function Bicak({ g }: { g: Game }) {
         desc={`Aynı seviye balık ${same} tık. Bıçak seviyesi hedef noktasını büyütüp daha uzun tutar.`}
         preview={`sv ${g.rod.lvl} balık: ${up} → ${nextUp} tık`} />
       <Up g={g} icon="💥" name="Kritik tık" lvl={g.knife.crit} max={COST.crit.max} cost={pw(COST.crit, g.knife.crit)} buy={() => A.buyKnife('crit')}
-        desc={`%${Math.round(critChance(g) * 100)} ihtimalle balığı tek darbede bitirir.`}
-        preview={`kritik şansı %${Math.round(critChance(g) * 100)} → %${Math.round((critChance(g) + 0.01) * 100)}`} />
+        desc={g.knife.crit === 0 ? 'Seviye 0: altın nokta kapalı.' : `Altın nokta yaklaşık ${frequency(goldSpotChance(g))} çıkar ve ${goldSpotDuration(g).toFixed(2)} sn sürer.`}
+        preview={`${frequency(goldSpotChance(g))} · ${goldSpotDuration(g).toFixed(2)} sn → ${frequency(goldSpotChance(nextCrit))} · ${goldSpotDuration(nextCrit).toFixed(2)} sn`} />
       <Up g={g} icon="✋" name="Basılı tutarak soyma" lvl={g.knife.auto} max={COST.auto.max} cost={pw(COST.auto, g.knife.auto)} buy={() => A.buyKnife('auto')}
         desc={g.knife.auto ? `Basılı tutunca saniyede ${autoRate(g).toFixed(1)} tık. Kombo yine elle tıklayanı ödüllendirir.` : 'Tıklamak yormasın: basılı tutunca kendisi tıklar.'}
         preview={`${autoRate(g).toFixed(1)} → ${(3 + (g.knife.auto + 1) * 0.5).toFixed(1)} tık / sn`} />

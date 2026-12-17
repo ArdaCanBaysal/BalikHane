@@ -1,6 +1,6 @@
 // Saf oyun kuralları: fiyat, zar, tavanlar, maliyetler. React ve Three'den habersizdir; denge botu da bunu kullanır.
 import {
-  ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, FISHING, HATS, LEVEL_ROLL, MARKET_DEMAND, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
+  ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, FISHING, GOLD_SPOT, HATS, LEVEL_ROLL, MARKET_DEMAND, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
   SUB_MAX, VILLAGE_REP, type BaitId, type BuildingId, type Mats,
 } from '../data/balance';
 import { FISH, REGIONS, fishByLevel, regionOfLevel, type Behavior } from '../data/fish';
@@ -141,7 +141,9 @@ export function clicksFor(level: number, z: number, knife: number) {
   return Math.max(1, Math.ceil(base * SIZES[z].work));
 }
 export const clickPower = (g: Game) => 1 + tal(g, 'click') * 0.15;
-export const critChance = (g: Game) => 0.05 + g.knife.crit * 0.01;
+const critLevel = (g: Game) => clamp(g.knife.crit, 0, COST.crit.max);
+export const goldSpotChance = (g: Game) => critLevel(g) === 0 ? 0 : Math.min(GOLD_SPOT.chanceMax, GOLD_SPOT.chanceBase + critLevel(g) * GOLD_SPOT.chanceStep);
+export const goldSpotDuration = (g: Game) => critLevel(g) === 0 ? 0 : Math.min(GOLD_SPOT.durationMax, GOLD_SPOT.durationBase + critLevel(g) * GOLD_SPOT.durationStep);
 export const autoRate = (g: Game) => (g.knife.auto > 0 ? 3 + g.knife.auto * 0.5 : 0);
 export const gatherClicks = (g: Game, kind: 'wood' | 'stone') =>
   Math.max(1, Math.ceil((kind === 'wood' ? 6 : 8) / (1 + g.knife.tool * 0.25) * (kind === 'wood' && trait(g, 'tasli') ? 2 : 1) / (kind === 'stone' && trait(g, 'tasli') ? 2 : 1)));

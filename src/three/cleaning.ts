@@ -3,7 +3,7 @@ import { audio } from '../audio';
 import { CLEAN_QUALITY, CLEAN_TARGET, COST, MAX_LEVEL } from '../data/balance';
 import { fishByLevel } from '../data/fish';
 import { stockRoom } from '../game/actions';
-import { autoRate, clickPower, clicksFor, critChance, rawValue } from '../game/logic';
+import { autoRate, clickPower, clicksFor, goldSpotChance, goldSpotDuration, rawValue } from '../game/logic';
 import { pk } from '../game/state';
 import { A, getG } from '../game/store';
 import { getUi, setUi, toast } from '../game/ui';
@@ -33,6 +33,9 @@ export class Cleaning {
   private shake = 0;
   private slash = 0;
   private targetTimer = 0;
+  private goldTimer = 0;
+  private goldPending = false;
+  private targetGold = false;
   private targetLocal = new THREE.Vector3();
   private targetHits = 0;
   private emptyClicks = 0;
@@ -49,6 +52,9 @@ export class Cleaning {
     this.benchKey = '';
     this.work = 0;
     this.targetTimer = 0;
+    this.goldTimer = 0;
+    this.goldPending = false;
+    this.targetGold = false;
     this.targetHits = 0;
     this.emptyClicks = 0;
     this.holder.position.set(BENCHES[i].x, 1.06, BENCHES[i].z);
@@ -63,6 +69,9 @@ export class Cleaning {
     this.bench = -1;
     this.current = null;
     this.targetTimer = 0;
+    this.goldTimer = 0;
+    this.goldPending = false;
+    this.targetGold = false;
     this.targetHits = 0;
     this.emptyClicks = 0;
   }
@@ -77,6 +86,9 @@ export class Cleaning {
     this.work = 0;
     this.combo = 0;
     this.targetTimer = 0;
+    this.goldTimer = 0;
+    this.goldPending = false;
+    this.targetGold = false;
     this.targetHits = 0;
     this.emptyClicks = 0;
   }
@@ -91,6 +103,8 @@ export class Cleaning {
     if (onFish && this.targetTimer > 0 && target && Math.hypot(x - target.x, y - target.y) <= radius * CLEAN_TARGET.hitScale) {
       this.targetHits++;
       this.targetTimer = 0;
+      this.targetGold = false;
+      this.goldTimer = 0;
       this.strike(2, true, 0.75, time);
     } else {
       this.emptyClicks++;
@@ -121,10 +135,15 @@ export class Cleaning {
       this.benchKey = key;
       this.work = 0;
       this.targetTimer = 0;
+      this.goldTimer = 0;
       this.targetHits = 0;
       this.emptyClicks = 0;
+      this.targetGold = false;
+      this.goldPending = false;
       this.current = target;
       if (target) {
+        const chance = goldSpotChance(g);
+        this.goldPending = chance > 0 && Math.random() < chance;
         const p = pk(target.key), fish = makeFish(p.level, p.z);
         fish.rotation.x = -Math.PI / 2;
         fish.scale.setScalar(1.25 * sizeScale(p.z));
@@ -135,6 +154,8 @@ export class Cleaning {
     }
     if (this.current && this.fish) {
       this.targetTimer -= dt;
+      this.goldTimer -= dt;
+      if (this.goldTimer <= 0) this.targetGold = false;
       if (this.targetTimer <= 0) this.moveTarget();
     }
     if (this.combo > 0 && time - this.lastClick > 0.95) {
@@ -168,10 +189,14 @@ export class Cleaning {
     if (!this.current) return;
     const target = this.targetScreen(camera, width, height);
     if (target && this.targetTimer > 0) {
-      const radius = this.targetRadius(), left = this.targetTimer / this.targetDuration();
+      const radius = this.targetRadius(), left = Math.min(1, this.targetTimer / this.targetDuration());
       c.beginPath(); c.arc(target.x, target.y, radius, 0, Math.PI * 2);
-      c.fillStyle = 'rgba(255,214,58,0.28)'; c.fill();
-      c.lineWidth = 3; c.strokeStyle = '#ffe45c'; c.stroke();
+      c.fillStyle = this.targetGold ? 'rgba(255,157,38,0.48)' : 'rgba(255,214,58,0.28)'; c.fill();
+      c.lineWidth = this.targetGold ? 4 : 3; c.strokeStyle = this.targetGold ? '#ff9d26' : '#ffe45c'; c.stroke();
+      if (this.targetGold) {
+        c.beginPath(); c.arc(target.x, target.y, radius * 0.42, 0, Math.PI * 2);
+        c.fillStyle = '#fff2a1'; c.fill();
+      }
       c.beginPath(); c.arc(target.x, target.y, radius + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left);
       c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke();
     }
@@ -219,6 +244,10 @@ export class Cleaning {
   private moveTarget() {
     this.targetLocal.set((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.07, 0);
     this.targetTimer = this.targetDuration();
+    this.targetGold = this.goldPending;
+    this.goldPending = false;
+    this.goldTimer = this.targetGold ? goldSpotDuration(getG()) : 0;
+    if (this.targetGold) this.targetTimer = Math.max(this.targetTimer, this.goldTimer);
   }
 
   private targetScreen(camera: THREE.Camera, width: number, height: number) {
@@ -274,9 +303,6 @@ export class Cleaning {
     this.slash = 1;
     const at = this.holder.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.9, 0.15, (Math.random() - 0.5) * 0.2));
     let power = clickPower(g) * mult * (1 + (manual ? this.combo : Math.min(this.combo, 5)) / 10);
-    if (manual && Math.random() < critChance(g)) {
-      power = need; this.effects.float('KRİTİK!', '#ffc93c', 1.2); audio.play('crit'); this.effects.burst(3, at, 10, 3, 3.2);
-    }
     if (mult === 1) audio.play('scrape', 1 + this.combo * 0.04);
     this.work += power;
     this.shake = 1;
