@@ -30,7 +30,7 @@ export interface UiState {
   started: boolean;
 }
 
-let ui: UiState = { mode: 'walk', prompt: '', prompt2: '', panel: null, tab: 'olta', xfer: null, view: 'tp', toasts: [], fx: [], pick: null, locked: false, region: 0, combo: 0, fuel: 1, storm: false, weather: 'clear', started: false };
+let ui: UiState = { mode: 'walk', prompt: '', prompt2: '', panel: null, tab: 'olta', xfer: null, view: 'fp', toasts: [], fx: [], pick: null, locked: false, region: 0, combo: 0, fuel: 1, storm: false, weather: 'clear', started: false };
 const subs = new Set<() => void>();
 const upgradeSubs = new Set<() => void>();
 let toastId = 1;
