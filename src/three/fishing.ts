@@ -16,7 +16,7 @@ export interface Bite {
 export function rollBite(g: ReturnType<typeof getG>, region: number, day: number, storm: number, bait: BaitDef): Bite {
   if (Math.random() < FISHING.weirdChance) return { level: 1, z: 0, off: 0, boss: false, weird: true, baitTargeted: false, def: fishByLevel(1) };
   const rolled = rollLevel(g, region, Math.random, bait.luckBonus);
-  const targets = baitTargets(bait.id, region);
+  const targets = baitTargets(bait.id, region, g.rod.lvl);
   const baitTargeted = targets.length > 0 && Math.random() < bait.targetChance;
   const level = baitTargeted ? targets[Math.floor(Math.random() * targets.length)].level : rolled.level;
   const off = baitTargeted ? level - Math.min(REGIONS[region].max, Math.max(REGIONS[region].min, g.rod.lvl)) : rolled.off;

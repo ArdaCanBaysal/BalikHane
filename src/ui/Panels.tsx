@@ -1,7 +1,7 @@
 // Yönetim paneli (sekmeli), pazar ve aktarım panelleri.
 import { useState, type ReactNode } from 'react';
 import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, HATS, MARKET_DEMAND, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type Mats } from '../data/balance';
-import { FISH, REGIONS, fishByLevel } from '../data/fish';
+import { FISH, REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import { sizeLabel, stockOf, stockRoom, type StockName } from '../game/actions';
 import {
   autoRate, baitExtraIncome, baitTargets, basePrice, benchCost, benchSlots, boatRange, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, critChance, effLuck, fisherInterval, gatherClicks,
@@ -125,8 +125,14 @@ function Olta({ g }: { g: Game }) {
             <div>
               <b>{b.name}</b> <small>{b.id === 'yemsiz' ? 'Sınırsız' : `elde ${count} adet`}{sel ? ' · Seçili' : ''}</small>
               <small className="block">{b.desc}</small>
-              {b.targets.length > 0 && <small className="block muted">Çektiği türler: {b.targets.map((id) => FISH.find((f) => f.id === id)?.name ?? id).join(', ')}</small>}
-              {b.pack > 0 && <small className="block muted">Birim fiyat: {fmt(b.cost / b.pack)} 🪙 · Tahmini ek gelir / yem: {REGIONS.filter((r) => baitTargets(b.id, r.id).length > 0).map((r) => `${r.name} ${fmt(baitExtraIncome(g, b.id, r.id))} 🪙`).join(' · ')}</small>}
+              {b.targets.length > 0 && <small className="block muted">Çektiği türler: {b.targets.filter((id) => {
+                const fish = FISH.find((f) => f.id === id);
+                return fish && regionUnlocked(g, regionOfLevel(fish.level));
+              }).map((id) => FISH.find((f) => f.id === id)?.name ?? id).join(', ')}</small>}
+              {b.pack > 0 && <small className="block muted">Birim fiyat: {fmt(b.cost / b.pack)} 🪙 · Bekleme -%{Math.round((1 - b.waitMult) * 100)} · Tahmini ek gelir / yem: {REGIONS.filter((r) => regionUnlocked(g, r.id) && baitTargets(b.id, r.id, g.rod.lvl).length > 0).map((r) => {
+                const extra = baitExtraIncome(g, b.id, r.id);
+                return `${r.name} ${fmt(extra)} 🪙${extra < b.cost / b.pack ? ' (maliyetin altında)' : ''}`;
+              }).join(' · ')}</small>}
             </div>
             <div className="row">
               {sel ? <span className="note">Kullanımda</span>

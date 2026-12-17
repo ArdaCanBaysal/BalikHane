@@ -61,9 +61,16 @@ export const rodDef = (g: Game) => RODS.find((r) => r.id === g.rod.selected) ?? 
 export const baitDef = (id: BaitId) => BAITS.find((b) => b.id === id) ?? BAITS[0];
 export const activeBait = (g: Game) => (g.bait.selected !== 'yemsiz' && (g.bait.counts[g.bait.selected] ?? 0) > 0 ? baitDef(g.bait.selected) : BAITS[0]);
 export const effLuck = (g: Game, extraLuck = 0) => clamp(g.rod.luck + tal(g, 'luck') + rodDef(g).luckBonus + extraLuck, 0, SUB_MAX + 5) / SUB_MAX;
-export const baitTargets = (bait: BaitId, region: number) => {
+export const baitTargets = (bait: BaitId, region: number, rodLvl?: number) => {
   const targets = baitDef(bait).targets;
-  return FISH.filter((fish) => targets.includes(fish.id) && regionOfLevel(fish.level) === region);
+  return FISH.filter((fish) =>
+    targets.includes(fish.id) &&
+    regionOfLevel(fish.level) === region &&
+    (rodLvl === undefined || (
+      fish.level <= Math.min(REGIONS[region].max, rodLvl + 2) &&
+      (!fish.boss || rodLvl >= REGIONS[region].max - 2)
+    )),
+  );
 };
 export function regionUnlocked(g: Game, r: number) {
   if (r === 0) return true;
@@ -111,7 +118,7 @@ export function rollSize(g: Game, npc = false, rnd: () => number = Math.random, 
 }
 export function baitExtraIncome(g: Game, bait: BaitId, region: number) {
   const def = baitDef(bait);
-  const targets = baitTargets(bait, region);
+  const targets = baitTargets(bait, region, g.rod.lvl);
   if (def.pack <= 0 || !targets.length) return 0;
   const sizeValue = (boost: number, extraLuck: number) =>
     sizeDistribution(g, boost, extraLuck).reduce((sum, chance, size) => sum + chance * SIZES[size].value, 0);
@@ -124,7 +131,7 @@ export function baitExtraIncome(g: Game, bait: BaitId, region: number) {
   }));
   for (const target of targets) baitLevels.push({ level: target.level, chance: def.targetChance / targets.length });
   const baitValue = catchValue(baitLevels, sizeValue(def.sizeBoost, def.luckBonus));
-  return (1 - FISHING.weirdChance) * (baitValue / def.waitMult - plainValue);
+  return (1 - FISHING.weirdChance) * (baitValue - plainValue);
 }
 
 // ---------- soyma ----------
