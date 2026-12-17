@@ -49,13 +49,14 @@ export const RODS: RodDef[] = [
 export type BaitId = 'yemsiz' | 'solucan' | 'karides' | 'parlak';
 export interface BaitDef {
   id: BaitId; name: string; icon: string; cost: number; pack: number; desc: string;
-  waitMult: number; sizeBoost: number; luckBonus: number;
+  waitMult: number; biteWindowMult: number; sizeBoost: number; luckBonus: number;
+  pullMult: number; targetChance: number; targets: string[];
 }
 export const BAITS: BaitDef[] = [
-  { id: 'yemsiz', name: 'Yemsiz', icon: '🪝', cost: 0, pack: 0, desc: 'Yem kullanmadan at. Sınırsızdır, bonus vermez.', waitMult: 1, sizeBoost: 1, luckBonus: 0 },
-  { id: 'solucan', name: 'Solucan', icon: '🪱', cost: 20, pack: 10, desc: 'Isırma süresini %20 kısaltır. Atışta 1 harcanır.', waitMult: 0.8, sizeBoost: 1, luckBonus: 0 },
-  { id: 'karides', name: 'Karides', icon: '🦐', cost: 80, pack: 10, desc: 'İri ve nadir balık şansı +%35, ısırma %15 hızlı.', waitMult: 0.85, sizeBoost: 1.35, luckBonus: 0 },
-  { id: 'parlak', name: 'Parlak Yem', icon: '✨', cost: 280, pack: 10, desc: '+3 şans ve nadir balık şansı +%60.', waitMult: 0.9, sizeBoost: 1.6, luckBonus: 3 },
+  { id: 'yemsiz', name: 'Yemsiz', icon: '🪝', cost: 0, pack: 0, desc: 'Sınırsız, dengeli av.', waitMult: 1, biteWindowMult: 1, sizeBoost: 1, luckBonus: 0, pullMult: 1, targetChance: 0, targets: [] },
+  { id: 'solucan', name: 'Solucan', icon: '🪱', cost: 20, pack: 10, desc: 'Küçük ve sık türler; daha küçük balıklar, kısa vuruş penceresi ve hafif çekiş.', waitMult: 0.8, biteWindowMult: 0.75, sizeBoost: 0.55, luckBonus: 0, pullMult: 0.82, targetChance: 0.38, targets: ['hamsi', 'caca', 'gumus', 'istavrit', 'sardalya', 'incikefali', 'kizilkanat', 'kupes', 'sarpa', 'uskumru'] },
+  { id: 'karides', name: 'Karides', icon: '🦐', cost: 80, pack: 10, desc: 'Avcı türleri çeker; iri balık şansı artar, vuruş penceresi geniş ve çekiş serttir.', waitMult: 0.85, biteWindowMult: 1.1, sizeBoost: 1.45, luckBonus: 0, pullMult: 1.18, targetChance: 0.42, targets: ['zargana', 'barbun', 'sudak', 'turna', 'levrek', 'sinarit', 'akya', 'yelken', 'camgoz', 'fener'] },
+  { id: 'parlak', name: 'Parlak Yem', icon: '✨', cost: 280, pack: 10, desc: 'Gösterişli ve patron türleri çeker; dev/altın şansı yüksek, vuruş uzun ama çekiş çok güçlü.', waitMult: 0.9, biteWindowMult: 1.45, sizeBoost: 2.1, luckBonus: 3, pullMult: 1.42, targetChance: 0.5, targets: ['mezgit', 'alabalik', 'yayin', 'cipura', 'mercan', 'ahtapot', 'orkinos', 'marlin', 'aybaligi', 'devkalamar'] },
 ];
 
 // fiyat = base × growth^seviye

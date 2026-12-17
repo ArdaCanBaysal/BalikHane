@@ -113,6 +113,7 @@ function Olta({ g }: { g: Game }) {
             <div>
               <b>{b.name}</b> <small>{b.id === 'yemsiz' ? 'Sınırsız' : `elde ${count} adet`}{sel ? ' · Seçili' : ''}</small>
               <small className="block">{b.desc}</small>
+              {b.targets.length > 0 && <small className="block muted">Çektiği türler: {b.targets.map((id) => FISH.find((f) => f.id === id)?.name ?? id).join(', ')}</small>}
               {b.pack > 0 && <small className="block muted">Birim fiyat: {fmt(b.cost / b.pack)} 🪙 · Tahmini ek gelir: {fmt(baitExtraIncome(g, b.id))} 🪙 / yem (sv {g.rod.lvl})</small>}
             </div>
             <div className="row">

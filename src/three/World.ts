@@ -7,7 +7,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { audio } from '../audio';
 import { BAITS, BOAT, BUILDINGS, DAY_LENGTH, FISHING, SIZES, type BaitDef } from '../data/balance';
-import { REGIONS, fishByLevel, regionOfLevel, type FishDef } from '../data/fish';
+import { FISH, REGIONS, fishByLevel, regionOfLevel, type FishDef } from '../data/fish';
 import { sizeLabel, stockRoom, type StockName } from '../game/actions';
 import {
   autoRate, boatRange, boatSpeed, clickPower, clicksFor, critChance, fmt, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, rawValue, regionUnlocked,
@@ -28,7 +28,7 @@ import { Village } from './village';
 
 type Phase = 'idle' | 'aim' | 'casting' | 'waiting' | 'bite' | 'reeling' | 'caught' | 'escaped';
 interface Zone { text: string; run: () => void; click?: boolean }
-interface Bite { level: number; z: number; off: number; boss: boolean; weird: boolean; def: FishDef }
+interface Bite { level: number; z: number; off: number; boss: boolean; weird: boolean; baitTargeted: boolean; def: FishDef }
 
 const WALK = 4.4, RUN = 7.4;
 const SLICE_SHAPES = new Set(['yassi', 'uzun', 'yilan', 'ahtapot', 'kalamar']);
@@ -537,12 +537,16 @@ export class World {
   }
   private rollBite(): Bite {
     const g = getG();
-    if (Math.random() < FISHING.weirdChance) return { level: 1, z: 0, off: 0, boss: false, weird: true, def: fishByLevel(1) };
-    const { level, off } = rollLevel(g, this.region, Math.random, this.castBait.luckBonus);
+    if (Math.random() < FISHING.weirdChance) return { level: 1, z: 0, off: 0, boss: false, weird: true, baitTargeted: false, def: fishByLevel(1) };
+    const rolled = rollLevel(g, this.region, Math.random, this.castBait.luckBonus);
+    const targets = FISH.filter((f) => this.castBait.targets.includes(f.id) && regionOfLevel(f.level) === this.region);
+    const baitTargeted = targets.length > 0 && Math.random() < this.castBait.targetChance;
+    const level = baitTargeted ? targets[Math.floor(Math.random() * targets.length)].level : rolled.level;
+    const off = baitTargeted ? level - Math.min(REGIONS[this.region].max, Math.max(REGIONS[this.region].min, g.rod.lvl)) : rolled.off;
     const def = fishByLevel(level);
     const boss = def.boss && !g.boss[regionOfLevel(level)];
     const nightBoost = 1 + (1 - this.day) * 0.15;
-    return { level, z: rollSize(g, false, Math.random, (1 + this.storm) * nightBoost * this.castBait.sizeBoost, this.castBait.luckBonus), off: Math.max(off, level - g.rod.lvl), boss, weird: false, def };
+    return { level, z: rollSize(g, false, Math.random, (1 + this.storm) * nightBoost * this.castBait.sizeBoost, this.castBait.luckBonus), off: Math.max(off, level - g.rod.lvl), boss, weird: false, baitTargeted, def };
   }
   private hook() {
     const g = getG(), b = this.bite!;
@@ -553,7 +557,7 @@ export class World {
     this.thumb.src = fishThumb(b.level, b.z);
     if (b.off < 0 && !b.boss && b.z < 2) { this.mg = null; this.land(false); return; }
     const lamp = 1 - (g.boat.lamp / 5) * 0.7;
-    this.mg = makeMinigame(b.def.behavior, { diff: Math.max(0, b.off), z: b.z, reel: g.rod.reel + rodDef(g).reelBonus, line: g.rod.line, easy: g.meta.trait === 'sakin' ? 1.15 : 1, storm: this.storm * lamp, boss: b.boss });
+    this.mg = makeMinigame(b.def.behavior, { diff: Math.max(0, b.off), z: b.z, reel: g.rod.reel + rodDef(g).reelBonus, line: g.rod.line, easy: g.meta.trait === 'sakin' ? 1.15 : 1, storm: this.storm * lamp, boss: b.boss, pull: this.castBait.pullMult });
     this.tap = false;
     this.phase = 'reeling';
   }
@@ -572,8 +576,9 @@ export class World {
     if (!ok) { toast(this.boatMode ? 'Ambar dolu, balık geri atıldı.' : 'Kova dolu, balık geri atıldı.'); this.phase = 'escaped'; this.timer = 0.6; return; }
     const rare = b.z >= 2, boss = b.boss;
     const val = rawValue(mk(b.level, b.z, 'r', clean ? 1 : 0));
-    toast(`${sizeLabel(b.level, b.z)} (sv ${b.level})${clean ? ' · temiz av +%20' : ''}`);
-    catchFeedback({ title: `${sizeLabel(b.level, b.z)} (sv ${b.level})`, value: val, boss, rare, clean });
+    const caughtTitle = `${sizeLabel(b.level, b.z)} (sv ${b.level})${b.baitTargeted ? ` · ${this.castBait.name} çekti` : ''}`;
+    toast(`${caughtTitle}${clean ? ' · temiz av +%20' : ''}`);
+    catchFeedback({ title: caughtTitle, value: val, boss, rare, clean });
     audio.play(boss ? 'bosscatch' : rare ? 'goldcatch' : 'catch');
     this.trophy = makeFish(b.level, b.z);
     this.trophy.position.copy(this.bobber.position);
@@ -623,7 +628,7 @@ export class World {
           this.bobTop.color.setHex(big ? 0xff1a1a : 0xe94f37); this.bobTop.emissiveIntensity = big ? 2.5 : 0;
           this.burst(0, this.bobber.position, big ? 16 : 9, big ? 3.2 : 2.2, big ? 4 : 2.8);
           audio.play(big ? 'bigbite' : 'bite');
-          this.phase = 'bite'; this.timer = FISHING.biteWindow;
+          this.phase = 'bite'; this.timer = FISHING.biteWindow * this.castBait.biteWindowMult;
         } else if (this.moveInput().lengthSq() > 0 && !this.boatMode) this.endFishing();
         break;
       case 'bite':

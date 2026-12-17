@@ -7,7 +7,7 @@ export interface MgParams {
   /** balık seviyesi − olta seviyesi (0 ve üstü) */
   diff: number; z: number; reel: number; line: number;
   /** >1 kolaylaştırır (sakin kıyı) */
-  easy: number; storm: number; boss: boolean;
+  easy: number; storm: number; boss: boolean; pull?: number;
 }
 export interface Minigame {
   name: string; activeName: string; hint: string;
@@ -42,7 +42,7 @@ const tight = (p: MgParams) => {
   const base = p.diff <= 0 ? 1 : p.diff === 1 ? 0.7 : p.diff === 2 ? 0.5 : Math.max(0.28, 0.5 - (p.diff - 2) * 0.08);
   return (1 - (1 - base) * (1 - (p.reel / 20) * 0.6)) * p.easy;
 };
-const agility = (p: MgParams) => 1 + Math.max(0, p.diff) * 0.22 + (p.z >= 2 ? 0.25 : 0) + p.storm * 0.35 + (p.boss ? 0.3 : 0);
+const agility = (p: MgParams) => (1 + Math.max(0, p.diff) * 0.22 + (p.z >= 2 ? 0.25 : 0) + p.storm * 0.35 + (p.boss ? 0.3 : 0)) * (p.pull ?? 1);
 const need = (p: MgParams) => [1, 1.15, 1.5, 1.4][p.z] * (p.boss ? 1.2 : 1);
 const speed = (p: MgParams) => 1 + p.reel * 0.04;
 
