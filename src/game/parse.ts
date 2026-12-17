@@ -1,5 +1,6 @@
 // Kayıt ayrıştırma ve temizleme. Tarayıcıdan bağımsız: store.ts ve server/ birlikte kullanır.
 import { DIG_SPOTS, MAP_MAX } from '../data/crates';
+import { GULL } from '../data/gull';
 import { EVENTS, firstEventGap } from '../data/events';
 import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, DEFAULT_OUTFIT, ROD_SKINS } from '../data/cosmetics';
 import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, FURNACE, HATS, MARKET_DEMAND, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
@@ -354,6 +355,11 @@ function sanitizeGame(g: Game): Game {
         isRecord(o) && typeof o.kind === 'string' && !!refs[o.kind] && typeof o.ref === 'string' && refs[o.kind].has(o.ref) && typeof o.price === 'number' && Number.isFinite(o.price) && o.price > 0 && typeof o.sold === 'boolean').slice(0, 8);
       g.event = { id: def.id, left: Math.min(def.dur, ev.left), offers: def.id === 'tuccar' ? offers : [], done: ev.done === true };
     } else g.event = null;
+  }
+  {
+    const gu = g.gull as unknown;
+    g.gull = isRecord(gu) && typeof gu.key === 'string' && isValidStockKey(gu.key) && Number.isInteger(gu.r) && (gu.r as number) >= 0 && (gu.r as number) <= 2 && typeof gu.left === 'number' && Number.isFinite(gu.left)
+      ? { key: gu.key, r: gu.r as number, left: Math.min(GULL.recover, Math.max(0, gu.left)) } : null;
   }
   const qs: Record<number, number> = {};
   if (isRecord(m.quirks)) for (const [k, v] of Object.entries(m.quirks)) { const i = Number(k); if (Number.isInteger(i) && i >= 1 && i <= 7 && typeof v === 'number' && v > 0) qs[i] = Math.floor(v); }

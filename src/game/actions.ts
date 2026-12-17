@@ -2,6 +2,7 @@
 // (tarayıcı dışında, örn. denge botunda, hooks boş kalır).
 import { QUIRKS } from '../data/quirks';
 import { eventReward } from './events';
+import { GULL } from '../data/gull';
 import { BOSS_REWARDS } from '../data/bossRewards';
 import { DIG_SPOTS, MAP_CHANCE, MAP_MAX } from '../data/crates';
 import { DUPE_COIN, rollCrateItem, seeded, type CrateSource } from '../data/crates';
@@ -717,6 +718,27 @@ export const act = {
       ? (r.map ? '🗺️ Şişeden hazine haritası çıktı!' : `🍾 Şişeden: ${r.coins ? fmt(r.coins) + ' sikke' : `${r.baitN} ${bait?.name}`}`)
       : `🎁 Misafir balıkçının hediyesi: ${fmt(r.coins)} sikke + ${r.baitN} ${bait?.name}`);
     return done('fanfare');
+  },
+  /** Martı kıyı kasasından en düşük seviyeli 1 balığı ödünç alır (süre dolunca ya da ürkütülünce geri döner). */
+  gullSteal(g: Game, r: number) {
+    const s = g.shore[r];
+    if (!s || g.gull) return false;
+    let best: string | null = null, bl = 1e9;
+    for (const k of Object.keys(s)) { const p = pk(k); const v = p.level * 10 + p.z; if (v < bl) { bl = v; best = k; } }
+    if (!best) return false;
+    stockAdd(s, best, -1);
+    g.gull = { key: best, r, left: GULL.recover };
+    hooks.changed();
+    return true;
+  },
+  /** Oyuncu martıyı ürkütür: balık kovaya (yer yoksa kasaya) geri gelir. */
+  gullScare(g: Game) {
+    const gu = g.gull;
+    if (!gu) return false;
+    g.gull = null;
+    if (stockRoom(g, 'kova') >= 1) stockAdd(g.kova, gu.key, 1); else stockAdd(g.shore[gu.r], gu.key, 1);
+    hooks.changed();
+    return true;
   },
   setRodSkin(g: Game, id: string) { if (g.meta.rodSkins.includes(id)) { g.meta.rodSkin = id; hooks.changed(); } },
 };

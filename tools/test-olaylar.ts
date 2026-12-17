@@ -63,4 +63,21 @@ const ok = (c: boolean, m: string) => { console.log((c ? 'OK   ' : 'HATA ') + m)
 }
 { const g = freshGame(); const bad = JSON.parse(JSON.stringify(g)); bad.event = { id: 'yok', left: 5 }; bad.eventT = 'x';
   const p = parseSave(JSON.stringify(bad))!; ok(p.event === null && typeof p.eventT === 'number', 'bozuk olay verisi temizlenir'); }
+{ // martı
+  const mk2 = () => { const g = freshGame(); g.shore[0] = { '5|0|r|0': 2, '2|1|r|0': 1, '2|0|r|0': 1, '9|2|r|0': 1 }; return g; };
+  const g = mk2();
+  ok(act.gullSteal(g, 0) === true && g.shore[0]['2|0|r|0'] === undefined && g.gull?.key === '2|0|r|0', 'martı en düşük seviyeli balığı kapar');
+  ok(act.gullSteal(g, 0) === false, 'aynı anda tek martı');
+  const total = (x: ReturnType<typeof mk2>) => Object.values(x.shore[0]).reduce((a, b) => a + b, 0) + Object.values(x.kova).reduce((a, b) => a + b, 0);
+  ok(total(g) === 4, 'toplam balık 5-1 = 4 (biri martıda)');
+  ok(act.gullScare(g) === true && total(g) === 5 && g.gull === null && g.kova['2|0|r|0'] === 1, 'ürkütünce balık kovaya geri gelir');
+  const h = mk2(); act.gullSteal(h, 0);
+  for (let i = 0; i < 44; i++) tick(h, 1); ok(h.gull !== null, '44 sn sonra hâlâ martıda');
+  tick(h, 2); ok(h.gull === null && total(h) === 5 && h.shore[0]['2|0|r|0'] === 1, '45 sn dolunca balık sessizce kasaya döndü (kayıp yok)');
+  const o = mk2(); act.gullSteal(o, 0); o.seen = 0; advanceAway(o, 600, true);
+  ok(o.gull === null && total(o) === 5, 'çevrimdışı geçişte balık hemen iade edilir');
+  const e = freshGame(); ok(act.gullSteal(e, 0) === false, 'boş kasadan kapamaz');
+  const p = mk2(); act.gullSteal(p, 0); const q = parseSave(JSON.stringify(p))!; ok(q.gull?.key === '2|0|r|0', 'martı durumu kayıt gidiş-dönüş');
+  const b = JSON.parse(JSON.stringify(p)); b.gull = { key: 'x', r: 9, left: 1 }; ok(parseSave(JSON.stringify(b))!.gull === null, 'bozuk martı verisi temizlenir');
+}
 if (fail) { console.log(`\n${fail} test BAŞARISIZ`); process.exit(1); } else console.log('\ntüm olay testleri geçti');

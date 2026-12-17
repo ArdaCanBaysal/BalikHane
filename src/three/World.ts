@@ -36,6 +36,8 @@ import { applyLook } from './humans';
 import { routeTarget, steerYaw } from './boatRoute';
 import { SeaEvents } from './seaEvents';
 import { EventVisuals } from './eventVisuals';
+import { Gull } from './gull';
+import { GULL } from '../data/gull';
 import { eventDef } from '../data/events';
 import { DIG_SPOTS, DIG_TIME } from '../data/crates';
 import { openCrateUi } from '../game/crate';
@@ -156,6 +158,7 @@ export class World {
   private hatId = '';
   private sea = new SeaEvents(this.scene);
   private eventVis = new EventVisuals(this.scene);
+  private gull = new Gull(this.scene); private gullT = 720 + Math.random() * 480; private gullV = new THREE.Vector3();
   private schoolCast = false; private digT = 0; private digSfx = 0; private digV = new THREE.Vector3();
   private autoReturn = false; private autoT = 0; private boatLookKey = '';
   private rodSkinId = '';
@@ -349,6 +352,7 @@ export class World {
     this.cleanups.forEach((c) => c());
     this.waterEffects.dispose();
     if (this.boat) disposeObject(this.boat);
+    this.gull.dispose(); this.sea.clear(); this.eventVis.clear();
     this.renderer.dispose();
   }
 
@@ -558,6 +562,7 @@ export class World {
       const evd = g.event ? eventDef(g.event.id) : null;
       if (g.event && evd && !g.event.done && evd.interact && near(evd.pos[0] + (g.event.id === 'misafir' ? 1.6 : 0), evd.pos[1], 2.6)) e = { text: `[E] ${evd.interact} (${evd.name})`, run: () => A.claimEvent() };
       if (g.event?.id === 'tuccar' && near(evd!.pos[0], evd!.pos[1], 3.6)) e = { text: '[E] Gezgin tüccar: kozmetik alışverişi', run: () => this.openPanel('pazar') };
+      if (g.gull && this.gull.state === 'perched' && near(this.gull.perchedPos.x, this.gull.perchedPos.z, GULL.scareR)) e = { text: `[E] Martıyı ürkütüp balığı geri al (${Math.ceil(g.gull.left)} sn)`, run: () => this.scareGull() };
       if (!e) g.maps.forEach((si) => {
         const [mx, mz] = DIG_SPOTS[si];
         if (near(mx, mz, 2.8)) e = { text: `[E] basılı tut: hazine kaz ${this.digT > 0 ? `(%${Math.min(99, Math.floor((this.digT / DIG_TIME) * 100))})` : ''}`, run: () => {}, dig: si };
@@ -1199,6 +1204,52 @@ export class World {
     } else if (this.digT > 0 && !(z?.dig !== undefined)) this.digT = 0;
     else if (this.digT > 0 && !this.keys.has('KeyE')) this.digT = Math.max(0, this.digT - dt * 2);
   }
+  private crateAt(i: number) {
+    const p = PIERS[i];
+    return new THREE.Vector3(p.x - p.dz * 2.6 - p.dx * 2.2, groundH(p.x - p.dz * 2.6 - p.dx * 2.2, p.z + p.dx * 2.6 - p.dz * 2.2) + 0.4, p.z + p.dx * 2.6 - p.dz * 2.2);
+  }
+  /** Martının konacağı yer: kasadan adanın ortasına doğru 6.5 birim (deterministik). */
+  private gullPerch(i: number) {
+    const c = this.crateAt(i), d = Math.hypot(c.x, c.z) || 1;
+    const x = c.x - (c.x / d) * 6.5, z = c.z - (c.z / d) * 6.5;
+    return new THREE.Vector3(x, Math.max(0, groundH(x, z)) + 0.28, z);
+  }
+  /** Martı olayı: nadiren, oyuncu kasaya yakınken kasadan en düşük seviyeli 1 balığı kapar; ürkütülürse ya da süre dolarsa balık geri döner. */
+  private updateGull(dt: number) {
+    const g = getG(), ui = getUi();
+    this.gull.update(dt, this.t);
+    if (g.gull) {
+      if (this.gull.state === 'none') this.gull.placePerched(this.gullPerch(g.gull.r));
+    } else if (this.gull.state === 'perched') {
+      this.gull.leave(this.gullV.set(this.gull.perchedPos.x + 30, 26, this.gull.perchedPos.z + 30).clone());
+    }
+    if (ui.mode !== 'walk' || isPaused() || this.gull.state !== 'none' || g.gull) return;
+    this.gullT -= dt;
+    if (this.gullT > 0) return;
+    for (let i = 0; i < PIERS.length; i++) {
+      const c = this.crateAt(i);
+      if (stockCount(g.shore[i]) > 0 && Math.hypot(c.x - this.pos.x, c.z - this.pos.z) < GULL.near) {
+        this.gullT = GULL.every[0] + Math.random() * (GULL.every[1] - GULL.every[0]);
+        const a = Math.random() * Math.PI * 2;
+        this.gull.start(new THREE.Vector3(c.x + Math.sin(a) * 45, 24, c.z + Math.cos(a) * 45), c, this.gullPerch(i), () => {
+          const ok = A.gullSteal(i);
+          if (ok) { audio.play('gull-screech'); toast('🐦 Bir martı kasadan balık kaptı! Yaklaşıp [E] ile ürkütürsen balık geri gelir (45 sn).'); }
+          return !!ok;
+        });
+        audio.play('gull-screech');
+        return;
+      }
+    }
+    this.gullT = GULL.retry;
+  }
+  private scareGull() {
+    if (!A.gullScare()) return;
+    const p = this.gull.perchedPos;
+    this.burst(0, this.gullV.set(p.x, p.y + 0.3, p.z), 14, 2.4, 2.8);
+    this.gull.leave(new THREE.Vector3(p.x + 28, 24, p.z + 28));
+    audio.play('gull-screech');
+    toast('🐦 Martı ürktü, balığı düşürdü: kovana geri geldi.');
+  }
   private updateSea(dt: number) {
     const boating = getUi().mode === 'boat' || this.boatMode;
     this.sea.update(dt, this.t, this.storm, this.boatPos.x, this.boatPos.z, boating && !this.autoReturn, (s) => toast(s));
@@ -1735,6 +1786,11 @@ export class World {
         c.beginPath(); c.arc(x, y, 5 + pulse * 1.5, 0, 7); c.fill(); c.stroke(); c.restore();
       }
     }
+    if (!boat && getG().gull && this.gull.state === 'perched') {
+      const x = cx + this.gull.perchedPos.x * kq, y = cy + this.gull.perchedPos.z * kq;
+      c.save(); c.beginPath(); c.arc(cx, cy, R, 0, 7); c.clip();
+      c.fillStyle = '#fff'; c.strokeStyle = '#4a90e2'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, 3.5, 0, 7); c.fill(); c.stroke(); c.restore();
+    }
     if (!boat && g.maps.length) {
       c.save(); c.beginPath(); c.arc(cx, cy, R, 0, 7); c.clip();
       c.strokeStyle = '#ff3b30'; c.lineWidth = 2.6; c.lineCap = 'round';
@@ -1783,6 +1839,7 @@ export class World {
       this.updateBoat(dt);
       this.updateSea(dt);
       this.eventVis.sync(g, this.t);
+      this.updateGull(dt);
       this.updateDig(dt);
       this.updatePlayer(dt);
       if (isRemote()) (this.peers ??= new Peers(this.scene)).update(now, dt, this.pos, this.player.group.rotation.y);

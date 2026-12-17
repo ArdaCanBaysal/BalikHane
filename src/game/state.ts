@@ -102,6 +102,8 @@ export interface Game {
   maps: number[];
   /** köy olayı (data/events.ts) ve bir sonrakine kalan süre; yalnız oyuncu aktifken işler */
   event: VillageEvent | null; eventT: number;
+  /** martının ödünç aldığı balık: süre dolunca kıyı kasasına geri döner */
+  gull: { key: string; r: number; left: number } | null;
   seen: number;
 }
 
@@ -149,7 +151,7 @@ export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sf
     acc: { fish: [0, 0, 0, 0, 0], port: 0, rail: [0, 0, 0, 0, 0], mrail: 0, sell: 0, wood: 0, stone: 0, iron: 0, brick: 0, surge: 0 },
     cl: [], flow: [0, 0, 0, 0],
     stats: { caught: 0, escaped: 0, cleaned: 0, sold: 0, playTime: 0 },
-    meta, settings, tutorialSeen: false, maps: [], event: null, eventT: firstEventGap(), seen: Date.now(),
+    meta, settings, tutorialSeen: false, maps: [], event: null, eventT: firstEventGap(), gull: null, seen: Date.now(),
   };
   if (starter) g.build.kulube = 1;
   return g;

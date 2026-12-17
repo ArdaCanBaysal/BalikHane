@@ -111,6 +111,8 @@ export function newOrder(g: Game, rnd: () => number = Math.random) {
 export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playerAtBench = false, quiet = false): TickReport {
   const say = quiet ? quietSay : (t: string) => hooks.toast(t);
   advanceMarketDemand(g, dt);
+  // martı: ödünç alınan balık süre dolunca (ya da çevrimdışı geçen sürede hemen) sessizce geri döner
+  if (g.gull) { g.gull.left -= quiet ? 1e9 : dt; if (g.gull.left <= 0) { stockAdd(g.shore[g.gull.r], g.gull.key, 1); g.gull = null; } }
   if (!quiet) tickEvents(g, dt, say, (n) => hooks.sfx(n), (t, s) => hooks.upgrade?.({ title: t, sub: s }));
   const before = { c: rep.caught, m: rep.moved, k: rep.cleaned, s: rep.sold };
   const f = g.npc.fisher;

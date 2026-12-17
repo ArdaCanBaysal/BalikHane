@@ -82,7 +82,7 @@ const SPEC: Record<keyof typeof act, Check[]> = {
     }
     return out;
   }],
-  digMap: [int(0, 63)], buyOffer: [int(0, 7)], claimEvent: [],
+  digMap: [int(0, 63)], buyOffer: [int(0, 7)], claimEvent: [], gullSteal: [int(0, 2)], gullScare: [],
   openCrate: [oneOf('float', 'treasure', 'event', 'boss', 'gift'), int(0, 2147483647)],
   setRodSkin: [(v) => (typeof v === 'string' && v.length <= 64 ? v : BAD)],
 };
