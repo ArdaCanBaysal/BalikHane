@@ -27,10 +27,12 @@ export interface UiState {
   combo: number;
   storm: boolean;
   weather: Weather;
+  /** fırtına başlamadan kalan saniye (0 = uyarı yok) */
+  stormWarn: number;
   started: boolean;
 }
 
-let ui: UiState = { mode: 'walk', prompt: '', prompt2: '', panel: null, pauseOverlay: true, tab: 'olta', xfer: null, view: 'fp', toasts: [], fx: [], pick: null, locked: false, region: 0, combo: 0, storm: false, weather: 'clear', started: false };
+let ui: UiState = { mode: 'walk', prompt: '', prompt2: '', panel: null, pauseOverlay: true, tab: 'olta', xfer: null, view: 'fp', toasts: [], fx: [], pick: null, locked: false, region: 0, combo: 0, storm: false, weather: 'clear', stormWarn: 0, started: false };
 const subs = new Set<() => void>();
 const upgradeSubs = new Set<() => void>();
 let toastId = 1;

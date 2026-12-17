@@ -2,7 +2,7 @@
 import type { BaitId, BuildingId, RodId } from '../data/balance';
 import { MARKET_DEMAND } from '../data/balance';
 import type { Behavior } from '../data/fish';
-import { DEFAULT_OUTFIT, type Outfit } from '../data/cosmetics';
+import { BOAT_FLAGS, BOAT_PAINTS, DEFAULT_OUTFIT, type Outfit } from '../data/cosmetics';
 
 /** Balık yığını: anahtar "seviye|boy|durum|temizAv". durum: r çiğ, s soyulmuş, t temiz soyulmuş. */
 export type Stock = Record<string, number>;
@@ -42,6 +42,8 @@ export interface Meta {
   museum: number[]; hats: string[]; hat: string; ach: Record<string, true>;
   /** Gardırop: karakter görünümü ve olta kaplaması (kişisel); sahip olunan kaplamalar ortaktır. */
   outfit: Outfit; rodSkins: string[]; rodSkin: string;
+  /** sahip olunan tekne boyaları ve bayrakları (ortak) */
+  boatPaints: string[]; boatFlags: string[];
   /** ansiklopedi: seviye -> boy başına tutulan sayı */
   log: Record<number, number[]>;
   records: { bestFish: number; bestCombo: number; totalCaught: number };
@@ -73,7 +75,8 @@ export interface Game {
   furnace: { left: number[]; done: number[] };
   build: Record<BuildingId, number>;
   rail: { lines: boolean[]; market: boolean; sorter: boolean; wagons: number; speed: number; cap: number; rawBelow: number; normalRaw: boolean; npcToMarket: boolean; machines: number; machineLvl: number; machineSpeed: number; peelMode: 'both' | 'npc' | 'machine' };
-  boat: { hull: number; motor: number; lamp: number; winch: number; npcBoats: number };
+  /** name/paint/flag: kişiselleştirme (yalnız görsel); paint ve flag kimlikleri data/cosmetics.ts'te */
+  boat: { hull: number; motor: number; lamp: number; winch: number; npcBoats: number; name: string; paint: string; flag: string };
   /** tugla: yalnızca fırında/ocakçıyla üretilir, satın alınamaz */
   mats: { wood: number; stone: number; iron: number; tugla: number };
   surge: { wood: number; stone: number; iron: number };
@@ -105,7 +108,7 @@ export const FURNACE_MAX = 5;
 export const BUILD_IDS: BuildingId[] = ['kulube', 'balikhane', 'oltaAtolyesi', 'bicakci', 'oduncuKampi', 'tasOcagi', 'pazar', 'lonca', 'rayAtolyesi', 'tersane', 'denizFeneri', 'muze'];
 
 export function freshMeta(): Meta {
-  return { pearls: 0, talents: {}, migrations: 0, trait: null, museum: [], hats: ['hasir'], hat: 'hasir', outfit: { ...DEFAULT_OUTFIT }, rodSkins: ['klasik'], rodSkin: 'klasik', ach: {}, log: {}, records: { bestFish: 0, bestCombo: 0, totalCaught: 0 }, quirks: {} };
+  return { pearls: 0, talents: {}, migrations: 0, trait: null, museum: [], hats: ['hasir'], hat: 'hasir', outfit: { ...DEFAULT_OUTFIT }, rodSkins: ['klasik'], rodSkin: 'klasik', boatPaints: BOAT_PAINTS.filter((p) => p.source === 'start').map((p) => p.id), boatFlags: BOAT_FLAGS.filter((f) => f.source === 'start').map((f) => f.id), ach: {}, log: {}, records: { bestFish: 0, bestCombo: 0, totalCaught: 0 }, quirks: {} };
 }
 
 export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sfx: 0.9, music: 0.35, gfx: 1 }): Game {
@@ -130,7 +133,7 @@ export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sf
     furnace: { left: Array(FURNACE_MAX).fill(0), done: Array(FURNACE_MAX).fill(0) },
     build: Object.fromEntries(BUILD_IDS.map((id) => [id, 0])) as Record<BuildingId, number>,
     rail: { lines: [false, false, false, false, false], market: false, sorter: false, wagons: 0, speed: 0, cap: 0, rawBelow: 1, normalRaw: false, npcToMarket: true, machines: 0, machineLvl: 1, machineSpeed: 0, peelMode: 'both' },
-    boat: { hull: 0, motor: 0, lamp: 0, winch: 0, npcBoats: 0 },
+    boat: { hull: 0, motor: 0, lamp: 0, winch: 0, npcBoats: 0, name: '', paint: 'varsayilan', flag: 'duz' },
     mats: { wood: 0, stone: 0, iron: 0, tugla: 0 }, surge: { wood: 0, stone: 0, iron: 0 },
     boss: [false, false, false, false, false],
     day: { t: 60, n: 1, fotd: 1 },

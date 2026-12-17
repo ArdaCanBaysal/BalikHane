@@ -187,7 +187,6 @@ export const marketCap = (g: Game) => 40 + g.build.pazar * 40;
 export const kovaCap = (g: Game) => 10 + g.bucket * 5 + hatPassive(g, 'kova');
 export const holdCap = (g: Game) => BOAT.hulls[g.boat.hull].hold + hatPassive(g, 'hold');
 export const holdUsed = (g: Game) => { let n = 0; for (const k in g.hold) n += g.hold[k] * (pk(k).z === 2 ? Math.max(1, 4 - g.boat.winch) : 1); return n; };
-export const boatRange = (g: Game) => BOAT.hulls[g.boat.hull].range * (1 + g.boat.motor * 0.12);
 export const boatSpeed = (g: Game) => 9 * (1 + g.boat.motor * 0.1);
 export const workerSlots = (g: Game) => ({ wood: g.build.oduncuKampi * 2, stone: g.build.tasOcagi * 2, iron: g.build.tasOcagi >= 3 ? g.build.tasOcagi : 0, brick: g.build.tasOcagi });
 /** Fırın yuvası sayısı (Taş Ocağı seviyesi). */

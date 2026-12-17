@@ -1,7 +1,7 @@
 // Kodla üretilen low-poly modeller: karakter, olta, tekne, binalar, tezgâh, ray, ağaç, kaya.
 import * as THREE from 'three';
 import type { RodId } from '../data/balance';
-import { rodSkinDef } from '../data/cosmetics';
+import { boatFlagDef, boatPaintDef, rodSkinDef, type BoatFlag } from '../data/cosmetics';
 import { hash, roadCrossings } from './layout';
 import {
   PALETTE,
@@ -218,10 +218,29 @@ export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.
 }
 
 // ---------- tekne ----------
-export function makeBoat(tier: number): THREE.Group {
+const flagTex = new Map<string, THREE.CanvasTexture>();
+function flagTexture(f: BoatFlag): THREE.CanvasTexture {
+  let t = flagTex.get(f.id);
+  if (t) return t;
+  const c = document.createElement('canvas'); c.width = 96; c.height = 64;
+  const x = c.getContext('2d')!, css = (n: number) => '#' + n.toString(16).padStart(6, '0');
+  x.fillStyle = css(f.bg); x.fillRect(0, 0, 96, 64);
+  x.fillStyle = css(f.fg);
+  if (f.pattern === 'hstripe') { x.fillRect(0, 10, 96, 14); x.fillRect(0, 40, 96, 14); }
+  else if (f.pattern === 'vstripe') { x.fillRect(14, 0, 18, 64); x.fillRect(64, 0, 18, 64); }
+  else if (f.pattern === 'diag') { x.beginPath(); x.moveTo(0, 64); x.lineTo(30, 64); x.lineTo(96, 0); x.lineTo(66, 0); x.fill(); }
+  else if (f.pattern === 'cross') { x.fillRect(0, 26, 96, 12); x.fillRect(30, 0, 12, 64); }
+  if (f.symbol) { x.font = '34px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = f.pattern === 'solid' ? css(f.fg) : css(f.fg); x.fillText(f.symbol, 48, 34); }
+  t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  flagTex.set(f.id, t);
+  return t;
+}
+export interface BoatLook { name?: string; paint?: string; flag?: string }
+export function makeBoat(tier: number, look: BoatLook = {}): THREE.Group {
   const g = new THREE.Group();
   const L = [0, 1.9, 2.4, 3.2, 4.2][tier] ?? 1.9, W = [0, 0.78, 0.95, 1.25, 1.6][tier] ?? 0.78;
-  const hullColor = PALETTE.accent.boatHulls[tier] ?? PALETTE.accent.boatHulls[1];
+  const paint = boatPaintDef(look.paint ?? 'varsayilan').color;
+  const hullColor = paint || (PALETTE.accent.boatHulls[tier] ?? PALETTE.accent.boatHulls[1]);
   const hg = sharedGeometry('boat-hull', () => new THREE.SphereGeometry(1, 22, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2));
   const hull = mesh(hg, std(hullColor, { side: THREE.DoubleSide, roughness: ROUGHNESS.hull }));
   hull.scale.set(W, 0.72, L);
@@ -242,6 +261,14 @@ export function makeBoat(tier: number): THREE.Group {
   if (tier >= 4) {
     g.add(cyl(0.07, 0.08, 3.4, PALETTE.metal.ironDark, 0, 1.6, L * 0.45, 8), box(0.08, 0.08, 2.2, PALETTE.metal.ironDark, 0, 3.0, L * 0.45 + 0.9), cyl(0.3, 0.3, 0.5, PALETTE.metal.iron, 0, 0.1, L * 0.6, 12, { metalness: 0.6, roughness: ROUGHNESS.metalBrushed }));
   }
+  // bayrak direği (kıçta) ve tekne adı
+  const fd = boatFlagDef(look.flag ?? 'duz');
+  const poleH = 1.7 + tier * 0.15;
+  g.add(cyl(0.02, 0.02, poleH, PALETTE.wood.dark, 0, poleH / 2, -L * 0.8, 6));
+  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.42), new THREE.MeshBasicMaterial({ map: flagTexture(fd), side: THREE.DoubleSide }));
+  cloth.position.set(0, poleH - 0.22, -L * 0.8 - 0.33); cloth.rotation.y = Math.PI / 2; cloth.name = 'flag';
+  g.add(cloth);
+  if (look.name) { const lb = makeLabel(look.name, 1.1); lb.position.set(0, 1.1 + tier * 0.15, 0); g.add(lb); }
   // motor
   g.add(box(0.3, 0.5, 0.3, PALETTE.metal.ironDark, 0, 0.1, -L * 0.98), cyl(0.04, 0.04, 0.7, PALETTE.metal.iron, 0, -0.35, -L * 1.02, 6));
   return shadows(g, true, false) as THREE.Group;

@@ -10,7 +10,7 @@ import { BAITS, BOAT, BUILDINGS, DAY_LENGTH, FISHING, GATHER, SIZES, type BaitDe
 import { REGIONS, type Behavior } from '../data/fish';
 import { type StockName } from '../game/actions';
 import {
-  boatSpeed, crackLife, crackRadius, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, regionUnlocked, swingPower, villageLevel, weakSpotOn,
+  boatSpeed, fmt, crackLife, crackRadius, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, regionUnlocked, swingPower, villageLevel, weakSpotOn,
 } from '../game/logic';
 import { stockCount } from '../game/state';
 import { A, bump, getG, isRemote, setOffline, simulateAway } from '../game/store';
@@ -33,6 +33,9 @@ import { BENCHES, COVE, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, R
 import type { Minigame } from './minigames';
 import { drawMinigameResult } from './minigames/shared';
 import { applyLook } from './humans';
+import { routeTarget, steerYaw } from './boatRoute';
+import { SeaEvents } from './seaEvents';
+import { crateItem } from '../data/crates';
 import { cyl, glowMats, isSharedGeometry, isSharedMaterial, makeBoat, lantern, makeCharacter, makeRod, windowGlass, type Character } from './models';
 import { PALETTE } from './palette';
 import { Peers } from '../net/peers3d';
@@ -148,6 +151,9 @@ export class World {
   gatherTimes: { kind: 'wood' | 'stone'; sec: number; hits: number }[] = [];
   private zoneE: Zone | null = null; private zoneF: Zone | null = null;
   private hatId = '';
+  private sea = new SeaEvents(this.scene);
+  private schoolCast = false;
+  private autoReturn = false; private autoT = 0; private boatLookKey = '';
   private rodSkinId = '';
   private lookKey = '';
 
@@ -368,7 +374,7 @@ export class World {
     this.camPos.copy(this.pos); this.yaw = Math.PI; this.smoothYaw = Math.PI;
     this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatSpeed = 0;
     this.keys.clear(); this.held = false; this.tap = false; this.dir = 0; this.lastMinigameBehavior = null;
-    this.stormOn = false; this.storm = 0; this.stormT = 200;
+    this.stormOn = false; this.storm = 0; this.stormT = 200; this.autoReturn = false; this.sea.clear();
     this.unlock(); this.locked = false;
     setUi({ mode: 'walk', panel: null, pick: null, prompt: '', prompt2: '', combo: 0, storm: false, locked: false });
   }
@@ -517,6 +523,7 @@ export class World {
       const r = d >= BOAT.band5 && g.boat.hull >= 3 ? 4 : d >= BOAT.band4 ? 3 : 0;
       this.region = r;
       if (Math.abs(this.boatSpeed) < 1.5) e = { text: `[E] Olta at · ${REGIONS[r].name} (sv ${REGIONS[r].min}–${REGIONS[r].max})`, run: () => this.startAim() };
+      if (this.sea.chestNear(this.boatPos.x, this.boatPos.z) && Math.abs(this.boatSpeed) < 2.5) e = { text: '[E] Yüzen sandığı al', run: () => this.takeFloatingChest() };
       if (Math.hypot(this.boatPos.x - SPOT.boat.x, this.boatPos.z - SPOT.boat.z) < 9) f = { text: '[F] İskeleye yanaş', run: () => this.leaveBoat() };
       else if (d >= BOAT.band5 && g.boat.hull < 3) f = { text: 'Derin Çukur için 3. kademe gövde gerek', run: () => {} };
     } else {
@@ -624,6 +631,8 @@ export class World {
     });
     this.castBait = result.bait;
     this.timer = result.timer;
+    this.schoolCast = this.boatMode && this.sea.schoolAt(this.castTo.x, this.castTo.z);
+    if (this.schoolCast) { this.timer = Math.min(this.timer, 0.6 + Math.random() * 0.8); this.float('🐟 Sürünün üstü!', '#7fe0ff'); }
     this.aimRing.visible = false; // yön burada kilitlenir (fishDir artık değişmez)
     this.aimT = 0; this.phase = 'casting';
     this.biteDip = 0;
@@ -770,7 +779,7 @@ export class World {
           dt, timer: this.timer, elapsed: this.waitElapsed, teaseAt: this.waitTeases, teaseIndex: this.waitTeaseIndex,
           twitch: this.waitTwitch, t: this.t, storm: this.storm, region: this.region, day: this.day,
           castBait: this.castBait, castTo: this.castTo, bobber: this.bobber, bobTop: this.bobTop,
-          moving: this.moveInput().lengthSq() > 0, boatMode: this.boatMode,
+          moving: this.moveInput().lengthSq() > 0, boatMode: this.boatMode, school: this.schoolCast,
           burst: (kind, at, n, spread, up) => this.burst(kind, at, n, spread, up),
         });
         this.timer = result.timer;
@@ -1103,7 +1112,13 @@ export class World {
   }
 
   // ====================================================================== tekne
+  private takeFloatingChest() {
+    this.sea.takeChest();
+    const res = A.openCrate('float', Math.floor(Math.random() * 2147483647)) as { id: string; dupe: boolean; coins: number } | false;
+    if (res) { const it = crateItem(res.id); toast(`🧰 Sandıktan: ${it?.name ?? '?'}${res.dupe ? ` (zaten vardı → ${fmt(res.coins)} sikke)` : res.coins ? ` (+${fmt(res.coins)} sikke)` : ''}`); audio.play('fanfare'); }
+  }
   private enterBoat() {
+    if (this.stormOn) { toast('⛈️ Fırtına var: tekne fırtına geçene kadar çıkamaz.'); audio.play('error'); return; }
     this.endFishing();
     this.boatMode = true;
     setUi({ mode: 'boat' });
@@ -1116,23 +1131,62 @@ export class World {
   private leaveBoat() {
     this.endFishing();
     this.boatMode = false;
-    setUi({ mode: 'walk', storm: false });
-    this.stormOn = false;
+    setUi({ mode: 'walk' });
+    this.autoReturn = false; this.sea.clear();
     this.pos.set(PIERS[0].x + 0.6, PIER_Y, SPOT.boat.z);
     this.vel.set(0, 0);
     this.targetDist = 6.5;
     audio.play('horn');
     if (stockCount(getG().hold) > 0) this.openPanel('aktarim', { xfer: 'hold' });
   }
+  /**
+   * Fırtına döngüsü: yalnız teknede ve uzak bantlarda geri sayım yapar. Başlamadan ~35 sn önce uyarı verir.
+   * Başlayınca tekne kendiliğinden iskeleye döner; fırtına bitene kadar tekne sürülemez ve yeniden binilemez.
+   * Kıyıdaki oyuncuya fırtına görsel/ses olarak sürer (süre dolana kadar).
+   */
+  private updateStorm(dt: number, boating: boolean) {
+    const WARN = 35;
+    if (this.stormOn) {
+      this.stormT -= dt;
+      if (this.stormT <= 0 && !this.autoReturn) {
+        this.stormOn = false; this.stormT = 140 + Math.random() * 160;
+        setUi({ storm: false, stormWarn: 0 });
+        toast('🌤️ Fırtına geçti.');
+      }
+      return;
+    }
+    if (boating && this.region >= 3) {
+      this.stormT -= dt;
+      const left = Math.ceil(this.stormT);
+      if (this.stormT <= WARN && this.stormT > 0) {
+        if (getUi().stormWarn === 0) { toast('⛈️ Fırtına geliyor, iskeleye dön!'); audio.play('thunder'); }
+        setUi({ stormWarn: left });
+      }
+      if (this.stormT <= 0) {
+        this.stormOn = true; this.stormT = 70;
+        this.endFishing();
+        this.autoReturn = true; this.autoT = 0;
+        toast('⛈️ Fırtına başladı! Tekne kendiliğinden iskeleye dönüyor.');
+        audio.play('thunder');
+        setUi({ storm: true, stormWarn: 0 });
+      }
+    } else if (getUi().stormWarn !== 0) setUi({ stormWarn: 0 });
+  }
+  private updateSea(dt: number) {
+    const boating = getUi().mode === 'boat' || this.boatMode;
+    this.sea.update(dt, this.t, this.storm, this.boatPos.x, this.boatPos.z, boating && !this.autoReturn, (s) => toast(s));
+  }
   private updateBoat(dt: number) {
     const g = getG(), ui = getUi();
-    if (g.boat.hull !== this.boatHull || g.boat.lamp !== this.boatLamp) {
+    const lookKey = `${g.boat.name}|${g.boat.paint}|${g.boat.flag}`;
+    if (g.boat.hull !== this.boatHull || g.boat.lamp !== this.boatLamp || lookKey !== this.boatLookKey) {
+      this.boatLookKey = lookKey;
       if (this.boat) {
         this.scene.remove(this.boat);
         disposeObject(this.boat);
       }
       this.boatHull = g.boat.hull; this.boatLamp = g.boat.lamp; this.boatLight = null;
-      this.boat = g.boat.hull > 0 ? makeBoat(g.boat.hull) : null;
+      this.boat = g.boat.hull > 0 ? makeBoat(g.boat.hull, { name: g.boat.name, paint: g.boat.paint, flag: g.boat.flag }) : null;
       if (this.boat) {
         if (g.boat.lamp >= 1) {
           const pole = new THREE.Group();
@@ -1148,26 +1202,29 @@ export class World {
     }
     if (!this.boat) return;
     const active = ui.mode === 'boat' || this.boatMode;
-    if (active && ui.mode === 'boat' && !ui.panel) {
-      const inp = this.moveInput();
+    this.updateStorm(dt, ui.mode === 'boat' || this.boatMode);
+    if (active && ui.mode === 'boat' && (!ui.panel || this.autoReturn)) {
       const max = boatSpeed(g);
-      this.boatSpeed += (inp.y * max - this.boatSpeed) * (1 - Math.exp(-0.9 * dt));
-      this.boatYaw -= inp.x * dt * 0.9 * clamp(Math.abs(this.boatSpeed) / 3, 0.25, 1);
+      let wantSpeed: number;
+      if (this.autoReturn) {
+        // Fırtına: otomatik pilot iskeleye döner (oyuncu sürmez, ceza yok, ambar korunur)
+        const w = routeTarget(this.boatPos.x, this.boatPos.z);
+        const dd = Math.hypot(this.boatPos.x - SPOT.boat.x, this.boatPos.z - SPOT.boat.z);
+        this.boatYaw = steerYaw(this.boatYaw, this.boatPos.x, this.boatPos.z, w.x, w.z, dt);
+        wantSpeed = max * (w.docking ? clamp(dd / 18, 0.35, 1) : 1);
+        this.autoT += dt;
+        if (dd < 6 || this.autoT > 150) { this.autoReturn = false; this.leaveBoat(); setUi({ stormWarn: 0 }); toast('⚓ Tekne güvenle iskeleye döndü.'); return; }
+        this.boatSpeed += (wantSpeed - this.boatSpeed) * (1 - Math.exp(-0.9 * dt));
+      } else {
+        const inp = this.stormOn ? new THREE.Vector2() : this.moveInput();
+        this.boatSpeed += (inp.y * max - this.boatSpeed) * (1 - Math.exp(-0.9 * dt));
+        this.boatYaw -= inp.x * dt * 0.9 * clamp(Math.abs(this.boatSpeed) / 3, 0.25, 1);
+      }
       const nx = this.boatPos.x + Math.sin(this.boatYaw) * this.boatSpeed * dt, nz = this.boatPos.z + Math.cos(this.boatYaw) * this.boatSpeed * dt;
       if (groundH(nx, nz) > -1.5 || pierAt(nx, nz, 1.6) || Math.hypot(nx - LAKE.x, nz - LAKE.z) < LAKE.r + 3) this.boatSpeed *= -0.3;
       else {
         this.boatPos.x = nx; this.boatPos.z = nz;
       }
-      // fırtına: uzak bantlarda ara sıra
-      if (this.region >= 3) {
-        this.stormT -= dt;
-        if (this.stormT <= 0) {
-          this.stormOn = !this.stormOn;
-          this.stormT = this.stormOn ? 50 : 140 + Math.random() * 160;
-          if (this.stormOn) { toast('⛈️ Fırtına! Çekme zorlaşır ama iri balık sıklaşır.'); audio.play('thunder'); }
-          setUi({ storm: this.stormOn });
-        }
-      } else if (this.stormOn) { this.stormOn = false; setUi({ storm: false }); }
       setUi({ region: this.region });
     } else if (!active) {
       this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatYaw = 0; this.boatSpeed = 0;
@@ -1679,6 +1736,7 @@ export class World {
       if (this.bumpT <= 0) { this.bumpT = 0.33; bump(); }
 
       this.updateBoat(dt);
+      this.updateSea(dt);
       this.updatePlayer(dt);
       if (isRemote()) (this.peers ??= new Peers(this.scene)).update(now, dt, this.pos, this.player.group.rotation.y);
       this.updateFishing(dt);

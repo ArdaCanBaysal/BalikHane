@@ -1,7 +1,8 @@
 // Oyuncu komutları. Hepsi durumu yerinde değiştirir; ses ve bildirim için hooks kullanılır
 // (tarayıcı dışında, örn. denge botunda, hooks boş kalır).
 import { QUIRKS } from '../data/quirks';
-import { HAIR_STYLES, ROD_SKINS, type Outfit } from '../data/cosmetics';
+import { DUPE_COIN, rollCrateItem, seeded, type CrateSource } from '../data/crates';
+import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, HAIR_STYLES, ROD_SKINS, type Outfit } from '../data/cosmetics';
 import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MIGRATE_VLVL, hatBonusText, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
 import { REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import {
@@ -40,6 +41,14 @@ export function grantHat(g: Game, id: string, equip = false) {
   g.meta.hats.push(id);
   if (equip) g.meta.hat = id;
   return true;
+}
+export function grantBoatPaint(g: Game, id: string) {
+  if (!BOAT_PAINTS.some((p) => p.id === id) || g.meta.boatPaints.includes(id)) return false;
+  g.meta.boatPaints.push(id); return true;
+}
+export function grantBoatFlag(g: Game, id: string) {
+  if (!BOAT_FLAGS.some((f) => f.id === id) || g.meta.boatFlags.includes(id)) return false;
+  g.meta.boatFlags.push(id); return true;
 }
 export function grantRodSkin(g: Game, id: string, equip = false) {
   if (!ROD_SKINS.some((x) => x.id === id) || g.meta.rodSkins.includes(id)) return false;
@@ -632,6 +641,33 @@ export const act = {
     const hs = part.hairStyle;
     if (typeof hs === 'number' && Number.isInteger(hs) && hs >= 0 && hs <= HAIR_STYLES.length - 1) o.hairStyle = hs;
     hooks.changed();
+  },
+  /** Tekne adı (en çok 20 karakter), boya ve bayrak; yalnız sahip olunanlar seçilir. */
+  setBoatLook(g: Game, part: { name?: string; paint?: string; flag?: string }) {
+    if (typeof part.name === 'string') g.boat.name = part.name.replace(/[\u0000-\u001f<>]/g, '').slice(0, BOAT_NAME_MAX);
+    if (typeof part.paint === 'string' && g.meta.boatPaints.includes(part.paint)) g.boat.paint = part.paint;
+    if (typeof part.flag === 'string' && g.meta.boatFlags.includes(part.flag)) g.boat.flag = part.flag;
+    hooks.changed();
+  },
+  /**
+   * Kasa/sandık açar. Sonuç seed'den belirlenir (istemci animasyonu sonucu önceden bilir; sunucu aynı seed ile aynı sonucu bulur).
+   * Eski ödül tekrar çıkarsa sikkeye çevrilir. Dönüş: { id, dupe, coins }.
+   */
+  openCrate(g: Game, source: CrateSource, seed: number) {
+    const item = rollCrateItem(seeded(seed));
+    let dupe = false, coins = 0;
+    const unit = Math.max(1, Math.round(basePrice(g.rod.lvl) * 10));
+    if (item.kind === 'coins') coins = Math.round(basePrice(g.rod.lvl) * (item.amount ?? 1));
+    else if (item.kind === 'pearl') g.meta.pearls += item.amount ?? 1;
+    else if (item.kind === 'mat' && item.mat) g.mats[item.mat] += item.amount ?? 1;
+    else {
+      const ok = item.kind === 'hat' ? grantHat(g, item.ref!) : item.kind === 'skin' ? grantRodSkin(g, item.ref!) : item.kind === 'paint' ? grantBoatPaint(g, item.ref!) : grantBoatFlag(g, item.ref!);
+      if (!ok) { dupe = true; coins = unit * DUPE_COIN[item.rarity]; }
+    }
+    if (coins > 0) { g.coins += coins; g.earned += coins; }
+    hooks.changed();
+    void source;
+    return { id: item.id, dupe, coins };
   },
   setRodSkin(g: Game, id: string) { if (g.meta.rodSkins.includes(id)) { g.meta.rodSkin = id; hooks.changed(); } },
 };

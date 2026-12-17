@@ -146,11 +146,11 @@ export const MIGRATE_VLVL = 8;
 
 export const BOAT = {
   hulls: [
-    { name: 'Tekne yok', hold: 0, range: 0 },
-    { name: 'Sandal', hold: 12, range: 150 },
-    { name: 'Takı', hold: 24, range: 190 },
-    { name: 'Balıkçı Teknesi', hold: 40, range: 260 },
-    { name: 'Trol', hold: 64, range: 330 },
+    { name: 'Tekne yok', hold: 0 },
+    { name: 'Sandal', hold: 12 },
+    { name: 'Takı', hold: 24 },
+    { name: 'Balıkçı Teknesi', hold: 40 },
+    { name: 'Trol', hold: 64 },
   ],
   hullCost: [null, { coins: 120000, wood: 40, iron: 15 }, { coins: 1200000, wood: 100, iron: 40 }, { coins: 15000000, wood: 220, iron: 90 }, { coins: 200000000, wood: 450, iron: 180 }] as (Mats | null)[],
   motor: { base: 50000, growth: 3, max: 10 }, lamp: { base: 80000, growth: 4, max: 5 }, winch: { base: 200000, growth: 6, max: 3 },

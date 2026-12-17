@@ -29,3 +29,39 @@ export const ROD_SKINS: readonly RodSkin[] = [
   { id: 'kor', name: 'Köz Kırmızısı', color: 0x2b1512, accent: 0xff7a2b, pattern: 'spiral', pat: 0xff4a1c, source: 'boss', rarity: 'epic' },
 ];
 export const rodSkinDef = (id: string) => ROD_SKINS.find((s) => s.id === id) ?? ROD_SKINS[0];
+
+// ---------- tekne: boya ve bayraklar ----------
+export interface BoatPaint { id: string; name: string; color: number; source: 'start' | 'treasure' | 'boss' | 'event'; rarity: TreasureRarity }
+/** color 0 = gövdenin kendi (kademeye göre) rengi. */
+export const BOAT_PAINTS: readonly BoatPaint[] = [
+  { id: 'varsayilan', name: 'Orijinal', color: 0, source: 'start', rarity: 'common' },
+  { id: 'kirmizi', name: 'Kırmızı', color: 0xb8322c, source: 'start', rarity: 'common' },
+  { id: 'mavi', name: 'Deniz Mavisi', color: 0x2c6fb0, source: 'start', rarity: 'common' },
+  { id: 'yesil', name: 'Yosun Yeşili', color: 0x2f7a52, source: 'start', rarity: 'common' },
+  { id: 'sari', name: 'Limon Sarısı', color: 0xe3b72a, source: 'start', rarity: 'common' },
+  { id: 'beyaz', name: 'Beyaz', color: 0xeeeae0, source: 'start', rarity: 'common' },
+  { id: 'turkuaz', name: 'Turkuaz', color: 0x1fa6a0, source: 'treasure', rarity: 'common' },
+  { id: 'mor', name: 'Mor', color: 0x6a3ea1, source: 'treasure', rarity: 'rare' },
+  { id: 'turuncu', name: 'Turuncu', color: 0xe27a24, source: 'treasure', rarity: 'rare' },
+  { id: 'siyah', name: 'Gece Siyahı', color: 0x1d1d22, source: 'treasure', rarity: 'rare' },
+  { id: 'pembe', name: 'Pembe', color: 0xe872a4, source: 'event', rarity: 'rare' },
+  { id: 'altin', name: 'Altın Yaldız', color: 0xd9a928, source: 'boss', rarity: 'legend' },
+];
+export interface BoatFlag { id: string; name: string; bg: number; fg: number; pattern: 'solid' | 'hstripe' | 'vstripe' | 'diag' | 'cross'; symbol: string; source: 'start' | 'treasure' | 'boss' | 'event'; rarity: TreasureRarity }
+export const BOAT_FLAGS: readonly BoatFlag[] = [
+  { id: 'duz', name: 'Sade Beyaz', bg: 0xf4f1e8, fg: 0xf4f1e8, pattern: 'solid', symbol: '', source: 'start', rarity: 'common' },
+  { id: 'capa', name: 'Çapa', bg: 0x1f4e79, fg: 0xf4f1e8, pattern: 'solid', symbol: '⚓', source: 'start', rarity: 'common' },
+  { id: 'balik', name: 'Balık', bg: 0x2c8f6f, fg: 0xf4f1e8, pattern: 'solid', symbol: '🐟', source: 'start', rarity: 'common' },
+  { id: 'seritli', name: 'Kırmızı Şerit', bg: 0xf4f1e8, fg: 0xc0282d, pattern: 'hstripe', symbol: '', source: 'treasure', rarity: 'common' },
+  { id: 'dikey', name: 'Mavi Dikey', bg: 0xf4f1e8, fg: 0x2c6fb0, pattern: 'vstripe', symbol: '', source: 'treasure', rarity: 'common' },
+  { id: 'capraz', name: 'Çapraz', bg: 0xe3b72a, fg: 0x1d1d22, pattern: 'diag', symbol: '', source: 'treasure', rarity: 'rare' },
+  { id: 'yildiz', name: 'Yıldız', bg: 0x1d1d22, fg: 0xffd75a, pattern: 'solid', symbol: '★', source: 'treasure', rarity: 'rare' },
+  { id: 'korsan', name: 'Korsan', bg: 0x1d1d22, fg: 0xf4f1e8, pattern: 'solid', symbol: '☠', source: 'treasure', rarity: 'epic' },
+  { id: 'hilal', name: 'Hilal ve Yıldız', bg: 0xc0282d, fg: 0xf4f1e8, pattern: 'solid', symbol: '☪', source: 'event', rarity: 'rare' },
+  { id: 'hac', name: 'Haç', bg: 0xf4f1e8, fg: 0x2c6fb0, pattern: 'cross', symbol: '', source: 'event', rarity: 'rare' },
+  { id: 'tac', name: 'Taç', bg: 0x6a3ea1, fg: 0xffd75a, pattern: 'solid', symbol: '♛', source: 'boss', rarity: 'epic' },
+  { id: 'kaplan', name: 'Kaplan Çizgisi', bg: 0xe0902b, fg: 0x2b2b30, pattern: 'diag', symbol: '', source: 'boss', rarity: 'epic' },
+];
+export const boatPaintDef = (id: string) => BOAT_PAINTS.find((p) => p.id === id) ?? BOAT_PAINTS[0];
+export const boatFlagDef = (id: string) => BOAT_FLAGS.find((f) => f.id === id) ?? BOAT_FLAGS[0];
+export const BOAT_NAME_MAX = 20;

@@ -73,6 +73,16 @@ const SPEC: Record<keyof typeof act, Check[]> = {
     }
     return out;
   }],
+  setBoatLook: [(v) => {
+    if (!isRecord(v)) return BAD;
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v)) {
+      if (!['name', 'paint', 'flag'].includes(k) || typeof x !== 'string' || x.length > 64) return BAD;
+      out[k] = x;
+    }
+    return out;
+  }],
+  openCrate: [oneOf('float', 'treasure', 'event', 'boss', 'gift'), int(0, 2147483647)],
   setRodSkin: [(v) => (typeof v === 'string' && v.length <= 64 ? v : BAD)],
 };
 

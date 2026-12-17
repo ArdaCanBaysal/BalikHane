@@ -1,5 +1,5 @@
 // Kayıt ayrıştırma ve temizleme. Tarayıcıdan bağımsız: store.ts ve server/ birlikte kullanır.
-import { DEFAULT_OUTFIT, ROD_SKINS } from '../data/cosmetics';
+import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, DEFAULT_OUTFIT, ROD_SKINS } from '../data/cosmetics';
 import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, FURNACE, HATS, MARKET_DEMAND, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
 import type { Behavior } from '../data/fish';
 import { ensureContractOffers } from './actions';
@@ -328,6 +328,17 @@ function sanitizeGame(g: Game): Game {
   const o: Record<string, unknown> = isRecord(m.outfit) ? m.outfit : {};
   const col = (v: unknown, d: number) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 0xffffff ? v : d);
   const hs = typeof o.hairStyle === 'number' && Number.isInteger(o.hairStyle) && o.hairStyle >= 0 && o.hairStyle <= 3 ? o.hairStyle : DEFAULT_OUTFIT.hairStyle;
+  const keepIds = (v: unknown, all: readonly { id: string; source: string }[]) => {
+    const ids = new Set(all.map((x) => x.id));
+    const out = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && ids.has(x)) : [];
+    for (const x of all) if (x.source === 'start' && !out.includes(x.id)) out.push(x.id);
+    return [...new Set(out)];
+  };
+  m.boatPaints = keepIds(m.boatPaints, BOAT_PAINTS);
+  m.boatFlags = keepIds(m.boatFlags, BOAT_FLAGS);
+  g.boat.name = typeof g.boat.name === 'string' ? g.boat.name.replace(/[\u0000-\u001f<>]/g, '').slice(0, BOAT_NAME_MAX) : '';
+  if (typeof g.boat.paint !== 'string' || !m.boatPaints.includes(g.boat.paint)) g.boat.paint = 'varsayilan';
+  if (typeof g.boat.flag !== 'string' || !m.boatFlags.includes(g.boat.flag)) g.boat.flag = 'duz';
   m.outfit = { shirt: col(o.shirt, DEFAULT_OUTFIT.shirt), pants: col(o.pants, DEFAULT_OUTFIT.pants), hair: col(o.hair, DEFAULT_OUTFIT.hair), skin: col(o.skin, DEFAULT_OUTFIT.skin), hairStyle: hs };
 
   const qs: Record<number, number> = {};
