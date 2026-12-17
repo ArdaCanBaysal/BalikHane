@@ -81,50 +81,74 @@ export const SLOTS: Record<Exclude<BuildingId, 'kulube'>, { x: number; z: number
 };
 export const KULUBE_SLOTS = [-21, -14, -7, 0, 7, 14, 21].map((x) => ({ x, z: -18 })).concat([-3.5, 3.5, 10.5].map((x) => ({ x, z: -27 })));
 
-export const PATHS: [number, number, number, number][] = [
-  [0, 55, 0, -1], [-10, 30, 12, 30], [-40, 2, 18, 2], [0, 2, 0, -13], [-24, -13, 24, -13], [-14, -13, -27, -20],
-  [12, 2, 46.5, 2], [-10, 30, -31, 23], [22, -13, 30, -23], [-40, 2, -46, 3], [1, 45, 12, 47], [3.5, -13, 3.5, -23],
+/** Yollar: [kimlik, x0, z0, x1, z1, genişlik]. Tek kaynak: pathMask, ağaç dışlama, minimap ve ray kesişimleri bundan türer. */
+export type Road = [string, number, number, number, number, number];
+export const ROADS: Road[] = [
+  ['ana-cadde', 0, 55, 0, 2, 3.2],
+  ['lonca-yol', 0, 2, 0, -1.6, 2.2],
+  ['kuzey-yol', 6.7, 2, 6.7, -13, 2.6],
+  ['dogu-bati', -40, 2, 46.5, 2, 3.2],
+  ['fener', -40, 2, -46, 3, 2.6],
+  ['meydan-dogu', -6.5, 30, 12, 30, 2.6],
+  ['meydan-koru', -25.5, 25.2, -30.4, 23.3, 2.6],
+  ['kulube-sokak', -27.4, -13, 34, -13, 2.6],
+  ['gol-yol', -27.4, -13, -27.4, -19.4, 1.8],
+  ['kulube2-yol', 3.5, -13, 3.5, -24, 2.6],
+  ['kulube2-sokak', -3.5, -24, 10.5, -24, 2.6],
+  ['tas-ocagi', 26, -13, 26, -15.8, 2.2],
+  ['taslik-yol', 34, -13, 34, -19.6, 2.6],
+  ['tersane-yol', 1, 45, 11.3, 46.9, 2.6],
+  ...[-21, -14, -7, 0, 7, 14, 21].map((x): Road => ['kulube-' + x, x, -13, x, -16.2, 1.8]),
+  ['muze-yol', -36, 2, -36, -0.8, 2],
+  ['bicakci-yol', -24, 2, -24, -1.6, 2],
+  ['olta-yol', -12, 2, -12, -1.6, 2],
+  ['ray-yol', 13, 2, 13, -1.2, 2],
+  ['oduncu-yol', -24.6, 2, -24.6, 13, 2],
+  ['oduncu-uc', -24.6, 13, -25.9, 13, 2],
 ];
+export const PATHS: [number, number, number, number][] = ROADS.map((r) => [r[1], r[2], r[3], r[4]]);
 function segDist(x: number, z: number, ax: number, az: number, bx: number, bz: number) {
   const dx = bx - ax, dz = bz - az;
   const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
   return Math.hypot(x - ax - dx * t, z - az - dz * t);
 }
-/** 1 = yolun üstü, 0 = çimen. */
+/** 1 = yolun üstü, 0 = çimen. Kenar keskin: yarım genişlikten ~0.4 içinde söner. */
 export function pathMask(x: number, z: number) {
-  let d = 99;
-  for (const p of PATHS) d = Math.min(d, segDist(x, z, p[0], p[1], p[2], p[3]));
+  let e = 99;
+  for (const r of ROADS) e = Math.min(e, segDist(x, z, r[1], r[2], r[3], r[4]) - r[5] / 2);
   // meydan ve balıkhane zemini
-  d = Math.min(d, Math.max(Math.abs(x + 16) - 9.5, Math.abs(z - 30) - 4.6) + 0.9, Math.hypot(x - 14, z - 30) - 3);
-  return 1 - sstep(d + (noise(x * 1.3, z * 1.3) - 0.5) * 0.6, 0.85, 1.45);
+  e = Math.min(e, Math.max(Math.abs(x + 16) - 9.5, Math.abs(z - 30) - 4.6), Math.hypot(x - 14, z - 30) - 3.8);
+  return 1 - sstep(e + (noise(x * 1.3, z * 1.3) - 0.5) * 0.24, 0, 0.4);
 }
 
 export type Route = [number, number][];
-/** Kıyıdan balıkhaneye ray güzergâhları (bölgeye göre). 3 ve 4 (tekne) ana iskeleyi kullanır. */
-export const RAIL_ROUTES: Route[] = [
-  [[2.5, 62], [2.5, 37], [-5.6, 34.6]],
-  [[-25.9, -17.2], [-25.9, -15], [-27, -13], [19.5, -13], [19.5, 0.5], [-3.2, 6], [-3.2, 24.5], [-5.6, 26]],
-  [[43.7, 4.6], [15, 4.6], [3.4, 13], [3.4, 24.5], [-4.6, 27.6]],
-  [[-4.4, 62], [-4.4, 37], [-5.6, 33]],
-  [[-4.4, 62], [-4.4, 37], [-5.6, 33]],
+/** Kontrol noktası [x, z, yarıçap?]: köşe yuvarlama yarıçapı noktaya göre ezilebilir. */
+export type RailPt = [number, number, number?];
+/** Kıyıdan sıralayıcıya ray koridorları: eksen hizalı düzlükler, yollara yalnız dik kesişir. 3 ve 4 (tekne) ana iskeleyi kullanır. */
+export const RAIL_ROUTES: RailPt[][] = [
+  [[-2.6, 51.2], [-2.6, 44.5], [-5.2, 44.5], [-5.2, 33.6]],
+  [[-26.5, -18.2], [-29.6, -18.2, 0.6], [-29.6, 7.5], [-5.2, 7.5], [-5.2, 27]],
+  [[43.9, 4.6], [21, 4.6], [21, 38], [-5.2, 38], [-5.2, 33.6]],
+  [[-3.9, 52.3], [-5.2, 52.3], [-5.2, 33.6]],
+  [[-3.9, 52.3], [-5.2, 52.3], [-5.2, 33.6]],
 ];
-export const MARKET_RAIL: Route = [[-5.2, 31.4], [10.5, 31.4]];
+export const MARKET_RAIL: RailPt[] = [[-5.2, 33.6], [12, 33.6]];
 /** Köşeleri yuvarlar (ikinci derece Bézier, ~r yarıçap): hem ray çizimi hem vagon aynı yolu kullanır. */
-export function smoothRoute(r: Route, rad = 2.2, steps = 5): Route {
-  const out: Route = [r[0]];
+export function smoothRoute(r: RailPt[], rad = 3.2, steps = 8): Route {
+  const out: Route = [[r[0][0], r[0][1]]];
   for (let i = 1; i < r.length - 1; i++) {
     const [px, pz] = r[i], ax = px - r[i - 1][0], az = pz - r[i - 1][1], bx = r[i + 1][0] - px, bz = r[i + 1][1] - pz;
     const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
     const turn = Math.acos(Math.max(-1, Math.min(1, (ax * bx + az * bz) / (la * lb))));
-    const t = Math.min(rad * Math.tan(turn / 2), 0.45 * Math.min(la, lb));
-    if (turn < 0.02 || t < 0.05) { out.push(r[i]); continue; }
+    const t = Math.min((r[i][2] ?? rad) * Math.tan(turn / 2), 0.45 * Math.min(la, lb));
+    if (turn < 0.02 || t < 0.05) { out.push([px, pz]); continue; }
     const sx = px - (ax / la) * t, sz = pz - (az / la) * t, ex = px + (bx / lb) * t, ez = pz + (bz / lb) * t;
     for (let k = 0; k <= steps + 1; k++) {
       const u = k / (steps + 1), v = 1 - u;
       out.push([v * v * sx + 2 * u * v * px + u * u * ex, v * v * sz + 2 * u * v * pz + u * u * ez]);
     }
   }
-  out.push(r[r.length - 1]);
+  out.push([r[r.length - 1][0], r[r.length - 1][1]]);
   return out;
 }
 export const RAIL_PATHS: Route[] = RAIL_ROUTES.map((r) => smoothRoute(r));
@@ -134,6 +158,26 @@ export function railDist(x: number, z: number) {
   let d = 99;
   for (const r of [...RAIL_PATHS, MARKET_PATH]) for (let i = 0; i < r.length - 1; i++) d = Math.min(d, segDist(x, z, r[i][0], r[i][1], r[i + 1][0], r[i + 1][1]));
   return d;
+}
+/** Rayın bir yolu kestiği yerler (yol gövdesi içindeki ardışık parça): orta nokta, ray yönü, yol içi uzunluk. */
+export function roadCrossings(route: Route): { x: number; z: number; ang: number; len: number }[] {
+  const out: { x: number; z: number; ang: number; len: number }[] = [];
+  const open = new Map<number, { s: number; e: number }>();
+  let s = 0;
+  const at = (d: number) => { let acc = 0; for (let i = 0; i < route.length - 1; i++) { const l = Math.hypot(route[i + 1][0] - route[i][0], route[i + 1][1] - route[i][1]); if (d <= acc + l || i === route.length - 2) { const u = Math.max(0, Math.min(1, (d - acc) / l)); return { x: route[i][0] + (route[i + 1][0] - route[i][0]) * u, z: route[i][1] + (route[i + 1][1] - route[i][1]) * u, ang: Math.atan2(route[i + 1][0] - route[i][0], route[i + 1][1] - route[i][1]) }; } acc += l; } return { x: 0, z: 0, ang: 0 }; };
+  let total = 0;
+  for (let i = 0; i < route.length - 1; i++) total += Math.hypot(route[i + 1][0] - route[i][0], route[i + 1][1] - route[i][1]);
+  const flush = (k: number, end: number) => { const o = open.get(k)!; open.delete(k); const m = at((o.s + end) / 2); out.push({ ...m, len: end - o.s }); };
+  for (s = 0; s <= total; s += 0.1) {
+    const p = at(s);
+    ROADS.forEach((r, k) => {
+      const inside = segDist(p.x, p.z, r[1], r[2], r[3], r[4]) <= r[5] / 2 + 0.05;
+      if (inside && !open.has(k)) open.set(k, { s, e: s });
+      else if (!inside && open.has(k)) flush(k, s);
+    });
+  }
+  for (const k of [...open.keys()]) flush(k, total);
+  return out;
 }
 export const SORTER_SLOT = { x: -5.2, z: 32.1 };
 export const MACHINE_SLOTS = [

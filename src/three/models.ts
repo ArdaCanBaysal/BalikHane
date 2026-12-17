@@ -1,7 +1,7 @@
 // Kodla üretilen low-poly modeller: karakter, olta, tekne, binalar, tezgâh, ray, ağaç, kaya.
 import * as THREE from 'three';
 import type { RodId } from '../data/balance';
-import { hash } from './layout';
+import { hash, roadCrossings } from './layout';
 import {
   PALETTE,
   ROUGHNESS,
@@ -279,6 +279,17 @@ export function makeTrack(route: [number, number][]): THREE.Group {
     inst.receiveShadow = true;
     seg.add(inst);
     g.add(seg);
+  }
+  // hemzemin geçit: yol genişliği boyunca raylar arası ve çevresi tahta kaplama
+  const plankGeo = sharedGeometry('track-plank', () => new THREE.BoxGeometry(1.5, 0.06, 0.2));
+  const plank = std(PALETTE.wood.oak, { map: getTexture('pier', 1, 1) });
+  for (const c of roadCrossings(route)) {
+    const n = Math.ceil((c.len + 0.4) / 0.26);
+    const dk = new THREE.Group();
+    dk.position.set(c.x, 0.065, c.z);
+    dk.rotation.y = c.ang;
+    for (let k = 0; k < n; k++) { const p = mesh(plankGeo, plank, 0, 0, -(n - 1) * 0.13 + k * 0.26); p.receiveShadow = true; dk.add(p); }
+    g.add(dk);
   }
   return g;
 }
