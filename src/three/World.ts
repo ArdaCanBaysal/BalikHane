@@ -116,6 +116,7 @@ export class World {
   private smoothYaw = Math.PI; private smoothPitch = -0.28;
   private dist = 6.5; private targetDist = 6.5; private camDist = 6.5;
   private viewBlend = 0;
+  private aimAlignT = 0; private aimFromYaw = 0; private aimFromPitch = 0;
   private walkT = 0; private swing = 0;
   private moveBlend = 0; private sprintBlend = 0; private fishingBlend = 0;
   private keys = new Set<string>();
@@ -372,6 +373,7 @@ export class World {
     });
     on(document, 'mousemove', (e: MouseEvent) => {
       if (!(this.locked || this.dragging) || getUi().panel || getUi().mode === 'cleaning' || this.phase === 'reeling') return;
+      if (e.movementX || e.movementY) this.aimAlignT = 0;
       this.yaw -= e.movementX * 0.0032;
       const fp = getUi().view === 'fp';
       this.pitch = clamp(this.pitch - e.movementY * 0.0028, fp ? -1.4 : -1.25, fp ? 1.4 : 0.35);
@@ -394,7 +396,7 @@ export class World {
   togglePanel(panel: 'yonetim' | 'pazar' | 'aktarim') { if (getUi().panel === panel) setUi({ panel: null }); else this.openPanel(panel); }
   toggleView() {
     const view = getUi().view === 'tp' ? 'fp' : 'tp';
-    this.pitch = view === 'fp' ? 0 : -0.28;
+    if (view === 'tp') this.pitch = clamp(this.pitch, -1.25, 0.35);
     setUi({ view });
   }
   private enterCleaning(i: number) {
@@ -508,7 +510,11 @@ export class World {
       this.region = pa.pier.region;
     }
     this.facing = Math.atan2(this.fishDir.x, this.fishDir.z);
-    if (getUi().view === 'fp') { this.yaw = this.facing; this.pitch = -0.12; }
+    if (getUi().view === 'fp') {
+      this.aimFromYaw = this.yaw;
+      this.aimFromPitch = this.pitch;
+      this.aimAlignT = 0.18;
+    }
     this.phase = 'aim'; this.aimT = 0;
     this.bobber.visible = false; this.line.visible = false;
   }
@@ -802,14 +808,22 @@ export class World {
   }
   private updatePlayer(dt: number) {
     const g = getG(), ui = getUi();
+    if (this.aimAlignT > 0) {
+      this.aimAlignT = Math.max(0, this.aimAlignT - dt);
+      const progress = 1 - this.aimAlignT / 0.18;
+      const ease = progress * progress * (3 - 2 * progress);
+      const yawDelta = Math.atan2(Math.sin(this.facing - this.aimFromYaw), Math.cos(this.facing - this.aimFromYaw));
+      this.yaw = this.aimFromYaw + yawDelta * ease;
+      this.pitch = this.aimFromPitch + (-0.12 - this.aimFromPitch) * ease;
+    }
     const inp = this.moveInput();
     const { canMove, maxSp, speed } = this.playerCamera.updateMovement(
       this.getPlayerCameraContext(), dt, inp, ui, this.phase === 'idle',
     );
 
-    const p = this.player, fp = this.viewBlend >= 0.75;
+    const p = this.player, fp = this.viewBlend >= 0.5;
     if (g.meta.hat !== this.hatId) { this.hatId = g.meta.hat; const h = hatDef(g.meta.hat); p.hat.color.setHex(h.color); p.band.color.setHex(h.band); }
-    p.group.visible = this.viewBlend < 0.5 && ui.mode !== 'cleaning';
+    p.group.visible = !fp && ui.mode !== 'cleaning';
     p.group.position.copy(this.pos);
     let d = (fp ? this.smoothYaw : ui.mode === 'boat' ? this.boatYaw : this.facing) - p.group.rotation.y;
     d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -846,7 +860,7 @@ export class World {
     p.armR.rotation.x = rightArm;
     p.elbowL.rotation.x = lerp(0.24 + kneeR * 0.2, 0.48, this.fishingBlend);
     p.elbowR.rotation.x = lerp(0.24 + kneeL * 0.2, 0.56, this.fishingBlend);
-    this.rod.setTier(g.rod.lvl); this.fpRod.setTier(g.rod.lvl);
+    this.rod.setTier(g.rod.lvl, g.rod.selected); this.fpRod.setTier(g.rod.lvl, g.rod.selected);
     this.rod.rod.visible = fishing;
     this.fpRod.rod.visible = fishing && fp;
     const tension = this.phase === 'bite' ? 0.9 : this.phase === 'reeling' ? 0.35 + (1 - (this.mg?.progress ?? 0)) * 0.35 + Math.sin(this.t * 13) * 0.14 : 0;
@@ -854,8 +868,8 @@ export class World {
     this.rod.bend.rotation.z = -tension * rodFlex;
     this.fpRod.bend.rotation.z = -tension * rodFlex;
     const castRod = this.phase !== 'casting' ? 0 : this.aimT < 0.28
-      ? lerp(-0.15, -0.55, this.aimT / 0.28)
-      : lerp(-0.55, 0.2, (this.aimT - 0.28) / 0.72);
+      ? lerp(-0.15 - rodTier * 0.04, -0.55 - rodTier * 0.08, this.aimT / 0.28)
+      : lerp(-0.55 - rodTier * 0.08, 0.2 + rodTier * 0.06, (this.aimT - 0.28) / 0.72);
     this.fpRod.rod.rotation.x = -0.95 + (this.phase === 'reeling' ? 0.25 + Math.sin(this.t * 24) * 0.03 : this.phase === 'aim' ? -this.aimValue() * 0.5 : this.phase === 'casting' ? castRod : 0);
 
     // ipuçları

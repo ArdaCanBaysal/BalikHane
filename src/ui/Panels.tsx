@@ -7,7 +7,7 @@ import {
   autoRate, baitExtraIncome, baitTargets, basePrice, benchCost, benchSlots, boatRange, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, critChance, effLuck, fisherInterval, gatherClicks,
   fmt, fotdMult, hireCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost, kovaCap, lineCost, luckCap, marketBudget, marketCap, matPrice, npcCap,
   npcCount, offlineEff, offlineLimit, pearlsForMigrate, porterCap, porterRate, pw, queueCap, railRate, rawValue, regionComplete, regionUnlocked,
-  rodCap, rodCost, rodDef, sellerRate, shoreCap, villageLevel, workerRate, workerSlots, matchesMarketDemand,
+  rodCap, rodCost, rodDef, sellerRate, shoreCap, villageLevel, workerRate, workerSlots, matchesMarketDemand, boatSpeed,
 } from '../game/logic';
 import { pk, stockCount, type DemandKind, type Game, type Stock } from '../game/state';
 import { A, bump, doMigrate, exportSave, importSave, resetAll, save } from '../game/store';
@@ -32,13 +32,14 @@ const DEMAND_LABELS: Record<DemandKind, string> = { big: 'İri balık', clean_ca
 const BEHAVIOR_LABELS = { titrek: 'Titrek', agir: 'Ağır', duzenli: 'Düzenli', hamle: 'Hamle', direncli: 'Dirençli' } as const;
 const tier = (lvl: number) => Math.min(4, Math.floor((lvl - 1) / 10));
 
-function Row(p: { icon: string; name: string; sub?: string; desc: ReactNode; btn?: string; disabled?: boolean; onClick?: () => void; note?: string; reason?: string }) {
+function Row(p: { icon: string; name: string; sub?: string; desc: ReactNode; btn?: string; disabled?: boolean; onClick?: () => void; note?: string; reason?: string; preview?: ReactNode }) {
   return (
     <div className="upgrade">
       <Icon emoji={p.icon} className="big" />
       <div>
         <b>{p.name}</b> {p.sub && <small>{p.sub}</small>}
         <small className="block">{p.desc}</small>
+        {p.preview && <small className="block muted">Etki: {p.preview}</small>}
         {p.reason && <small className="block muted">{p.reason}</small>}
       </div>
       {p.note ? <span className="note">{p.note}</span> : p.btn && <button className="btn" disabled={p.disabled} onClick={p.onClick}>{p.btn}</button>}
@@ -177,6 +178,7 @@ function Bicak({ g }: { g: Game }) {
         preview={`odun ${gatherClicks(g, 'wood')} → ${gatherClicks(nextTool, 'wood')}, taş ${gatherClicks(g, 'stone')} → ${gatherClicks(nextTool, 'stone')} tık`} />
       <h2 style={{ marginTop: 14 }}>Tezgâhlar</h2>
       <Row icon="🧰" name="Soyma tezgâhı" sub={`${g.benches} / ${benchSlots(g)} yer`} desc="Her tezgâhta bir kişi çalışır: sen ya da bir soyucu. Soyulmuş balık 2,5 kat, temiz soyma 3 kat eder."
+        preview={g.benches < benchSlots(g) ? `tezgâh ${g.benches} → ${g.benches + 1}, çıkış kapasitesi ${cleanOutCap(g)} → ${cleanOutCap(g) + 10}` : undefined}
         note={g.benches >= benchSlots(g) ? (g.benches >= 10 ? 'Dolu' : 'Yer: Balıkhane') : undefined} btn={`${fmt(benchCost(g))} 🪙`} disabled={g.coins < benchCost(g)} onClick={A.buyBench} />
       <Up g={g} icon="📥" name="Kuyruk kapasitesi" lvl={g.queueLvl} max={COST.queue.max} cost={pw(COST.queue, g.queueLvl)} buy={A.buyQueue}
         desc={`Tezgâh başına bekleyen balık: ${5 + g.queueLvl * 3}. Toplam ${queueCap(g)}.`}
@@ -317,9 +319,12 @@ function Hat({ g }: { g: Game }) {
       ))}
       {r.lines.some(Boolean) && <>
         <p className="muted">Hat başına dakikada {(railRate(g) * 60).toFixed(0)} balık.</p>
-        <Up g={g} icon="🚃" name="Vagon sayısı" lvl={r.wagons} max={RAIL.wagons.max} cost={pw(RAIL.wagons, r.wagons)} buy={() => A.railUp('wagons')} desc={`Hat başına ${1 + r.wagons} vagon.`} />
-        <Up g={g} icon="💨" name="Vagon hızı" lvl={r.speed} max={RAIL.speed.max} cost={pw(RAIL.speed, r.speed)} buy={() => A.railUp('speed')} desc="Tur süresi kısalır." />
-        <Up g={g} icon="📦" name="Vagon kapasitesi" lvl={r.cap} max={RAIL.cap.max} cost={pw(RAIL.cap, r.cap)} buy={() => A.railUp('cap')} desc={`Vagon başına ${10 + r.cap * 5} balık.`} />
+        <Up g={g} icon="🚃" name="Vagon sayısı" lvl={r.wagons} max={RAIL.wagons.max} cost={pw(RAIL.wagons, r.wagons)} buy={() => A.railUp('wagons')} desc={`Hat başına ${1 + r.wagons} vagon.`}
+          preview={`${1 + r.wagons} → ${2 + r.wagons} vagon · ${(railRate(g) * 60).toFixed(0)} → ${(railRate({ ...g, rail: { ...r, wagons: r.wagons + 1 } }) * 60).toFixed(0)} balık/dk`} />
+        <Up g={g} icon="💨" name="Vagon hızı" lvl={r.speed} max={RAIL.speed.max} cost={pw(RAIL.speed, r.speed)} buy={() => A.railUp('speed')} desc="Tur süresi kısalır."
+          preview={`tur ${(30 * Math.pow(0.93, r.speed)).toFixed(1)} → ${(30 * Math.pow(0.93, r.speed + 1)).toFixed(1)} sn`} />
+        <Up g={g} icon="📦" name="Vagon kapasitesi" lvl={r.cap} max={RAIL.cap.max} cost={pw(RAIL.cap, r.cap)} buy={() => A.railUp('cap')} desc={`Vagon başına ${10 + r.cap * 5} balık.`}
+          preview={`${10 + r.cap * 5} → ${15 + r.cap * 5} balık/vagon`} />
       </>}
       {ra >= 1 && <>
         <Row icon="🔀" name="Dağıtıcı ve pazar rayı" desc="Soyulmuş balık pazara rayla gider; hamallara iş kalmaz." note={r.market ? 'Kuruldu' : ra < 2 ? 'Ray Atölyesi 2' : undefined}
@@ -332,7 +337,8 @@ function Hat({ g }: { g: Game }) {
           note={ra < 3 ? 'Ray Atölyesi 3' : r.machines >= RAIL.machine.max ? 'Dolu' : undefined}
           reason={ra >= 3 && r.machines < RAIL.machine.max && g.coins < pw(RAIL.machine, r.machines) ? `Eksik kaynak: ${fmt(pw(RAIL.machine, r.machines) - g.coins)} 🪙` : undefined}
           btn={`${fmt(pw(RAIL.machine, r.machines))} 🪙`} disabled={g.coins < pw(RAIL.machine, r.machines)} onClick={A.buyMachine} />
-        {r.machines > 0 && <Up g={g} icon="⭐" name="Makine seviyesi" lvl={r.machineLvl} max={g.knife.lvl} cost={pw(COST.machineLevel, r.machineLvl - 1)} buy={A.machineUp} desc="Soyabildiği en yüksek balık seviyesinin bir üstü." capNote="Tavan: kendi bıçağın" />}
+        {r.machines > 0 && <Up g={g} icon="⭐" name="Makine seviyesi" lvl={r.machineLvl} max={g.knife.lvl} cost={pw(COST.machineLevel, r.machineLvl - 1)} buy={A.machineUp} desc="Soyabildiği en yüksek balık seviyesinin bir üstü."
+          preview={`sv ${r.machineLvl - 1} → sv ${r.machineLvl} balık soyar`} capNote="Tavan: kendi bıçağın" />}
       </>}
     </>
   );
@@ -348,9 +354,12 @@ function Tekne({ g }: { g: Game }) {
       {next && <Row icon="⛵" name={`Gövde: ${BOAT.hulls[b.hull + 1].name}`} desc={`Ambar ${BOAT.hulls[b.hull + 1].hold} balık, daha uzun menzil.${b.hull + 1 === 3 ? ' Derin Çukur açılır.' : ''}`}
         note={g.build.tersane < b.hull + 1 ? `Tersane ${b.hull + 1}` : undefined} btn={costText(next)} disabled={!canPay(g, next)} onClick={A.buyHull} />}
       {b.hull > 0 && <>
-        <Up g={g} icon="⚙️" name="Motor" lvl={b.motor} max={BOAT.motor.max} cost={pw(BOAT.motor, b.motor)} buy={() => A.boatUp('motor')} desc="Sefer hızı ve menzil artar." />
-        <Up g={g} icon="🔦" name="Fener" lvl={b.lamp} max={BOAT.lamp.max} cost={pw(BOAT.lamp, b.lamp)} buy={() => A.boatUp('lamp')} desc="Gece Derin Çukur'da avlanırsın; fırtınada çekme cezası azalır." />
-        <Up g={g} icon="🏗️" name="Vinç" lvl={b.winch} max={BOAT.winch.max} cost={pw(BOAT.winch, b.winch)} buy={() => A.boatUp('winch')} desc={`Dev balık ambarda ${Math.max(1, 4 - b.winch)} yer tutar.`} />
+        <Up g={g} icon="⚙️" name="Motor" lvl={b.motor} max={BOAT.motor.max} cost={pw(BOAT.motor, b.motor)} buy={() => A.boatUp('motor')} desc="Sefer hızı ve menzil artar."
+          preview={`hız ${boatSpeed(g).toFixed(1)} → ${(9 * (1 + (b.motor + 1) * 0.1)).toFixed(1)}, menzil ${fmt(boatRange(g) * 3)} → ${fmt(BOAT.hulls[b.hull].range * (1 + (b.motor + 1) * 0.12) * 3)} m`} />
+        <Up g={g} icon="🔦" name="Fener" lvl={b.lamp} max={BOAT.lamp.max} cost={pw(BOAT.lamp, b.lamp)} buy={() => A.boatUp('lamp')} desc="Gece Derin Çukur'da avlanırsın; fırtınada çekme cezası azalır."
+          preview={`fırtına cezası -%${Math.round((b.lamp / 5) * 70)} → -%${Math.round(((b.lamp + 1) / 5) * 70)}`} />
+        <Up g={g} icon="🏗️" name="Vinç" lvl={b.winch} max={BOAT.winch.max} cost={pw(BOAT.winch, b.winch)} buy={() => A.boatUp('winch')} desc={`Dev balık ambarda ${Math.max(1, 4 - b.winch)} yer tutar.`}
+          preview={`Dev balık ${Math.max(1, 4 - b.winch)} → ${Math.max(1, 3 - b.winch)} yer`} />
       </>}
       <Row icon="🚤" name="Balıkçı teknesi (NPC)" sub={`${b.npcBoats} adet`} desc="Açık deniz ya da derin çukura atanan her balıkçıya bir tekne gerekir."
         note={g.build.tersane < 2 ? 'Tersane 2' : undefined} btn={`${fmt(pw(BOAT.npcBoat, b.npcBoats))} 🪙`} disabled={g.coins < pw(BOAT.npcBoat, b.npcBoats)} onClick={A.buyNpcBoat} />

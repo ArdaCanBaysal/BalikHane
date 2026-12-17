@@ -15,8 +15,8 @@ import { Aktarim, FlowBar, Pazar, Yonetim } from './ui/Panels';
 
 hooks.toast = toast;
 hooks.sfx = (n) => audio.play(n);
-hooks.upgrade = () => {
-  pushFx('Geliştirme tamamlandı', 'rare', 'Yeni kademe etkisi etkin');
+hooks.upgrade = (info) => {
+  pushFx(info?.title ?? 'Geliştirme tamamlandı', 'rare', info?.sub ?? 'Yeni kademe etkisi etkin');
   emitUpgradeFeedback();
 };
 hooks.sell = saleFeedback;

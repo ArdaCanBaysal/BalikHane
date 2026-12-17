@@ -1,5 +1,6 @@
 // Kodla üretilen low-poly modeller: karakter, olta, tekne, binalar, tezgâh, ray, ağaç, kaya.
 import * as THREE from 'three';
+import type { RodId } from '../data/balance';
 import { hash } from './layout';
 import {
   PALETTE,
@@ -151,7 +152,7 @@ export function makeWorkTool(kind: 'axe' | 'pick'): THREE.Group {
 }
 
 const ROD_TIERS = PALETTE.accent.rodTiers; // söğüt, bambu, fiberglas, karbon, titanyum
-export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.Group; stick: THREE.MeshStandardMaterial; setTier: (lvl: number) => void } {
+export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.Group; stick: THREE.MeshStandardMaterial; setTier: (lvl: number, model?: RodId) => void } {
   const rod = new THREE.Group();
   const stick = std(ROD_TIERS[0], { roughness: ROUGHNESS.rodBase, metalness: 0 });
   rod.add(mesh(new THREE.CylinderGeometry(0.02, 0.03, 1.5, 8), stick, 0, 0.75, 0));
@@ -159,6 +160,14 @@ export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.
   const reel = mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.06, 16), std(PALETTE.metal.steel, { metalness: 0.85, roughness: ROUGHNESS.metalPolished }), 0.06, 0.45, 0);
   reel.rotation.z = Math.PI / 2;
   rod.add(reel);
+  const accent = new THREE.MeshStandardMaterial({ color: 0xc8a45b, metalness: 0.75, roughness: ROUGHNESS.metalPolished });
+  const gripBand = mesh(new THREE.TorusGeometry(0.04, 0.009, 6, 12), accent, 0, 0.34, 0);
+  rod.add(gripBand);
+  const tierRing = mesh(new THREE.TorusGeometry(0.026, 0.007, 6, 12), accent, 0.025, 1.15, 0);
+  rod.add(tierRing);
+  const tierReel = mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.045, 12), accent, 0.105, 0.45, 0);
+  tierReel.rotation.z = Math.PI / 2;
+  rod.add(tierReel);
   rod.add(mesh(new THREE.TorusGeometry(0.022, 0.005, 5, 10), std(PALETTE.metal.steel, { metalness: 0.8, roughness: ROUGHNESS.metalPolished }), 0.025, 0.9, 0));
   const bend = new THREE.Group();
   bend.position.y = 1.5;
@@ -169,11 +178,21 @@ export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.
   bend.add(tip);
   rod.add(bend);
   shadows(rod, true, false);
-  const setTier = (lvl: number) => {
+  const modelColors: Record<RodId, number> = {
+    standart: 0xc8a45b,
+    hizli: 0x4ab8ff,
+    sansli: 0x42c887,
+    usta: 0xf0c34a,
+  };
+  const setTier = (lvl: number, model: RodId = 'standart') => {
     const t = Math.min(4, Math.floor((lvl - 1) / 10));
     stick.color.setHex(ROD_TIERS[t]);
     stick.metalness = t >= 3 ? 0.7 : 0.05;
     stick.roughness = t >= 2 ? ROUGHNESS.metalBrushed : ROUGHNESS.hull;
+    tierRing.visible = t >= 1;
+    tierReel.visible = t >= 2;
+    bend.scale.y = 1 + t * 0.035;
+    accent.color.setHex(modelColors[model]);
   };
   return { rod, tip, bend, stick, setTier };
 }

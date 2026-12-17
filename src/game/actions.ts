@@ -12,14 +12,14 @@ import { freshGame, mk, pk, stockAdd, stockCount, type Contract, type ContractKi
 export const hooks = {
   toast: (_text: string) => {},
   sfx: (_name: string) => {},
-  upgrade: () => {},
+  upgrade: (_info?: { title: string; sub?: string }) => {},
   sell: (_info: { coins: number; count: number; rare: boolean; boss: boolean }) => {},
   changed: () => {},
   persist: () => {},
 };
-const done = (sound = 'buy') => {
+const done = (sound = 'buy', upgradeInfo?: { title: string; sub?: string }) => {
   hooks.sfx(sound);
-  if (sound === 'upgrade' || sound === 'build') hooks.upgrade();
+  if (sound === 'upgrade' || sound === 'build') hooks.upgrade(upgradeInfo);
   hooks.changed();
   return true;
 };
@@ -313,7 +313,8 @@ export const act = {
       if (g.rod[part] >= cap || !coinsOnly(g, pw(COST[part], g.rod[part]))) return false;
       g.rod[part]++;
     }
-    return done('upgrade');
+    const names = { lvl: 'Olta', reel: 'Makara', line: 'Misina', luck: 'Şans' };
+    return done('upgrade', { title: `${names[part]} sv ${g.rod[part]}` });
   },
   selectRod(g: Game, id: RodId) {
     if (!g.rod.owned.includes(id)) return false;
@@ -325,7 +326,7 @@ export const act = {
     if (!def || g.rod.owned.includes(id) || !coinsOnly(g, def.cost)) return false;
     g.rod.owned.push(id);
     g.rod.selected = id;
-    return done('upgrade');
+    return done('upgrade', { title: def.name });
   },
   selectBait(g: Game, id: BaitId) {
     if (id !== 'yemsiz' && (g.bait.counts[id] ?? 0) <= 0) return false;
@@ -359,7 +360,7 @@ export const act = {
   buyBucket(g: Game) {
     if (g.bucket >= COST.bucket.max || !coinsOnly(g, pw(COST.bucket, g.bucket))) return false;
     g.bucket++;
-    return done('upgrade');
+    return done('upgrade', { title: `Kova sv ${g.bucket}` });
   },
   buyKnife(g: Game, part: 'lvl' | 'crit' | 'auto' | 'tool') {
     if (part === 'lvl') {
@@ -369,18 +370,19 @@ export const act = {
       if (g.knife[part] >= COST[part].max || !coinsOnly(g, pw(COST[part], g.knife[part]))) return false;
       g.knife[part]++;
     }
-    return done('upgrade');
+    const names = { lvl: 'Bıçak', crit: 'Kritik tık', auto: 'Basılı tutarak soyma', tool: 'Alet' };
+    return done('upgrade', { title: `${names[part]} sv ${g.knife[part]}` });
   },
   buyBench(g: Game) {
     if (g.benches >= benchSlots(g) || !coinsOnly(g, benchCost(g))) return false;
     g.benches++;
     if (g.benches === 1) hooks.toast('🔪 İlk tezgâh kuruldu. Balıkhaneye git, balığı soy: 2,5 kat eder.');
-    return done('build');
+    return done('build', { title: `Soyma tezgâhı ${g.benches}` });
   },
   buyQueue(g: Game) {
     if (g.queueLvl >= COST.queue.max || !coinsOnly(g, pw(COST.queue, g.queueLvl))) return false;
     g.queueLvl++;
-    return done('upgrade');
+    return done('upgrade', { title: `Kuyruk kapasitesi sv ${g.queueLvl}` });
   },
 
   // ---------- köy ----------
@@ -390,7 +392,7 @@ export const act = {
     g.build[id]++;
     addRep(g, 4 + def.vlvl * 3);
     hooks.toast(`🏗️ ${def.name} ${id === 'kulube' ? 'kuruldu' : `seviye ${g.build[id]}`}`);
-    return done('build');
+    return done('build', { title: `${def.name} sv ${g.build[id]}` });
   },
   gather(g: Game, kind: 'wood' | 'stone', n = 1) { g.mats[kind] += n; hooks.changed(); },
   buyMat(g: Game, kind: 'wood' | 'stone' | 'iron', n: number) {
@@ -435,7 +437,9 @@ export const act = {
       if (c[stat] >= Math.min(def.max, classCap(g)) || !coinsOnly(g, pw(def, c[stat]))) return false;
       c[stat]++;
     }
-    return done('upgrade');
+    const classes: Record<keyof Game['npc'], string> = { fisher: 'Balıkçı', cleaner: 'Soyucu', seller: 'Satıcı', porter: 'Hamal', worker: 'İşçi' };
+    const names: Record<string, string> = { mastery: 'ustalığı', haggle: 'pazarlık', speed: 'hız', capacity: 'kapasite', bonus: 'bonus' };
+    return done('upgrade', { title: `${classes[cls]} ${names[stat] ?? stat} sv ${c[stat]}` });
   },
   assignFisher(g: Game, r: number, d: number) {
     const a = g.npc.fisher.assign;
@@ -459,35 +463,36 @@ export const act = {
   buyCart(g: Game) {
     if (g.npc.porter.cart || g.npc.porter.n === 0 || !pay(g, RAIL.cart)) return false;
     g.npc.porter.cart = true;
-    return done('build');
+    return done('build', { title: 'El arabası' });
   },
   buyLine(g: Game, r: number) {
     if (r < 0 || r >= g.rail.lines.length || g.build.rayAtolyesi < 1 || g.rail.lines[r] || !regionUnlocked(g, r) || !pay(g, lineCost(g))) return false;
     g.rail.lines[r] = true;
     award(g, 'ray');
     hooks.toast(`🛤️ ${REGIONS[r].name} ray hattı döşendi`);
-    return done('build');
+    return done('build', { title: `${REGIONS[r].name} hattı` });
   },
   buyRailExtra(g: Game, what: 'market' | 'sorter') {
     if (g.build.rayAtolyesi < 2 || g.rail[what] || !pay(g, what === 'market' ? RAIL.marketRail : RAIL.sorter)) return false;
     g.rail[what] = true;
     if (what === 'sorter') { g.rail.rawBelow = Math.max(1, g.npc.fisher.mastery - 3); }
-    return done('build');
+    return done('build', { title: what === 'market' ? 'Pazar rayı' : 'Ayıklayıcı' });
   },
   railUp(g: Game, stat: 'wagons' | 'speed' | 'cap') {
     if (!g.rail.lines.some(Boolean) || g.rail[stat] >= RAIL[stat].max || !coinsOnly(g, pw(RAIL[stat], g.rail[stat]))) return false;
     g.rail[stat]++;
-    return done('upgrade');
+    const names = { wagons: 'Vagon sayısı', speed: 'Vagon hızı', cap: 'Vagon kapasitesi' };
+    return done('upgrade', { title: `${names[stat]} sv ${g.rail[stat]}` });
   },
   buyMachine(g: Game) {
     if (g.build.rayAtolyesi < 3 || g.rail.machines >= RAIL.machine.max || !coinsOnly(g, pw(RAIL.machine, g.rail.machines))) return false;
     g.rail.machines++;
-    return done('build');
+    return done('build', { title: `Soyma makinesi ${g.rail.machines}` });
   },
   machineUp(g: Game) {
     if (g.rail.machines === 0 || g.rail.machineLvl >= g.knife.lvl || !coinsOnly(g, pw(COST.machineLevel, g.rail.machineLvl - 1))) return false;
     g.rail.machineLvl++;
-    return done('upgrade');
+    return done('upgrade', { title: `Makine seviyesi sv ${g.rail.machineLvl}` });
   },
   setRule(g: Game, patch: Partial<Pick<Game['rail'], 'rawBelow' | 'normalRaw' | 'npcToMarket'>>) { Object.assign(g.rail, patch); hooks.changed(); },
 
@@ -499,17 +504,18 @@ export const act = {
     g.boat.hull = next;
     award(g, 'tekne');
     hooks.toast(`⛵ ${BOAT.hulls[next].name} hazır. İskelenin ucundan tekneye bin.`);
-    return done('build');
+    return done('build', { title: `${BOAT.hulls[next].name} gövde` });
   },
   boatUp(g: Game, stat: 'motor' | 'lamp' | 'winch') {
     if (g.boat.hull === 0 || g.boat[stat] >= BOAT[stat].max || !coinsOnly(g, pw(BOAT[stat], g.boat[stat]))) return false;
     g.boat[stat]++;
-    return done('upgrade');
+    const names = { motor: 'Motor', lamp: 'Fener', winch: 'Vinç' };
+    return done('upgrade', { title: `${names[stat]} sv ${g.boat[stat]}` });
   },
   buyNpcBoat(g: Game) {
     if (g.build.tersane < 2 || !coinsOnly(g, pw(BOAT.npcBoat, g.boat.npcBoats))) return false;
     g.boat.npcBoats++;
-    return done('build');
+    return done('build', { title: 'Balıkçı teknesi' });
   },
 
   // ---------- göç ----------
@@ -519,7 +525,7 @@ export const act = {
     const lvl = g.meta.talents[id] ?? 0, cost = t.cost * (lvl + 1);
     if (lvl >= t.max || g.meta.pearls < cost) return false;
     g.meta.pearls -= cost; g.meta.talents[id] = lvl + 1;
-    return done('upgrade');
+    return done('upgrade', { title: `${t.name} sv ${lvl + 1}` });
   },
   /** Yeni kıyıya göç: bu turu sıfırlar, inci verir. Yeni oyun nesnesini döndürür. */
   migrate(g: Game): Game | null {
