@@ -624,6 +624,7 @@ export class World {
   }
   private endFishing() {
     audio.stopReel();
+    this.fishingCameraFeedback.reset();
     this.phase = 'idle'; this.mg = null; this.escapeMsg = ''; this.castBait = BAITS[0];
     this.clearFightFish();
     if (this.escapeFloat) this.floats = this.floats.filter((f) => f.text !== this.escapeFloat);
@@ -1028,8 +1029,8 @@ export class World {
     return this.cameraContext;
   }
   private updateCamera(dt: number) {
-    this.playerCamera.update(this.getPlayerCameraContext(), dt);
-    this.fishingCameraFeedback.updateCamera(this.camera, this.t, dt);
+    this.playerCamera.update(this.getPlayerCameraContext(), dt, this.fishingCameraFeedback.fovNarrowing);
+    this.fishingCameraFeedback.updateCamera(this.camera, this.t, dt, this.phase, this.viewBlend, this.bobber.position);
     if (this.clampPitchAfterViewTransition && this.viewBlend === 0) {
       this.pitch = clamp(this.pitch, -1.25, 0.35);
       this.clampPitchAfterViewTransition = false;

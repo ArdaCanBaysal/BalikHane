@@ -148,7 +148,7 @@ export class PlayerCamera {
     return { canMove, maxSp, speed };
   }
 
-  update(world: PlayerCameraContext, dt: number): void {
+  update(world: PlayerCameraContext, dt: number, fovNarrowing = 0): void {
     const ui = getUi();
     const angK = cameraEase(dt, 24);
     const dy = Math.atan2(Math.sin(world.yaw - world.smoothYaw), Math.cos(world.yaw - world.smoothYaw));
@@ -194,8 +194,9 @@ export class PlayerCamera {
       look.lerp(this.scratchB.set(b.x, 1.06, b.z), k);
     }
     let projectionChanged = false;
-    const targetFov = 60 + 4 * world.sprintBlend * vk;
-    const fov = smoothCameraValue(world.camera.fov, targetFov, dt, 8);
+    const fovEffect = fovNarrowing * vk;
+    const targetFov = 60 + 4 * world.sprintBlend * vk - fovEffect;
+    const fov = smoothCameraValue(world.camera.fov, targetFov, dt, fovEffect > 0 ? 12 : 8);
     if (Math.abs(world.camera.fov - fov) > 0.001) {
       world.camera.fov = fov;
       projectionChanged = true;
