@@ -22,6 +22,7 @@ import { Cleaning } from './cleaning';
 import { rollBite, type Bite } from './fishing';
 import { BENCHES, COVE, KULUBE_SLOTS, LAKE, PIERS, PIER_Y, SLOTS, SPOT, WATER_Y, groundH, islandR, pierAt, waterH } from './layout';
 import { makeMinigame, type Minigame } from './minigames';
+import { drawMinigameResult } from './minigames/shared';
 import { glowMats, isSharedGeometry, isSharedMaterial, makeBoat, makeCharacter, makeRod, type Character } from './models';
 import { PALETTE } from './palette';
 import { castFeedback, catchFeedback } from './playerFeedback';
@@ -1094,6 +1095,7 @@ export class World {
     }
     if (this.viewBlend > 0.75 && ui.mode === 'walk' && !ui.panel) { c.fillStyle = 'rgba(255,255,255,0.8)'; c.beginPath(); c.arc(W / 2, H / 2, 2.5, 0, 7); c.fill(); }
     if (!ui.panel && ui.mode !== 'cleaning') this.drawMap(c, W, H);
+    drawMinigameResult(c, W, H);
   }
   private drawMap(c: CanvasRenderingContext2D, W: number, H: number) {
     const boat = getUi().mode === 'boat' || this.boatMode;

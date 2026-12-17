@@ -12,6 +12,52 @@ export interface Minigame {
   draw(c: CanvasRenderingContext2D, W: number, H: number, t: number, thumb: HTMLImageElement | null): void;
 }
 
+type FishingResult = 'perfect' | 'good' | 'missed';
+let perfectStreak = 0;
+let lastResult: { kind: FishingResult; streak: number; previousStreak: number; at: number } | null = null;
+
+export function finishMinigame(game: Minigame, sfx: (n: string) => void) {
+  const kind: FishingResult = game.done === 'lose' ? 'missed' : game.clean ? 'perfect' : 'good';
+  const previousStreak = perfectStreak;
+  perfectStreak = kind === 'perfect' ? perfectStreak + 1 : 0;
+  lastResult = { kind, streak: perfectStreak, previousStreak, at: Date.now() };
+  sfx(`result-${kind}`);
+}
+
+export function drawMinigameResult(c: CanvasRenderingContext2D, W: number, H: number) {
+  if (!lastResult) return;
+  const age = (Date.now() - lastResult.at) / 1000;
+  if (age >= 1.35) { lastResult = null; return; }
+  const colors = {
+    perfect: { color: '#7ed957', title: 'MÜKEMMEL!', icon: '★' },
+    good: { color: '#ffc93c', title: 'İYİ AV', icon: '✓' },
+    missed: { color: '#e94f37', title: 'KAÇTI!', icon: '×' },
+  };
+  const style = colors[lastResult.kind];
+  if (age < 0.24) {
+    c.fillStyle = `${style.color}${Math.round((1 - age / 0.24) * 32).toString(16).padStart(2, '0')}`;
+    c.fillRect(0, 0, W, H);
+  }
+  const alpha = Math.min(1, age * 8, (1.35 - age) * 5);
+  const w = Math.min(360, W - 32), h = 82, x = (W - w) / 2, y = H * 0.39;
+  c.save();
+  c.globalAlpha = Math.max(0, alpha);
+  c.fillStyle = 'rgba(8,30,44,0.94)';
+  c.beginPath(); c.roundRect(x, y, w, h, 16); c.fill();
+  c.strokeStyle = style.color; c.lineWidth = 2.5;
+  c.beginPath(); c.roundRect(x, y, w, h, 16); c.stroke();
+  c.fillStyle = style.color; c.font = '900 30px system-ui'; c.textAlign = 'center';
+  c.fillText(style.icon, x + 36, y + 42);
+  c.fillStyle = '#fff'; c.font = '900 19px system-ui';
+  c.fillText(style.title, W / 2, y + 34);
+  c.fillStyle = '#dcecf5'; c.font = '700 12px system-ui';
+  const streak = lastResult.kind === 'perfect'
+    ? `MÜKEMMEL SERİ ×${lastResult.streak}`
+    : lastResult.previousStreak > 0 ? `MÜKEMMEL SERİ BOZULDU · ×${lastResult.previousStreak}` : 'MÜKEMMEL SERİ · 0';
+  c.fillText(streak, W / 2, y + 62);
+  c.restore();
+}
+
 export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const FIXED_STEP = 1 / 120;
 

@@ -4,9 +4,31 @@ import { DashGame } from './minigames/dash';
 import { ExhaustGame } from './minigames/exhaust';
 import { RhythmGame } from './minigames/rhythm';
 import { TensionGame } from './minigames/tension';
-import { clamp, rr, rrStroke, type MgParams, type Minigame } from './minigames/shared';
+import { clamp, finishMinigame, rr, rrStroke, type MgParams, type Minigame } from './minigames/shared';
 
 export type { MgInput, MgParams, Minigame } from './minigames/shared';
+
+class ResultFeedbackGame implements Minigame {
+  private recorded = false;
+  constructor(private game: Minigame) {}
+  get name() { return this.game.name; } set name(v: string) { this.game.name = v; }
+  get activeName() { return this.game.activeName; }
+  get hint() { return this.game.hint; } set hint(v: string) { this.game.hint = v; }
+  get progress() { return this.game.progress; } set progress(v: number) { this.game.progress = v; }
+  get clean() { return this.game.clean; } set clean(v: boolean) { this.game.clean = v; }
+  get done() { return this.game.done; } set done(v: Minigame['done']) { this.game.done = v; }
+  get loseText() { return this.game.loseText; } set loseText(v: string) { this.game.loseText = v; }
+  update(dt: number, inp: Parameters<Minigame['update']>[1], sfx: Parameters<Minigame['update']>[2]) {
+    this.game.update(dt, inp, sfx);
+    if (!this.recorded && this.game.done) {
+      this.recorded = true;
+      finishMinigame(this.game, sfx);
+    }
+  }
+  draw(c: CanvasRenderingContext2D, W: number, H: number, t: number, thumb: HTMLImageElement | null) {
+    this.game.draw(c, W, H, t, thumb);
+  }
+}
 
 /** Patron balık: üç aşama, üç farklı oyun. */
 class BossGame implements Minigame {
@@ -61,5 +83,5 @@ function single(b: Behavior, p: MgParams): Minigame {
   return new DashGame(p);
 }
 export function makeMinigame(behavior: Behavior, p: MgParams): Minigame {
-  return p.boss ? new BossGame(p, behavior) : single(behavior, p);
+  return new ResultFeedbackGame(p.boss ? new BossGame(p, behavior) : single(behavior, p));
 }

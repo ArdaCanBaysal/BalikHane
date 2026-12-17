@@ -103,6 +103,9 @@ class GameAudio {
       case 'crit': this.arp([1568, 2093], 0.05, 0.16, 'square', 0.1); break;
       case 'done': this.arp([659, 988], 0.07, 0.16, 'triangle', 0.15); break;
       case 'tidydone': this.arp([659, 880, 1175], 0.06, 0.2, 'triangle', 0.17); break;
+      case 'result-perfect': this.arp([784, 988, 1175, 1568], 0.065, 0.24, 'triangle', 0.18); break;
+      case 'result-good': this.arp([523, 659, 784], 0.09, 0.18, 'triangle', 0.14); break;
+      case 'result-missed': this.arp([330, 262, 196], 0.12, 0.22, 'sawtooth', 0.11); break;
       case 'chop': this.noise(0.09, 0.25, 500, 'lowpass'); this.tone(150, 0.1, 'sine', 0.2, 70); break;
       case 'mine': this.noise(0.07, 0.2, 2200, 'bandpass'); this.tone(980, 0.12, 'triangle', 0.1, 700); break;
       case 'coin': this.arp([1568, 2093], 0.06, 0.18, 'sine', 0.14); break;
