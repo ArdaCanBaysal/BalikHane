@@ -1,6 +1,7 @@
 // Bütün sesler WebAudio ile kodla üretilir; ses dosyası yok.
 // İlk tıklamada başlar (tarayıcılar kullanıcı hareketi olmadan ses açtırmaz).
 type Wave = OscillatorType;
+type CleaningSound = 'click' | 'scrape' | 'hit' | 'miss' | 'crit' | 'done' | 'tidydone' | 'goldcatch';
 
 class GameAudio {
   private ctx: AudioContext | null = null;
@@ -16,6 +17,9 @@ class GameAudio {
   private vol = { master: 0.8, sfx: 0.9, music: 0.35 };
   private musicTimer = 0; private step = 0; private nextGull = 4; private nextCricket = 1;
   private last = new Map<string, number>();
+  private cleaningPending: { name: CleaningSound; pitch: number; priority: number } | null = null;
+  private cleaningQueued = false;
+  private cleaningUntil = 0;
 
   /** Kullanıcı hareketinden çağrılmalı. */
   start() {
@@ -176,6 +180,30 @@ class GameAudio {
       case 'gull': this.tone(1500, 0.18, 'sine', 0.05, 1050); this.tone(1700, 0.22, 'sine', 0.05, 1000, 0.22); break;
       case 'cricket': for (let i = 0; i < 4; i++) this.tone(4300, 0.03, 'square', 0.012, undefined, i * 0.055); break;
     }
+  }
+
+  playCleaning(name: CleaningSound, pitch = 1) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const priority: Record<CleaningSound, number> = {
+      click: 0, scrape: 1, hit: 2, miss: 2, crit: 3, done: 4, tidydone: 5, goldcatch: 6,
+    };
+    if (!this.cleaningPending || priority[name] > this.cleaningPending.priority) {
+      this.cleaningPending = { name, pitch, priority: priority[name] };
+    }
+    if (this.cleaningQueued) return;
+    this.cleaningQueued = true;
+    requestAnimationFrame(() => {
+      this.cleaningQueued = false;
+      const sound = this.cleaningPending;
+      this.cleaningPending = null;
+      const ctx = this.ctx;
+      if (!sound || !ctx || ctx.state !== 'running' || ctx.currentTime < this.cleaningUntil) return;
+      const duration: Record<CleaningSound, number> = {
+        click: 0.06, scrape: 0.08, hit: 0.1, miss: 0.2, crit: 0.22, done: 0.24, tidydone: 0.32, goldcatch: 0.6,
+      };
+      this.cleaningUntil = ctx.currentTime + duration[sound.name];
+      this.play(sound.name, sound.pitch);
+    });
   }
 
   /** Her karede: ortam seslerini ve müziği günceller. shore 0–1 (denize yakınlık), night 0–1, storm 0–1. */

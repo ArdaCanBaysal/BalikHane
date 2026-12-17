@@ -64,7 +64,7 @@ export class Cleaning {
     this.targetHits = 0;
     this.emptyClicks = 0;
     this.holder.position.set(BENCHES[i].x, 1.06, BENCHES[i].z);
-    audio.play('click');
+    audio.playCleaning('click');
   }
 
   leave() {
@@ -118,6 +118,7 @@ export class Cleaning {
       this.targetHits++;
       this.targetTimer = 0;
       if (this.targetGold) {
+        audio.playCleaning('hit');
         this.critTimer = CRIT_RING_DURATION;
         this.critLocal.copy(this.targetLocal);
         this.targetGold = false;
@@ -126,9 +127,11 @@ export class Cleaning {
       }
       this.targetGold = false;
       this.goldTimer = 0;
+      audio.playCleaning('scrape');
       this.strike(2, true, 0.75, time);
     } else {
       this.emptyClicks++;
+      audio.playCleaning('click');
       if (onFish) this.strike(1, true, 0.75, time);
     }
   }
@@ -264,12 +267,14 @@ export class Cleaning {
     this.clearCritRing();
     if (result === 'perfect') {
       this.strike(0, true, 0.75, time, this.cleanNeed());
-      audio.play('crit');
+      audio.playCleaning('crit');
       this.effects.float('KRİTİK!', '#ffc93c', 1.25);
     } else if (result === 'near') {
       this.strike(4, true, 0.75, time);
+      audio.playCleaning('scrape');
     } else {
       this.strike(0, true, 0.75, time, 1);
+      audio.playCleaning('miss');
     }
   }
 
@@ -357,7 +362,7 @@ export class Cleaning {
     this.slash = 1;
     const at = this.holder.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.9, 0.15, (Math.random() - 0.5) * 0.2));
     let power = powerOverride ?? clickPower(g) * mult * (1 + (manual ? this.combo : Math.min(this.combo, 5)) / 10);
-    if (mult === 1) audio.play('scrape', 1 + this.combo * 0.04);
+    if (mult === 1) audio.playCleaning('scrape', 1 + this.combo * 0.04);
     this.work += power;
     this.shake = 1;
     if (this.fish) setScrape(this.fish, Math.min(1, this.work / need));
@@ -374,7 +379,7 @@ export class Cleaning {
       this.work = 0; this.benchKey = 'yenile';
       return;
     }
-    audio.play(boss || rare ? 'goldcatch' : tidy ? 'tidydone' : 'done');
+    audio.playCleaning(boss || rare ? 'goldcatch' : tidy ? 'tidydone' : 'done');
     cleanFeedback({ boss, rare, tidy });
     const doneAt = this.holder.position.clone().add(new THREE.Vector3(0, 0.25, 0));
     this.effects.burst(tidy || rare || boss ? 3 : 0, doneAt, boss ? 30 : rare ? 22 : tidy ? 16 : 12, 3.6, 3.8);
