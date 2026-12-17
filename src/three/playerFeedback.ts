@@ -40,4 +40,11 @@ export function saleFeedback(info: { coins: number; count: number; rare: boolean
   const tier: FxBurst['tier'] = info.boss ? 'boss' : info.rare ? 'rare' : 'normal';
   const prefix = info.boss ? '👑 ' : info.rare ? '✨ ' : '';
   pushFx(`${prefix}+${fmt(info.coins)} 🪙`, tier, `${info.count} balık satıldı`);
+  saleListeners.forEach((listener) => listener());
+}
+
+const saleListeners = new Set<() => void>();
+export function onSaleFeedback(listener: () => void) {
+  saleListeners.add(listener);
+  return () => saleListeners.delete(listener);
 }

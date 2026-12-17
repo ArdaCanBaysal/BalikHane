@@ -29,6 +29,7 @@ import { drawMinigameResult } from './minigames/shared';
 import { glowMats, isSharedGeometry, isSharedMaterial, makeBoat, makeCharacter, makeRod, type Character } from './models';
 import { PALETTE } from './palette';
 import { PlayerCamera, RUN, WALK, type PlayerCameraContext } from './playerCamera';
+import { onSaleFeedback } from './playerFeedback';
 import { buildScenery, makeSky, type Node3, type Scenery } from './scenery';
 import { Village } from './village';
 
@@ -162,6 +163,7 @@ export class World {
   private cleaning: Cleaning;
   private camBlend = 0;
   private floats: { x: number; y: number; text: string; life: number; color: string; scale?: number }[] = [];
+  private coinFlights: { x: number; y: number; delay: number; t: number; drift: number }[] = [];
   private parts: { m: THREE.Mesh; v: THREE.Vector3; life: number }[][] = [[], [], [], []];
 
   // tekne
@@ -297,6 +299,7 @@ export class World {
       this.swing = 1;
       this.burst(3, this.scratchA.set(this.pos.x, this.pos.y + 1.2, this.pos.z), 18, 3.8, 3.5);
     }));
+    this.cleanups.push(onSaleFeedback(() => this.flySaleCoins()));
     this.resize();
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -1031,6 +1034,30 @@ export class World {
     this.floats.push({ x: W / 2 + (Math.random() - 0.5) * 160, y: H * 0.42 + (Math.random() - 0.5) * 40, text, life: 1, color, scale });
     if (this.floats.length > 14) this.floats.shift();
   }
+  private flySaleCoins() {
+    const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
+    const p = this.scratchA.set(SLOTS.pazar.x, 1.8, SLOTS.pazar.z).project(this.camera);
+    const x = clamp((p.x * 0.5 + 0.5) * W, 24, W - 24);
+    const y = clamp((-p.y * 0.5 + 0.5) * H, 24, H - 24);
+    for (let i = 0; i < 7; i++) this.coinFlights.push({ x, y, delay: i * 0.045, t: 0, drift: (Math.random() - 0.5) * 46 });
+  }
+  private drawSaleCoins(c: CanvasRenderingContext2D, dt: number) {
+    for (let i = this.coinFlights.length - 1; i >= 0; i--) {
+      const coin = this.coinFlights[i];
+      coin.delay -= dt;
+      if (coin.delay > 0) continue;
+      coin.t += dt / 0.62;
+      if (coin.t >= 1) { this.coinFlights.splice(i, 1); continue; }
+      const ease = 1 - (1 - coin.t) ** 3;
+      const x = coin.x + (30 - coin.x) * ease + Math.sin(coin.t * Math.PI) * coin.drift;
+      const y = coin.y + (27 - coin.y) * ease - Math.sin(coin.t * Math.PI) * 28;
+      c.globalAlpha = Math.min(1, (1 - coin.t) * 2.5);
+      c.fillStyle = '#ffc93c'; c.beginPath(); c.arc(x, y, 8 - coin.t * 2, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#fff0a6'; c.lineWidth = 2; c.stroke();
+      c.fillStyle = '#9b6500'; c.font = '800 10px system-ui'; c.textAlign = 'center'; c.fillText('₵', x, y + 3);
+      c.globalAlpha = 1;
+    }
+  }
   private updateEnv(dt: number) {
     const g = getG(), sc = this.scenery;
     const f = g.day.t / DAY_LENGTH;
@@ -1173,6 +1200,11 @@ export class World {
     const W = this.overlay.clientWidth, H = this.overlay.clientHeight;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, W, H);
+    const saleOnPanel = !!ui.panel && this.coinFlights.length > 0;
+    this.overlay.style.zIndex = saleOnPanel ? '20' : '';
+    this.overlay.style.pointerEvents = saleOnPanel ? 'none' : '';
+    this.drawSaleCoins(c, dt);
+    if (saleOnPanel) return;
     if (this.phase === 'aim') {
       const w = Math.min(360, W * 0.5), x = W / 2 - w / 2, y = H * 0.72;
       c.fillStyle = 'rgba(8,30,44,0.84)'; fillRoundRect(c, x - 12, y - 30, w + 24, 62, 14);

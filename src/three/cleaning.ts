@@ -257,7 +257,8 @@ export class Cleaning {
     let power = clickPower(g) * mult * (1 + (manual ? this.combo : Math.min(this.combo, 5)) / 10);
     if (manual && Math.random() < critChance(g)) {
       power = need; this.effects.float('KRİTİK!', '#ffc93c', 1.2); audio.play('crit'); this.effects.burst(3, at, 10, 3, 3.2);
-    } else if (mult === 1) audio.play('scrape', 1 + this.combo * 0.04);
+    }
+    if (mult === 1) audio.play('scrape', 1 + this.combo * 0.04);
     this.work += power;
     this.shake = 1;
     if (this.fish) setScrape(this.fish, Math.min(1, this.work / need));
