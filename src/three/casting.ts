@@ -57,15 +57,16 @@ export function updateCasting(ctx: {
   storm: number;
 }): { aimT: number; landed: boolean } {
   const aimT = ctx.aimT + ctx.dt / 0.65;
-  const k = Math.min(1, aimT);
+  const flight = THREE.MathUtils.clamp((aimT - 0.24) / 0.76, 0, 1);
+  const k = flight * flight * (3 - 2 * flight);
   const wy = waterH(ctx.castTo.x, ctx.castTo.z, ctx.t, ctx.storm);
   const b = ctx.bobber.position;
   b.x = THREE.MathUtils.lerp(ctx.castFrom.x, ctx.castTo.x, k);
   b.z = THREE.MathUtils.lerp(ctx.castFrom.z, ctx.castTo.z, k);
-  b.y = THREE.MathUtils.lerp(ctx.castFrom.y, wy, k) + Math.sin(k * Math.PI) * 3;
-  if (k >= 1) {
+  b.y = THREE.MathUtils.lerp(ctx.castFrom.y, wy, k) + Math.sin(k * Math.PI) * 3.2;
+  if (flight >= 1) {
     b.copy(ctx.castTo);
     b.y = wy;
   }
-  return { aimT, landed: k >= 1 };
+  return { aimT, landed: flight >= 1 };
 }

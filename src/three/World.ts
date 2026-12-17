@@ -836,13 +836,15 @@ export class World {
     this.rod.setTier(g.rod.lvl, g.rod.selected); this.fpRod.setTier(g.rod.lvl, g.rod.selected);
     this.rod.rod.visible = fishing;
     this.fpRod.rod.visible = fishing && fp;
-    const tension = this.phase === 'bite' ? 0.9 : this.phase === 'reeling' ? 0.35 + (1 - (this.mg?.progress ?? 0)) * 0.35 + Math.sin(this.t * 13) * 0.14 : 0;
+    const castFlex = this.phase === 'casting' ? Math.sin(Math.max(0, this.aimT - 0.28) / 0.72 * Math.PI) * 0.55 : 0;
+    const tension = this.phase === 'bite' ? 0.9 : this.phase === 'reeling' ? 0.35 + (1 - (this.mg?.progress ?? 0)) * 0.35 + Math.sin(this.t * 13) * 0.14 : castFlex;
     const rodFlex = 0.24 - rodTier * 0.025;
     this.rod.bend.rotation.z = -tension * rodFlex;
     this.fpRod.bend.rotation.z = -tension * rodFlex;
     const castRod = this.phase !== 'casting' ? 0 : this.aimT < 0.28
       ? lerp(-0.15 - rodTier * 0.04, -0.55 - rodTier * 0.08, this.aimT / 0.28)
       : lerp(-0.55 - rodTier * 0.08, 0.2 + rodTier * 0.06, (this.aimT - 0.28) / 0.72);
+    this.rod.rod.rotation.x = 1.9 + castRod;
     this.fpRod.rod.rotation.x = -0.95 + (this.phase === 'reeling' ? 0.25 + Math.sin(this.t * 24) * 0.03 : this.phase === 'aim' ? -this.aimValue() * 0.5 : this.phase === 'casting' ? castRod : 0);
 
     // ipuçları
