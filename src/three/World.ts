@@ -28,6 +28,7 @@ import { landFish, updateCatch } from './catching';
 import { fishFeelScale } from './fishFeel';
 import { FirstPersonView } from './firstPersonView';
 import { FishingCameraFeedback } from './fishingCameraFeedback';
+import { shoreCastDir } from './castDir';
 import { BENCHES, COVE, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, RAIL_PATHS, SLOTS, SPOT, WATER_Y, groundH, islandR, pierAt, pierEnd, waterH } from './layout';
 import type { Minigame } from './minigames';
 import { drawMinigameResult } from './minigames/shared';
@@ -154,6 +155,9 @@ export class World {
   private line: THREE.Line;
   private ripples: THREE.Mesh[] = [];
   private waitingShadow: THREE.Mesh;
+  /** aim sırasında suda atış hedefini gösteren halka */
+  private aimRing: THREE.Mesh;
+  private pierDir = { dx: 0, dz: 1 };
   private waitElapsed = 0; private waitTeases: number[] = []; private waitTeaseIndex = 0;
   private waitTwitch = 0; private waitRipple = -1;
   private phase: Phase = 'idle';
@@ -274,6 +278,12 @@ export class World {
     }
     this.waitingShadow = makeWaitingShadow(PALETTE.water.shadowFish);
     s.add(this.waitingShadow);
+    this.aimRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.55, 0.75, 32).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthWrite: false }),
+    );
+    this.aimRing.visible = false;
+    s.add(this.aimRing);
     this.line = new THREE.Line(
       new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(12 * 3), 3)),
       new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }),
@@ -580,14 +590,19 @@ export class World {
     this.clearTrophy();
     this.escapeMsg = '';
     setUi({ mode: 'fishing' });
+    let align = false;
     if (this.boatMode) this.fishDir.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     else {
       const pa = pierAt(this.pos.x, this.pos.z)!;
-      this.fishDir.set(pa.pier.dx, 0, pa.pier.dz);
+      this.pierDir = { dx: pa.pier.dx, dz: pa.pier.dz };
       this.region = pa.pier.region;
+      // Atış yönü baktığın yön; orada su yoksa en yakın suya dön (yaw yumuşakça oraya döner)
+      const d = shoreCastDir(this.pos.x, this.pos.z, this.yaw, pa.pier.dx, pa.pier.dz);
+      this.fishDir.set(d.dx, 0, d.dz);
+      align = d.corrected;
     }
     this.facing = Math.atan2(this.fishDir.x, this.fishDir.z);
-    if (getUi().view === 'fp') {
+    if (getUi().view === 'fp' && (this.boatMode || align)) {
       this.aimFromYaw = this.yaw;
       this.aimFromPitch = this.pitch;
       this.aimAlignT = 0.18;
@@ -605,6 +620,7 @@ export class World {
     });
     this.castBait = result.bait;
     this.timer = result.timer;
+    this.aimRing.visible = false; // yön burada kilitlenir (fishDir artık değişmez)
     this.aimT = 0; this.phase = 'casting';
     this.biteDip = 0;
     this.swing = 1;
@@ -700,12 +716,25 @@ export class World {
     this.clearFightFish();
     if (this.escapeFloat) this.floats = this.floats.filter((f) => f.text !== this.escapeFloat);
     this.escapeFloat = '';
-    this.bobber.visible = false; this.line.visible = false; this.waitingShadow.visible = false;
+    this.bobber.visible = false; this.line.visible = false; this.waitingShadow.visible = false; this.aimRing.visible = false;
     this.clearTrophy();
     if (getUi().mode === 'fishing') setUi({ mode: this.boatMode ? 'boat' : 'walk' });
     if (getUi().mode !== 'boat') this.boatMode = false;
   }
   private clearTrophy() { if (this.trophy) { this.scene.remove(this.trophy); disposeFish(this.trophy); this.trophy = null; } }
+
+  /** Kıyıda aim sırasında: yön canlı olarak bakışı izler, hedef halkası gösterilir. */
+  private updateShoreAim() {
+    if (this.aimAlignT <= 0) {
+      const d = shoreCastDir(this.pos.x, this.pos.z, this.yaw, this.pierDir.dx, this.pierDir.dz);
+      this.fishDir.set(d.dx, 0, d.dz);
+      this.facing = d.angle;
+    }
+    const dist = 5 + this.aimValue() * 6.5;
+    const x = this.pos.x + this.fishDir.x * dist, z = this.pos.z + this.fishDir.z * dist;
+    this.aimRing.position.set(x, waterH(x, z, this.t, this.storm) + 0.04, z);
+    this.aimRing.visible = true;
+  }
 
   private updateFishing(dt: number) {
     const b = this.bobber.position;
@@ -714,6 +743,7 @@ export class World {
       case 'aim':
         this.aimT += dt;
         if (this.moveInput().lengthSq() > 0 && !this.boatMode) this.endFishing();
+        else if (!this.boatMode) this.updateShoreAim();
         break;
       case 'casting': {
         const result = updateCasting({
@@ -1668,6 +1698,7 @@ export class World {
   debug = {
     teleport: (x: number, z: number, yaw = 0) => { this.pos.set(x, 0, z); this.vel.set(0, 0); this.camPos.copy(this.pos); this.yaw = yaw; this.smoothYaw = yaw; this.facing = yaw; },
     phase: () => this.phase,
+    aim: () => ({ x: this.fishDir.x, z: this.fishDir.z, yaw: this.yaw }),
     game: () => this.mg?.name ?? null,
     win: () => { if (this.mg) this.mg.done = 'win'; },
     skip: () => { this.timer = 0; },
