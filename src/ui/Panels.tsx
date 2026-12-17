@@ -1,6 +1,6 @@
 // Yönetim paneli (sekmeli), pazar ve aktarım panelleri.
 import { useState, type ReactNode } from 'react';
-import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, HATS, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type Mats } from '../data/balance';
+import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, HATS, MARKET_DEMAND, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type Mats } from '../data/balance';
 import { FISH, REGIONS, fishByLevel } from '../data/fish';
 import { sizeLabel, stockOf, stockRoom, type StockName } from '../game/actions';
 import {
@@ -504,6 +504,9 @@ export function Yonetim({ g, ui }: { g: Game; ui: UiState }) {
 export function Pazar({ g }: { g: Game }) {
   const budget = marketBudget(g), used = Math.min(1, g.mUsed / budget);
   const anyClean = Object.keys(g.kova).some((k) => pk(k).k !== 'r');
+  const demandLabels = { big: 'İri balık', clean_catch: 'Temiz av', cleaned: 'Soyulmuş balık', behavior: 'Davranış talebi' } as const;
+  const behaviorLabels = { titrek: 'Titrek', agir: 'Ağır', duzenli: 'Düzenli', hamle: 'Hamle', direncli: 'Dirençli' } as const;
+  const demand = g.marketDemand;
   return (
     <div className="market">
       <section>
@@ -518,6 +521,10 @@ export function Pazar({ g }: { g: Game }) {
         <h2>Pazar doygunluğu</h2>
         <div className="meter"><i style={{ width: `${used * 100}%`, background: used > 0.9 ? 'var(--bad)' : 'var(--good)' }} /></div>
         <p className="muted">Dakikada {fmt(budget)} 🪙 değerine kadar tam fiyat; üstü yarı fiyat. Pazar binasıyla büyür.</p>
+        <h2 style={{ marginTop: 10 }}>Pazar talebi</h2>
+        {demand.kind
+          ? <p className="muted">{demandLabels[demand.kind]}{demand.behavior ? ` · ${behaviorLabels[demand.behavior]}` : ''} ×{MARKET_DEMAND.multipliers[demand.kind].toLocaleString('tr-TR')} · {demand.progress}/{demand.target} balık · {Math.ceil(demand.remaining)} sn kaldı{demand.progress >= demand.target ? ' · tamamlandı' : ''}</p>
+          : <p className="muted">İlk talep {Math.ceil(demand.remaining)} sn içinde başlar.</p>}
         <h2 style={{ marginTop: 10 }}>Pazar stoğu · {stockCount(g.market)}/{marketCap(g)}</h2>
         <p className="muted">NPC hattının getirdiği balık burada bekler. {g.npc.seller.n ? 'Satıcın kendisi satıyor.' : 'Satıcın yok: elle sat.'}</p>
         <button className="btn" disabled={stockCount(g.market) === 0} onClick={() => A.sell('market')}>Stoğu sat</button>

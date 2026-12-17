@@ -1,10 +1,10 @@
 // Saf oyun kuralları: fiyat, zar, tavanlar, maliyetler. React ve Three'den habersizdir; denge botu da bunu kullanır.
 import {
-  ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, FISHING, HATS, LEVEL_ROLL, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
+  ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, FISHING, HATS, LEVEL_ROLL, MARKET_DEMAND, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
   SUB_MAX, VILLAGE_REP, type BaitId, type BuildingId, type Mats,
 } from '../data/balance';
-import { FISH, REGIONS, regionOfLevel } from '../data/fish';
-import { pk, stockCount, type Game } from './state';
+import { FISH, REGIONS, fishByLevel, regionOfLevel, type Behavior } from '../data/fish';
+import { pk, stockCount, type DemandKind, type Game } from './state';
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 export const pw = (c: { base: number; growth: number }, lvl: number) => Math.round(c.base * Math.pow(c.growth, lvl));
@@ -38,6 +38,14 @@ export function saleMult(g: Game, level: number, seller = false) {
   return m;
 }
 export const keyValue = (g: Game, key: string, seller = false) => rawValue(key) * saleMult(g, pk(key).level, seller);
+export const marketDemandMultiplier = (kind: DemandKind) => MARKET_DEMAND.multipliers[kind];
+export function matchesMarketDemand(kind: DemandKind, key: string, behavior: Behavior | null) {
+  const p = pk(key);
+  if (kind === 'big') return p.z >= 1;
+  if (kind === 'clean_catch') return p.a === 1;
+  if (kind === 'cleaned') return p.k !== 'r';
+  return behavior !== null && fishByLevel(p.level).behavior === behavior;
+}
 
 /** Pazarın dakikalık tam fiyat sınırı (sikke). */
 export const marketBudget = (g: Game) => 300 * Math.pow(5, g.build.pazar) * (trait(g, 'ruzgarli') ? 0.8 : 1);

@@ -1,5 +1,7 @@
 // Oyun durumunun şekli. Kayıt bu nesnenin JSON halidir.
 import type { BaitId, BuildingId, RodId } from '../data/balance';
+import { MARKET_DEMAND } from '../data/balance';
+import type { Behavior } from '../data/fish';
 
 /** Balık yığını: anahtar "seviye|boy|durum|temizAv". durum: r çiğ, s soyulmuş, t temiz soyulmuş. */
 export type Stock = Record<string, number>;
@@ -17,6 +19,8 @@ export function stockAdd(s: Stock, key: string, n: number) {
 
 export interface Order { id: number; level: number; cleaned: boolean; count: number; left: number; reward: number; rep: number }
 export type ContractKind = 'catch' | 'clean' | 'sell' | 'catch_big';
+export type DemandKind = keyof typeof MARKET_DEMAND.multipliers;
+export interface MarketDemand { kind: DemandKind | null; behavior: Behavior | null; target: number; progress: number; remaining: number }
 export interface Contract {
   id: number;
   title: string;
@@ -65,6 +69,7 @@ export interface Game {
   day: { t: number; n: number; fotd: number };
   orders: Order[]; orderT: number; orderId: number;
   mUsed: number;
+  marketDemand: MarketDemand;
   contract: Contract | null; contractOffers: Contract[]; contractId: number;
   /** tick biriktiricileri (kesirli üretim) */
   acc: { fish: number[]; port: number; rail: number[]; mrail: number; sell: number; wood: number; stone: number; iron: number; surge: number };
@@ -110,6 +115,7 @@ export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sf
     boss: [false, false, false, false, false],
     day: { t: 60, n: 1, fotd: 1 },
     orders: [], orderT: 60, orderId: 1, mUsed: 0,
+    marketDemand: { kind: null, behavior: null, target: 0, progress: 0, remaining: MARKET_DEMAND.firstIn },
     contract: null, contractOffers: [], contractId: 1,
     acc: { fish: [0, 0, 0, 0, 0], port: 0, rail: [0, 0, 0, 0, 0], mrail: 0, sell: 0, wood: 0, stone: 0, iron: 0, surge: 0 },
     cl: [], flow: [0, 0, 0, 0],

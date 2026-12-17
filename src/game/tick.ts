@@ -1,15 +1,36 @@
 // Ekonomi simülasyonu: NPC hattı (tut → taşı → soy → sat), işçiler, gün, siparişler.
 // Çevrimdışı kazanç da aynı fonksiyonun büyük adımlarla çağrılmasıdır.
-import { DAY_LENGTH, SIZES } from '../data/balance';
-import { REGIONS } from '../data/fish';
+import { DAY_LENGTH, MARKET_DEMAND, SIZES } from '../data/balance';
+import { REGIONS, type Behavior } from '../data/fish';
 import {
   basePrice, cleanOutCap, cleanerCps, clicksFor, fisherInterval, keyValue, marketCap, marketPay, porterRate, queueCap, railRate,
   rawValue, regionUnlocked, rollSize, saleMult, sellerRate, shoreCap, workerRate, workerSlots,
 } from './logic';
-import { mk, pk, stockAdd, stockCount, type Game, type Stock } from './state';
+import { mk, pk, stockAdd, stockCount, type DemandKind, type Game, type Stock } from './state';
 
 export interface TickReport { caught: number; moved: number; cleaned: number; sold: number; coins: number }
 export const emptyReport = (): TickReport => ({ caught: 0, moved: 0, cleaned: 0, sold: 0, coins: 0 });
+const DEMAND_KINDS: DemandKind[] = ['big', 'clean_catch', 'cleaned', 'behavior'];
+const DEMAND_BEHAVIORS: Behavior[] = ['titrek', 'agir', 'duzenli', 'hamle', 'direncli'];
+
+function advanceMarketDemand(g: Game, dt: number) {
+  let left = dt;
+  while (left >= g.marketDemand.remaining) {
+    left -= g.marketDemand.remaining;
+    const previous = g.marketDemand.kind;
+    const choices = previous ? DEMAND_KINDS.filter((kind) => kind !== previous) : DEMAND_KINDS;
+    g.marketDemand.kind = choices[Math.floor(Math.random() * choices.length)];
+    g.marketDemand.behavior = g.marketDemand.kind === 'behavior'
+      ? DEMAND_BEHAVIORS[Math.floor(Math.random() * DEMAND_BEHAVIORS.length)] : null;
+    g.marketDemand.target = MARKET_DEMAND.quotaBase + Math.min(
+      MARKET_DEMAND.quotaMax - MARKET_DEMAND.quotaBase,
+      Math.floor(g.rod.lvl / MARKET_DEMAND.rodStep) * MARKET_DEMAND.quotaStep,
+    );
+    g.marketDemand.progress = 0;
+    g.marketDemand.remaining = MARKET_DEMAND.duration;
+  }
+  g.marketDemand.remaining -= left;
+}
 
 function bestKey(s: Stock, ok?: (key: string) => boolean): string | null {
   let best: string | null = null, bv = -1;
@@ -79,6 +100,7 @@ export function newOrder(g: Game, rnd: () => number = Math.random) {
 
 /** Simülasyonu dt saniye ilerletir. playerAtBench: oyuncu bir tezgâhı kullanıyorsa bir soyucu bekler. */
 export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playerAtBench = false): TickReport {
+  advanceMarketDemand(g, dt);
   const before = { c: rep.caught, m: rep.moved, k: rep.cleaned, s: rep.sold };
   const f = g.npc.fisher;
 

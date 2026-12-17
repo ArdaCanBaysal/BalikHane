@@ -5,7 +5,7 @@ import { REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import {
   baitDef, basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, hireCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
   kovaCap, lineCost, luckCap, marketCap, marketPay, matPrice, npcCap, npcCount, pay, pearlsForMigrate, pw, queueCap, rawValue, regionUnlocked,
-  rodCap, rodCost, shoreCap, villageLevel, workerSlots, fmt,
+  rodCap, rodCost, shoreCap, villageLevel, workerSlots, fmt, marketDemandMultiplier, matchesMarketDemand,
 } from './logic';
 import { freshGame, mk, pk, stockAdd, stockCount, type Contract, type ContractKind, type Game, type Stock } from './state';
 
@@ -190,21 +190,34 @@ export const act = {
   // ---------- satış ve aktarım ----------
   sell(g: Game, from: 'kova' | 'market', key?: string, onlyCleaned = false) {
     const s = from === 'kova' ? g.kova : g.market;
-    let total = 0, n = 0, rare = false, boss = false;
+    let total = 0, demandExtra = 0, n = 0, rare = false, boss = false;
+    const demand = g.marketDemand;
     for (const k of Object.keys(s)) {
       if (key && k !== key) continue;
       if (onlyCleaned && pk(k).k === 'r') continue;
       const p = pk(k);
       if (p.z >= 2) rare = true;
       if (fishByLevel(p.level).boss) boss = true;
-      total += keyValue(g, k) * s[k]; n += s[k];
+      const value = keyValue(g, k);
+      total += value * s[k]; n += s[k];
+      if (demand.kind && demand.progress < demand.target && matchesMarketDemand(demand.kind, k, demand.behavior)) {
+        const eligible = Math.min(s[k], demand.target - demand.progress);
+        demandExtra += value * eligible * (marketDemandMultiplier(demand.kind) - 1);
+        demand.progress += eligible;
+      }
       delete s[k];
     }
     if (n === 0) return false;
-    const paid = marketPay(g, total);
+    const demandCompleted = demand.kind !== null && demand.progress >= demand.target;
+    const paid = marketPay(g, total + demandExtra);
     g.coins += paid; g.earned += paid; g.stats.sold += n;
     progressContract(g, 'sell', n);
     if (paid < total * 0.99) hooks.toast('Pazar doydu: bir kısmı yarı fiyata gitti. Pazarı büyüt.');
+    if (demandCompleted) {
+      addRep(g, 3 + regionOfLevel(g.rod.lvl) * 2);
+      g.mUsed *= 0.5;
+      hooks.toast('Pazar talebi tamamlandı! İtibar kazandın ve doygunluk azaldı.');
+    }
     hooks.sell({ coins: paid, count: n, rare, boss });
     return done(boss ? 'bosssell' : rare ? 'raresell' : 'coin');
   },

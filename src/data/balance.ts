@@ -25,6 +25,10 @@ export const LEVEL_ROLL = [
 
 export const PRICE = { base: 3, growth: 1.4 };
 export const CLEAN = { mult: 2.5, tidyMult: 3, cleanCatch: 1.2 };
+export const MARKET_DEMAND = {
+  firstIn: 60, duration: 300, quotaBase: 8, quotaStep: 2, rodStep: 4, quotaMax: 20,
+  multipliers: { big: 1.4, clean_catch: 1.45, cleaned: 1.35, behavior: 1.35 },
+};
 /** Balık seviyesi − bıçak seviyesi → Normal boy için tık sayısı. */
 export const CLICK_TABLE: Record<number, number> = { [-3]: 1, [-2]: 2, [-1]: 3, 0: 4, 1: 6, 2: 9, 3: 14 };
 

@@ -1,9 +1,10 @@
 // Tarayıcı tarafı: kayıt/yükleme, React bağlantısı, çevrimdışı kazanç.
 import { useSyncExternalStore } from 'react';
-import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, HATS, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
+import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, HATS, MARKET_DEMAND, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
+import type { Behavior } from '../data/fish';
 import { act, ensureContractOffers, hooks } from './actions';
 import { offlineEff, offlineLimit } from './logic';
-import { BUILD_IDS, freshGame, freshMeta, mk, type Contract, type ContractKind, type Game, type Order, type Stock } from './state';
+import { BUILD_IDS, freshGame, freshMeta, mk, type Contract, type ContractKind, type DemandKind, type Game, type Order, type Stock } from './state';
 import { emptyReport, tick, type TickReport } from './tick';
 
 const KEY = 'balikhane-kayit-v2';
@@ -213,6 +214,29 @@ function sanitizeGame(g: Game): Game {
   g.orderT = nonNeg(g.orderT, 60);
   g.orderId = Math.max(1, Math.floor(nonNeg(g.orderId, 1)));
   g.mUsed = nonNeg(g.mUsed, 0);
+  const demandKinds = new Set<DemandKind>(['big', 'clean_catch', 'cleaned', 'behavior']);
+  g.marketDemand.kind = typeof g.marketDemand.kind === 'string' && demandKinds.has(g.marketDemand.kind)
+    ? g.marketDemand.kind : null;
+  const demandBehaviors = new Set<Behavior>(['titrek', 'agir', 'duzenli', 'hamle', 'direncli']);
+  g.marketDemand.behavior = typeof g.marketDemand.behavior === 'string' && demandBehaviors.has(g.marketDemand.behavior)
+    ? g.marketDemand.behavior : g.marketDemand.kind === 'behavior' ? 'titrek' : null;
+  const defaultDemandTarget = MARKET_DEMAND.quotaBase + Math.min(
+    MARKET_DEMAND.quotaMax - MARKET_DEMAND.quotaBase,
+    Math.floor(g.rod.lvl / MARKET_DEMAND.rodStep) * MARKET_DEMAND.quotaStep,
+  );
+  g.marketDemand.target = intRange(
+    g.marketDemand.target,
+    g.marketDemand.kind ? 1 : 0,
+    MARKET_DEMAND.quotaMax,
+    g.marketDemand.kind ? defaultDemandTarget : 0,
+  );
+  g.marketDemand.progress = intRange(g.marketDemand.progress, 0, g.marketDemand.target, 0);
+  g.marketDemand.remaining = Math.max(0.001, nonNeg(g.marketDemand.remaining, MARKET_DEMAND.firstIn));
+  if (g.marketDemand.kind === null) {
+    g.marketDemand.behavior = null;
+    g.marketDemand.target = 0;
+    g.marketDemand.progress = 0;
+  }
 
   const activeContract = sanitizeContract(g.contract);
   g.contract = activeContract && !activeContract.claimed ? activeContract : null;
