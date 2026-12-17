@@ -6,7 +6,7 @@ import {
   benchCost, benchSlots, buildBlocks, buildCost, classCap, fmt, hireBlocks, hireMats, knifeCap, knifeCost, lineCost, luckCap, marketBudget,
   payBlocks, pw, regionUnlocked, rodCap, rodCost, type Block,
 } from './logic';
-import type { Game } from './state';
+import type { Game, NpcClass } from './state';
 
 export type TargetGroup = 'olta' | 'bicak' | 'bina' | 'npc' | 'sinif' | 'diger';
 export interface Target {
@@ -19,7 +19,7 @@ export interface Target {
   blocks: Block[];
 }
 
-const NPC_NAMES: Record<keyof Game['npc'], string> = { fisher: 'Balıkçı', cleaner: 'Soyucu', porter: 'Hamal', seller: 'Satıcı', worker: 'İşçi' };
+const NPC_NAMES: Record<NpcClass, string> = { fisher: 'Balıkçı', cleaner: 'Soyucu', porter: 'Hamal', seller: 'Satıcı', worker: 'İşçi' };
 
 /** Bütün "bir sonraki seviye" hedefleri (son seviyede olanlar tavan engeliyle döner, cost.coins = 0). */
 export function listTargets(g: Game): Target[] {
@@ -51,7 +51,7 @@ export function listTargets(g: Game): Target[] {
     const cost = g.build[b.id] >= b.max ? { coins: 0 } : buildCost(g, b.id);
     out.push({ id: `build.${b.id}`, label: `${b.name} ${g.build[b.id] + 1}`, group: 'bina', main: true, cost, blocks });
   }
-  for (const cls of Object.keys(NPC_NAMES) as (keyof Game['npc'])[]) {
+  for (const cls of Object.keys(NPC_NAMES) as (NpcClass)[]) {
     out.push({ id: `hire.${cls}`, label: `${NPC_NAMES[cls]} #${g.npc[cls].n + 1}`, group: 'npc', main: false, cost: hireMats(g, cls), blocks: hireBlocks(g, cls) });
   }
   const cc = classCap(g);

@@ -97,9 +97,10 @@ export const COST = {
   queue: { base: 200, growth: 2, max: 10 },
   bench: { base: 150, growth: 3 },
   npcHire: { base: 150, growth: 2 },
-  classUp: { base: 300, growth: 1.6, max: 20 },
+  classUp: { base: 300, growth: 1.6, max: 30 },
   haggle: { base: 400, growth: 1.7, max: 15 },
   fisherMastery: { base: 60, growth: 1.5 }, cleanerMastery: { base: 80, growth: 1.5 }, machineLevel: { base: 400, growth: 1.5 },
+  machineSpeed: { base: 200000, growth: 2, max: 30 },
 };
 
 export type Mats = { coins: number; wood?: number; stone?: number; iron?: number; tugla?: number };

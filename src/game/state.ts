@@ -43,6 +43,7 @@ export interface Meta {
   records: { bestFish: number; bestCombo: number; totalCaught: number };
 }
 
+export type NpcClass = 'fisher' | 'cleaner' | 'porter' | 'seller' | 'worker';
 export interface Game {
   v: 2;
   coins: number; rep: number; earned: number;
@@ -54,6 +55,7 @@ export interface Game {
   shore: Stock[]; queue: Stock; cleanOut: Stock; market: Stock;
   benches: number; queueLvl: number;
   npc: {
+    idle: number;
     fisher: { n: number; assign: number[]; mastery: number; speed: number; bucket: number };
     cleaner: { n: number; mastery: number; speed: number };
     porter: { n: number; speed: number; cap: number; cart: boolean };
@@ -64,7 +66,7 @@ export interface Game {
   /** Fırın: her yuva için kalan pişme süresi (sn, 0 = boş/bitti) ve yuvada bekleyen biten tuğla (0/1). Yuva sayısı = Taş Ocağı seviyesi. */
   furnace: { left: number[]; done: number[] };
   build: Record<BuildingId, number>;
-  rail: { lines: boolean[]; market: boolean; sorter: boolean; wagons: number; speed: number; cap: number; rawBelow: number; normalRaw: boolean; npcToMarket: boolean; machines: number; machineLvl: number };
+  rail: { lines: boolean[]; market: boolean; sorter: boolean; wagons: number; speed: number; cap: number; rawBelow: number; normalRaw: boolean; npcToMarket: boolean; machines: number; machineLvl: number; machineSpeed: number; peelMode: 'both' | 'npc' | 'machine' };
   boat: { hull: number; motor: number; lamp: number; winch: number; npcBoats: number };
   /** tugla: yalnızca fırında/ocakçıyla üretilir, satın alınamaz */
   mats: { wood: number; stone: number; iron: number; tugla: number };
@@ -112,6 +114,7 @@ export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sf
     kova: {}, hold: {}, shore: [{}, {}, {}, {}, {}], queue: {}, cleanOut: {}, market: {},
     benches: starter ? 1 : 0, queueLvl: 0,
     npc: {
+      idle: 0,
       fisher: { n: starter ? 1 : 0, assign: [starter ? 1 : 0, 0, 0, 0, 0], mastery: 1, speed: 0, bucket: 0 },
       cleaner: { n: starter ? 1 : 0, mastery: 1, speed: 0 },
       porter: { n: 0, speed: 0, cap: 0, cart: false },
@@ -120,7 +123,7 @@ export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sf
     },
     furnace: { left: Array(FURNACE_MAX).fill(0), done: Array(FURNACE_MAX).fill(0) },
     build: Object.fromEntries(BUILD_IDS.map((id) => [id, 0])) as Record<BuildingId, number>,
-    rail: { lines: [false, false, false, false, false], market: false, sorter: false, wagons: 0, speed: 0, cap: 0, rawBelow: 1, normalRaw: false, npcToMarket: true, machines: 0, machineLvl: 1 },
+    rail: { lines: [false, false, false, false, false], market: false, sorter: false, wagons: 0, speed: 0, cap: 0, rawBelow: 1, normalRaw: false, npcToMarket: true, machines: 0, machineLvl: 1, machineSpeed: 0, peelMode: 'both' },
     boat: { hull: 0, motor: 0, lamp: 0, winch: 0, npcBoats: 0 },
     mats: { wood: 0, stone: 0, iron: 0, tugla: 0 }, surge: { wood: 0, stone: 0, iron: 0 },
     boss: [false, false, false, false, false],

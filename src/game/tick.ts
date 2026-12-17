@@ -3,7 +3,7 @@
 import { DAY_LENGTH, FURNACE, MARKET_DEMAND, SIZES } from '../data/balance';
 import { REGIONS, type Behavior } from '../data/fish';
 import {
-  basePrice, brickRate, cleanOutCap, furnaceSlots, cleanerCps, clicksFor, fisherInterval, keyValue, marketCap, marketPay, porterRate, queueCap, railRate,
+  basePrice, brickRate, cleanOutCap, furnaceSlots, cleanerCps, clicksFor, machineCps, fisherInterval, keyValue, marketCap, marketPay, porterRate, queueCap, railRate,
   rawValue, regionUnlocked, rollSize, saleMult, sellerRate, shoreCap, workerRate, workerSlots,
 } from './logic';
 import { mk, pk, stockAdd, stockCount, type DemandKind, type Game, type Stock } from './state';
@@ -142,8 +142,9 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
   }
 
   // 3) soyucular ve makineler
-  const workers = Math.max(0, Math.min(g.npc.cleaner.n, g.benches - (playerAtBench ? 1 : 0)));
-  const machines = g.rail.machines;
+  const mode = g.rail.peelMode;
+  const workers = mode === 'machine' ? 0 : Math.max(0, Math.min(g.npc.cleaner.n, g.benches - (playerAtBench ? 1 : 0)));
+  const machines = mode === 'npc' ? 0 : g.rail.machines;
   const total = workers + machines;
   while (g.cl.length > total) {
     const idx = machines > 0 && workers < g.cl.length - machines ? workers : g.cl.length - 1;
@@ -155,12 +156,12 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
   let outN = stockCount(g.cleanOut);
   for (let i = 0; i < total; i++) {
     const slot = g.cl[i], machine = i >= workers;
-    let budget = (machine ? 3 : cps) * dt;
+    let budget = (machine ? machineCps(g) : cps) * dt;
     for (let guard = 0; guard < 40 && budget > 0; guard++) {
       if (!slot.key) {
         const key = bestKey(g.queue, (k) => {
           const p = pk(k);
-          return p.k === 'r' && (!machine || (p.level < g.rail.machineLvl && p.z <= 1));
+          return p.k === 'r' && (!machine || p.level <= g.rail.machineLvl);
         });
         if (!key) break;
         const p = pk(key);
@@ -226,7 +227,8 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
   // akış paneli (dakikada, yumuşatılmış)
   const a = 1 - Math.exp(-dt / 40);
   const d = [rep.caught - before.c, rep.moved - before.m, rep.cleaned - before.k, rep.sold - before.s];
-  for (let i = 0; i < 4; i++) g.flow[i] += ((d[i] * 60) / dt - g.flow[i]) * a;
+  if (dt > 0) for (let i = 0; i < 4; i++) g.flow[i] += ((d[i] * 60) / dt - g.flow[i]) * a;
+  for (let i = 0; i < 4; i++) if (!Number.isFinite(g.flow[i])) g.flow[i] = 0; // eski NaN'ları temizle
   g.stats.playTime += dt;
   return rep;
 }

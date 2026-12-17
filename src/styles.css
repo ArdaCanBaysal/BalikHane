@@ -36,6 +36,8 @@ kbd { font: inherit; font-size: 12px; background: rgba(0, 0, 0, 0.35); border: 1
 .panel { position: relative; width: min(940px, 100%); max-height: calc(100dvh - 24px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
 .close { position: absolute; top: 10px; right: 10px; font: inherit; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 8px; width: 32px; height: 32px; cursor: pointer; }
 h2 { margin: 0 0 8px; font-size: 15px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+.btn.don { font-size: 11px; padding: 2px 8px; white-space: nowrap; }
+.jobs h3 { margin: 4px 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
 .market { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
 .muted { color: var(--muted); font-size: 14px; }
 .list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }

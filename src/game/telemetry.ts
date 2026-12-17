@@ -4,7 +4,7 @@
 import { hireBlocks, villageLevel, regionUnlocked, marketBudget, marketStats } from './logic';
 import { nextGoals, marketSaturation } from './analysis';
 import { actListeners, getG, type ActInfo } from './store';
-import type { Game } from './state';
+import type { Game, NpcClass } from './state';
 
 const KEY = 'balikhane-log-v1';
 const MAX_EVENTS = 3000;
@@ -153,7 +153,7 @@ function onAct({ name, args, result, g, before }: ActInfo) {
     });
     lastBuyPt = g.stats.playTime; waitLogged = false;
   } else if (name === 'hire' && !result) {
-    const blocks = hireBlocks(g, args[0] as keyof Game['npc']);
+    const blocks = hireBlocks(g, args[0] as NpcClass);
     if (blocks.length) logEvent('hireRefused', { cls: args[0], kinds: [...new Set(blocks.map((b) => b.kind))], text: blocks.map((b) => b.text) });
   } else if (name === 'catchFish') {
     const c = args[0] as { level: number; z: number; off: number; toHold: boolean };

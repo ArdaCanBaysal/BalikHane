@@ -4,7 +4,7 @@ import {
   SUB_MAX, VILLAGE_REP, type BaitId, type BuildingId, type Mats,
 } from '../data/balance';
 import { FISH, REGIONS, fishByLevel, regionOfLevel, type Behavior } from '../data/fish';
-import { FURNACE_MAX, pk, stockCount, type DemandKind, type Game } from './state';
+import { FURNACE_MAX, pk, stockCount, type DemandKind, type Game, type NpcClass } from './state';
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 export const pw = (c: { base: number; growth: number }, lvl: number) => Math.round(c.base * Math.pow(c.growth, lvl));
@@ -169,7 +169,7 @@ export const knifeCap = (g: Game) => Math.min(MAX_LEVEL, 10 + g.build.bicakci * 
 export const luckCap = (g: Game) => Math.min(SUB_MAX, 8 + g.build.denizFeneri * 3);
 export const classCap = (g: Game) => 5 + g.build.lonca * 5;
 export const npcCap = (g: Game) => g.build.kulube * 2;
-export const npcCount = (g: Game) => g.npc.fisher.n + g.npc.cleaner.n + g.npc.porter.n + g.npc.seller.n + g.npc.worker.n;
+export const npcCount = (g: Game) => g.npc.idle + g.npc.fisher.n + g.npc.cleaner.n + g.npc.porter.n + g.npc.seller.n + g.npc.worker.n;
 export const benchSlots = (g: Game) => Math.min(10, 1 + g.build.balikhane * 2);
 export const queueCap = (g: Game) => Math.max(1, g.benches) * (5 + g.queueLvl * 3);
 export const cleanOutCap = (g: Game) => 20 + g.benches * 10;
@@ -196,6 +196,13 @@ export const repForNext = (g: Game) => VILLAGE_REP[villageLevel(g)] ?? null;
 // ---------- NPC hızları ----------
 export const fisherInterval = (g: Game) => 10 * Math.pow(0.94, g.npc.fisher.speed);
 export const cleanerCps = (g: Game) => 0.5 * Math.pow(1.149, g.npc.cleaner.speed);
+export const machineCps = (g: Game) => 3 * Math.pow(1.149, g.rail.machineSpeed);
+export function machineSpeedFloor(g: Game) {
+  const need = cleanerCps(g);
+  let s = 0;
+  while (3 * Math.pow(1.149, s) < need) s++;
+  return s;
+}
 export const porterCap = (g: Game) => (2 + g.npc.porter.cap) * (g.npc.porter.cart ? 3 : 1);
 // T3 ölçümü: 33/53 taşıma oranı → 36 × 33/53 ≈ 22.4 sn temel süre.
 export const porterRate = (g: Game) => (g.npc.porter.n * porterCap(g)) / (22.4 * Math.pow(0.95, g.npc.porter.speed));
@@ -209,7 +216,7 @@ export const offlineEff = (g: Game) => Math.min(0.1, OFFLINE.maxEff, OFFLINE.eff
 export const rodCost = (g: Game) => pw(COST.rod, g.rod.lvl - 1);
 export const knifeCost = (g: Game) => Math.round(pw(COST.knife, g.knife.lvl - 1) * (trait(g, 'bereketli') ? 1.3 : 1));
 export const benchCost = (g: Game) => pw(COST.bench, g.benches);
-export const hireCost = (g: Game, cls: keyof Game['npc']) =>
+export const hireCost = (g: Game, cls: NpcClass) =>
   Math.round(pw(COST.npcHire, g.npc[cls].n) * (cls === 'seller' ? 2.5 : cls === 'worker' ? 1.5 : 1) * (trait(g, 'zengin') ? 1.25 : 1));
 export function buildCost(g: Game, id: BuildingId): Mats {
   const d = BUILDING_BY_ID[id], l = g.build[id];
@@ -217,11 +224,11 @@ export function buildCost(g: Game, id: BuildingId): Mats {
   return { coins: part(d.coins), wood: part(d.wood), stone: part(d.stone), iron: part(d.iron), tugla: part(d.tugla) };
 }
 /** İşe alımda istenen tuğla (sınıfın ilk alımı küçük, sonra × HIRE_TUGLA_GROWTH^n). */
-export const hireTugla = (g: Game, cls: keyof Game['npc']) => {
+export const hireTugla = (g: Game, cls: NpcClass) => {
   const base = HIRE_TUGLA[cls];
   return base ? Math.round(base * Math.pow(HIRE_TUGLA_GROWTH, g.npc[cls].n)) : 0;
 };
-export const hireMats = (g: Game, cls: keyof Game['npc']): Mats => ({ coins: hireCost(g, cls), tugla: hireTugla(g, cls) });
+export const hireMats = (g: Game, cls: NpcClass): Mats => ({ coins: hireCost(g, cls), tugla: hireTugla(g, cls) });
 
 // ---------- engeller: bir şey neden alınamıyor? (panel, telemetri, analiz araçları ortak kullanır) ----------
 export type MatKey = 'wood' | 'stone' | 'iron' | 'tugla';
@@ -254,8 +261,8 @@ export function buildBlocks(g: Game, id: BuildingId): Block[] {
   if (vl < d.vlvl) out.push({ kind: 'itibar', text: `Köy seviyesi ${d.vlvl} gerek (şu an ${vl}, itibar ${fmt(g.rep)} / ${fmt(VILLAGE_REP[d.vlvl - 1])})`, missing: VILLAGE_REP[d.vlvl - 1] - g.rep });
   return out.concat(payBlocks(g, buildCost(g, id)));
 }
-const NPC_LABEL: Record<keyof Game['npc'], string> = { fisher: 'Balıkçı', cleaner: 'Soyucu', porter: 'Hamal', seller: 'Satıcı', worker: 'İşçi' };
-export function hireBlocks(g: Game, cls: keyof Game['npc']): Block[] {
+const NPC_LABEL: Record<NpcClass, string> = { fisher: 'Balıkçı', cleaner: 'Soyucu', porter: 'Hamal', seller: 'Satıcı', worker: 'İşçi' };
+export function hireBlocks(g: Game, cls: NpcClass): Block[] {
   const out: Block[] = [];
   const need = (ok: boolean, text: string) => { if (!ok) out.push({ kind: 'tavan', text }); };
   if (cls === 'worker') need(g.build.oduncuKampi + g.build.tasOcagi > 0, 'İşçi için Oduncu Kampı ya da Taş Ocağı gerek');

@@ -4,7 +4,7 @@ import { BOAT, BUILDINGS, CLEAN_QUALITY, FURNACE, HIRE_REQ, HIRE_TUGLA } from '.
 import { REGIONS, fishByLevel } from '../src/data/fish';
 import { act } from '../src/game/actions';
 import { benchSlots, buildCost, canPay, clicksFor, furnaceSlots, gatherClicks, hireBlocks, hireCost, hireTugla, kovaCap, lineCost, matPrice, npcCap, npcCount, regionUnlocked, rollLevel, rollSize, shoreCap, villageLevel, workerSlots } from '../src/game/logic';
-import { freshGame, pk, stockCount } from '../src/game/state';
+import { freshGame, pk, stockCount, type NpcClass } from '../src/game/state';
 import { emptyReport, tick } from '../src/game/tick';
 
 // --kilitsiz: AŞAMA 2 sınıf kilitlerini ve tuğla maliyetlerini kapatır (aynı botla kilitli/kilitsiz karşılaştırma için)
@@ -126,7 +126,7 @@ function shop() {
       const slots = workerSlots(g);
       const workerReady = g.npc.worker.n === 0 && slots.wood + slots.stone + slots.iron > 0;
       // istek sırası; kilitli sınıf (bina şartı ya da tuğla eksik) atlanır, sıradaki açık sınıf alınır
-      const wish: (keyof typeof g.npc)[] = [];
+      const wish: NpcClass[] = [];
       if (p < Math.ceil(f / 2)) wish.push('porter');
       if (c < Math.min(g.benches, f)) wish.push('cleaner');
       if (g.npc.seller.n < 1 + f / 4) wish.push('seller');
