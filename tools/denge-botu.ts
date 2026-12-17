@@ -3,9 +3,9 @@
 import { BOAT, BUILDINGS } from '../src/data/balance';
 import { REGIONS, fishByLevel } from '../src/data/fish';
 import { act } from '../src/game/actions';
-import { benchSlots, buildCost, canPay, clicksFor, hireCost, kovaCap, lineCost, matPrice, npcCap, npcCount, regionUnlocked, rollLevel, rollSize, villageLevel, workerSlots } from '../src/game/logic';
+import { benchSlots, buildCost, canPay, clicksFor, hireCost, kovaCap, lineCost, matPrice, npcCap, npcCount, regionUnlocked, rollLevel, rollSize, shoreCap, villageLevel, workerSlots } from '../src/game/logic';
 import { freshGame, pk, stockCount } from '../src/game/state';
-import { tick } from '../src/game/tick';
+import { emptyReport, tick } from '../src/game/tick';
 
 const g = freshGame();
 let t = 0;
@@ -104,3 +104,33 @@ while (t < 80 * 3600 && !(g.boss[4])) {
 console.log(marks.join('\n'));
 console.log(`\nBitiş: ${(t / 3600).toFixed(1)} saat · olta ${g.rod.lvl} · bıçak ${g.knife.lvl} · köy ${villageLevel(g)} · NPC ${npcCount(g)} · sikke ${Math.round(g.coins).toExponential(2)}`);
 console.log(`Akış/dk: tutulan ${g.flow[0].toFixed(1)} taşınan ${g.flow[1].toFixed(1)} soyulan ${g.flow[2].toFixed(1)} satılan ${g.flow[3].toFixed(1)}`);
+
+const probe = freshGame();
+probe.npc.fisher.n = 1;
+probe.npc.fisher.assign[0] = 1;
+probe.npc.porter.n = 1;
+probe.npc.seller.n = 1;
+const probeReport = emptyReport();
+let seed = 0xD3A6CE;
+const originalRandom = Math.random;
+Math.random = () => {
+  seed = (seed + 0x6D2B79F5) | 0;
+  let value = seed;
+  value = Math.imul(value ^ (value >>> 15), value | 1);
+  value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+  return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+};
+let firstShoreFull: number | null = null;
+let shoreFullSeconds = 0;
+try {
+  for (let second = 1; second <= 600; second++) {
+    tick(probe, 1, probeReport);
+    if (stockCount(probe.shore[0]) >= shoreCap(probe)) {
+      firstShoreFull ??= second;
+      shoreFullSeconds++;
+    }
+  }
+} finally {
+  Math.random = originalRandom;
+}
+console.log(`ÖNCE · 10 dk (seed 0xD3A6CE, 1 balıkçı + 1 hamal + 1 satıcı): yakalanan ${probeReport.caught} · taşınan ${probeReport.moved} · satılan ${probeReport.sold} · kıyı deposu ilk dolum ${firstShoreFull === null ? 'yok' : `${firstShoreFull} sn`} · dolu ${shoreFullSeconds} sn`);
