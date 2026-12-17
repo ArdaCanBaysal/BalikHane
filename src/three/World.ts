@@ -25,7 +25,7 @@ import { makeMinigame, type Minigame } from './minigames';
 import { drawMinigameResult } from './minigames/shared';
 import { glowMats, isSharedGeometry, isSharedMaterial, makeBoat, makeCharacter, makeRod, type Character } from './models';
 import { PALETTE } from './palette';
-import { castFeedback, catchFeedback } from './playerFeedback';
+import { castFeedback, catchFeedback, catchMilestoneFeedback } from './playerFeedback';
 import { PlayerCamera, RUN, WALK, type PlayerCameraContext } from './playerCamera';
 import { buildScenery, makeSky, type Node3, type Scenery } from './scenery';
 import { Village } from './village';
@@ -563,13 +563,17 @@ export class World {
   }
   private land(clean: boolean) {
     const b = this.bite!;
-    const ok = A.catchFish({ level: b.level, z: b.z, clean, off: b.off, toHold: this.boatMode });
-    if (!ok) { toast(this.boatMode ? 'Ambar dolu, balık geri atıldı.' : 'Kova dolu, balık geri atıldı.'); this.phase = 'escaped'; this.timer = 0.6; return; }
+    const caught = A.catchFish({ level: b.level, z: b.z, clean, off: b.off, toHold: this.boatMode });
+    if (!caught) { toast(this.boatMode ? 'Ambar dolu, balık geri atıldı.' : 'Kova dolu, balık geri atıldı.'); this.phase = 'escaped'; this.timer = 0.6; return; }
     const rare = b.z >= 2, boss = b.boss;
     const val = rawValue(mk(b.level, b.z, 'r', clean ? 1 : 0));
     const caughtTitle = `${sizeLabel(b.level, b.z)} (sv ${b.level})${b.baitTargeted ? ` · ${this.castBait.name} çekti` : ''}`;
     toast(`${caughtTitle}${clean ? ' · temiz av +%20' : ''}`);
     catchFeedback({ title: caughtTitle, value: val, boss, rare, clean });
+    catchMilestoneFeedback({ species: b.def.name, firstSpecies: caught.firstSpecies, sizeRecord: caught.sizeRecord, size: sizeLabel(b.level, b.z) });
+    if (caught.sizeRecord) toast(`🏆 Yeni kişisel boy rekoru: ${b.def.name} · ${sizeLabel(b.level, b.z)}!`);
+    if (caught.firstSpecies) audio.play('firstcatch');
+    if (caught.sizeRecord) audio.play('recordcatch');
     audio.play(boss ? 'bosscatch' : rare ? 'goldcatch' : 'catch');
     this.trophy = makeFish(b.level, b.z);
     this.catchOrigin.copy(this.bobber.position);

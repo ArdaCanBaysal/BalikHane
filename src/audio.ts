@@ -95,6 +95,8 @@ class GameAudio {
       case 'hit': this.tone(880, 0.09, 'triangle', 0.16, 1320); break;
       case 'miss': this.tone(220, 0.18, 'sawtooth', 0.09, 110); this.noise(0.15, 0.08, 900, 'lowpass', 300); break;
       case 'catch': this.arp([523, 659, 784, 1047], 0.08, 0.22); break;
+      case 'firstcatch': this.arp([659, 784, 988, 1175], 0.09, 0.28, 'triangle', 0.18); break;
+      case 'recordcatch': this.arp([784, 988, 1175, 1568, 1976], 0.065, 0.32, 'triangle', 0.2); break;
       case 'goldcatch': this.arp([784, 988, 1175, 1568, 1976], 0.07, 0.3, 'triangle', 0.18); break;
       case 'bosscatch': this.arp([523, 659, 784, 1047, 1319, 1568], 0.07, 0.38, 'triangle', 0.2); this.tone(196, 0.65, 'sawtooth', 0.09, 261.6); break;
       case 'fail': this.arp([392, 330, 262], 0.11, 0.2, 'triangle', 0.12); break;

@@ -126,7 +126,13 @@ export const act = {
     stockAdd(stockOf(g, target), mk(c.level, c.z, 'r', c.clean ? 1 : 0), 1);
     const r = regionOfLevel(c.level), def = fishByLevel(c.level);
     const row = (g.meta.log[c.level] ??= [0, 0, 0, 0]);
-    if (row.every((n) => n === 0)) { addRep(g, 5 + r * 3); hooks.toast(`📖 Yeni tür: ${def.name}`); }
+    const firstSpecies = row.every((n) => n === 0);
+    let bestSize = 0;
+    for (const sizes of Object.values(g.meta.log)) {
+      for (let i = 0; i < sizes.length; i++) if (sizes[i] > 0) bestSize = Math.max(bestSize, i);
+    }
+    const sizeRecord = c.z > bestSize;
+    if (firstSpecies) { addRep(g, 5 + r * 3); hooks.toast(`📖 İlk ${def.name} türü yakalaman!`); }
     else if (row[c.z] === 0 && c.z > 0) addRep(g, 2);
     row[c.z]++;
     g.stats.caught++; g.meta.records.totalCaught++;
@@ -147,7 +153,7 @@ export const act = {
     progressContract(g, 'catch', 1, c.level, c.z);
     progressContract(g, 'catch_big', 1, c.level, c.z);
     hooks.changed();
-    return true;
+    return { firstSpecies, sizeRecord };
   },
   escaped(g: Game) { g.stats.escaped++; hooks.changed(); },
   /** Oltaya gelen tuhaf av: sandık, şapka, şişe. */

@@ -25,6 +25,11 @@ export function catchFeedback(info: { title: string; value: number; boss: boolea
   pushFx(`${prefix}${info.title} · +${fmt(info.value)} 🪙`, tier, info.clean ? 'Temiz av +%20' : 'Balık yakalandı');
 }
 
+export function catchMilestoneFeedback(info: { species: string; firstSpecies: boolean; sizeRecord: boolean; size: string }) {
+  if (info.firstSpecies) pushFx(`📖 İlk ${info.species}!`, 'rare', 'Ansiklopediye yeni tür eklendi');
+  if (info.sizeRecord) pushFx(`🏆 Yeni boy rekoru: ${info.size}`, 'rare', 'Kişisel en büyük avın!');
+}
+
 export function cleanFeedback(info: { boss: boolean; rare: boolean; tidy: boolean }) {
   const tier: FxBurst['tier'] = info.boss ? 'boss' : info.rare || info.tidy ? 'rare' : 'normal';
   const title = info.boss ? 'Patron soyuldu!' : info.rare ? 'Özel balık soyuldu!' : 'Balık soyuldu!';
