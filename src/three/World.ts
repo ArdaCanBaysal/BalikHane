@@ -23,6 +23,7 @@ import { castFishing, updateCasting } from './casting';
 import { makeWaitingShadow, scheduleWaitingTeases, updateWaiting } from './waiting';
 import { hookFishing, updateBite } from './hooking';
 import { landFish, updateCatch } from './catching';
+import { fishFeelScale } from './fishFeel';
 import { FirstPersonView } from './firstPersonView';
 import { BENCHES, COVE, KULUBE_SLOTS, LAKE, PIERS, PIER_Y, SLOTS, SPOT, WATER_Y, groundH, islandR, pierAt, waterH } from './layout';
 import type { Minigame } from './minigames';
@@ -676,7 +677,8 @@ export class World {
         this.waitingShadow.rotation.y = Math.PI / 2 - a;
         if (result.bite) {
           this.bite = result.bite; this.phase = 'bite';
-          this.biteKick = 1; this.biteShake = 0.22;
+          this.biteKick = 1;
+          this.biteShake = 0.22 * fishFeelScale(result.bite.level, result.bite.z, result.bite.boss);
           this.bobber.rotation.set(0, 0, 0);
         } else if (result.cancel) this.endFishing();
         break;
@@ -696,6 +698,7 @@ export class World {
         mg.update(dt, { held: this.held, tap: this.tap, dir: this.dir }, (n) => audio.play(n));
         const struggle = mg.fight;
         const fishForce = this.bite?.boss ? 1.65 : 1;
+        const feel = this.bite ? fishFeelScale(this.bite.level, this.bite.z, this.bite.boss) : 1;
         const effort = clamp(struggle.tension * fishForce, 0, 1);
         audio.updateReel(effort);
         b.copy(this.castTo);
@@ -719,13 +722,13 @@ export class World {
           this.fishJumpCooldown -= dt;
           if (this.fishJump > 0) this.fishJump = Math.max(0, this.fishJump - dt);
           else if (this.fishJumpCooldown <= 0) {
-            this.fishJump = 0.38;
-            this.fishJumpCooldown = lerp(2.2, 0.95, clamp(struggle.surge, 0, 1)) / (this.bite.boss ? 1.3 : 1);
-            this.burst(0, this.fightFish.position, this.bite.boss ? 22 : 12, this.bite.boss ? 3.8 : 2.5, this.bite.boss ? 4.8 : 3.2);
+            this.fishJump = 0.38 * feel;
+            this.fishJumpCooldown = lerp(2.2, 0.95, clamp(struggle.surge, 0, 1)) / (this.bite.boss ? 1.3 : 1) * feel;
+            this.burst(0, this.fightFish.position, Math.round((this.bite.boss ? 22 : 12) * feel), (this.bite.boss ? 3.8 : 2.5) * Math.sqrt(feel), (this.bite.boss ? 4.8 : 3.2) * Math.sqrt(feel));
             audio.play('splash', this.bite.boss ? 1.25 : 1);
           }
           if (this.fishJump > 0) {
-            const jump = Math.sin((1 - this.fishJump / 0.38) * Math.PI) * (0.65 + struggle.surge * 0.7) * (this.bite.boss ? 1.65 : 1);
+            const jump = Math.sin((1 - this.fishJump / (0.38 * feel)) * Math.PI) * (0.65 + struggle.surge * 0.7) * Math.sqrt(feel) * (this.bite.boss ? 1.65 : 1);
             this.fightFish.position.y += jump;
             this.fightFish.rotation.z = -jump * 0.16;
           }
@@ -772,7 +775,7 @@ export class World {
       const dx = b.x - tip.x, dz = b.z - tip.z;
       const horizontalLength = Math.hypot(dx, dz) || 1;
       const shake = this.phase === 'reeling'
-        ? Math.sin(this.t * 54) * (0.008 + lineTension * 0.025 + lineSurge * 0.035)
+        ? Math.sin(this.t * 54) * (0.008 + lineTension * 0.025 + lineSurge * 0.035) * (this.bite ? fishFeelScale(this.bite.level, this.bite.z, this.bite.boss) : 1)
         : 0;
       for (let i = 0; i < 12; i++) {
         const k = i / 11;

@@ -8,6 +8,7 @@ import { makeMinigame, type Minigame } from './minigames';
 import type { Bite } from './fishing';
 import { fishThumb } from './fishMesh';
 import { waterH } from './layout';
+import { fishFeelScale } from './fishFeel';
 
 interface HookContext {
   bite: Bite;
@@ -27,7 +28,9 @@ export function hookFishing(ctx: HookContext): {
   behavior: Behavior | null;
 } {
   const g = getG(), b = ctx.bite;
-  ctx.burst(0, ctx.bobber.position, 14, 3, 4);
+  const feel = fishFeelScale(b.level, b.z, b.boss);
+  const impact = Math.sqrt(feel);
+  ctx.burst(0, ctx.bobber.position, Math.round(14 * feel), 3 * impact, 4 * impact);
   audio.play('splash');
   if (b.weird) {
     A.weird();
