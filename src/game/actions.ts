@@ -1,6 +1,6 @@
 // Oyuncu komutları. Hepsi durumu yerinde değiştirir; ses ve bildirim için hooks kullanılır
 // (tarayıcı dışında, örn. denge botunda, hooks boş kalır).
-import { ACHIEVEMENTS, BAITS, BOAT, COST, HATS, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
+import { ACHIEVEMENTS, BAITS, BOAT, COST, HATS, MARKET_DEMAND, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
 import { REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import {
   baitDef, basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, hireCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
@@ -198,7 +198,8 @@ export const act = {
     const s = from === 'kova' ? g.kova : g.market;
     let total = 0, demandExtra = 0, n = 0, rare = false, boss = false;
     const demand = g.marketDemand;
-    for (const k of Object.keys(s)) {
+    const wasIncomplete = demand.kind !== null && demand.progress < demand.target;
+    for (const k of Object.keys(s).sort((a, b) => rawValue(b) - rawValue(a))) {
       if (key && k !== key) continue;
       if (onlyCleaned && pk(k).k === 'r') continue;
       const p = pk(k);
@@ -214,14 +215,19 @@ export const act = {
       delete s[k];
     }
     if (n === 0) return false;
-    const demandCompleted = demand.kind !== null && demand.progress >= demand.target;
+    const demandCompleted = wasIncomplete && demand.progress >= demand.target;
     const paid = marketPay(g, total + demandExtra);
     g.coins += paid; g.earned += paid; g.stats.sold += n;
     progressContract(g, 'sell', n);
     if (paid < total * 0.99) hooks.toast('Pazar doydu: bir kısmı yarı fiyata gitti. Pazarı büyüt.');
     if (demandCompleted) {
       addRep(g, 3 + regionOfLevel(g.rod.lvl) * 2);
-      g.mUsed *= 0.5;
+      g.mUsed *= MARKET_DEMAND.satRelief;
+      demand.kind = null;
+      demand.behavior = null;
+      demand.target = 0;
+      demand.progress = 0;
+      demand.remaining = MARKET_DEMAND.cooldown;
       hooks.toast('Pazar talebi tamamlandı! İtibar kazandın ve doygunluk azaldı.');
     }
     hooks.sell({ coins: paid, count: n, rare, boss });

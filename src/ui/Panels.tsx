@@ -7,9 +7,9 @@ import {
   autoRate, baitExtraIncome, baitTargets, basePrice, benchCost, benchSlots, boatRange, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, critChance, effLuck, fisherInterval, gatherClicks,
   fmt, fotdMult, hireCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost, kovaCap, lineCost, luckCap, marketBudget, marketCap, matPrice, npcCap,
   npcCount, offlineEff, offlineLimit, pearlsForMigrate, porterCap, porterRate, pw, queueCap, railRate, rawValue, regionComplete, regionUnlocked,
-  rodCap, rodCost, rodDef, sellerRate, shoreCap, villageLevel, workerRate, workerSlots,
+  rodCap, rodCost, rodDef, sellerRate, shoreCap, villageLevel, workerRate, workerSlots, matchesMarketDemand,
 } from '../game/logic';
-import { pk, stockCount, type Game, type Stock } from '../game/state';
+import { pk, stockCount, type DemandKind, type Game, type Stock } from '../game/state';
 import { A, bump, doMigrate, exportSave, importSave, resetAll, save } from '../game/store';
 import { bottleneck } from '../game/tick';
 import { setUi, type Tab, type UiState } from '../game/ui';
@@ -28,6 +28,8 @@ const missingText = (g: Game, c: Mats) => {
   return missing.length ? `Eksik kaynak: ${missing.join(' · ')}` : undefined;
 };
 const STATE = { r: 'çiğ', s: 'soyulmuş', t: 'temiz soyulmuş' };
+const DEMAND_LABELS: Record<DemandKind, string> = { big: 'İri balık', clean_catch: 'Temiz av', cleaned: 'Soyulmuş balık', behavior: 'Davranış talebi' };
+const BEHAVIOR_LABELS = { titrek: 'Titrek', agir: 'Ağır', duzenli: 'Düzenli', hamle: 'Hamle', direncli: 'Dirençli' } as const;
 const tier = (lvl: number) => Math.min(4, Math.floor((lvl - 1) / 10));
 
 function Row(p: { icon: string; name: string; sub?: string; desc: ReactNode; btn?: string; disabled?: boolean; onClick?: () => void; note?: string; reason?: string }) {
@@ -60,12 +62,15 @@ export function Stacks({ s, g, action, empty }: { s: Stock; g: Game; action?: (k
     <ul className="list">
       {keys.map((key) => {
         const p = pk(key);
+        const demandKind = g.marketDemand.kind;
+        const demandMatch = demandKind !== null && g.marketDemand.progress < g.marketDemand.target &&
+          matchesMarketDemand(demandKind, key, g.marketDemand.behavior);
         return (
           <li key={key}>
             <FishIcon level={p.level} z={p.z} cleaned={p.k !== 'r'} w={44} />
             <div>
               <b>{sizeLabel(p.level, p.z)}</b> <small>sv {p.level} · {STATE[p.k]}{p.a ? ' · ★ temiz av' : ''} ×{s[key]}</small>
-              <small className="block">tanesi {fmt(keyValue(g, key))} 🪙{p.level === g.day.fotd ? ' · günün balığı' : ''}</small>
+              <small className="block">tanesi {fmt(keyValue(g, key))} 🪙{p.level === g.day.fotd ? ' · günün balığı' : ''}{demandMatch && demandKind !== null && ` · talep ×${MARKET_DEMAND.multipliers[demandKind].toLocaleString('tr-TR')}`}</small>
             </div>
             {action?.(key)}
           </li>
@@ -383,6 +388,14 @@ function Pano({ g }: { g: Game }) {
       ))}
       <h2 style={{ marginTop: 14 }}>Günün balığı · {g.day.n}. gün</h2>
       <div className="upgrade"><FishIcon level={f.level} z={0} w={64} /><div><b>{f.name}</b> <small>sv {f.level}</small><small className="block">Bugün ×{fotdMult(g)} eder. Her oyun günü (20 dk) değişir.</small></div></div>
+      {g.marketDemand.kind && <div className="upgrade">
+        <Icon emoji="🛒" className="big" />
+        <div>
+          <b>Pazar talebi · {DEMAND_LABELS[g.marketDemand.kind]}{g.marketDemand.behavior ? ` · ${BEHAVIOR_LABELS[g.marketDemand.behavior]}` : ''}</b>
+          <small className="block">{g.marketDemand.progress}/{g.marketDemand.target} balık · {Math.ceil(g.marketDemand.remaining)} sn kaldı</small>
+          <div className="meter"><i style={{ width: `${Math.min(100, (g.marketDemand.progress / g.marketDemand.target) * 100)}%` }} /></div>
+        </div>
+      </div>}
       <h2 style={{ marginTop: 14 }}>Lonca Siparişleri</h2>
       {g.build.lonca === 0 && <p className="muted">Sipariş panosu Lonca kurulunca açılır (köy seviyesi 4).</p>}
       {g.build.lonca > 0 && g.orders.length === 0 && <p className="muted">Şu an sipariş yok; birkaç dakikada yenisi gelir.</p>}
@@ -504,8 +517,6 @@ export function Yonetim({ g, ui }: { g: Game; ui: UiState }) {
 export function Pazar({ g }: { g: Game }) {
   const budget = marketBudget(g), used = Math.min(1, g.mUsed / budget);
   const anyClean = Object.keys(g.kova).some((k) => pk(k).k !== 'r');
-  const demandLabels = { big: 'İri balık', clean_catch: 'Temiz av', cleaned: 'Soyulmuş balık', behavior: 'Davranış talebi' } as const;
-  const behaviorLabels = { titrek: 'Titrek', agir: 'Ağır', duzenli: 'Düzenli', hamle: 'Hamle', direncli: 'Dirençli' } as const;
   const demand = g.marketDemand;
   return (
     <div className="market">
@@ -523,8 +534,11 @@ export function Pazar({ g }: { g: Game }) {
         <p className="muted">Dakikada {fmt(budget)} 🪙 değerine kadar tam fiyat; üstü yarı fiyat. Pazar binasıyla büyür.</p>
         <h2 style={{ marginTop: 10 }}>Pazar talebi</h2>
         {demand.kind
-          ? <p className="muted">{demandLabels[demand.kind]}{demand.behavior ? ` · ${behaviorLabels[demand.behavior]}` : ''} ×{MARKET_DEMAND.multipliers[demand.kind].toLocaleString('tr-TR')} · {demand.progress}/{demand.target} balık · {Math.ceil(demand.remaining)} sn kaldı{demand.progress >= demand.target ? ' · tamamlandı' : ''}</p>
-          : <p className="muted">İlk talep {Math.ceil(demand.remaining)} sn içinde başlar.</p>}
+          ? <>
+            <p className="muted">{DEMAND_LABELS[demand.kind]}{demand.behavior ? ` · ${BEHAVIOR_LABELS[demand.behavior]}` : ''} ×{MARKET_DEMAND.multipliers[demand.kind].toLocaleString('tr-TR')} · {demand.progress}/{demand.target} balık · {Math.ceil(demand.remaining)} sn kaldı{demand.progress >= demand.target ? ' · tamamlandı' : ''}</p>
+            <div className="meter"><i style={{ width: `${Math.min(100, (demand.progress / demand.target) * 100)}%`, background: demand.progress >= demand.target ? 'var(--good)' : 'var(--accent)' }} /></div>
+          </>
+          : <p className="muted">Sonraki pazar talebi {Math.ceil(demand.remaining)} sn içinde gelir.</p>}
         <h2 style={{ marginTop: 10 }}>Pazar stoğu · {stockCount(g.market)}/{marketCap(g)}</h2>
         <p className="muted">NPC hattının getirdiği balık burada bekler. {g.npc.seller.n ? 'Satıcın kendisi satıyor.' : 'Satıcın yok: elle sat.'}</p>
         <button className="btn" disabled={stockCount(g.market) === 0} onClick={() => A.sell('market')}>Stoğu sat</button>

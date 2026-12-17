@@ -18,8 +18,13 @@ function advanceMarketDemand(g: Game, dt: number) {
   while (left >= g.marketDemand.remaining) {
     left -= g.marketDemand.remaining;
     const previous = g.marketDemand.kind;
-    const choices = previous ? DEMAND_KINDS.filter((kind) => kind !== previous) : DEMAND_KINDS;
-    g.marketDemand.kind = choices[Math.floor(Math.random() * choices.length)];
+    const available = DEMAND_KINDS.filter((kind) =>
+      (kind !== 'cleaned' || g.benches > 0) &&
+      (kind !== 'behavior' || g.rod.lvl >= 3),
+    );
+    const choices = available.filter((kind) => kind !== previous);
+    const pool = choices.length ? choices : available;
+    g.marketDemand.kind = pool[Math.floor(Math.random() * pool.length)];
     g.marketDemand.behavior = g.marketDemand.kind === 'behavior'
       ? DEMAND_BEHAVIORS[Math.floor(Math.random() * DEMAND_BEHAVIORS.length)] : null;
     g.marketDemand.target = MARKET_DEMAND.quotaBase + Math.min(
