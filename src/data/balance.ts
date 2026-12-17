@@ -25,6 +25,7 @@ export const LEVEL_ROLL = [
 
 export const PRICE = { base: 3, growth: 1.4 };
 export const CLEAN = { mult: 2.5, tidyMult: 3, cleanCatch: 1.2 };
+export const CLEAN_QUALITY = { maxEmptyClickRate: 0.25, minTargetHits: 3 };
 export const CLEAN_TARGET = {
   durationBase: 1.2, durationKnifeStep: 0.014, durationToolStep: 0.018, durationMax: 2.1,
   radiusBase: 12, radiusKnifeStep: 0.18, radiusToolStep: 0.28, radiusMax: 24,

@@ -1,6 +1,6 @@
 // Denge botu: basit bir oyuncu modeliyle oyunu hızlıca oynar ve dönüm noktalarına kaçıncı saatte vardığını yazar.
 // Mini oyunlar ve yürüme süreleri sabit sürelerle temsil edilir. Çalıştır: npm run denge
-import { BOAT, BUILDINGS } from '../src/data/balance';
+import { BOAT, BUILDINGS, CLEAN_QUALITY } from '../src/data/balance';
 import { REGIONS, fishByLevel } from '../src/data/fish';
 import { act } from '../src/game/actions';
 import { benchSlots, buildCost, canPay, clicksFor, hireCost, kovaCap, lineCost, matPrice, npcCap, npcCount, regionUnlocked, rollLevel, rollSize, shoreCap, villageLevel, workerSlots } from '../src/game/logic';
@@ -14,6 +14,12 @@ const seen = new Set<string>();
 const mark = (name: string) => { if (!seen.has(name)) { seen.add(name); marks.push(`${(t / 3600).toFixed(1).padStart(6)} sa  ${name}`); } };
 const spend = (dt: number) => { for (let x = 0; x < dt; x += 1) tick(g, 1); t += dt; };
 const bestRegion = () => { let r = 0; for (let i = 0; i < 5; i++) if (regionUnlocked(g, i)) r = i; return r; };
+const botCleanQuality = () => {
+  const targetHits = 3 + Math.floor(Math.random() * 3);
+  const emptyClicks = Math.floor(Math.random() * 3);
+  return targetHits >= CLEAN_QUALITY.minTargetHits
+    && emptyClicks / (targetHits + emptyClicks) <= CLEAN_QUALITY.maxEmptyClickRate;
+};
 
 function buyMats(cost: { wood?: number; stone?: number; iron?: number }) {
   for (const k of ['wood', 'stone', 'iron'] as const) {
@@ -90,7 +96,8 @@ while (t < 80 * 3600 && !(g.boss[4])) {
       const p = pk(key);
       const clicks = clicksFor(p.level, p.z, g.knife.lvl);
       if (clicks > 24) continue;
-      for (let n = g.kova[key]; n > 0; n--) { spend(clicks / 6 + 0.8); act.cleanDone(g, 'kova', key, Math.random() < 0.6, false); }
+      const hard = p.level - g.knife.lvl >= 3;
+      for (let n = g.kova[key]; n > 0; n--) { spend(clicks / 6 + 0.8); act.cleanDone(g, 'kova', key, !hard && botCleanQuality(), hard); }
     }
     spend(8);
   }

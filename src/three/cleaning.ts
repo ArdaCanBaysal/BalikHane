@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { audio } from '../audio';
-import { CLEAN_TARGET, COST, MAX_LEVEL } from '../data/balance';
+import { CLEAN_QUALITY, CLEAN_TARGET, COST, MAX_LEVEL } from '../data/balance';
 import { fishByLevel } from '../data/fish';
 import { stockRoom } from '../game/actions';
 import { autoRate, clickPower, clicksFor, critChance, rawValue } from '../game/logic';
@@ -29,7 +29,6 @@ export class Cleaning {
   private work = 0;
   private combo = 0;
   private lastClick = -9;
-  private tidyBroken = false;
   private autoAcc = 0;
   private shake = 0;
   private slash = 0;
@@ -121,7 +120,6 @@ export class Cleaning {
       this.clearFish();
       this.benchKey = key;
       this.work = 0;
-      this.tidyBroken = false;
       this.targetTimer = 0;
       this.targetHits = 0;
       this.emptyClicks = 0;
@@ -141,7 +139,6 @@ export class Cleaning {
     }
     if (this.combo > 0 && time - this.lastClick > 0.95) {
       this.combo = 0;
-      if (this.work > 0) this.tidyBroken = true;
     }
     if (held && target && autoRate(g) > 0) {
       this.autoAcc += autoRate(g) * dt;
@@ -269,7 +266,6 @@ export class Cleaning {
       const gap = time - this.lastClick;
       if (gap < window && !hard) this.combo = Math.min(20, this.combo + 1);
       else if (gap >= window) {
-        if (this.combo > 0 && this.work > 0) this.tidyBroken = true;
         this.combo = 0;
       }
       A.combo(this.combo);
@@ -288,10 +284,14 @@ export class Cleaning {
     this.effects.burst(0, at, 7, 2.6, 2.4);
     if (manual) this.effects.float(`+${power >= 10 ? Math.round(power) : power.toFixed(1)}`, '#fff');
     if (this.work < need - 0.001) return;
-    const tidy = !this.tidyBroken && !hard, rare = p.z >= 2, boss = fishByLevel(p.level).boss;
+    const totalClicks = this.targetHits + this.emptyClicks;
+    const tidy = !hard
+      && this.targetHits >= CLEAN_QUALITY.minTargetHits
+      && this.emptyClicks / totalClicks <= CLEAN_QUALITY.maxEmptyClickRate;
+    const rare = p.z >= 2, boss = fishByLevel(p.level).boss;
     if (!A.cleanDone(current.src, current.key, tidy, hard)) {
       if (current.src === 'queue' && stockRoom(g, 'cleanOut') < 1) toast('Soyulmuş çıkış dolu! Önce pazara taşı.');
-      this.work = 0; this.tidyBroken = false; this.benchKey = 'yenile';
+      this.work = 0; this.benchKey = 'yenile';
       return;
     }
     audio.play(boss || rare ? 'goldcatch' : tidy ? 'tidydone' : 'done');
@@ -303,7 +303,7 @@ export class Cleaning {
       boss || rare ? '#ffc93c' : tidy ? '#7ed957' : '#fff',
       boss ? 1.3 : rare || tidy ? 1.15 : 1,
     );
-    this.work = 0; this.tidyBroken = false; this.benchKey = 'yenile';
+    this.work = 0; this.benchKey = 'yenile';
     this.targetTimer = 0; this.targetHits = 0; this.emptyClicks = 0;
   }
 
