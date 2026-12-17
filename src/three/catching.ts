@@ -20,6 +20,7 @@ interface CatchContext {
   bobber: THREE.Group;
   line: THREE.Line;
   scene: THREE.Scene;
+  firstPerson: boolean;
   t: number;
   storm: number;
   catchOrigin: THREE.Vector3;
@@ -71,12 +72,18 @@ export function landFish(ctx: CatchContext): {
   else ctx.float(`+${fmt(val)} 🪙`, ctx.clean ? '#7ed957' : '#fff', 1.05);
   ctx.bobber.visible = false;
   ctx.line.visible = false;
-  return { phase: 'caught', timer: (boss ? 3.2 : showpiece ? 2.6 : 1.45) * impact, trophy, origin };
+  return {
+    phase: 'caught',
+    timer: ctx.firstPerson ? 1.8 : (boss ? 3.2 : showpiece ? 2.6 : 1.45) * impact,
+    trophy,
+    origin,
+  };
 }
 
 export function updateCatch(ctx: {
   trophy: THREE.Group | null;
   bite: Bite | null;
+  camera: THREE.Camera;
   catchT: number;
   dt: number;
   fp: boolean;
@@ -98,18 +105,35 @@ export function updateCatch(ctx: {
     * (1 - THREE.MathUtils.smoothstep(catchT, 0.12 * impact, 1.25 * impact))
     * (0.8 + Math.sin(catchT * 18 / impact) * 0.2);
   const fwd = ctx.fishForward.set(Math.sin(ctx.yaw), 0, Math.cos(ctx.yaw));
-  const target = ctx.fishTarget.copy(ctx.base).addScaledVector(fwd, ctx.fp ? 1.6 : 0)
-    .add(ctx.cameraOffset.set(0, ctx.fp ? 1.6 : 3.3, ctx.fp ? 0 : 0.2));
-  const rise = THREE.MathUtils.smoothstep(catchT, 0, 0.48 * impact);
-  tr.position.set(
-    THREE.MathUtils.lerp(ctx.catchOrigin.x, target.x, rise),
-    THREE.MathUtils.lerp(ctx.catchOrigin.y, target.y, rise) + Math.sin(rise * Math.PI) * 1.45 * impact,
-    THREE.MathUtils.lerp(ctx.catchOrigin.z, target.z, rise),
-  );
-  tr.rotation.y = Math.sin(catchT * 8 / impact) * 0.16;
-  tr.rotation.z = Math.sin(catchT * 22 / impact) * 0.22;
-  tr.rotation.x = Math.cos(catchT * 18 / impact) * 0.12;
-  tr.scale.setScalar((ctx.fp ? 1.1 : 2.4) * sizeScale(bite.z) + Math.sin(ctx.t * 6) * 0.03);
+  if (ctx.fp) {
+    const lift = THREE.MathUtils.smoothstep(catchT, 0, 0.42);
+    const drop = THREE.MathUtils.smoothstep(catchT, 1.18, 1.72);
+    const local = ctx.cameraOffset.set(-0.04, -0.48, -0.96)
+      .lerp(ctx.fishTarget.set(0.42, -0.72, -1.08), drop);
+    local.x += Math.sin(catchT * 18 / impact) * 0.035 * impact * (1 - drop);
+    local.y += Math.sin(catchT * 23 / impact) * 0.025 * impact * (1 - drop);
+    ctx.camera.updateWorldMatrix(true, false);
+    const destination = ctx.camera.localToWorld(local);
+    tr.position.lerpVectors(ctx.catchOrigin, destination, lift);
+    ctx.camera.getWorldQuaternion(tr.quaternion);
+    tr.rotateZ(Math.sin(catchT * 22 / impact) * 0.22 * (1 - drop));
+    tr.rotateY(Math.sin(catchT * 8 / impact) * 0.16 * (1 - drop));
+    tr.rotateX(Math.cos(catchT * 18 / impact) * 0.12 * (1 - drop));
+    tr.scale.setScalar(1.1 * sizeScale(bite.z) * THREE.MathUtils.lerp(1, 0.35, drop));
+  } else {
+    const target = ctx.fishTarget.copy(ctx.base).addScaledVector(fwd, 0)
+      .add(ctx.cameraOffset.set(0, 3.3, 0.2));
+    const rise = THREE.MathUtils.smoothstep(catchT, 0, 0.48 * impact);
+    tr.position.set(
+      THREE.MathUtils.lerp(ctx.catchOrigin.x, target.x, rise),
+      THREE.MathUtils.lerp(ctx.catchOrigin.y, target.y, rise) + Math.sin(rise * Math.PI) * 1.45 * impact,
+      THREE.MathUtils.lerp(ctx.catchOrigin.z, target.z, rise),
+    );
+    tr.rotation.y = Math.sin(catchT * 8 / impact) * 0.16;
+    tr.rotation.z = Math.sin(catchT * 22 / impact) * 0.22;
+    tr.rotation.x = Math.cos(catchT * 18 / impact) * 0.12;
+    tr.scale.setScalar(2.4 * sizeScale(bite.z) + Math.sin(ctx.t * 6) * 0.03);
+  }
   if ((bite.boss || bite.z >= 2) && Math.random() < ctx.dt * 14) {
     ctx.burst(3, tr.position, 2, 1.8, 2.2);
   }

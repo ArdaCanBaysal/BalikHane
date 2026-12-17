@@ -602,7 +602,8 @@ export class World {
     this.clearFightFish();
     const result = landFish({
       bite: this.bite!, castBait: this.castBait, clean, boatMode: this.boatMode,
-      bobber: this.bobber, line: this.line, scene: this.scene, t: this.t, storm: this.storm,
+      bobber: this.bobber, line: this.line, scene: this.scene,
+      firstPerson: getUi().view === 'fp', t: this.t, storm: this.storm,
       catchOrigin: this.catchOrigin,
       burst: (kind, at, n, spread, up) => this.burst(kind, at, n, spread, up),
       float: (text, color, scale) => this.float(text, color, scale),
@@ -744,7 +745,7 @@ export class World {
       }
       case 'caught': {
         this.catchT = updateCatch({
-          trophy: this.trophy, bite: this.bite, catchT: this.catchT, dt,
+          trophy: this.trophy, bite: this.bite, camera: this.camera, catchT: this.catchT, dt,
           fp: getUi().view === 'fp', base, yaw: this.yaw, t: this.t,
           catchOrigin: this.catchOrigin, fishForward: this.fishForward,
           fishTarget: this.fishTarget, cameraOffset: this.cameraOffset,

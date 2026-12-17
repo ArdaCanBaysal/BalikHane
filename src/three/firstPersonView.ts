@@ -39,10 +39,27 @@ function makeHandArm(sleeveColor: number, skinColor: number): THREE.Group {
   return arm;
 }
 
+function makeCatchBucket(): THREE.Group {
+  const bucket = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x8b5936, roughness: 0.85, side: THREE.DoubleSide });
+  const rim = new THREE.MeshStandardMaterial({ color: 0xc18a58, roughness: 0.7 });
+  const walls = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.2, 0.34, 10, 1, true), wood);
+  walls.position.y = -0.02;
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.025, 10), wood);
+  base.position.y = -0.19;
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.025, 6, 12), rim);
+  lip.rotation.x = Math.PI / 2;
+  lip.position.y = 0.15;
+  bucket.add(walls, base, lip);
+  bucket.position.set(0.42, -0.78, -1.05);
+  return bucket;
+}
+
 export class FirstPersonView {
   private rod = makeRod();
   private leftHand = makeHandArm(0x2f7fb0, 0xf4c9a0);
   private rightHand = makeHandArm(0x2f7fb0, 0xf4c9a0);
+  private catchBucket = makeCatchBucket();
 
   constructor(camera: THREE.Camera) {
     this.rod.rod.position.set(0.38, -0.5, -0.5);
@@ -55,7 +72,8 @@ export class FirstPersonView {
     this.rightHand.rotation.z = 0.3;
     this.leftHand.visible = false;
     this.rightHand.visible = false;
-    camera.add(this.leftHand, this.rightHand);
+    this.catchBucket.visible = false;
+    camera.add(this.leftHand, this.rightHand, this.catchBucket);
   }
 
   get tip() {
@@ -66,9 +84,10 @@ export class FirstPersonView {
     const rodTier = Math.min(4, Math.floor((frame.rodLevel - 1) / 10));
     this.rod.setTier(frame.rodLevel, frame.rodId);
     this.rod.rod.visible = frame.fishing && frame.firstPerson;
-    const visible = frame.fishing && frame.firstPerson;
+    const visible = frame.firstPerson && (frame.fishing || frame.phase === 'caught');
     this.leftHand.visible = visible;
     this.rightHand.visible = visible;
+    this.catchBucket.visible = visible && frame.phase === 'caught';
     const breath = Math.sin(frame.time * 1.6);
     const step = Math.sin(frame.walkT) * frame.moveBlend;
     const cast = frame.phase === 'casting' ? frame.castRod : 0;
