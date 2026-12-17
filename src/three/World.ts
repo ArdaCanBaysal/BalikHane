@@ -161,7 +161,6 @@ export class World {
   private catchOrigin = new THREE.Vector3();
   private catchT = 0;
   private thumb: HTMLImageElement | null = null;
-  private reelTick = 0;
   private cleaning: Cleaning;
   private camBlend = 0;
   private floats: { x: number; y: number; text: string; life: number; color: string; scale?: number }[] = [];
@@ -566,6 +565,7 @@ export class World {
       this.mg = result.minigame;
       this.lastMinigameBehavior = result.behavior;
       this.clearFightFish();
+      if (result.phase === 'reeling') audio.startReel();
       if (result.phase === 'reeling' && this.bite) {
         this.fightFish = makeFish(this.bite.level, this.bite.z);
         this.fightFish.scale.setScalar(sizeScale(this.bite.z) * (this.bite.boss ? 1.4 : 1));
@@ -578,6 +578,7 @@ export class World {
     if (result.phase === 'reeling') this.tap = false;
   }
   private escapeFish(msg: string, sound: 'miss' | 'fail', floatTxt: string) {
+    audio.stopReel();
     this.clearFightFish();
     this.phase = 'escaped';
     this.escapeMsg = msg;
@@ -595,6 +596,7 @@ export class World {
     audio.play(sound);
   }
   private land(clean: boolean) {
+    audio.stopReel();
     this.clearFightFish();
     const result = landFish({
       bite: this.bite!, castBait: this.castBait, clean, boatMode: this.boatMode,
@@ -619,6 +621,7 @@ export class World {
     this.fishJumpCooldown = 0.8;
   }
   private endFishing() {
+    audio.stopReel();
     this.phase = 'idle'; this.mg = null; this.escapeMsg = ''; this.castBait = BAITS[0];
     this.clearFightFish();
     if (this.escapeFloat) this.floats = this.floats.filter((f) => f.text !== this.escapeFloat);
@@ -648,7 +651,7 @@ export class World {
           this.burst(0, b, 13, 2.8, 3.6);
           this.waitElapsed = 0; this.waitTeases = scheduleWaitingTeases(this.timer); this.waitTeaseIndex = 0;
           this.waitTwitch = 0; this.waitRipple = -1;
-          this.phase = 'waiting'; audio.play('plop');
+          this.phase = 'waiting'; audio.play('water-drop');
         }
         break;
       }
@@ -663,7 +666,7 @@ export class World {
         });
         this.timer = result.timer;
         this.waitElapsed += dt; this.waitTeaseIndex = result.teaseIndex;
-        if (result.teaseCount > 0) { this.waitTwitch = 0.3; this.waitRipple = 0; audio.play('nibble'); }
+        if (result.teaseCount > 0) { this.waitTwitch = 0.3; this.waitRipple = 0; audio.play('check-tick'); }
         const a = this.waitElapsed * 0.9;
         this.waitingShadow.position.set(
           this.castTo.x + Math.cos(a) * 1.4,
@@ -694,13 +697,7 @@ export class World {
         const struggle = mg.fight;
         const fishForce = this.bite?.boss ? 1.65 : 1;
         const effort = clamp(struggle.tension * fishForce, 0, 1);
-        if (this.held || effort > 0.72) {
-          this.reelTick -= dt;
-          if (this.reelTick <= 0) {
-            this.reelTick = lerp(0.13, 0.045, effort);
-            audio.play('reel', lerp(0.82, 1.75, effort));
-          }
-        }
+        audio.updateReel(effort);
         b.copy(this.castTo);
         const k = clamp(mg.progress, 0, 1) * 0.8;
         const swim = (0.22 + struggle.surge * 0.38) * (1 - k * 0.35);
@@ -734,7 +731,11 @@ export class World {
           }
         }
         if (mg.done === 'win') this.land(mg.clean);
-        else if (mg.done === 'lose') { A.escaped(); this.escapeFish(mg.loseText, 'fail', mg.loseText.includes('koptu') ? 'Misina koptu!' : 'Kaçtı!'); }
+        else if (mg.done === 'lose') {
+          A.escaped();
+          if (mg.loseText.includes('koptu')) audio.play('line-snap');
+          this.escapeFish(mg.loseText, 'fail', mg.loseText.includes('koptu') ? 'Misina koptu!' : 'Kaçtı!');
+        }
         break;
       }
       case 'caught': {

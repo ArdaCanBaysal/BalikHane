@@ -7,6 +7,12 @@ class GameAudio {
   private master!: GainNode; private sfx!: GainNode; private music!: GainNode; private amb!: GainNode;
   private seaGain!: GainNode; private windGain!: GainNode; private rainGain!: GainNode;
   private noiseBuf!: AudioBuffer;
+  private reelOsc: OscillatorNode | null = null;
+  private reelFilter: BiquadFilterNode | null = null;
+  private reelToneGain: GainNode | null = null;
+  private reelNoise: AudioBufferSourceNode | null = null;
+  private reelNoiseGain: GainNode | null = null;
+  private reelGain: GainNode | null = null;
   private vol = { master: 0.8, sfx: 0.9, music: 0.35 };
   private musicTimer = 0; private step = 0; private nextGull = 4; private nextCricket = 1;
   private last = new Map<string, number>();
@@ -75,6 +81,46 @@ class GameAudio {
     notes.forEach((n, i) => this.tone(n, dur, type, vol, undefined, i * gap));
   }
 
+  startReel(tension = 0) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    if (this.reelOsc) { this.updateReel(tension); return; }
+    const ctx = this.ctx;
+    const osc = ctx.createOscillator(); osc.type = 'sawtooth';
+    const filter = ctx.createBiquadFilter(); filter.type = 'bandpass'; filter.Q.value = 2;
+    const toneGain = ctx.createGain();
+    const noise = ctx.createBufferSource(); noise.buffer = this.noiseBuf; noise.loop = true;
+    const noiseFilter = ctx.createBiquadFilter(); noiseFilter.type = 'highpass'; noiseFilter.frequency.value = 500;
+    const noiseGain = ctx.createGain();
+    const gain = ctx.createGain(); gain.gain.value = 0.0001;
+    osc.connect(filter); filter.connect(toneGain); toneGain.connect(gain);
+    noise.connect(noiseFilter); noiseFilter.connect(noiseGain); noiseGain.connect(gain);
+    gain.connect(this.sfx);
+    this.reelOsc = osc; this.reelFilter = filter; this.reelToneGain = toneGain;
+    this.reelNoise = noise; this.reelNoiseGain = noiseGain; this.reelGain = gain;
+    osc.start(); noise.start();
+    this.updateReel(tension);
+  }
+  updateReel(tension: number) {
+    if (!this.ctx || !this.reelOsc || !this.reelFilter || !this.reelToneGain || !this.reelNoiseGain || !this.reelGain) return;
+    const t = this.ctx.currentTime, v = Math.max(0, Math.min(1, tension));
+    this.reelOsc.frequency.setTargetAtTime(62 + v * 118, t, 0.06);
+    this.reelFilter.frequency.setTargetAtTime(420 + v * 1150, t, 0.06);
+    this.reelToneGain.gain.setTargetAtTime(0.035 + v * 0.075, t, 0.06);
+    this.reelNoiseGain.gain.setTargetAtTime(0.012 + v * 0.055, t, 0.06);
+    this.reelGain.gain.setTargetAtTime(0.045 + v * 0.12, t, 0.06);
+  }
+  stopReel() {
+    if (!this.ctx || !this.reelOsc || !this.reelNoise || !this.reelGain) return;
+    const t = this.ctx.currentTime, osc = this.reelOsc, noise = this.reelNoise, gain = this.reelGain;
+    this.reelOsc = null; this.reelFilter = null; this.reelToneGain = null;
+    this.reelNoise = null; this.reelNoiseGain = null; this.reelGain = null;
+    gain.gain.cancelScheduledValues(t);
+    gain.gain.setTargetAtTime(0.0001, t, 0.025);
+    osc.stop(t + 0.12); noise.stop(t + 0.12);
+    osc.onended = () => { osc.disconnect(); gain.disconnect(); };
+    noise.onended = () => noise.disconnect();
+  }
+
   /** pitch: kombo gibi durumlarda sesi inceltir (1 = normal). */
   play(name: string, pitch = 1) {
     if (!this.ctx || this.ctx.state !== 'running') return;
@@ -86,9 +132,13 @@ class GameAudio {
       case 'pop': this.tone(420, 0.08, 'sine', 0.14, 760); break;
       case 'error': this.tone(180, 0.16, 'sawtooth', 0.08, 120); break;
       case 'cast': this.noise(0.32, 0.18, 500, 'bandpass', 2600); break;
+      case 'cast-whip': this.noise(0.42, 0.14, 380, 'bandpass', 2400); this.tone(420, 0.3, 'sawtooth', 0.09, 1150); break;
       case 'plop': this.tone(520, 0.14, 'sine', 0.2, 150); this.noise(0.18, 0.1, 1400, 'lowpass', 400); break;
+      case 'water-drop': this.tone(560, 0.16, 'sine', 0.17, 150); this.noise(0.2, 0.09, 1500, 'lowpass', 420); break;
       case 'nibble': this.tone(760, 0.06, 'sine', 0.035, 540); this.noise(0.09, 0.025, 1800, 'lowpass', 700); break;
+      case 'check-tick': this.tone(1040, 0.045, 'square', 0.06, 720); break;
       case 'splash': this.noise(0.5, 0.22, 2200, 'lowpass', 500); this.tone(300, 0.2, 'sine', 0.1, 120); break;
+      case 'line-snap': this.noise(0.16, 0.28, 3200, 'highpass', 700); this.tone(520, 0.12, 'sawtooth', 0.1, 95); break;
       case 'strike': this.noise(0.2, 0.24, 2600 * pitch, 'bandpass', 500); this.tone(230, 0.22, 'sine', 0.17, 75); this.tone(1180 * pitch, 0.07, 'square', 0.12); break;
       case 'bite': this.tone(1320, 0.07, 'square', 0.1); this.tone(1760, 0.1, 'square', 0.1, undefined, 0.09); this.noise(0.12, 0.08, 1600, 'bandpass', 600); break;
       case 'bigbite': this.arp([880, 1175, 1568], 0.07, 0.12, 'square', 0.1); this.noise(0.18, 0.12, 1800, 'bandpass', 500); break;

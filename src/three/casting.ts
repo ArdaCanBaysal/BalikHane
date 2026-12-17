@@ -43,7 +43,7 @@ export function castFishing(ctx: CastContext): { bait: BaitDef; timer: number; p
   ctx.line.visible = true;
   ctx.bobTop.color.setHex(0xe94f37);
   ctx.bobTop.emissiveIntensity = 0;
-  audio.play('cast');
+  audio.play('cast-whip');
   return { bait, timer, perfect };
 }
 
