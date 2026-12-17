@@ -160,7 +160,8 @@ function Worlds({ onStart, back, signedOut }: { onStart: () => void; back: () =>
 
 export function NetOverlay() {
   const { status, reason } = useNetState();
-  if (status === 'idle' || status === 'online') return null;
+  if (status === 'idle') return null;
+  if (status === 'online') return <PlayersPanel />;
   return (
     <div className="modal net-down" role="alertdialog" aria-live="assertive">
       <div className="panel small">
@@ -170,5 +171,31 @@ export function NetOverlay() {
         <button className="btn" onClick={exitWorld}>Dünyalara dön</button>
       </div>
     </div>
+  );
+}
+
+function PlayersPanel() {
+  const { world, players, members } = useNetState();
+  const [open, setOpen] = useState(true);
+  if (!world) return null;
+  const online = new Set(players.map((p) => p.id));
+  const sorted = [...members].sort((a, b) => Number(online.has(b.id)) - Number(online.has(a.id)) || a.name.localeCompare(b.name, 'tr'));
+  return (
+    <aside className="net-players" aria-label="Dünyadaki oyuncular">
+      <button className="net-players-head" aria-expanded={open} onClick={(e) => { setOpen(!open); e.currentTarget.blur(); }}>
+        Dünyadaki oyuncular ({online.size}/{members.length}) {open ? '▾' : '▸'}
+      </button>
+      {open && <>
+        <b className="net-players-world">{world.name}</b>
+        <small>Davet kodu: <code>{world.inviteCode}</code></small>
+        <ul>
+          {sorted.map((m) => (
+            <li key={m.id} className={online.has(m.id) ? 'on' : ''}>
+              <i aria-hidden="true" />{m.name}<small>{online.has(m.id) ? 'çevrimiçi' : 'çevrimdışı'}</small>
+            </li>
+          ))}
+        </ul>
+      </>}
+    </aside>
   );
 }

@@ -1,11 +1,16 @@
 // İki oyunculu entegrasyon testi: tarayıcı istemcisinin mantığı (src/net/client.ts + remote.ts)
 // gerçek sunucuya, Node'un yerleşik WebSocket'iyle bağlanır. Geçici DB, rastgele boş port.
+import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { COST } from '../src/data/balance';
 import { act } from '../src/game/actions';
+import { pw } from '../src/game/logic';
 import { freshGame, type Game } from '../src/game/state';
-import { NetClient } from '../src/net/client';
+import { NetClient, type PeerPos, type Player } from '../src/net/client';
+import { connectPresence, reportPose, smoothToward } from '../src/net/presence';
 import { applySnap, makeRemote, wireArgs, type Remote } from '../src/net/remote';
 import { parseCommand } from './commands';
 import { startServer } from './index';
@@ -35,9 +40,19 @@ async function api(path: string, body: unknown, token?: string): Promise<any> {
   return r.json();
 }
 
+function addUser(name: string, token: string, world: string) {
+  const db = new DatabaseSync(dbPath);
+  try {
+    const id = Number(db.prepare('INSERT INTO users (username, salt, hash, created_at) VALUES (?, ?, ?, ?)').run(name, 'x', 'x', Date.now()).lastInsertRowid);
+    db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(createHash('sha256').update(token).digest('hex'), id, Date.now() + 600_000);
+    db.prepare('INSERT INTO members (world_id, user_id) VALUES (?, ?)').run(world, id);
+  } finally { db.close(); }
+}
+
 function player(world: string, token: string) {
   const p = {
     g: freshGame() as Game, snaps: 0, rejects: [] as string[],
+    peers: [] as PeerPos[], online: [] as Player[], members: [] as Player[],
     client: null as unknown as NetClient, remote: null as unknown as Remote,
     run(name: string, ...args: unknown[]) {
       const fns = act as unknown as Record<string, (g: Game, ...a: unknown[]) => unknown>;
@@ -46,7 +61,8 @@ function player(world: string, token: string) {
   };
   p.client = new NetClient({
     url: () => `ws://127.0.0.1:${port}/ws?world=${world}&token=${token}`,
-    onSnap: (shared, personal) => { p.g = applySnap(p.g, shared, personal); p.snaps++; },
+    onSnap: (shared, personal, online, members) => { p.g = applySnap(p.g, shared, personal); p.online = online; p.members = members; p.snaps++; },
+    onPos: (list) => { p.peers = list; },
     onReject: (_name, reason) => { p.rejects.push(reason); },
   });
   p.remote = makeRemote((name, args) => p.client.send(name, args));
@@ -97,6 +113,68 @@ try {
   check('reddedilen tahmin geri alınır', await until(() => a.g.coins === b.g.coins && a.g.bucket === b.g.bucket), [a.g.coins, b.g.coins]);
   b.run('migrate');
   check('sahip olmayan göç edemez', await until(() => b.rejects.includes('yalniz-sahip')), b.rejects);
+
+  console.log('istemci: diğer oyuncular');
+  check('üye listesi iki oyuncuyu adıyla verir', await until(() => b.members.map((m) => m.name).join() === 'istemci_a,istemci_b' && b.online.length === 2), [b.members, b.online]);
+  a.client.sendPos([3.5, 0, -2, 1.25]);
+  check('A\'nın konumu ve yönü B\'ye ad ve şapkayla gider', await until(() => b.peers.length === 1 && b.peers[0].name === 'istemci_a' && !!b.peers[0].hat && b.peers[0].p.join() === '3.5,0,-2,1.25', 2000), b.peers);
+  b.client.sendPos([9, 0, 9, 0]);
+  check('herkes yalnızca diğerlerini alır', await until(() => a.peers.length === 1 && a.peers[0].name === 'istemci_b', 2000) && b.peers.every((x) => x.name !== 'istemci_b'));
+  a.client.sendPos([1, NaN, 1, 1]);
+  await sleep(350);
+  check('geçersiz konum yok sayılır', b.peers[0]?.p.join() === '3.5,0,-2,1.25', b.peers);
+  b.client.stop();
+  check('giden oyuncunun görseli kalkar', await until(() => a.peers.length === 0, 3000), a.peers);
+  check('giden oyuncu listede çevrimdışı kalır', await until(() => a.online.length === 1 && a.members.length === 2), [a.online, a.members]);
+  b.client.start();
+  check('dönünce yeniden görünür', await until(() => b.client.status === 'online' && a.online.length === 2));
+
+  const poses: number[][] = [];
+  connectPresence((p) => { poses.push(p); return true; });
+  for (let ms = 0; ms < 1000; ms += 16) reportPose(ms, ms, 0, 0, 0);
+  check('hareket ederken gönderim 5-10 Hz', poses.length >= 5 && poses.length <= 10, poses.length);
+  poses.length = 0;
+  for (let ms = 2000; ms < 3900; ms += 16) reportPose(ms, 5, 0, 0, 0);
+  check('dururken tekrar tekrar gönderilmez', poses.length === 1, poses.length);
+  connectPresence(null);
+  const s = { x: 0, y: 0, z: 0, yaw: 3 };
+  smoothToward(s, [2, 0, 0, -3], 1 / 60);
+  check('interpolasyon ara değer üretir, yön kısa yoldan döner', s.x > 0 && s.x < 2 && s.yaw > 3, s);
+  smoothToward(s, [100, 0, 0, 0], 1 / 60);
+  check('çok uzak hedefe ışınlanır', s.x === 100, s);
+
+  console.log('istemci: aynı anda satın alma');
+  // Dünyaya yalnızca bir kova yükseltmesine yetecek para koy.
+  await srv.close();
+  const price = pw(COST.bucket, a.g.bucket), bucket0 = a.g.bucket;
+  {
+    const db = new DatabaseSync(dbPath);
+    const row = db.prepare('SELECT shared_json FROM worlds WHERE id = ?').get(w.id) as { shared_json: string };
+    db.prepare('UPDATE worlds SET shared_json = ? WHERE id = ?').run(JSON.stringify({ ...JSON.parse(row.shared_json), coins: price }), w.id);
+    db.close();
+  }
+  srv = await startServer({ port, dbPath });
+  check('iki oyuncu da aynı bakiyeyi görür', await until(() => a.client.status === 'online' && b.client.status === 'online' && a.g.coins === price && b.g.coins === price, 20000), [a.g.coins, b.g.coins, price]);
+  a.rejects.length = b.rejects.length = 0;
+  a.run('buyBucket');
+  b.run('buyBucket');
+  check('biri geçer, diğeri reddedilir', await until(() => a.rejects.length + b.rejects.length === 1) && [...a.rejects, ...b.rejects][0] === 'uygulanamadi', [a.rejects, b.rejects]);
+  check('yükseltme bir kez uygulanır, iki istemci aynı durumda', await until(() => a.g.bucket === bucket0 + 1 && b.g.bucket === bucket0 + 1 && a.g.coins === b.g.coins && a.g.coins < price), [a.g.bucket, b.g.bucket, a.g.coins, b.g.coins]);
+
+  console.log('istemci: oyuncu sınırı');
+  const extra: P[] = [];
+  for (let i = 0; i < 7; i++) {
+    // Kayıt hız sınırına takılmamak için kullanıcılar doğrudan DB'ye eklenir.
+    addUser(`istemci_${i}`, `deneme-token-${i}`, w.id);
+    const x = player(w.id, `deneme-token-${i}`);
+    players.push(x);
+    extra.push(x);
+    if (i < 6) check(`${i + 3}. oyuncu girer`, await until(() => x.client.status === 'online'));
+  }
+  const ninth = extra[6];
+  check('9. oyuncu "dünya dolu" alır', await until(() => ninth.client.status === 'offline' && ninth.client.reason.startsWith('Dünya dolu')), [ninth.client.status, ninth.client.reason]);
+  for (const x of extra) x.client.stop();
+  await sleep(300);
 
   console.log('istemci: kopma ve yeniden bağlanma');
   await srv.close();

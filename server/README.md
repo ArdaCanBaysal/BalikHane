@@ -40,9 +40,11 @@ WebSocket `/ws?world=ID&token=T` (401: oturum yok, 403: üye değil ya da sahip 
 
 - istemci → `{t:'cmd', name, args}`; adlar ve argümanlar `server/commands.ts` beyaz listesinden geçer.
   `build` yalnızca bina id'si alır; `transfer`'in 4. argümanı fonksiyon yerine `'raw'` olabilir.
-- sunucu → `{t:'snap', shared, players, seq, personal?}`; `personal` girişte ve kullanıcının kendi komutundan sonra gelir.
+- istemci → `{t:'pos', p:[x, y, z, yon]}`; ~8 Hz, yalnızca bellekte tutulur.
+- sunucu → `{t:'pos', players:[{id, name, hat, p}]}`; alıcı dışındaki oyuncular, en fazla 100 ms'de bir birleştirilerek.
+- sunucu → `{t:'snap', shared, players, members, seq, personal?}`; `players` bağlı olanlar, `members` tüm üyeler; `personal` girişte ve kullanıcının kendi komutundan sonra gelir.
 - sunucu → `{t:'reject', name, reason}`; reason: `gecersiz`, `yetki`, `yalniz-sahip`, `uygulanamadi`, `hata`.
-- kapanış kodları: `4001` üyelik bitti, `4003` sahip yok, `1001` sunucu kapanıyor.
+- kapanış kodları: `4001` üyelik bitti, `4003` sahip yok, `4004` dünya dolu (8 oyuncu), `1001` sunucu kapanıyor.
 
 Ortak/kişisel alan ayrımı `server/split.ts` başında belgelidir.
 

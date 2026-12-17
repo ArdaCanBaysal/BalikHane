@@ -5,10 +5,11 @@ import type { Game } from '../game/state';
 import { toast } from '../game/ui';
 import { api, ApiError, getSession, wsUrl, type WorldInfo } from './api';
 import { NetClient, type NetStatus, type Player } from './client';
+import { connectPresence, setPeers } from './presence';
 import { applySnap, makeRemote } from './remote';
 
-interface SessionState { status: NetStatus | 'idle'; reason: string; players: Player[] }
-let state: SessionState = { status: 'idle', reason: '', players: [] };
+interface SessionState { status: NetStatus | 'idle'; reason: string; players: Player[]; members: Player[]; world: WorldInfo | null }
+let state: SessionState = { status: 'idle', reason: '', players: [], members: [], world: null };
 const subs = new Set<() => void>();
 function set(patch: Partial<SessionState>) {
   state = { ...state, ...patch };
@@ -35,7 +36,7 @@ function deviceBase(): Game {
 }
 
 const REJECTS: Record<string, string> = {
-  'uygulanamadi': 'Reddedildi: sunucudaki durumda bu işlem yapılamadı.',
+  'uygulanamadi': 'Reddedildi: bakiye yetmedi ya da başka bir oyuncu önce davrandı.',
   'yalniz-sahip': 'Reddedildi: bunu yalnızca dünya sahibi yapabilir.',
   'yetki': 'Reddedildi: bu dünyada yetkin yok.',
 };
@@ -49,12 +50,14 @@ export function enterWorld(world: WorldInfo): Promise<void> {
     let entered = false;
     const c: NetClient = new NetClient({
       url: () => wsUrl(world.id),
-      onSnap(shared, personal, players) {
-        set({ players });
+      onPos: setPeers,
+      onSnap(shared, personal, players, members) {
+        set({ players, members, world });
         if (!entered) {
           if (!personal) return;
           entered = true;
           clearTimeout(timer);
+          connectPresence((p) => c.sendPos(p));
           const base = deviceBase();
           // Yeni nesne: World bunu görünce sahneyi sıfırlar; yerel G'ye dokunulmaz.
           const g = { ...applySnap({ ...base }, shared, personal) };
@@ -70,7 +73,16 @@ export function enterWorld(world: WorldInfo): Promise<void> {
         // Bu nedenlerde sunucu düzeltici görüntü yollamaz; tahmini atmak için tam görüntü iste.
         if (reason !== 'uygulanamadi') c.resync();
       },
-      onStatus(status, reason) { if (entered) set({ status, reason }); },
+      onStatus(status, reason) {
+        if (status !== 'online') setPeers([]);
+        if (entered) set({ status, reason });
+        else if (status === 'offline' && reason.startsWith('Dünya dolu')) {
+          clearTimeout(timer);
+          c.stop();
+          client = null;
+          fail(new Error(reason));
+        }
+      },
       async fatalCheck() {
         if (!getSession()) return 'Oturum bulunamadı, tekrar giriş yap.';
         try {

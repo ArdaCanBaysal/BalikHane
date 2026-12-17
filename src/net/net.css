@@ -14,3 +14,16 @@
 .net-block { margin-top: 16px; }
 .modal.net-down { z-index: 50; background: rgba(5, 18, 26, 0.72); }
 .modal.net-down .panel { border-color: var(--bad); text-align: center; }
+.net-players { position: fixed; left: 10px; top: 96px; z-index: 5; width: 220px; max-width: calc(100vw - 20px);
+  display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 12px;
+  background: rgba(12, 24, 34, 0.78); color: #fff; font-size: 13px; }
+.net-players-head { all: unset; cursor: pointer; font-weight: 600; }
+.net-players-head:focus-visible { outline: 2px solid #fff; }
+.net-players-world { overflow-wrap: anywhere; }
+.net-players code { user-select: all; }
+.net-players ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 30vh; overflow-y: auto; }
+.net-players li { display: flex; align-items: center; gap: 6px; opacity: 0.6; }
+.net-players li.on { opacity: 1; }
+.net-players li i { width: 8px; height: 8px; border-radius: 50%; background: #8a949c; flex: none; }
+.net-players li.on i { background: #48c774; }
+.net-players li small { margin-left: auto; opacity: 0.75; }

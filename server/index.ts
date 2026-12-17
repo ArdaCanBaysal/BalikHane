@@ -63,7 +63,11 @@ export function startServer(opts: ServerOptions = {}) {
     if (!user) throw new HttpError(401, 'Oturum gerekli');
     if (path === '/api/worlds' && m === 'GET') return json(res, 200, { worlds: worlds.list(user) });
     if (path === '/api/worlds' && m === 'POST') return json(res, 201, { world: worlds.create(user, await readJson(req)) });
-    if (path === '/api/worlds/join' && m === 'POST') return json(res, 200, { world: worlds.join(user, await readJson(req)) });
+    if (path === '/api/worlds/join' && m === 'POST') {
+      const world = worlds.join(user, await readJson(req));
+      sim.membersChanged(world.id);
+      return json(res, 200, { world });
+    }
     const one = /^\/api\/worlds\/([\w-]+)(\/leave)?$/.exec(path);
     if (one && !one[2] && m === 'PATCH') {
       const world = worlds.update(user, one[1], await readJson(req));

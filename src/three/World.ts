@@ -33,6 +33,7 @@ import type { Minigame } from './minigames';
 import { drawMinigameResult } from './minigames/shared';
 import { cyl, glowMats, isSharedGeometry, isSharedMaterial, makeBoat, lantern, makeCharacter, makeRod, windowGlass, type Character } from './models';
 import { PALETTE } from './palette';
+import { Peers } from '../net/peers3d';
 import { PlayerCamera, RUN, WALK, type PlayerCameraContext } from './playerCamera';
 import { onSaleFeedback } from './playerFeedback';
 import { buildScenery, makeSky, type Node3, type Scenery } from './scenery';
@@ -105,6 +106,7 @@ export class World {
   private vel = new THREE.Vector2();
   private camPos = new THREE.Vector3();
   private playerCamera = new PlayerCamera();
+  private peers: Peers | null = null;
   private fishingCameraFeedback = new FishingCameraFeedback();
   private cameraContext?: PlayerCameraContext;
   private input = new THREE.Vector2();
@@ -319,6 +321,7 @@ export class World {
   }
 
   dispose() {
+    this.peers?.dispose();
     cancelAnimationFrame(this.raf);
     this.cleanups.forEach((c) => c());
     this.waterEffects.dispose();
@@ -1640,6 +1643,7 @@ export class World {
 
       this.updateBoat(dt);
       this.updatePlayer(dt);
+      if (isRemote()) (this.peers ??= new Peers(this.scene)).update(now, dt, this.pos, this.player.group.rotation.y);
       this.updateFishing(dt);
       this.waterEffects.update(dt, this.t, this.storm);
       if (getUi().mode === 'cleaning') this.cleaning.update(dt, this.t, this.held);

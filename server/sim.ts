@@ -22,13 +22,19 @@ interface Room {
   shared: Shared;
   personals: Map<number, Personal>;
   conns: Map<WebSocket, User>;
+  members: { id: number; name: string }[];
+  /** Bağlı oyuncuların son duruşu [x, y, z, yön]; yalnızca bellekte, diske yazılmaz. */
+  poses: Map<number, number[]>;
+  posDirty: boolean;
   seq: number;
   lastTick: number;
   /** Uykudayken: dünyanın en son simüle edildiği an. */
   lastActive: number;
 }
 
-export const CLOSE = { left: 4001, ownerAway: 4003, shutdown: 1001 } as const;
+export const CLOSE = { left: 4001, ownerAway: 4003, full: 4004, shutdown: 1001 } as const;
+export const MAX_PLAYERS = 8;
+const POS_EVERY_MS = 100;
 
 export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
   // Yüklenen dünya bellekte kalır; bağlantısı olmayan oda tick almaz (uykuda).
@@ -39,10 +45,14 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
     if (!room) {
       const row = worlds.get(id);
       if (!row) throw new Error('dünya yok');
-      room = { id, shared: loadShared(row.shared_json), personals: new Map(), conns: new Map(), seq: 0, lastTick: 0, lastActive: row.last_active };
+      room = { id, shared: loadShared(row.shared_json), personals: new Map(), conns: new Map(), members: membersOf(id), poses: new Map(), posDirty: false, seq: 0, lastTick: 0, lastActive: row.last_active };
       rooms.set(id, room);
     }
     return room;
+  }
+
+  function membersOf(id: string) {
+    return db.prepare('SELECT u.id, u.username AS name FROM members m JOIN users u ON u.id = m.user_id WHERE m.world_id = ? ORDER BY m.rowid').all(id) as { id: number; name: string }[];
   }
 
   function personalOf(room: Room, userId: number): Personal {
@@ -74,9 +84,30 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
   function snap(room: Room, ws: WebSocket, user: User, withPersonal: boolean) {
     if (ws.readyState !== ws.OPEN) return;
     ws.send(JSON.stringify({
-      t: 'snap', shared: room.shared, players: players(room), seq: ++room.seq,
+      t: 'snap', shared: room.shared, players: players(room), members: room.members, seq: ++room.seq,
       ...(withPersonal ? { personal: personalOf(room, user.id) } : {}),
     }));
+  }
+
+  /** Her alıcıya kendisi dışındaki oyuncuların duruşları. */
+  function sendPoses(room: Room) {
+    room.posDirty = false;
+    const all = players(room).flatMap((u) => {
+      const p = room.poses.get(u.id);
+      if (!p) return [];
+      const hat = personalOf(room, u.id).hat;
+      return [{ ...u, hat: room.shared.meta.hats.includes(hat) ? hat : room.shared.meta.hats[0], p }];
+    });
+    for (const [ws, u] of room.conns) {
+      if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ t: 'pos', players: all.filter((x) => x.id !== u.id) }));
+    }
+  }
+
+  function pose(room: Room, ws: WebSocket, user: User, p: unknown) {
+    if (!room.conns.has(ws) || !Array.isArray(p) || p.length !== 4) return;
+    if (!p.every((v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 10_000)) return;
+    room.poses.set(user.id, p as number[]);
+    room.posDirty = true;
   }
 
   function mayEnter(id: string, userId: number): boolean {
@@ -100,9 +131,11 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
   }
 
   function drop(room: Room, ws: WebSocket) {
-    if (!room.conns.has(ws)) return;
-    if (room.conns.size === 1) { save(room); room.conns.delete(ws); return; } // son kişi: kaydet, uykuya geç
+    const user = room.conns.get(ws);
+    if (!user) return;
+    if (room.conns.size === 1) { save(room); room.conns.delete(ws); room.poses.clear(); return; } // son kişi: kaydet, uykuya geç
     room.conns.delete(ws);
+    if (![...room.conns.values()].some((u) => u.id === user.id)) { room.poses.delete(user.id); room.posDirty = true; }
     enforce(room.id);
   }
 
@@ -138,6 +171,7 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
       return reject('hata');
     }
     splitGame(g, room.shared, personal);
+    if (cmd.name === 'setHat') room.posDirty = true;
     if (result === false) reject('uygulanamadi');
     // Aynı kullanıcının bütün sekmeleri kişisel durumu alır; diğerleri saniyelik yayını bekler.
     for (const [c, u] of room.conns) if (u.id === user.id) snap(room, c, u, true);
@@ -157,14 +191,27 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
     }
   }, 1000);
 
+  const posTimer = setInterval(() => {
+    for (const room of rooms.values()) if (room.posDirty && room.conns.size) sendPoses(room);
+  }, POS_EVERY_MS);
+
   const saveTimer = setInterval(() => {
     for (const room of rooms.values()) if (room.conns.size) save(room);
   }, saveEveryMs);
 
   return {
     mayEnter, enforce,
+    membersChanged(id: string) {
+      const room = rooms.get(id);
+      if (room) room.members = membersOf(id);
+    },
     connect(id: string, ws: WebSocket, user: User) {
       const room = load(id);
+      // Aynı kullanıcının ikinci sekmesi yeni oyuncu sayılmaz.
+      const inside = players(room);
+      if (inside.length >= MAX_PLAYERS && !inside.some((p) => p.id === user.id)) return ws.close(CLOSE.full);
+      room.members = membersOf(id);
+      room.posDirty = true;
       if (!room.conns.size) {
         const g = composeGame(room.shared, freshPersonal());
         if (advanceAway(g, (Date.now() - room.lastActive) / 1000)) splitGame(g, room.shared, freshPersonal());
@@ -175,6 +222,7 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
       ws.on('message', (data, isBinary) => {
         let msg: unknown;
         try { msg = isBinary ? null : JSON.parse(String(data)); } catch { msg = null; }
+        if (typeof msg === 'object' && msg !== null && (msg as { t?: unknown }).t === 'pos') return pose(room, ws, user, (msg as { p?: unknown }).p);
         if (typeof msg !== 'object' || msg === null || (msg as { t?: unknown }).t !== 'cmd') {
           ws.send(JSON.stringify({ t: 'reject', name: null, reason: 'gecersiz' }));
           return;
@@ -188,11 +236,13 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
       const room = rooms.get(id);
       if (!room) return;
       room.personals.delete(userId);
+      room.members = membersOf(id);
       enforce(id);
       if (deleted) rooms.delete(id);
     },
     close() {
       clearInterval(tickTimer);
+      clearInterval(posTimer);
       clearInterval(saveTimer);
       for (const room of rooms.values()) {
         if (room.conns.size) save(room);
