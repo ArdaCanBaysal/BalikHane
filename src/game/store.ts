@@ -1,10 +1,10 @@
 // Tarayıcı tarafı: kayıt/yükleme, React bağlantısı, çevrimdışı kazanç.
 import { useSyncExternalStore } from 'react';
-import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, HATS, MARKET_DEMAND, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
+import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, FURNACE, HATS, MARKET_DEMAND, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
 import type { Behavior } from '../data/fish';
 import { act, ensureContractOffers, hooks } from './actions';
 import { offlineEff, offlineLimit } from './logic';
-import { BUILD_IDS, freshGame, freshMeta, mk, type Contract, type ContractKind, type DemandKind, type Game, type Order, type Stock } from './state';
+import { BUILD_IDS, FURNACE_MAX, WORKER_TASKS, freshGame, freshMeta, mk, type Contract, type ContractKind, type DemandKind, type Game, type Order, type Stock } from './state';
 import { emptyReport, tick, type TickReport } from './tick';
 
 const KEY = 'balikhane-kayit-v2';
@@ -159,6 +159,16 @@ function sanitizeGame(g: Game): Game {
   g.npc.worker.stone = Math.floor(nonNeg(g.npc.worker.stone, 0));
   g.npc.worker.iron = Math.floor(nonNeg(g.npc.worker.iron, 0));
   g.npc.worker.speed = Math.floor(nonNeg(g.npc.worker.speed, 0));
+  g.npc.worker.brick = Math.floor(nonNeg(g.npc.worker.brick, 0));
+  if (g.npc.worker.policy !== 'least' && !WORKER_TASKS.includes(g.npc.worker.policy)) g.npc.worker.policy = 'least';
+  // eski kayıtta görevli sayısı kişi sayısını aşamaz
+  {
+    const w = g.npc.worker;
+    let over = w.wood + w.stone + w.iron + w.brick - w.n;
+    for (const k of ['brick', 'iron', 'stone', 'wood'] as const) { const cut = Math.min(over, w[k]); if (cut > 0) { w[k] -= cut; over -= cut; } }
+  }
+  g.furnace.left = fixNumArr(g.furnace?.left, FURNACE_MAX, 0).map((v) => Math.min(v, FURNACE.time));
+  g.furnace.done = fixNumArr(g.furnace?.done, FURNACE_MAX, 0).map((v) => (v >= 1 ? 1 : 0));
 
   for (const id of BUILD_IDS) g.build[id] = intRange(g.build[id], 0, BUILDING_BY_ID[id].max, 0);
 
@@ -179,6 +189,7 @@ function sanitizeGame(g: Game): Game {
   g.mats.wood = nonNeg(g.mats.wood, 0);
   g.mats.stone = nonNeg(g.mats.stone, 0);
   g.mats.iron = nonNeg(g.mats.iron, 0);
+  g.mats.tugla = Math.floor(nonNeg(g.mats.tugla, 0));
   g.surge.wood = nonNeg(g.surge.wood, 0);
   g.surge.stone = nonNeg(g.surge.stone, 0);
   g.surge.iron = nonNeg(g.surge.iron, 0);
@@ -259,6 +270,7 @@ function sanitizeGame(g: Game): Game {
   g.acc.wood = nonNeg(g.acc.wood, 0);
   g.acc.stone = nonNeg(g.acc.stone, 0);
   g.acc.iron = nonNeg(g.acc.iron, 0);
+  g.acc.brick = Math.min(1, nonNeg(g.acc.brick, 0));
   g.acc.surge = nonNeg(g.acc.surge, 0);
 
   const cl: { key: string | null; left: number }[] = [];

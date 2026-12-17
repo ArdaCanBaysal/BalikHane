@@ -1,9 +1,9 @@
 // Ekonomi simülasyonu: NPC hattı (tut → taşı → soy → sat), işçiler, gün, siparişler.
 // Çevrimdışı kazanç da aynı fonksiyonun büyük adımlarla çağrılmasıdır.
-import { DAY_LENGTH, MARKET_DEMAND, SIZES } from '../data/balance';
+import { DAY_LENGTH, FURNACE, MARKET_DEMAND, SIZES } from '../data/balance';
 import { REGIONS, type Behavior } from '../data/fish';
 import {
-  basePrice, cleanOutCap, cleanerCps, clicksFor, fisherInterval, keyValue, marketCap, marketPay, porterRate, queueCap, railRate,
+  basePrice, brickRate, cleanOutCap, furnaceSlots, cleanerCps, clicksFor, fisherInterval, keyValue, marketCap, marketPay, porterRate, queueCap, railRate,
   rawValue, regionUnlocked, rollSize, saleMult, sellerRate, shoreCap, workerRate, workerSlots,
 } from './logic';
 import { mk, pk, stockAdd, stockCount, type DemandKind, type Game, type Stock } from './state';
@@ -195,6 +195,20 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
     g.acc[kind] += Math.min(w[kind], slots[kind]) * wr * (kind === 'iron' ? 0.5 : 1) * dt;
     const n = Math.floor(g.acc[kind]);
     if (n > 0) { g.acc[kind] -= n; g.mats[kind] += n; }
+  }
+  // ocakçılar: aynı tarifle tuğla pişirir; malzeme yoksa beklerler (birikim 1 tuğlada durur)
+  g.acc.brick += Math.min(w.brick, slots.brick) * brickRate(g) * dt;
+  while (g.acc.brick >= 1 && g.mats.stone >= FURNACE.stone && g.mats.wood >= FURNACE.wood) {
+    g.acc.brick -= 1;
+    g.mats.stone -= FURNACE.stone; g.mats.wood -= FURNACE.wood; g.mats.tugla += 1;
+  }
+  if (g.acc.brick > 1) g.acc.brick = 1;
+  // oyuncunun fırını: pişme çevrimdışı da ilerler; biten tuğla yuvada bekler (panelden "Topla")
+  const fs = furnaceSlots(g);
+  for (let i = 0; i < fs; i++) {
+    if (g.furnace.left[i] <= 0) continue;
+    g.furnace.left[i] -= dt;
+    if (g.furnace.left[i] <= 0) { g.furnace.left[i] = 0; g.furnace.done[i] = 1; }
   }
 
   // 6) gün, siparişler, malzeme fiyatı

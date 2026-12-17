@@ -1,13 +1,13 @@
 // Oyuncu komutları. Hepsi durumu yerinde değiştirir; ses ve bildirim için hooks kullanılır
 // (tarayıcı dışında, örn. denge botunda, hooks boş kalır).
-import { ACHIEVEMENTS, BAITS, BOAT, COST, HATS, MARKET_DEMAND, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
+import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MARKET_DEMAND, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
 import { REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import {
-  baitDef, basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, hireCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
-  kovaCap, lineCost, luckCap, marketCap, marketPay, matPrice, npcCap, npcCount, pay, pearlsForMigrate, pw, queueCap, rawValue, regionUnlocked,
+  baitDef, basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, furnaceSlots, hireBlocks, hireMats, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
+  kovaCap, lineCost, luckCap, marketCap, marketPay, matPrice, pay, pearlsForMigrate, pw, queueCap, rawValue, regionUnlocked,
   rodCap, rodCost, shoreCap, villageLevel, workerSlots, fmt, marketDemandMultiplier, matchesMarketDemand,
 } from './logic';
-import { freshGame, mk, pk, stockAdd, stockCount, type Contract, type ContractKind, type Game, type Stock } from './state';
+import { WORKER_TASKS, freshGame, mk, pk, stockAdd, stockCount, type Contract, type ContractKind, type Game, type Stock, type WorkerPolicy, type WorkerTask } from './state';
 
 export const hooks = {
   toast: (_text: string) => {},
@@ -114,6 +114,19 @@ export function stockRoom(g: Game, name: StockName): number {
   if (name === 'cleanOut') return cleanOutCap(g) - stockCount(g.cleanOut);
   if (name === 'market') return marketCap(g) - stockCount(g.market);
   return shoreCap(g) - stockCount(stockOf(g, name));
+}
+
+/**
+ * Yeni işçinin görevi. Varsayılan ('least'): boş yuvası olan ham malzemelerden (odun/taş/demir) stoğu en az olana;
+ * hiçbirinde yer yoksa ocakçı. Oyuncu politikayı Köylüler sekmesinden değiştirebilir; seçilen görevde yer yoksa 'least'e düşer.
+ */
+export function pickWorkerTask(g: Game): WorkerTask | null {
+  const s = workerSlots(g), w = g.npc.worker;
+  const free = (k: WorkerTask) => w[k] < s[k];
+  if (w.policy !== 'least' && free(w.policy)) return w.policy;
+  const raw = (['wood', 'stone', 'iron'] as const).filter(free).sort((a, b) => g.mats[a] - g.mats[b]);
+  if (raw.length) return raw[0];
+  return free('brick') ? 'brick' : null;
 }
 
 export const act = {
@@ -415,16 +428,45 @@ export const act = {
 
   // ---------- köylüler ----------
   hire(g: Game, cls: keyof Game['npc']) {
-    if (npcCount(g) >= npcCap(g)) return false;
-    if (cls === 'worker' && g.build.oduncuKampi + g.build.tasOcagi === 0) return false;
-    if (!coinsOnly(g, hireCost(g, cls))) return false;
+    // kilitler (bina şartı, kulübe yeri, sikke, tuğla) tek yerde: logic.hireBlocks
+    if (hireBlocks(g, cls).length > 0 || !pay(g, hireMats(g, cls))) return false;
     g.npc[cls].n++;
     if (cls === 'fisher') g.npc.fisher.assign[0]++;
     if (cls === 'worker') {
-      const s = workerSlots(g), w = g.npc.worker;
-      if (w.wood < s.wood) w.wood++; else if (w.stone < s.stone) w.stone++; else if (w.iron < s.iron) w.iron++;
+      const k = pickWorkerTask(g);
+      if (k) g.npc.worker[k]++;
     }
     return done('hire');
+  },
+  setWorkerPolicy(g: Game, policy: WorkerPolicy) {
+    if (policy !== 'least' && !WORKER_TASKS.includes(policy)) return false;
+    g.npc.worker.policy = policy;
+    hooks.changed();
+    return true;
+  },
+  // ---------- fırın ----------
+  /** Boş fırın yuvalarına tarif kadar malzeme koyup pişirmeye başlar (all=false: yalnızca bir yuva). */
+  furnaceStart(g: Game, all = false) {
+    const n = furnaceSlots(g), f = g.furnace;
+    let started = 0;
+    for (let i = 0; i < n; i++) {
+      if (f.left[i] > 0 || f.done[i] > 0) continue;
+      if (g.mats.stone < FURNACE.stone || g.mats.wood < FURNACE.wood) break;
+      g.mats.stone -= FURNACE.stone; g.mats.wood -= FURNACE.wood;
+      f.left[i] = FURNACE.time; started++;
+      if (!all) break;
+    }
+    return started > 0 ? done('build') : false;
+  },
+  /** Biten tuğlaları fırından alır. */
+  furnaceCollect(g: Game) {
+    let n = 0;
+    for (let i = 0; i < g.furnace.done.length; i++) { n += g.furnace.done[i]; g.furnace.done[i] = 0; }
+    if (n <= 0) return 0;
+    g.mats.tugla += n;
+    hooks.toast(`🧱 +${n} tuğla`);
+    done('pop');
+    return n;
   },
   classUp(g: Game, cls: keyof Game['npc'], stat: string) {
     const c = g.npc[cls] as unknown as Record<string, number>;
@@ -452,9 +494,9 @@ export const act = {
     } else { if (a[r] <= 0 || r === 0) return false; a[r]--; a[0]++; }
     return done('pop');
   },
-  assignWorker(g: Game, kind: 'wood' | 'stone' | 'iron', d: number) {
+  assignWorker(g: Game, kind: WorkerTask, d: number) {
     const w = g.npc.worker, s = workerSlots(g);
-    const idle = w.n - w.wood - w.stone - w.iron;
+    const idle = w.n - w.wood - w.stone - w.iron - w.brick;
     if (d > 0) { if (idle <= 0 || w[kind] >= s[kind]) return false; w[kind]++; } else { if (w[kind] <= 0) return false; w[kind]--; }
     return done('pop');
   },

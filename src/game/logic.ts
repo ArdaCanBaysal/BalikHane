@@ -1,10 +1,10 @@
 // Saf oyun kuralları: fiyat, zar, tavanlar, maliyetler. React ve Three'den habersizdir; denge botu da bunu kullanır.
 import {
-  ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, FISHING, GATHER, GOLD_SPOT, HATS, LEVEL_ROLL, MARKET_DEMAND, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
+  ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, FISHING, FURNACE, GATHER, GOLD_SPOT, HATS, HIRE_REQ, HIRE_TUGLA, HIRE_TUGLA_GROWTH, LEVEL_ROLL, MARKET_DEMAND, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
   SUB_MAX, VILLAGE_REP, type BaitId, type BuildingId, type Mats,
 } from '../data/balance';
 import { FISH, REGIONS, fishByLevel, regionOfLevel, type Behavior } from '../data/fish';
-import { pk, stockCount, type DemandKind, type Game } from './state';
+import { FURNACE_MAX, pk, stockCount, type DemandKind, type Game } from './state';
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 export const pw = (c: { base: number; growth: number }, lvl: number) => Math.round(c.base * Math.pow(c.growth, lvl));
@@ -177,7 +177,11 @@ export const holdCap = (g: Game) => BOAT.hulls[g.boat.hull].hold;
 export const holdUsed = (g: Game) => { let n = 0; for (const k in g.hold) n += g.hold[k] * (pk(k).z === 2 ? Math.max(1, 4 - g.boat.winch) : 1); return n; };
 export const boatRange = (g: Game) => BOAT.hulls[g.boat.hull].range * (1 + g.boat.motor * 0.12);
 export const boatSpeed = (g: Game) => 9 * (1 + g.boat.motor * 0.1);
-export const workerSlots = (g: Game) => ({ wood: g.build.oduncuKampi * 2, stone: g.build.tasOcagi * 2, iron: g.build.tasOcagi >= 3 ? g.build.tasOcagi : 0 });
+export const workerSlots = (g: Game) => ({ wood: g.build.oduncuKampi * 2, stone: g.build.tasOcagi * 2, iron: g.build.tasOcagi >= 3 ? g.build.tasOcagi : 0, brick: g.build.tasOcagi });
+/** Fırın yuvası sayısı (Taş Ocağı seviyesi). */
+export const furnaceSlots = (g: Game) => clamp(g.build.tasOcagi, 0, FURNACE_MAX);
+/** Ocakçı başına saniyede tuğla (oyuncunun fırın yuvasından yavaş). */
+export const brickRate = (g: Game) => workerRate(g) * FURNACE.workerMult;
 
 export function villageLevel(g: Game) {
   let l = 1;
@@ -207,7 +211,56 @@ export const hireCost = (g: Game, cls: keyof Game['npc']) =>
 export function buildCost(g: Game, id: BuildingId): Mats {
   const d = BUILDING_BY_ID[id], l = g.build[id];
   const part = (p?: [number, number, number?]) => (p && l >= (p[2] ?? 0) ? Math.round(p[0] * Math.pow(p[1], l)) : 0);
-  return { coins: part(d.coins), wood: part(d.wood), stone: part(d.stone), iron: part(d.iron) };
+  return { coins: part(d.coins), wood: part(d.wood), stone: part(d.stone), iron: part(d.iron), tugla: part(d.tugla) };
+}
+/** İşe alımda istenen tuğla (sınıfın ilk alımı küçük, sonra × HIRE_TUGLA_GROWTH^n). */
+export const hireTugla = (g: Game, cls: keyof Game['npc']) => {
+  const base = HIRE_TUGLA[cls];
+  return base ? Math.round(base * Math.pow(HIRE_TUGLA_GROWTH, g.npc[cls].n)) : 0;
+};
+export const hireMats = (g: Game, cls: keyof Game['npc']): Mats => ({ coins: hireCost(g, cls), tugla: hireTugla(g, cls) });
+
+// ---------- engeller: bir şey neden alınamıyor? (panel, telemetri, analiz araçları ortak kullanır) ----------
+export type MatKey = 'wood' | 'stone' | 'iron' | 'tugla';
+export const MAT_KEYS: MatKey[] = ['wood', 'stone', 'iron', 'tugla'];
+export const MAT_NAME: Record<MatKey, string> = { wood: 'odun', stone: 'taş', iron: 'demir', tugla: 'tuğla' };
+export const MAT_ICON: Record<MatKey, string> = { wood: '🪵', stone: '🪨', iron: '⛓️', tugla: '🧱' };
+export const MAT_HINT: Record<MatKey, string> = {
+  wood: 'Odun için koruda balta salla, Oduncu Kampı\'nda işçiye odun görevi ver ya da pazardan al.',
+  stone: 'Taş için taşlıkta kazma vur, Taş Ocağı\'nda taşçı ata ya da pazardan al.',
+  iron: 'Demir için Taş Ocağı 3\'te işçiye demir görevi ver ya da pazardan al.',
+  tugla: 'Tuğla için Köy sekmesindeki fırında pişir (3 taş + 2 odun) ya da Taş Ocağı\'nda ocakçı ata.',
+};
+/** coins: para · materyal: malzeme · tavan: seviye/bina şartı · itibar: köy seviyesi · slot: kulübe/tezgâh yeri */
+export type BlockKind = 'coins' | 'materyal' | 'tavan' | 'itibar' | 'slot';
+export interface Block { kind: BlockKind; text: string; mat?: MatKey; missing?: number }
+export function payBlocks(g: Game, c: Mats): Block[] {
+  const out: Block[] = [];
+  if (c.coins > g.coins) out.push({ kind: 'coins', text: `${fmt(c.coins - g.coins)} 🪙 eksik`, missing: c.coins - g.coins });
+  for (const k of MAT_KEYS) {
+    const need = c[k] ?? 0;
+    if (need > g.mats[k]) out.push({ kind: 'materyal', mat: k, missing: need - g.mats[k], text: `${fmt(need - g.mats[k])} ${MAT_ICON[k]} ${MAT_NAME[k]} eksik` });
+  }
+  return out;
+}
+export function buildBlocks(g: Game, id: BuildingId): Block[] {
+  const d = BUILDING_BY_ID[id];
+  if (g.build[id] >= d.max) return [{ kind: 'tavan', text: `${d.name} son seviyede (${d.max})` }];
+  const out: Block[] = [];
+  const vl = villageLevel(g);
+  if (vl < d.vlvl) out.push({ kind: 'itibar', text: `Köy seviyesi ${d.vlvl} gerek (şu an ${vl}, itibar ${fmt(g.rep)} / ${fmt(VILLAGE_REP[d.vlvl - 1])})`, missing: VILLAGE_REP[d.vlvl - 1] - g.rep });
+  return out.concat(payBlocks(g, buildCost(g, id)));
+}
+const NPC_LABEL: Record<keyof Game['npc'], string> = { fisher: 'Balıkçı', cleaner: 'Soyucu', porter: 'Hamal', seller: 'Satıcı', worker: 'İşçi' };
+export function hireBlocks(g: Game, cls: keyof Game['npc']): Block[] {
+  const out: Block[] = [];
+  const need = (ok: boolean, text: string) => { if (!ok) out.push({ kind: 'tavan', text }); };
+  if (cls === 'worker') need(g.build.oduncuKampi + g.build.tasOcagi > 0, 'İşçi için Oduncu Kampı ya da Taş Ocağı gerek');
+  for (const [id, lvl] of Object.entries(HIRE_REQ[cls] ?? {}) as [BuildingId, number][]) {
+    need(g.build[id] >= lvl, `${NPC_LABEL[cls]} için ${BUILDING_BY_ID[id].name} ${lvl} gerek (şu an ${g.build[id]})`);
+  }
+  if (npcCount(g) >= npcCap(g)) out.push({ kind: 'slot', text: `Kulübe yeri dolu (${npcCount(g)}/${npcCap(g)}): yeni Kulübe kur` });
+  return out.concat(payBlocks(g, hireMats(g, cls)).map((b) => (b.mat === 'tugla' ? { ...b, text: `${NPC_LABEL[cls]} için ${b.text}` } : b)));
 }
 export function lineCost(g: Game): Mats {
   const n = g.rail.lines.filter(Boolean).length;
@@ -218,10 +271,10 @@ export const matPrice = (g: Game, kind: 'wood' | 'stone' | 'iron') => {
   const base = { wood: 3, stone: 4, iron: 8 }[kind], min = { wood: 5, stone: 8, iron: 20 }[kind];
   return Math.max(min, Math.round(base * basePrice(g.rod.lvl) * (1 + g.surge[kind] * 0.05)));
 };
-export const canPay = (g: Game, c: Mats) => g.coins >= c.coins && g.mats.wood >= (c.wood ?? 0) && g.mats.stone >= (c.stone ?? 0) && g.mats.iron >= (c.iron ?? 0);
+export const canPay = (g: Game, c: Mats) => g.coins >= c.coins && g.mats.wood >= (c.wood ?? 0) && g.mats.stone >= (c.stone ?? 0) && g.mats.iron >= (c.iron ?? 0) && g.mats.tugla >= (c.tugla ?? 0);
 export function pay(g: Game, c: Mats) {
   if (!canPay(g, c)) return false;
-  g.coins -= c.coins; g.mats.wood -= c.wood ?? 0; g.mats.stone -= c.stone ?? 0; g.mats.iron -= c.iron ?? 0;
+  g.coins -= c.coins; g.mats.wood -= c.wood ?? 0; g.mats.stone -= c.stone ?? 0; g.mats.iron -= c.iron ?? 0; g.mats.tugla -= c.tugla ?? 0;
   return true;
 }
 

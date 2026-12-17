@@ -1,11 +1,12 @@
 // Yönetim paneli (sekmeli), pazar ve aktarım panelleri.
 import { useState, type ReactNode } from 'react';
-import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, GATHER, HATS, MARKET_DEMAND, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type Mats } from '../data/balance';
+import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, FURNACE, GATHER, HATS, MARKET_DEMAND, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type Mats } from '../data/balance';
 import { FISH, REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import { sizeLabel, stockOf, stockRoom, type StockName } from '../game/actions';
 import {
   autoRate, baitExtraIncome, baitTargets, basePrice, benchCost, benchSlots, boatRange, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, crackLife, crackRadius, effLuck, fisherInterval, gatherClicks, goldSpotChance, goldSpotDuration, weakSpotOn,
-  fmt, fotdMult, hireCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost, kovaCap, lineCost, luckCap, marketBudget, marketCap, matPrice, npcCap,
+  MAT_HINT, brickRate, buildBlocks, furnaceSlots, hireBlocks, hireMats, payBlocks, type Block,
+  fmt, fotdMult, holdCap, holdUsed, keyValue, knifeCap, knifeCost, kovaCap, lineCost, luckCap, marketBudget, marketCap, matPrice, npcCap,
   npcCount, offlineEff, offlineLimit, pearlsForMigrate, porterCap, porterRate, pw, queueCap, railRate, rawValue, regionComplete, regionUnlocked,
   rodCap, rodCost, rodDef, sellerRate, shoreCap, villageLevel, workerRate, workerSlots, matchesMarketDemand, boatSpeed,
 } from '../game/logic';
@@ -18,14 +19,21 @@ import { FishIcon } from './FishIcon';
 import { Icon } from './Icon';
 
 export const costText = (c: Mats) =>
-  [c.coins ? `${fmt(c.coins)} 🪙` : '', c.wood ? `${fmt(c.wood)} 🪵` : '', c.stone ? `${fmt(c.stone)} 🪨` : '', c.iron ? `${fmt(c.iron)} ⛓️` : ''].filter(Boolean).join(' · ') || 'Bedava';
-const missingText = (g: Game, c: Mats) => {
-  const missing: string[] = [];
-  if (c.coins > g.coins) missing.push(`${fmt(c.coins - g.coins)} 🪙`);
-  if ((c.wood ?? 0) > g.mats.wood) missing.push(`${fmt((c.wood ?? 0) - g.mats.wood)} 🪵`);
-  if ((c.stone ?? 0) > g.mats.stone) missing.push(`${fmt((c.stone ?? 0) - g.mats.stone)} 🪨`);
-  if ((c.iron ?? 0) > g.mats.iron) missing.push(`${fmt((c.iron ?? 0) - g.mats.iron)} ⛓️`);
-  return missing.length ? `Eksik kaynak: ${missing.join(' · ')}` : undefined;
+  [c.coins ? `${fmt(c.coins)} 🪙` : '', c.wood ? `${fmt(c.wood)} 🪵` : '', c.stone ? `${fmt(c.stone)} 🪨` : '', c.iron ? `${fmt(c.iron)} ⛓️` : '', c.tugla ? `${fmt(c.tugla)} 🧱` : ''].filter(Boolean).join(' · ') || 'Bedava';
+const RED = { color: 'var(--bad)' } as const;
+const YELLOW = { color: '#f2c94c' } as const;
+/** Engelleri kırmızı yazar; malzeme eksikse nereden bulunacağını ipucu olarak ekler. */
+function BlockList({ blocks }: { blocks: Block[] }) {
+  if (!blocks.length) return null;
+  const hints = [...new Set(blocks.filter((b) => b.mat).map((b) => MAT_HINT[b.mat!]))];
+  return <>
+    <small className="block" style={RED}>{blocks.map((b) => b.text).join(' · ')}</small>
+    {hints.map((h) => <small key={h} className="block muted">💡 {h}</small>)}
+  </>;
+}
+const missingText = (g: Game, c: Mats): ReactNode => {
+  const b = payBlocks(g, c);
+  return b.length ? <BlockList blocks={b} /> : undefined;
 };
 const STATE = { r: 'çiğ', s: 'soyulmuş', t: 'temiz soyulmuş' };
 const DEMAND_LABELS: Record<DemandKind, string> = { big: 'İri balık', clean_catch: 'Temiz av', cleaned: 'Soyulmuş balık', behavior: 'Davranış talebi' };
@@ -33,7 +41,7 @@ const BEHAVIOR_LABELS = { titrek: 'Titrek', agir: 'Ağır', duzenli: 'Düzenli',
 const tier = (lvl: number) => Math.min(4, Math.floor((lvl - 1) / 10));
 const fmtPow = (n: number) => n.toLocaleString('tr-TR', { maximumFractionDigits: 1 });
 
-function Row(p: { icon: string; name: string; sub?: string; desc: ReactNode; btn?: string; disabled?: boolean; onClick?: () => void; note?: string; reason?: string; preview?: ReactNode }) {
+function Row(p: { icon: string; name: string; sub?: string; desc: ReactNode; btn?: string; disabled?: boolean; onClick?: () => void; note?: string; reason?: ReactNode; preview?: ReactNode }) {
   return (
     <div className="upgrade">
       <Icon emoji={p.icon} className="big" />
@@ -41,7 +49,7 @@ function Row(p: { icon: string; name: string; sub?: string; desc: ReactNode; btn
         <b>{p.name}</b> {p.sub && <small>{p.sub}</small>}
         <small className="block">{p.desc}</small>
         {p.preview && <small className="block muted">Etki: {p.preview}</small>}
-        {p.reason && <small className="block muted">{p.reason}</small>}
+        {p.reason && (typeof p.reason === 'string' ? <small className="block" style={RED}>{p.reason}</small> : p.reason)}
       </div>
       {p.note ? <span className="note">{p.note}</span> : p.btn && <button className="btn" disabled={p.disabled} onClick={p.onClick}>{p.btn}</button>}
     </div>
@@ -83,6 +91,14 @@ export function Stacks({ s, g, action, empty }: { s: Stock; g: Game; action?: (k
 }
 
 // ------------------------------------------------------------------ sekmeler
+/** Makara/misina için önerilen seviye: olta seviyesi / 2,5. Altındaysa sarı uyarı. */
+const subRecommend = (g: Game) => Math.min(SUB_MAX, Math.round(g.rod.lvl / 2.5));
+function SubHint({ g, lvl, effect }: { g: Game; lvl: number; effect: string }) {
+  const rec = subRecommend(g), low = lvl < rec;
+  return <small className="block" style={low ? YELLOW : undefined}>
+    {low ? '⚠ ' : ''}Bu olta seviyesi için önerilen: ~{rec} (olta sv {g.rod.lvl} / 2,5){low ? ` · şu an ${lvl}, önerinin ${rec - lvl} altında` : ' · yeterli'}. Etkisi: {effect}.
+  </small>;
+}
 function Olta({ g }: { g: Game }) {
   const currentFish = fishByLevel(g.rod.lvl);
   const next = fishByLevel(Math.min(50, g.rod.lvl + 1));
@@ -94,10 +110,10 @@ function Olta({ g }: { g: Game }) {
         desc="Gelen balıkların seviyesini belirler."
         preview={`sv ${currentFish.level} ${currentFish.name} (${fmt(basePrice(currentFish.level))} 🪙) → sv ${next.level} ${next.name} (${fmt(basePrice(next.level))} 🪙)`} />
       <Up g={g} icon="🌀" name="Makara" lvl={g.rod.reel} max={SUB_MAX} cost={pw(COST.reel, g.rod.reel)} buy={() => A.buyRod('reel')}
-        desc={`Çekme %${g.rod.reel * 4} hızlı; üst seviye balıkta yeşil bölge daha az daralır.`}
+        desc={<>{`Çekme %${g.rod.reel * 4} hızlı; üst seviye balıkta yeşil bölge daha az daralır.`}<SubHint g={g} lvl={g.rod.reel} effect="makara: çekme ilerlemesi (balığı ne kadar hızlı çektiğin)" /></>}
         preview={`çekme +%${g.rod.reel * 4} → +%${(g.rod.reel + 1) * 4}`} />
       <Up g={g} icon="🧵" name="Misina" lvl={g.rod.line} max={SUB_MAX} cost={pw(COST.line, g.rod.line)} buy={() => A.buyRod('line')}
-        desc={`Kırmızıda ${(0.7 + g.rod.line * 0.12).toFixed(1)} sn dayanır; ${3 + Math.floor(g.rod.line / 5)} hata hakkı.`}
+        desc={<>{`Kırmızıda ${(0.7 + g.rod.line * 0.12).toFixed(1)} sn dayanır; ${3 + Math.floor(g.rod.line / 5)} hata hakkı.`}<SubHint g={g} lvl={g.rod.line} effect="misina: hata toleransı ve kaçırma cezası (kırmızıda dayanma, hata hakkı)" /></>}
         preview={`${(0.7 + g.rod.line * 0.12).toFixed(1)} → ${(0.7 + (g.rod.line + 1) * 0.12).toFixed(1)} sn dayanma`} />
       <Up g={g} icon="🍀" name="Şans" lvl={g.rod.luck} max={luckCap(g)} cost={pw(COST.luck, g.rod.luck)} buy={() => A.buyRod('luck')} capNote={g.rod.luck >= SUB_MAX ? 'Son seviye' : 'Tavan: Deniz Feneri'}
         desc="Üst seviye balık ve İri, Dev, Altın boy olasılığı artar."
@@ -194,19 +210,69 @@ function Bicak({ g }: { g: Game }) {
   );
 }
 
+function Firin({ g }: { g: Game }) {
+  const n = furnaceSlots(g), f = g.furnace;
+  if (n === 0) return <p className="muted">🧱 <b>Tuğla fırını</b> Taş Ocağı 1 kurulunca açılır (köy sv 3). Tuğla satın alınamaz; Kulübe 2 ve sonrası, Hamal ve Soyucu için gerekir.</p>;
+  const ready = f.done.slice(0, n).reduce((a, b) => a + b, 0);
+  const idle = f.left.slice(0, n).filter((l, i) => l <= 0 && f.done[i] === 0).length;
+  const recipe = { coins: 0, stone: FURNACE.stone, wood: FURNACE.wood };
+  const canStart = idle > 0 && canPay(g, recipe);
+  return (
+    <>
+      <h2>🧱 Tuğla fırını · {n} yuva · elde {fmt(g.mats.tugla)} 🧱</h2>
+      <p className="muted">Tarif: {FURNACE.stone} 🪨 + {FURNACE.wood} 🪵 → 1 🧱, {FURNACE.time} sn. Sen yokken de pişer; biten tuğla yuvada bekler (en fazla {n}), "Topla" ile alırsın. Taş Ocağı seviyesi yuva sayısını artırır. Ocakçı (işçi) aynı tarifle kişi başı dakikada {(brickRate(g) * 60).toFixed(2)} tuğla pişirir.</p>
+      <div className="assign">
+        {Array.from({ length: n }, (_, i) => (
+          <span key={i} className={f.done[i] ? 'on' : ''}>Yuva {i + 1}: <b>{f.done[i] ? '✅ hazır' : f.left[i] > 0 ? `🔥 ${Math.ceil(f.left[i])} sn` : 'boş'}</b></span>
+        ))}
+      </div>
+      <div className="row">
+        <button className="btn" disabled={!canStart} onClick={() => A.furnaceStart(false)}>Pişir (1 yuva)</button>
+        <button className="btn ghost" disabled={!canStart} onClick={() => A.furnaceStart(true)}>Boş yuvaların hepsini doldur</button>
+        <button className="btn" disabled={ready === 0} onClick={() => A.furnaceCollect()}>Topla ({ready})</button>
+      </div>
+      {idle > 0 && !canPay(g, recipe) && missingText(g, recipe)}
+    </>
+  );
+}
+function Tavanlar({ g }: { g: Game }) {
+  const s = workerSlots(g), w = g.npc.worker;
+  const rows: [string, number, number, string][] = [
+    ['Olta seviyesi', g.rod.lvl, rodCap(g), 'Olta Atölyesi'],
+    ['Bıçak seviyesi', g.knife.lvl, knifeCap(g), 'Bıçakçı'],
+    ['Şans', g.rod.luck, luckCap(g), 'Deniz Feneri'],
+    ['NPC yeri', npcCount(g), npcCap(g), 'Kulübe'],
+    ['Tezgâh yeri', g.benches, benchSlots(g), 'Balıkhane'],
+    ['Sınıf yükseltme', Math.max(g.npc.fisher.speed, g.npc.cleaner.speed, g.npc.porter.speed, g.npc.porter.cap, g.npc.seller.speed, g.npc.worker.speed, g.npc.fisher.bucket), classCap(g), 'Lonca'],
+    ['Oduncu yeri', w.wood, s.wood, 'Oduncu Kampı'],
+    ['Taşçı / ocakçı yeri', w.stone + w.brick, s.stone + s.brick, 'Taş Ocağı'],
+  ];
+  return (
+    <div className="assign">
+      {rows.map(([name, cur, cap, by]) => (
+        <span key={name} style={cur >= cap ? RED : undefined} title={`Tavanı ${by} artırır`}>{name}: <b>{cur}/{cap}</b>{cur >= cap ? ` · tavan: ${by}` : ''}</span>
+      ))}
+    </div>
+  );
+}
 function Koy({ g }: { g: Game }) {
   const vl = villageLevel(g), nextRep = VILLAGE_REP[vl];
   return (
     <>
       <h2>Köy seviyesi {vl} · itibar {fmt(g.rep)}{nextRep ? ` / ${fmt(nextRep)}` : ''}</h2>
-      <p className="muted">İtibar: yeni tür, patron balık, sipariş, bina ve müze bağışından gelir. Malzeme: 🪵 {fmt(g.mats.wood)} · 🪨 {fmt(g.mats.stone)} · ⛓️ {fmt(g.mats.iron)} (koruda ve taşlıkta topla, pazardan al ya da işçiye bırak).</p>
+      <p className="muted">İtibar: yeni tür, patron balık, sipariş, bina ve müze bağışından gelir. Malzeme: 🪵 {fmt(g.mats.wood)} · 🪨 {fmt(g.mats.stone)} · ⛓️ {fmt(g.mats.iron)} · 🧱 {fmt(g.mats.tugla)} (koruda ve taşlıkta topla, pazardan al, fırında pişir ya da işçiye bırak; tuğla satın alınamaz).</p>
+      <h2 style={{ marginTop: 10 }}>Tavanlar</h2>
+      <Tavanlar g={g} />
+      <div style={{ marginTop: 10 }}><Firin g={g} /></div>
+      <h2 style={{ marginTop: 14 }}>Binalar</h2>
       {BUILDINGS.map((b) => {
         const lvl = g.build[b.id], cost = buildCost(g, b.id), locked = vl < b.vlvl, maxed = lvl >= b.max;
+        const blocks = maxed ? [] : buildBlocks(g, b.id);
         return <Row key={b.id} icon={b.icon} name={b.name} sub={b.id === 'kulube' ? `${lvl} / ${b.max} adet` : `sv ${lvl} / ${b.max}`}
           desc={<>{b.desc}{maxed ? <> <b>Etki: {b.effect(lvl)}.</b></> : !locked && <> <b>Etki: {b.effect(lvl)} → {b.effect(lvl + 1)}.</b></>}</>}
           note={locked ? `Köy sv ${b.vlvl}` : maxed ? 'Tamam' : undefined}
-          reason={!locked && !maxed ? missingText(g, cost) : undefined}
-          btn={costText(cost)} disabled={!canPay(g, cost)} onClick={() => A.build(b.id, b)} />;
+          reason={blocks.length ? <BlockList blocks={blocks} /> : undefined}
+          btn={costText(cost)} disabled={blocks.length > 0} onClick={() => A.build(b.id, b)} />;
       })}
     </>
   );
@@ -215,21 +281,23 @@ function Koy({ g }: { g: Game }) {
 const CLASS_NAME = { fisher: 'Balıkçı', cleaner: 'Soyucu', porter: 'Hamal', seller: 'Satıcı', worker: 'İşçi' } as const;
 function Koyluler({ g }: { g: Game }) {
   const full = npcCount(g) >= npcCap(g), cc = classCap(g), n = g.npc;
-  const hire = (cls: keyof Game['npc'], icon: string, desc: string, need?: string) => (
-    <Row icon={icon} name={CLASS_NAME[cls]} sub={`${n[cls].n} kişi`} desc={desc} note={need ?? (full ? 'Kulübe gerek' : undefined)}
-      reason={!need && !full && g.coins < hireCost(g, cls) ? `Eksik kaynak: ${fmt(hireCost(g, cls) - g.coins)} 🪙` : undefined}
-      btn={`Al · ${fmt(hireCost(g, cls))} 🪙`} disabled={g.coins < hireCost(g, cls)} onClick={() => A.hire(cls)} />
-  );
+  const hire = (cls: keyof Game['npc'], icon: string, desc: string, need?: string) => {
+    const blocks = hireBlocks(g, cls), locked = blocks.some((b) => b.kind === 'tavan');
+    return <Row icon={icon} name={CLASS_NAME[cls]} sub={`${n[cls].n} kişi`} desc={desc} note={need ?? (locked ? '🔒 Kilitli' : full ? 'Kulübe gerek' : undefined)}
+      reason={blocks.length ? <BlockList blocks={blocks} /> : undefined}
+      btn={`Al · ${costText(hireMats(g, cls))}`} disabled={blocks.length > 0} onClick={() => A.hire(cls)} />;
+  };
   const up = (cls: keyof Game['npc'], stat: string, name: string, desc: string, preview: ReactNode) => {
     const lvl = (n[cls] as unknown as Record<string, number>)[stat];
     const def = stat === 'haggle' ? COST.haggle : COST.classUp;
     return <Up g={g} icon="⬆️" name={name} lvl={lvl} max={Math.min(def.max, cc)} cost={pw(def, lvl)} buy={() => A.classUp(cls, stat)} desc={desc} preview={preview} capNote={lvl >= def.max ? 'Son seviye' : 'Tavan: Lonca'} />;
   };
-  const slots = workerSlots(g), idleF = n.fisher.n - n.fisher.assign.reduce((a, b) => a + b, 0), idleW = n.worker.n - n.worker.wood - n.worker.stone - n.worker.iron;
+  const slots = workerSlots(g), idleF = n.fisher.n - n.fisher.assign.reduce((a, b) => a + b, 0), idleW = n.worker.n - n.worker.wood - n.worker.stone - n.worker.iron - n.worker.brick;
   return (
     <>
       <h2>Köylüler · {npcCount(g)} / {npcCap(g)}</h2>
       <p className="muted">Yükseltmeler sınıfın tamamına işler. Maaş yok; gider yalnız alım ve yükseltme. Sınıf yükseltme tavanı {cc} (Lonca ile artar).</p>
+      <p className="muted">Kilitler: Balıkçı serbest · Satıcı için Pazar 1 · Hamal için Kulübe 2 + tuğla · Soyucu için Balıkhane 1 + tuğla. Tuğlayı Köy sekmesindeki fırında sen pişirirsin; sonra bu işi ocakçıya devredebilirsin.</p>
       {hire('fisher', '🎣', `Atandığı bölgede ${fisherInterval(g).toFixed(1)} sn'de bir balık tutar (sv ${n.fisher.mastery}, Normal ve İri).`)}
       {n.fisher.n > 0 && <>
         <Up g={g} icon="⭐" name="Balıkçı ustalığı" lvl={n.fisher.mastery} max={g.rod.lvl} cost={pw(COST.fisherMastery, n.fisher.mastery - 1)} buy={() => A.classUp('fisher', 'mastery')} desc="Tuttukları balığın seviyesi. Senin olta seviyeni geçemez." preview={`sv ${n.fisher.mastery} → sv ${n.fisher.mastery + 1} av`} capNote="Tavan: kendi oltan" />
@@ -264,17 +332,24 @@ function Koyluler({ g }: { g: Game }) {
         {up('seller', 'speed', 'Satış hızı', `Dakikada ${(sellerRate(g) * 60).toFixed(1)} balık.`, `${(sellerRate(g) * 60).toFixed(1)} → ${(sellerRate(g) * 60 * 1.2).toFixed(1)} balık / dk`)}
         {up('seller', 'haggle', 'Pazarlık', `Satıcının sattığı balık +%${n.seller.haggle * 2} eder.`, `+%${n.seller.haggle * 2} → +%${(n.seller.haggle + 1) * 2} satış değeri`)}
       </>}
-      {hire('worker', '🪓', `Odun ve taş üretir: kişi başı dakikada ${(workerRate(g) * 60).toFixed(1)}.`, g.build.oduncuKampi + g.build.tasOcagi === 0 ? 'Kamp ya da ocak gerek' : undefined)}
+      {hire('worker', '🪓', `Odun, taş, demir üretir ya da ocakçı olarak tuğla pişirir: kişi başı dakikada ${(workerRate(g) * 60).toFixed(1)} malzeme (ocakçı ${(brickRate(g) * 60).toFixed(2)} tuğla).`)}
       {n.worker.n > 0 && <>
         {up('worker', 'speed', 'İşçi hızı', 'Üretim hızlanır.', `${(workerRate(g) * 60).toFixed(1)} → ${(workerRate(g) * 60 * 1.12).toFixed(1)} malzeme / dk`)}
         <div className="assign">
-          {(['wood', 'stone', 'iron'] as const).map((k) => (
-            <span key={k} className={slots[k] ? '' : 'off'}>{{ wood: 'Odun', stone: 'Taş', iron: 'Demir' }[k]}: <b>{n.worker[k]}</b>/{slots[k]}
+          {(['wood', 'stone', 'iron', 'brick'] as const).map((k) => (
+            <span key={k} className={slots[k] ? '' : 'off'}>{{ wood: '🪵 Odun', stone: '🪨 Taş', iron: '⛓️ Demir', brick: '🧱 Ocakçı' }[k]}: <b>{n.worker[k]}</b>/{slots[k]}
               <button onClick={() => A.assignWorker(k, -1)}>−</button><button onClick={() => A.assignWorker(k, 1)}>+</button></span>
           ))}
           <span>Boşta: {idleW}</span>
         </div>
+        <p className="muted">Stok: 🪵 {fmt(g.mats.wood)} · 🪨 {fmt(g.mats.stone)} · ⛓️ {fmt(g.mats.iron)} · 🧱 {fmt(g.mats.tugla)}. Ocakçı her tuğla için {FURNACE.stone} 🪨 + {FURNACE.wood} 🪵 tüketir; malzeme yoksa bekler.</p>
       </>}
+      {g.build.oduncuKampi + g.build.tasOcagi > 0 && <div className="assign">
+        <span>Yeni işçi nereye?</span>
+        {([['least', 'En az stoklu malzeme'], ['wood', 'Odun'], ['stone', 'Taş'], ['iron', 'Demir'], ['brick', 'Ocakçı']] as const).map(([p, label]) => (
+          <button key={p} className={n.worker.policy === p ? 'on' : ''} onClick={() => A.setWorkerPolicy(p)}>{label}</button>
+        ))}
+      </div>}
     </>
   );
 }
