@@ -154,7 +154,9 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   scene.add(sky, stars);
   const hmap = makeHeightMap();
   const { water, floor, floorMat: waterFloorMat, uniforms: waterU } = makeWater(hmap);
-  scene.add(water, floor, makeTerrain());
+  const terrain = makeTerrain();
+  terrain.matrixAutoUpdate = false; terrain.updateMatrix(); // hiç hareket etmez
+  scene.add(water, floor, terrain);
 
   // --- iskeleler ve kıyı kasaları ---
   const crates: Scenery['crates'] = [];

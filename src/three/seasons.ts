@@ -31,6 +31,9 @@ export class Seasons {
   private n = 0;
   private lastKey = '';
   fallAmount = 0;
+  private particlesOn = true;
+  /** Kalite düşünce parçacıkları kapat. */
+  setParticles(on: boolean) { this.particlesOn = on; if (!on && this.pts) this.pts.visible = false; }
 
   constructor(scene: THREE.Scene, gfx: number) {
     this.n = SEASON_PARTICLES[gfx] ?? 0;
@@ -59,7 +62,7 @@ export class Seasons {
     this.fallAmount = L?.fall ?? 0;
     const p = this.pts;
     if (!p) return;
-    if (!L || L.fall < 0.02) { p.visible = false; return; }
+    if (!L || L.fall < 0.02 || !this.particlesOn) { p.visible = false; return; }
     p.visible = true;
     const mat = p.material as THREE.PointsMaterial;
     mat.color.copy(L.fallColor);

@@ -13,7 +13,7 @@ import {
   boatSpeed, crackLife, crackRadius, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, regionUnlocked, swingPower, villageLevel, weakSpotOn,
 } from '../game/logic';
 import { stockCount } from '../game/state';
-import { A, bump, getG, isRemote, setOffline, simulateAway } from '../game/store';
+import { A, bump, getG, isRemote, save, setOffline, simulateAway } from '../game/store';
 import { tick } from '../game/tick';
 import { logEvent, teleCtx } from '../game/telemetry';
 import { watchVisibilityAway } from './visibilityAway';
@@ -38,6 +38,7 @@ import { SeaEvents } from './seaEvents';
 import { EventVisuals } from './eventVisuals';
 import { Gull } from './gull';
 import { Seasons } from './seasons';
+import { PerfMonitor, debugEnabled } from './perfMonitor';
 import { applyEmote } from './emotes';
 import { EMOTES, emoteDef, type EmoteId } from '../data/emotes';
 import { feedbackCtx } from '../game/feedback';
@@ -107,6 +108,7 @@ export class World {
   private sun: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
   private seasons!: Seasons;
+  private monitor!: PerfMonitor;
   private cleanups: (() => void)[] = [];
   private syncT = 0; private bumpT = 0;
   private zoneT = 0;
@@ -339,6 +341,8 @@ export class World {
     this.rain.frustumCulled = false;
     s.add(this.rain);
     this.seasons = new Seasons(s, gfx);
+    this.monitor = new PerfMonitor(this.renderer, debugEnabled());
+    this.renderer.info.autoReset = false;
 
     for (let i = 0; i <= 72; i++) { const a = (i / 72) * Math.PI * 2; this.outline.push([Math.cos(a) * islandR(a), Math.sin(a) * islandR(a)]); }
     this.camPos.copy(this.pos);
@@ -353,6 +357,7 @@ export class World {
   }
 
   dispose() {
+    this.monitor.dispose();
     this.seasons.dispose(this.scene);
     this.peers?.dispose();
     cancelAnimationFrame(this.raf);
@@ -363,7 +368,7 @@ export class World {
     this.renderer.dispose();
   }
 
-  setGraphicsQuality(gfx: 0 | 2) {
+  setGraphicsQuality(gfx: 0 | 1 | 2) {
     const g = getG();
     if (g.settings.gfx === gfx) return;
     g.settings.gfx = gfx;
@@ -374,6 +379,7 @@ export class World {
       this.bloom.enabled = gfx > 0;
       this.bloom.strength = gfx > 0 ? 0.32 : 0;
     }
+    this.seasons.setParticles(gfx > 0);
     this.resize();
   }
 
@@ -1847,7 +1853,7 @@ export class World {
   private resize() {
     const w = this.canvas.clientWidth || window.innerWidth, h = this.canvas.clientHeight || window.innerHeight;
     const gfx = getG().settings.gfx;
-    const dpr = Math.min(window.devicePixelRatio, gfx === 0 ? 1 : gfx === 1 ? 1.5 : 2);
+    const dpr = Math.min(window.devicePixelRatio, gfx === 0 ? 1 : 1.5); // üst sınır 1.5 (4K/retina'da piksel yükünü sınırlar)
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(dpr);
@@ -1865,6 +1871,7 @@ export class World {
       this.last = now;
       this.t += dt;
       const p0 = performance.now();
+      this.monitor.begin();
       if (Math.abs(this.canvas.clientWidth * this.renderer.getPixelRatio() - this.overlay.width) > 1) this.resize();
       const g = getG();
       if (g !== this.gameState) this.resetForGame(g);
@@ -1899,6 +1906,10 @@ export class World {
       this.drawOverlay(dt);
       this.perf[0] = p1 - p0;
       this.perf[1] = performance.now() - p1;
+      if (this.monitor.end(elapsed, this.perf, g.settings.gfx, isPaused())) {
+        this.setGraphicsQuality(0); save();
+        toast('Kasma algılandı: grafik Düşük\'e alındı (gölge, parlama, parçacık kapandı). Ayarlar\'dan değiştirebilirsin.');
+      }
       this.raf = requestAnimationFrame(this.loop);
     } catch (error) {
       this.raf = 0;
