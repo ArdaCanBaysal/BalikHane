@@ -7,31 +7,30 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { audio } from '../audio';
 import { BAITS, BOAT, BUILDINGS, DAY_LENGTH, FISHING, SIZES, type BaitDef } from '../data/balance';
-import { REGIONS, fishByLevel, regionOfLevel, type FishDef } from '../data/fish';
-import { sizeLabel, stockRoom, type StockName } from '../game/actions';
+import { REGIONS } from '../data/fish';
+import { sizeLabel, type StockName } from '../game/actions';
 import {
-  autoRate, baitTargets, boatRange, boatSpeed, clickPower, clicksFor, critChance, fmt, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, rawValue, regionUnlocked,
-  rodDef, rollLevel, rollSize, villageLevel,
+  boatRange, boatSpeed, fmt, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, rawValue, regionUnlocked,
+  rodDef, villageLevel,
 } from '../game/logic';
-import { mk, pk, stockCount } from '../game/state';
+import { mk, stockCount } from '../game/state';
 import { A, bump, getG, setOffline, simulateAway } from '../game/store';
 import { tick } from '../game/tick';
 import { getUi, setUi, toast, type Tab, type Weather } from '../game/ui';
-import { disposeFish, fishThumb, makeFish, setScrape, sizeScale } from './fishMesh';
+import { disposeFish, fishThumb, makeFish, sizeScale } from './fishMesh';
+import { Cleaning } from './cleaning';
+import { rollBite, type Bite } from './fishing';
 import { BENCHES, COVE, KULUBE_SLOTS, LAKE, PIERS, PIER_Y, SLOTS, SPOT, WATER_Y, groundH, isLand, islandR, pierAt, waterH } from './layout';
 import { makeMinigame, type Minigame } from './minigames';
 import { glowMats, isSharedGeometry, isSharedMaterial, makeBoat, makeCharacter, makeRod, type Character } from './models';
 import { PALETTE } from './palette';
-import { cameraEase, castFeedback, catchFeedback, cleanFeedback, smoothCameraValue, smoothCameraVector } from './playerFeedback';
+import { cameraEase, castFeedback, catchFeedback, smoothCameraValue, smoothCameraVector } from './playerFeedback';
 import { buildScenery, makeSky, type Node3, type Scenery } from './scenery';
 import { Village } from './village';
 
 type Phase = 'idle' | 'aim' | 'casting' | 'waiting' | 'bite' | 'reeling' | 'caught' | 'escaped';
 interface Zone { text: string; run: () => void; click?: boolean }
-interface Bite { level: number; z: number; off: number; boss: boolean; weird: boolean; baitTargeted: boolean; def: FishDef }
-
 const WALK = 4.4, RUN = 7.4;
-const SLICE_SHAPES = new Set(['yassi', 'uzun', 'yilan', 'ahtapot', 'kalamar']);
 const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, sstep = THREE.MathUtils.smoothstep;
 const C = (hex: number) => new THREE.Color(hex);
 const stepToward = (cur: number, target: number, rate: number, dt: number) => clamp(cur + Math.sign(target - cur) * Math.min(Math.abs(target - cur), dt * rate), 0, 1);
@@ -149,17 +148,8 @@ export class World {
   private trophy: THREE.Group | null = null;
   private thumb: HTMLImageElement | null = null;
   private reelTick = 0;
-
-  // soyma
-  private bench = -1;
-  private benchHolder = new THREE.Group();
-  private benchFish: THREE.Group | null = null;
-  private benchKey = '';
-  private cur: { src: 'kova' | 'queue'; key: string } | null = null;
-  private work = 0; private combo = 0; private lastClick = -9; private tidyBroken = false; private autoAcc = 0;
-  private shake = 0; private camBlend = 0;
-  private slice: { active: boolean; dev: number; idx: number } = { active: false, dev: 0, idx: 0 };
-  private sliceCoords = { ax: 0, ay: 0, bx: 0, by: 0 };
+  private cleaning: Cleaning;
+  private camBlend = 0;
   private floats: { x: number; y: number; text: string; life: number; color: string; scale?: number }[] = [];
   private parts: { m: THREE.Mesh; v: THREE.Vector3; life: number }[][] = [[], [], [], []];
 
@@ -257,7 +247,11 @@ export class World {
       new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }),
     );
     this.line.frustumCulled = false; this.line.visible = false;
-    s.add(this.line, this.benchHolder);
+    this.cleaning = new Cleaning(this.canvas, {
+      float: (text, color, scale) => this.float(text, color, scale),
+      burst: (kind, at, count, spread, up) => this.burst(kind, at, count, spread, up),
+    });
+    s.add(this.line, this.cleaning.holder);
 
     const pmats = [
       new THREE.MeshStandardMaterial({ color: 0xe6f6ff, side: THREE.DoubleSide, roughness: 0.2, metalness: 0.4, emissive: 0x9fd0e6, emissiveIntensity: 0.15 }),
@@ -316,14 +310,13 @@ export class World {
     this.phase = 'idle'; this.mg = null; this.bite = null; this.boatMode = false;
     this.bobber.visible = false; this.line.visible = false;
     this.clearTrophy();
-    if (this.benchFish) { this.benchHolder.remove(this.benchFish); disposeFish(this.benchFish); this.benchFish = null; }
-    this.benchKey = ''; this.bench = -1; this.cur = null; this.work = 0; this.combo = 0;
+    this.cleaning.reset();
     this.pos.set(SPOT.spawn.x, 0, SPOT.spawn.z); this.vel.set(0, 0);
     this.camPos.copy(this.pos); this.yaw = Math.PI; this.smoothYaw = Math.PI;
     this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatSpeed = 0;
     this.fuel = boatRange(g) * 3;
     this.keys.clear(); this.held = false; this.tap = false; this.dir = 0;
-    this.stormOn = false; this.storm = 0; this.stormT = 200; this.slice.active = false;
+    this.stormOn = false; this.storm = 0; this.stormT = 200;
     this.unlock(); this.locked = false;
     setUi({ mode: 'walk', panel: null, pick: null, prompt: '', prompt2: '', combo: 0, fuel: 1, storm: false, locked: false });
   }
@@ -350,7 +343,7 @@ export class World {
       if (e.code === 'Escape') this.escape();
       else if (getUi().panel) return;
       else if (e.code === 'KeyV') this.toggleView();
-      else if (e.code === 'KeyE') { if (getUi().mode === 'cleaning') this.leaveCleaning(); else this.action(); }
+      else if (e.code === 'KeyE') { if (getUi().mode === 'cleaning') this.cleaning.leave(); else this.action(); }
       else if (e.code === 'KeyF') this.zoneF?.run();
       else if (e.code === 'Space') { e.preventDefault(); this.held = true; this.action(); }
       else if (e.code === 'KeyA' || e.code === 'ArrowLeft') this.dir = -1;
@@ -364,17 +357,17 @@ export class World {
       const r = this.canvas.getBoundingClientRect();
       this.mouse.x = e.clientX - r.left; this.mouse.y = e.clientY - r.top;
       const ui = getUi();
-      if (ui.mode === 'cleaning') { this.cleanDown(); return; }
+      if (ui.mode === 'cleaning') { this.cleaning.pointerDown(this.mouse, this.t); return; }
       if (this.phase === 'reeling' && this.mg?.activeName === 'Hamle') { this.dir = this.mouse.x < r.width / 2 ? -1 : 1; return; }
       const busy = this.phase !== 'idle';
       if (this.locked || busy || this.zoneE?.click) this.action();
       else this.lock();
     });
-    on(window, 'pointerup', () => { this.dragging = false; this.held = false; this.slice.active = false; });
+    on(window, 'pointerup', () => { this.dragging = false; this.held = false; this.cleaning.pointerUp(); });
     on(this.canvas, 'pointermove', (e: PointerEvent) => {
       const r = this.canvas.getBoundingClientRect();
       this.mouse.x = e.clientX - r.left; this.mouse.y = e.clientY - r.top;
-      if (this.slice.active) this.sliceMove();
+      this.cleaning.pointerMove(this.mouse, this.t);
     });
     on(document, 'mousemove', (e: MouseEvent) => {
       if (!(this.locked || this.dragging) || getUi().panel || getUi().mode === 'cleaning' || this.phase === 'reeling') return;
@@ -403,9 +396,13 @@ export class World {
     this.pitch = view === 'fp' ? 0 : -0.28;
     setUi({ view });
   }
+  private enterCleaning(i: number) {
+    this.unlock();
+    this.cleaning.enter(i);
+  }
   private escape() {
     if (getUi().panel) setUi({ panel: null });
-    else if (getUi().mode === 'cleaning') this.leaveCleaning();
+    else if (getUi().mode === 'cleaning') this.cleaning.leave();
     else if (this.phase === 'reeling') { this.endFishing(); toast('Av iptal edildi.'); audio.play('click'); }
     else if (this.phase === 'aim' || this.phase === 'waiting' || this.phase === 'caught') this.endFishing();
   }
@@ -535,19 +532,6 @@ export class World {
     this.swing = 1;
     audio.play('cast');
   }
-  private rollBite(): Bite {
-    const g = getG();
-    if (Math.random() < FISHING.weirdChance) return { level: 1, z: 0, off: 0, boss: false, weird: true, baitTargeted: false, def: fishByLevel(1) };
-    const rolled = rollLevel(g, this.region, Math.random, this.castBait.luckBonus);
-    const targets = baitTargets(this.castBait.id, this.region);
-    const baitTargeted = targets.length > 0 && Math.random() < this.castBait.targetChance;
-    const level = baitTargeted ? targets[Math.floor(Math.random() * targets.length)].level : rolled.level;
-    const off = baitTargeted ? level - Math.min(REGIONS[this.region].max, Math.max(REGIONS[this.region].min, g.rod.lvl)) : rolled.off;
-    const def = fishByLevel(level);
-    const boss = def.boss && !g.boss[regionOfLevel(level)];
-    const nightBoost = 1 + (1 - this.day) * 0.15;
-    return { level, z: rollSize(g, false, Math.random, (1 + this.storm) * nightBoost * this.castBait.sizeBoost, this.castBait.luckBonus), off: Math.max(off, level - g.rod.lvl), boss, weird: false, baitTargeted, def };
-  }
   private hook() {
     const g = getG(), b = this.bite!;
     this.burst(0, this.bobber.position, 14, 3, 4);
@@ -623,7 +607,7 @@ export class World {
         b.copy(this.castTo); b.y = waterH(b.x, b.z, this.t, this.storm) + Math.sin(this.t * 2.4) * 0.03;
         this.timer -= dt;
         if (this.timer <= 0) {
-          this.bite = this.rollBite();
+          this.bite = rollBite(getG(), this.region, this.day, this.storm, this.castBait);
           const big = this.bite.boss || this.bite.off >= 2 || this.bite.z >= 2;
           this.bobTop.color.setHex(big ? 0xff1a1a : 0xe94f37); this.bobTop.emissiveIntensity = big ? 2.5 : 0;
           this.burst(0, this.bobber.position, big ? 16 : 9, big ? 3.2 : 2.2, big ? 4 : 2.8);
@@ -687,134 +671,6 @@ export class World {
       r.position.set(b.x, waterH(b.x, b.z, this.t, this.storm) + 0.04, b.z);
       r.scale.setScalar(0.4 + k * 2.6);
       (r.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.6;
-    }
-  }
-
-  // ====================================================================== soyma
-  private enterCleaning(i: number) {
-    this.unlock();
-    this.bench = i; this.benchKey = ''; this.work = 0;
-    this.benchHolder.position.set(BENCHES[i].x, 1.06, BENCHES[i].z);
-    setUi({ mode: 'cleaning', pick: null });
-    audio.play('click');
-  }
-  private leaveCleaning() {
-    setUi({ mode: 'walk', prompt2: '' });
-    if (this.benchFish) { this.benchHolder.remove(this.benchFish); disposeFish(this.benchFish); this.benchFish = null; }
-    this.benchKey = ''; this.bench = -1; this.cur = null;
-  }
-  /** Tezgâhtaki balık: seçilen, yoksa kovadaki en değerli çiğ balık, o da yoksa kuyruktaki. */
-  private benchTarget(): World['cur'] {
-    const g = getG(), pick = getUi().pick;
-    const raw = (k: string) => pk(k).k === 'r';
-    const queueOk = stockRoom(g, 'cleanOut') > 0;
-    if (pick && raw(pick.key) && (pick.src === 'kova' ? g.kova[pick.key] : queueOk && g.queue[pick.key])) return pick;
-    const best = (s: Record<string, number>) => Object.keys(s).filter(raw).sort((a, b) => rawValue(b) - rawValue(a))[0];
-    const k = best(g.kova);
-    if (k) return { src: 'kova', key: k };
-    const q = queueOk ? best(g.queue) : undefined;
-    return q ? { src: 'queue', key: q } : null;
-  }
-  private cleanNeed() { const p = pk(this.cur!.key); return clicksFor(p.level, p.z, getG().knife.lvl); }
-  private isSlice() { return !!this.cur && SLICE_SHAPES.has(fishByLevel(pk(this.cur.key).level).shape); }
-  private sliceLine() {
-    const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
-    const x = W / 2 + ((this.slice.idx % 3) - 1) * Math.min(110, W * 0.1) - 20, tilt = (this.slice.idx % 2 ? 1 : -1) * 22;
-    this.sliceCoords.ax = x - tilt; this.sliceCoords.ay = H / 2 - 120;
-    this.sliceCoords.bx = x + tilt; this.sliceCoords.by = H / 2 + 90;
-    return this.sliceCoords;
-  }
-  private cleanDown() {
-    if (!this.cur || !this.benchFish) return;
-    if (this.isSlice()) {
-      const l = this.sliceLine();
-      if (Math.hypot(this.mouse.x - l.ax, this.mouse.y - l.ay) < 55) { this.slice.active = true; this.slice.dev = 0; }
-      return;
-    }
-    this.strike(1, true);
-  }
-  private sliceMove() {
-    const l = this.sliceLine(), m = this.mouse;
-    const dx = l.bx - l.ax, dy = l.by - l.ay, len = Math.hypot(dx, dy);
-    this.slice.dev = Math.max(this.slice.dev, Math.abs((m.x - l.ax) * dy - (m.y - l.ay) * dx) / len);
-    if (Math.hypot(m.x - l.bx, m.y - l.by) < 50) {
-      this.slice.active = false;
-      if (this.slice.dev < 70) { this.slice.idx++; audio.play('slice'); this.strike(3, true, 2.0); }
-      else { this.float('Eğri kesim!', '#ffb3a7'); audio.play('miss'); }
-    }
-  }
-  /** Tezgâhtaki balığa bir darbe. manual: kombo sayılır. */
-  private strike(mult: number, manual: boolean, window = 0.75) {
-    const g = getG(), cur = this.cur!;
-    const p = pk(cur.key), need = this.cleanNeed();
-    const hard = p.level - g.knife.lvl >= 3;
-    if (manual) {
-      const gap = this.t - this.lastClick;
-      if (gap < window && !hard) this.combo = Math.min(20, this.combo + 1);
-      else if (gap >= window) { if (this.combo > 0 && this.work > 0) this.tidyBroken = true; this.combo = 0; }
-      A.combo(this.combo);
-    }
-    this.lastClick = this.t;
-    const at = this.benchHolder.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.9, 0.15, (Math.random() - 0.5) * 0.2));
-    let power = clickPower(g) * mult * (1 + (manual ? this.combo : Math.min(this.combo, 5)) / 10);
-    if (manual && Math.random() < critChance(g)) { power = need; this.float('KRİTİK!', '#ffc93c', 1.2); audio.play('crit'); this.burst(3, at, 10, 3, 3.2); }
-    else if (mult === 1) audio.play('scrape', 1 + this.combo * 0.04);
-    this.work += power;
-    this.shake = 1;
-    if (this.benchFish) setScrape(this.benchFish, Math.min(1, this.work / need));
-    this.burst(0, at, 7, 2.6, 2.4);
-    if (manual) this.float(`+${power >= 10 ? Math.round(power) : power.toFixed(1)}`, '#fff');
-    if (this.work >= need - 0.001) {
-      const tidy = !this.tidyBroken && !hard;
-      const rare = p.z >= 2, boss = fishByLevel(p.level).boss;
-      if (!A.cleanDone(cur.src, cur.key, tidy, hard)) {
-        if (cur.src === 'queue' && stockRoom(g, 'cleanOut') < 1) toast('Soyulmuş çıkış dolu! Önce pazara taşı.');
-        this.work = 0; this.tidyBroken = false; this.benchKey = 'yenile';
-        return;
-      }
-      audio.play(boss || rare ? 'goldcatch' : tidy ? 'tidydone' : 'done');
-      cleanFeedback({ boss, rare, tidy });
-      const doneAt = this.benchHolder.position.clone().add(new THREE.Vector3(0, 0.25, 0));
-      this.burst(tidy || rare || boss ? 3 : 0, doneAt, boss ? 30 : rare ? 22 : tidy ? 16 : 12, 3.6, 3.8);
-      this.float(
-        boss ? '👑 Patron soyuldu!' : rare ? (tidy ? '✨ Temiz soyma ×3' : '✨ Soyuldu ×2,5') : (tidy ? 'Temiz soyma ×3' : 'Soyuldu ×2,5'),
-        boss || rare ? '#ffc93c' : tidy ? '#7ed957' : '#fff',
-        boss ? 1.3 : rare || tidy ? 1.15 : 1,
-      );
-      this.work = 0; this.tidyBroken = false; this.benchKey = 'yenile';
-    }
-  }
-  private updateCleaning(dt: number) {
-    const g = getG();
-    const tg = this.benchTarget();
-    const key = tg ? tg.src + tg.key : '';
-    if (key !== this.benchKey) {
-      if (this.benchFish) { this.benchHolder.remove(this.benchFish); disposeFish(this.benchFish); this.benchFish = null; }
-      this.benchKey = key; this.work = 0; this.tidyBroken = false; this.cur = tg; this.slice.active = false;
-      if (tg) {
-        const p = pk(tg.key);
-        const f = makeFish(p.level, p.z);
-        f.rotation.x = -Math.PI / 2;
-        f.scale.setScalar(1.25 * sizeScale(p.z));
-        f.position.y = 0.12;
-        this.benchHolder.add(f);
-        this.benchFish = f;
-      }
-    }
-    if (this.combo > 0 && this.t - this.lastClick > 0.95) { this.combo = 0; if (this.work > 0) this.tidyBroken = true; }
-    if (this.held && tg && !this.isSlice() && autoRate(g) > 0) {
-      this.autoAcc += autoRate(g) * dt;
-      while (this.autoAcc >= 1 && this.cur) { this.autoAcc -= 1; this.strike(1, false); }
-    }
-    this.shake = Math.max(0, this.shake - dt * 8);
-    if (this.benchFish) this.benchFish.position.x = (Math.random() - 0.5) * 0.06 * this.shake;
-    setUi({ combo: this.combo });
-    if (tg) {
-      const need = this.cleanNeed();
-      setUi({ prompt: `${this.isSlice() ? 'Kesik çizgiyi baştan sona sürükle' : autoRate(g) > 0 ? 'Tıkla ya da basılı tut' : 'Tempolu tıkla: kombo birikir'} · ${Math.min(need, Math.floor(this.work))}/${need}${need > 40 ? ' · bıçak küçük!' : ''} · [E] çık` });
-    } else {
-      const hasQueuedRaw = Object.keys(g.queue).some((k) => pk(k).k === 'r');
-      setUi({ prompt: hasQueuedRaw && stockRoom(g, 'cleanOut') < 1 ? 'Soyulmuş çıkış dolu (pazara taşı) · [E] çık' : 'Soyulacak balık yok · [E] çık' });
     }
   }
 
@@ -1119,8 +975,8 @@ export class World {
     }
 
     this.camBlend = clamp(this.camBlend + (ui.mode === 'cleaning' ? dt : -dt) * 2.5, 0, 1);
-    if (this.camBlend > 0 && this.bench >= 0) {
-      const b = BENCHES[this.bench], k = this.camBlend * this.camBlend * (3 - 2 * this.camBlend);
+    if (this.camBlend > 0 && this.cleaning.benchIndex >= 0) {
+      const b = BENCHES[this.cleaning.benchIndex], k = this.camBlend * this.camBlend * (3 - 2 * this.camBlend);
       eye.lerp(this.scratchA.set(b.x, 2.55, b.z + 1.5), k);
       look.lerp(this.scratchB.set(b.x, 1.06, b.z), k);
     }
@@ -1319,25 +1175,7 @@ export class World {
       c.fillStyle = '#fff'; c.font = '700 14px system-ui';
       c.fillText(this.escapeMsg, W / 2, by + 47);
     }
-    if (ui.mode === 'cleaning' && this.cur && this.isSlice()) {
-      const l = this.sliceLine();
-      c.setLineDash([12, 9]); c.lineWidth = 5; c.strokeStyle = this.slice.active ? '#ffc93c' : 'rgba(255,255,255,0.9)';
-      c.beginPath(); c.moveTo(l.ax, l.ay); c.lineTo(l.bx, l.by); c.stroke(); c.setLineDash([]);
-      c.fillStyle = '#7ed957'; c.beginPath(); c.arc(l.ax, l.ay, 15 + Math.sin(this.t * 6) * 3, 0, 7); c.fill();
-      c.fillStyle = '#e94f37'; c.beginPath(); c.arc(l.bx, l.by, 12, 0, 7); c.fill();
-      c.fillStyle = '#0b2433'; c.font = '800 13px system-ui'; c.textAlign = 'center'; c.fillText('✂', l.ax, l.ay + 5);
-    }
-    if (ui.mode === 'cleaning' && this.cur) {
-      const need = this.cleanNeed(), p = clamp(this.work / need, 0, 1), w = 320, x = W / 2 - w / 2 - 150, y = H - 150;
-      c.fillStyle = 'rgba(8,30,44,0.8)'; fillRoundRect(c, x, y, w, 22, 11);
-      c.fillStyle = '#7ed957'; fillRoundRect(c, x + 3, y + 3, (w - 6) * p, 16, 8);
-      if (this.combo > 0) {
-        c.fillStyle = this.combo >= 20 ? '#ffc93c' : '#fff'; c.font = `800 ${18 + this.combo * 0.6}px system-ui`; c.textAlign = 'left';
-        c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,0.5)';
-        const txt = `KOMBO ${this.combo} · ×${(1 + this.combo / 10).toFixed(1)}`;
-        c.strokeText(txt, x, y - 12); c.fillText(txt, x, y - 12);
-      }
-    }
+    this.cleaning.draw(c, W, H, this.t);
     for (let i = this.floats.length - 1; i >= 0; i--) {
       const f = this.floats[i];
       f.life -= dt * 0.9; f.y -= dt * 46;
@@ -1419,7 +1257,7 @@ export class World {
       this.updateBoat(dt);
       this.updatePlayer(dt);
       this.updateFishing(dt);
-      if (getUi().mode === 'cleaning') this.updateCleaning(dt);
+      if (getUi().mode === 'cleaning') this.cleaning.update(dt, this.t, this.held);
       this.village.update(dt, this.t, g.flow);
       this.updateCamera(dt);
       this.updateEnv(dt);
