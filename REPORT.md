@@ -1,7 +1,7 @@
 # Otopilot raporu — balik-oyunu
 
-- Sonuç: tüm görevler bitti
-- Yineleme: 1/10
+- Sonuç: kullanıcı durdurdu
+- Yineleme: 0/10
 - Biten: 1 · başarısız: 0 · kota bekleyen: 0 · kalan: 0
 
 ## Görevler
