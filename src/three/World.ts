@@ -1,0 +1,1614 @@
+// 3D dünya motoru: sahne, gece-gündüz, oyuncu, kamera, etkileşimler, balık tutma, soyma, toplama, tekne.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { audio } from '../audio';
+import { BAITS, BOAT, BUILDINGS, DAY_LENGTH, FISHING, GATHER, SIZES, type BaitDef } from '../data/balance';
+import { REGIONS, type Behavior } from '../data/fish';
+import { type StockName } from '../game/actions';
+import {
+  boatRange, boatSpeed, crackLife, crackRadius, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, regionUnlocked, swingPower, villageLevel, weakSpotOn,
+} from '../game/logic';
+import { stockCount } from '../game/state';
+import { A, bump, getG, setOffline, simulateAway } from '../game/store';
+import { tick } from '../game/tick';
+import { logEvent, teleCtx } from '../game/telemetry';
+import { watchVisibilityAway } from './visibilityAway';
+import { getUi, isPaused, onUpgradeFeedback, setUi, toast, type Tab, type Weather } from '../game/ui';
+import { disposeFish, makeFish, sizeScale } from './fishMesh';
+import { Cleaning } from './cleaning';
+import type { Bite } from './fishing';
+import { castFishing, updateCasting } from './casting';
+import { makeWaitingShadow, scheduleWaitingTeases, updateWaiting } from './waiting';
+import { hookFishing, updateBite } from './hooking';
+import { landFish, updateCatch } from './catching';
+import { fishFeelScale } from './fishFeel';
+import { FirstPersonView } from './firstPersonView';
+import { FishingCameraFeedback } from './fishingCameraFeedback';
+import { BENCHES, COVE, KULUBE_SLOTS, LAKE, PIERS, PIER_Y, SLOTS, SPOT, WATER_Y, groundH, islandR, pierAt, waterH } from './layout';
+import type { Minigame } from './minigames';
+import { drawMinigameResult } from './minigames/shared';
+import { glowMats, isSharedGeometry, isSharedMaterial, makeBoat, makeCharacter, makeRod, type Character } from './models';
+import { PALETTE } from './palette';
+import { PlayerCamera, RUN, WALK, type PlayerCameraContext } from './playerCamera';
+import { onSaleFeedback } from './playerFeedback';
+import { buildScenery, makeSky, type Node3, type Scenery } from './scenery';
+import { Village } from './village';
+import { WaterEffects } from './waterEffects';
+
+type Phase = 'idle' | 'aim' | 'casting' | 'waiting' | 'bite' | 'reeling' | 'caught' | 'escaped';
+interface Zone { text: string; run: () => void; click?: boolean; gather?: { node: Node3; kind: 'wood' | 'stone' } }
+const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, sstep = THREE.MathUtils.smoothstep;
+const C = (hex: number) => new THREE.Color(hex);
+const stepToward = (cur: number, target: number, rate: number, dt: number) => clamp(cur + Math.sign(target - cur) * Math.min(Math.abs(target - cur), dt * rate), 0, 1);
+const MAP_DASH = [4, 4];
+function disposeObject(o: THREE.Object3D) {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  o.traverse((child) => {
+    const m = child as THREE.Mesh;
+    if (!m.isMesh) return;
+    if (!isSharedGeometry(m.geometry)) geometries.add(m.geometry);
+    for (const material of Array.isArray(m.material) ? m.material : [m.material]) {
+      if (!isSharedMaterial(material)) materials.add(material);
+    }
+  });
+  geometries.forEach((geometry) => geometry.dispose());
+  materials.forEach((material) => material.dispose());
+}
+function fillRoundRect(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  c.beginPath(); c.roundRect(x, y, w, Math.max(0, h), r); c.fill();
+}
+const PAL = {
+  dayZen: C(PALETTE.sky.zenith), dayHor: C(PALETTE.sky.horizon),
+  dawnZen: C(0x46639e), dawnHor: C(0xf0c2ab),
+  sunsetZen: C(0x524273), sunsetHor: C(0xeb8d63),
+  nightZen: C(0x101c3d), nightHor: C(0x233863),
+  sun: C(0xfaedd2), sunDawn: C(0xf0bc95), sunSunset: C(0xed9264), moon: C(0xb8ccff), storm: C(0x5b6670),
+  white: C(0xffffff), hemi: C(0xdde8ff),
+  groundDay: C(0x78945e), groundDawn: C(0x6e605c), groundSunset: C(0x694d45), groundNight: C(0x2b3e59),
+  shallow: C(PALETTE.water.shallow), deep: C(PALETTE.water.deep),
+  shallowDawn: C(0x6eb0bd), deepDawn: C(0x224e70),
+  shallowSunset: C(0x876c7a), deepSunset: C(0x262b52),
+  shallowNight: C(0x1e4c63), deepNight: C(0x0b223b),
+  stormWater: C(0x314d59),
+};
+
+export class World {
+  private renderer: THREE.WebGLRenderer;
+  private composer: EffectComposer;
+  private bloom: UnrealBloomPass | null = null;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(60, 1, 0.1, 2200);
+  private octx: CanvasRenderingContext2D;
+  private raf = 0;
+  private last = performance.now();
+  private t = 0;
+  private scenery: Scenery;
+  private village: Village;
+  private sun: THREE.DirectionalLight;
+  private hemi: THREE.HemisphereLight;
+  private cleanups: (() => void)[] = [];
+  private syncT = 0; private bumpT = 0;
+  private zoneT = 0;
+  private day = 1; // gün ışığı 0–1
+  private storm = 0; private stormOn = false; private stormT = 200;
+  private weather: Weather = 'clear'; private weatherT = 75;
+  private fogAmt = 0; private rainAmt = 0;
+
+  // oyuncu
+  private player: Character;
+  private pos = new THREE.Vector3(SPOT.spawn.x, 0, SPOT.spawn.z);
+  private vel = new THREE.Vector2();
+  private camPos = new THREE.Vector3();
+  private playerCamera = new PlayerCamera();
+  private fishingCameraFeedback = new FishingCameraFeedback();
+  private cameraContext?: PlayerCameraContext;
+  private input = new THREE.Vector2();
+  private cameraOffset = new THREE.Vector3();
+  private fishForward = new THREE.Vector3();
+  private fishTarget = new THREE.Vector3();
+  private lineTip = new THREE.Vector3();
+  private scratchA = new THREE.Vector3();
+  private projectedBobber = new THREE.Vector3();
+  private sunDirection = new THREE.Vector3();
+  private lightDirection = new THREE.Vector3();
+  private sunOffset = new THREE.Vector3();
+  private envZenith = new THREE.Color();
+  private envHorizon = new THREE.Color();
+  private envSun = new THREE.Color();
+  private envSkySun = new THREE.Color();
+  private facing = Math.PI; private yaw = Math.PI; private pitch = -0.28;
+  private smoothYaw = Math.PI; private smoothPitch = -0.28;
+  private clampPitchAfterViewTransition = false;
+  private dist = 6.5; private targetDist = 6.5; private camDist = 6.5;
+  private viewBlend = 1;
+  private aimAlignT = 0; private aimFromYaw = 0; private aimFromPitch = 0;
+  private walkT = 0; private swing = 0;
+  private moveBlend = 0; private sprintBlend = 0; private fishingBlend = 0;
+  private keys = new Set<string>();
+  private held = false; private tap = false; private dir = 0;
+  private dragging = false; private locked = false;
+  private mouse = { x: 0, y: 0 };
+  /** imlecin tuvaldeki son yeri (kilitsizken) */
+  private hover = { x: 0, y: 0 };
+  /** sürmekte olan balta darbesi: fare basılıyken biriken aşağı çekiş */
+  private chop: { node: Node3; dy: number; samples: { t: number; y: number }[] } | null = null;
+  /** kayada çatlak açıkken, fare kilitliyse kamerayı değil bu sanal imleci oynatırız (ekran merkezine göre px) */
+  private gCursor = { x: 0, y: 0 };
+  private gatherHintT = 0;
+  /** son toplama süreleri (sn), ölçüm ve analiz için */
+  gatherTimes: { kind: 'wood' | 'stone'; sec: number; hits: number }[] = [];
+  private zoneE: Zone | null = null; private zoneF: Zone | null = null;
+  private hatId = '';
+
+  // olta
+  private rod = makeRod();
+  private firstPersonView: FirstPersonView;
+  private bobber: THREE.Group; private bobTop: THREE.MeshStandardMaterial;
+  private line: THREE.Line;
+  private ripples: THREE.Mesh[] = [];
+  private waitingShadow: THREE.Mesh;
+  private waitElapsed = 0; private waitTeases: number[] = []; private waitTeaseIndex = 0;
+  private waitTwitch = 0; private waitRipple = -1;
+  private phase: Phase = 'idle';
+  private timer = 0; private aimT = 0;
+  private region = 0; private fishDir = new THREE.Vector3(0, 0, 1);
+  private castFrom = new THREE.Vector3(); private castTo = new THREE.Vector3();
+  private bite: Bite | null = null;
+  private biteDip = 0;
+  private castBait: BaitDef = BAITS[0];
+  private mg: Minigame | null = null;
+  private fightFish: THREE.Group | null = null;
+  private fishJump = 0; private fishJumpCooldown = 0.8;
+  private waterEffects: WaterEffects;
+  private lastMinigameBehavior: Behavior | null = null;
+  private escapeMsg = '';
+  private escapeFloat = '';
+  private escapeElapsed = 0;
+  private escapeOrigin = new THREE.Vector3();
+  private escapeDirection = new THREE.Vector3();
+  private trophy: THREE.Group | null = null;
+  private catchOrigin = new THREE.Vector3();
+  private catchT = 0;
+  private thumb: HTMLImageElement | null = null;
+  private cleaning: Cleaning;
+  private camBlend = 0;
+  private floats: { x: number; y: number; text: string; life: number; color: string; scale?: number }[] = [];
+  private coinFlights: { x: number; y: number; delay: number; t: number; drift: number }[] = [];
+  private parts: { m: THREE.Mesh; v: THREE.Vector3; life: number }[][] = [[], [], [], []];
+
+  // tekne
+  private boat: THREE.Group | null = null; private boatHull = 0;
+  private boatPos = new THREE.Vector3(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z);
+  private boatYaw = 0; private boatSpeed = 0; private fuel = 0;
+  private rain: THREE.LineSegments;
+
+  private outline: [number, number][] = [];
+  private speedup = 1;
+  private perf: [number, number] = [0, 0];
+  private gameState = getG();
+
+  constructor(private canvas: HTMLCanvasElement, private overlay: HTMLCanvasElement, private onError: (error: unknown) => void) {
+    const g = getG();
+    const gfx = g.settings.gfx;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.shadowMap.enabled = gfx > 0;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.octx = overlay.getContext('2d')!;
+    const s = this.scene;
+    this.waterEffects = new WaterEffects(s);
+    s.fog = new THREE.Fog(PALETTE.sky.horizon, 70, 300);
+
+    const pm = new THREE.PMREMGenerator(this.renderer);
+    const envScene = new THREE.Scene();
+    envScene.add(makeSky().sky);
+    s.environment = pm.fromScene(envScene, 0, 1, 2000).texture;
+    pm.dispose();
+    this.hemi = new THREE.HemisphereLight(0xd4e6fa, 0x78945e, 0.6);
+    this.sun = new THREE.DirectionalLight(0xfaedd2, 2.45);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.setScalar(gfx === 0 ? 1024 : 2048);
+    const sc = this.sun.shadow.camera;
+    sc.left = -38; sc.right = 38; sc.top = 38; sc.bottom = -38; sc.near = 1; sc.far = 180;
+    this.sun.shadow.bias = -0.0003; this.sun.shadow.normalBias = 0.03; this.sun.shadow.radius = 3;
+    s.add(this.hemi, this.sun, this.sun.target);
+
+    const isWebGL2 = this.renderer.capabilities.isWebGL2;
+    const canRenderHalfFloat = isWebGL2
+      ? this.renderer.extensions.has('EXT_color_buffer_float')
+      : this.renderer.extensions.has('EXT_color_buffer_half_float');
+    const samples = gfx === 0 || !isWebGL2 ? 0 : Math.min(4, this.renderer.capabilities.maxSamples);
+    const rt = new THREE.WebGLRenderTarget(1, 1, {
+      samples,
+      type: canRenderHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
+    });
+    this.composer = new EffectComposer(this.renderer, rt);
+    this.composer.addPass(new RenderPass(s, this.camera));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), gfx > 0 ? 0.22 : 0, 0.75, 1.05);
+    this.bloom.enabled = gfx > 0;
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new ShaderPass({
+      uniforms: { tDiffuse: { value: null } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+        void main(){ vec4 c = texture2D(tDiffuse, vUv);
+          float l = dot(c.rgb, vec3(0.2126,0.7152,0.0722));
+          c.rgb = mix(vec3(l), c.rgb, 1.03);
+          vec2 d = vUv - 0.5; c.rgb *= 1.0 - dot(d,d) * 0.42;
+          gl_FragColor = c; }`,
+    }));
+    this.composer.addPass(new OutputPass());
+
+    this.scenery = buildScenery(s, gfx);
+    this.village = new Village(s);
+    this.village.sync(g);
+
+    this.player = makeCharacter({ shirt: 0x2f7fb0, pants: 0x3a4a5a, skin: 0xf4c9a0, hat: 0xe2b85a, band: 0xd9483b });
+    s.add(this.player.group);
+    this.rod.rod.rotation.x = 1.9; this.rod.rod.visible = false;
+    this.player.hand.add(this.rod.rod);
+    s.add(this.camera);
+    this.firstPersonView = new FirstPersonView(this.camera);
+
+    this.bobber = new THREE.Group();
+    this.bobTop = new THREE.MeshStandardMaterial({ color: 0xe94f37, roughness: 0.25, emissive: 0xff2200, emissiveIntensity: 0 });
+    this.bobber.add(
+      new THREE.Mesh(new THREE.SphereGeometry(0.13, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), this.bobTop),
+      new THREE.Mesh(new THREE.SphereGeometry(0.13, 18, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25 })),
+    );
+    this.bobber.visible = false;
+    s.add(this.bobber);
+    for (let i = 0; i < 2; i++) {
+      const r = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }));
+      r.visible = false; r.renderOrder = 3;
+      s.add(r); this.ripples.push(r);
+    }
+    this.waitingShadow = makeWaitingShadow(PALETTE.water.shadowFish);
+    s.add(this.waitingShadow);
+    this.line = new THREE.Line(
+      new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(12 * 3), 3)),
+      new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }),
+    );
+    this.line.frustumCulled = false; this.line.visible = false;
+    this.cleaning = new Cleaning({
+      float: (text, color, scale) => this.float(text, color, scale),
+      burst: (kind, at, count, spread, up) => this.burst(kind, at, count, spread, up),
+    });
+    s.add(this.line, this.cleaning.holder);
+
+    const pmats = [
+      new THREE.MeshStandardMaterial({ color: 0xe6f6ff, side: THREE.DoubleSide, roughness: 0.2, metalness: 0.4, emissive: 0x9fd0e6, emissiveIntensity: 0.15 }),
+      new THREE.MeshStandardMaterial({ color: 0xb98a55, side: THREE.DoubleSide, roughness: 0.9 }),
+      new THREE.MeshStandardMaterial({ color: 0xa9b1b5, side: THREE.DoubleSide, roughness: 0.9 }),
+      new THREE.MeshStandardMaterial({ color: 0xffd24c, side: THREE.DoubleSide, roughness: 0.2, metalness: 0.7, emissive: 0xffaa00, emissiveIntensity: 0.9 }),
+    ];
+    pmats.forEach((m, k) => {
+      const count = k === 0 ? 80 : k === 3 ? 60 : 30;
+      const geo = k === 0 ? new THREE.CircleGeometry(0.03, 6) : k === 3 ? new THREE.OctahedronGeometry(0.055, 0) : new THREE.BoxGeometry(0.07, 0.07, 0.07);
+      for (let i = 0; i < count; i++) {
+        const p = new THREE.Mesh(geo, m);
+        p.visible = false; s.add(p);
+        this.parts[k].push({ m: p, v: new THREE.Vector3(), life: 0 });
+      }
+    });
+
+    // yağmur
+    const rp = new Float32Array(800 * 6);
+    for (let i = 0; i < 800; i++) { const x = (Math.random() - 0.5) * 44, y = Math.random() * 24, z = (Math.random() - 0.5) * 44; rp.set([x, y, z, x + 0.15, y - 0.9, z], i * 6); }
+    this.rain = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(rp, 3)), new THREE.LineBasicMaterial({ color: 0xcfe6f5, transparent: true, opacity: 0 }));
+    this.rain.frustumCulled = false;
+    s.add(this.rain);
+
+    for (let i = 0; i <= 72; i++) { const a = (i / 72) * Math.PI * 2; this.outline.push([Math.cos(a) * islandR(a), Math.sin(a) * islandR(a)]); }
+    this.fuel = boatRange(g) * 3;
+    this.camPos.copy(this.pos);
+    this.bind();
+    this.cleanups.push(onUpgradeFeedback(() => {
+      this.swing = 1;
+      this.burst(3, this.scratchA.set(this.pos.x, this.pos.y + 1.2, this.pos.z), 18, 3.8, 3.5);
+    }));
+    this.cleanups.push(onSaleFeedback(() => this.flySaleCoins()));
+    this.resize();
+    this.raf = requestAnimationFrame(this.loop);
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.raf);
+    this.cleanups.forEach((c) => c());
+    this.waterEffects.dispose();
+    if (this.boat) disposeObject(this.boat);
+    this.renderer.dispose();
+  }
+
+  setGraphicsQuality(gfx: 0 | 2) {
+    const g = getG();
+    if (g.settings.gfx === gfx) return;
+    g.settings.gfx = gfx;
+    this.renderer.shadowMap.enabled = gfx > 0;
+    this.sun.shadow.mapSize.setScalar(gfx === 0 ? 1024 : 2048);
+    this.sun.shadow.needsUpdate = true;
+    if (this.bloom) {
+      this.bloom.enabled = gfx > 0;
+      this.bloom.strength = gfx > 0 ? 0.32 : 0;
+    }
+    this.resize();
+  }
+
+  private resetForGame(g: ReturnType<typeof getG>) {
+    this.gameState = g;
+    this.phase = 'idle'; this.mg = null; this.bite = null; this.boatMode = false;
+    this.waterEffects.clear();
+    this.clearFightFish();
+    this.bobber.visible = false; this.line.visible = false; this.waitingShadow.visible = false;
+    this.clearTrophy();
+    this.cleaning.reset();
+    this.pos.set(SPOT.spawn.x, 0, SPOT.spawn.z); this.vel.set(0, 0);
+    this.camPos.copy(this.pos); this.yaw = Math.PI; this.smoothYaw = Math.PI;
+    this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatSpeed = 0;
+    this.fuel = boatRange(g) * 3;
+    this.keys.clear(); this.held = false; this.tap = false; this.dir = 0; this.lastMinigameBehavior = null;
+    this.stormOn = false; this.storm = 0; this.stormT = 200;
+    this.unlock(); this.locked = false;
+    setUi({ mode: 'walk', panel: null, pick: null, prompt: '', prompt2: '', combo: 0, fuel: 1, storm: false, locked: false });
+  }
+
+  // ====================================================================== girdi
+  private bind() {
+    const on = (target: Window | Document | HTMLElement, type: string, fn: (e: any) => void, opts?: AddEventListenerOptions) => {
+      target.addEventListener(type, fn as EventListener, opts);
+      this.cleanups.push(() => target.removeEventListener(type, fn as EventListener, opts));
+    };
+    on(window, 'resize', () => this.resize());
+    on(window, 'blur', () => { this.keys.clear(); this.held = false; this.dragging = false; this.chop = null; });
+    this.cleanups.push(watchVisibilityAway((seconds) => {
+      setOffline(simulateAway(seconds, true));
+      this.last = performance.now();
+    }));
+    on(window, 'keydown', (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      audio.start();
+      if (e.code === 'Tab') {
+        e.preventDefault();
+        if (!e.repeat && (!isPaused() || getUi().panel)) this.togglePanel('yonetim');
+        return;
+      }
+      if (e.repeat) return;
+      if (e.code === 'Escape' && getUi().panel) { this.escape(); return; }
+      if (isPaused()) return;
+      this.keys.add(e.code);
+      if (e.code === 'Escape') this.escape();
+      else if (e.code === 'KeyV') this.toggleView();
+      else if (e.code === 'KeyE') { if (getUi().mode === 'cleaning') this.cleaning.leave(); else this.action(); }
+      else if (e.code === 'KeyF') this.zoneF?.run();
+      else if (e.code === 'Space') { e.preventDefault(); this.held = true; this.action(); }
+      else if (e.code === 'KeyA' || e.code === 'ArrowLeft') this.dir = -1;
+      else if (e.code === 'KeyD' || e.code === 'ArrowRight') this.dir = 1;
+    });
+    on(window, 'keyup', (e: KeyboardEvent) => { this.keys.delete(e.code); if (e.code === 'Space') this.held = false; });
+    on(this.canvas, 'pointerdown', (e: PointerEvent) => {
+      audio.start();
+      if (e.button !== 0 || isPaused()) return;
+      this.dragging = true; this.held = true;
+      const ui = getUi();
+      if (ui.mode === 'cleaning') {
+        const r = this.overlay.getBoundingClientRect();
+        this.cleaning.pointerDown(this.t, e.clientX - r.left, e.clientY - r.top, this.overlay.clientWidth, this.overlay.clientHeight, this.camera);
+        return;
+      }
+      const r = this.canvas.getBoundingClientRect();
+      this.mouse.x = e.clientX - r.left; this.mouse.y = e.clientY - r.top;
+      this.hover.x = this.mouse.x; this.hover.y = this.mouse.y;
+      if (this.phase === 'reeling' && this.mg?.activeName === 'Hamle') { this.dir = this.mouse.x < r.width / 2 ? -1 : 1; return; }
+      // toplama: ağaçta basılı tutup aşağı çekmek balta darbesidir, kayada tık çatlak açar/çatlağa vurur
+      const gz = this.zoneE?.gather;
+      if (gz && this.phase === 'idle' && ui.mode === 'walk') {
+        if (gz.kind === 'wood') this.startChop(gz.node);
+        else this.mineClick(gz.node);
+        return;
+      }
+      const busy = this.phase !== 'idle';
+      if (this.locked || busy || this.zoneE?.click) this.action();
+      else this.lock();
+    });
+    on(window, 'pointerup', (e: PointerEvent) => {
+      if (this.chop && e.button === 0) this.releaseChop();
+      this.dragging = false; this.held = false;
+    });
+    on(document, 'mousemove', (e: MouseEvent) => {
+      if (!this.locked) {
+        const r = this.canvas.getBoundingClientRect();
+        this.hover.x = e.clientX - r.left; this.hover.y = e.clientY - r.top;
+      }
+      // balta darbesi sürerken ve çatlağa nişan alınırken kamera dönmez
+      if (this.chop) { this.chopMove(e.movementY); return; }
+      if (this.locked && this.crackNode() && !isPaused()) {
+        const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
+        this.gCursor.x = clamp(this.gCursor.x + e.movementX, -W / 2 + 6, W / 2 - 6);
+        this.gCursor.y = clamp(this.gCursor.y + e.movementY, -H / 2 + 6, H / 2 - 6);
+        return;
+      }
+      if (!(this.locked || this.dragging) || isPaused() || getUi().mode === 'cleaning' || this.phase === 'reeling') return;
+      if (e.movementX || e.movementY) this.aimAlignT = 0;
+      this.yaw -= e.movementX * 0.0032;
+      const fp = getUi().view === 'fp';
+      this.pitch = clamp(this.pitch - e.movementY * 0.0028, fp ? -1.4 : -1.25, fp ? 1.4 : 0.35);
+    });
+    on(this.canvas, 'wheel', (e: WheelEvent) => { this.targetDist = clamp(this.targetDist + Math.sign(e.deltaY) * 0.8, 3.5, 16); }, { passive: true });
+    on(document, 'pointerlockchange', () => { this.locked = document.pointerLockElement === this.canvas; setUi({ locked: this.locked }); });
+  }
+  private lock() {
+    try { const p = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined; p?.catch?.(() => {}); } catch { /* yoksay */ }
+  }
+  private unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
+
+  // ====================================================================== arayüz köprüsü
+  openPanel(panel: 'yonetim' | 'pazar' | 'aktarim', opts: { tab?: Tab; xfer?: StockName } = {}) {
+    this.unlock();
+    this.keys.clear();
+    this.held = false; this.dragging = false; this.tap = false; this.dir = 0; this.chop = null;
+    audio.play('click');
+    setUi({ panel, ...(opts.tab ? { tab: opts.tab } : {}), ...(opts.xfer ? { xfer: opts.xfer } : {}) });
+  }
+  togglePanel(panel: 'yonetim' | 'pazar' | 'aktarim') {
+    if (getUi().panel === panel) {
+      this.keys.clear();
+      this.held = false; this.dragging = false; this.tap = false; this.dir = 0;
+      setUi({ panel: null });
+    } else this.openPanel(panel);
+  }
+  toggleView() {
+    const view = getUi().view === 'tp' ? 'fp' : 'tp';
+    this.clampPitchAfterViewTransition = view === 'tp';
+    setUi({ view });
+  }
+  private enterCleaning(i: number) {
+    this.unlock();
+    this.cleaning.enter(i);
+  }
+  private escape() {
+    if (getUi().panel) setUi({ panel: null });
+    else if (getUi().mode === 'cleaning') this.cleaning.leave();
+    else if (this.phase === 'reeling') { this.endFishing(); toast('Av iptal edildi.'); audio.play('click'); }
+    else if (this.phase === 'aim' || this.phase === 'waiting' || this.phase === 'caught') this.endFishing();
+  }
+
+  private action() {
+    const ui = getUi();
+    if (isPaused() || ui.mode === 'cleaning') return;
+    this.tap = true;
+    switch (this.phase) {
+      case 'idle': this.zoneE?.run(); break;
+      case 'aim': this.cast(); break;
+      case 'waiting': this.escapeFish('Erken çektin, balık ürktü.', 'miss', 'Ürktü!'); break;
+      case 'bite': this.hook(); break;
+      case 'caught': if (this.canFishHere()) this.startAim(); else this.endFishing(); break;
+    }
+  }
+
+  // ====================================================================== bölgeler
+  private scanZones() {
+    const g = getG(), ui = getUi(), p = this.pos;
+    let e: Zone | null = null, f: Zone | null = null;
+    const near = (x: number, z: number, r: number) => Math.hypot(p.x - x, p.z - z) < r;
+    if (ui.mode === 'boat') {
+      const d = Math.hypot(this.boatPos.x, this.boatPos.z);
+      const r = d >= BOAT.band5 && g.boat.hull >= 3 ? 4 : d >= BOAT.band4 ? 3 : 0;
+      this.region = r;
+      if (Math.abs(this.boatSpeed) < 1.5) e = { text: `[E] Olta at · ${REGIONS[r].name} (sv ${REGIONS[r].min}–${REGIONS[r].max})`, run: () => this.startAim() };
+      if (Math.hypot(this.boatPos.x - SPOT.boat.x, this.boatPos.z - SPOT.boat.z) < 9) f = { text: '[F] İskeleye yanaş', run: () => this.leaveBoat() };
+      else if (d >= BOAT.band5 && g.boat.hull < 3) f = { text: 'Derin Çukur için 3. kademe gövde gerek', run: () => {} };
+    } else {
+      const pa = pierAt(p.x, p.z);
+      if (pa) {
+        const r = pa.pier.region;
+        if (pa.t > pa.pier.len * 0.5) {
+          this.region = r;
+          e = regionUnlocked(g, r)
+            ? { text: `[E] Olta at · ${REGIONS[r].name} (sv ${REGIONS[r].min}–${REGIONS[r].max})`, run: () => this.startAim() }
+            : { text: `🔒 ${REGIONS[r].name}: ${REGIONS[r].unlock}`, run: () => toast(`Bu bölge kilitli: ${REGIONS[r].unlock}`) };
+        }
+        if (r === 0 && g.boat.hull > 0 && near(SPOT.boat.x - 2.6, SPOT.boat.z, 4.5)) f = { text: `[F] Tekneye bin (${BOAT.hulls[g.boat.hull].name})`, run: () => this.enterBoat() };
+      }
+      if (!f) PIERS.forEach((pier, i) => {
+        const cx = pier.x - pier.dz * 2.6 - pier.dx * 2.2, cz = pier.z + pier.dx * 2.6 - pier.dz * 2.2;
+        if (near(cx, cz, 2.6)) f = { text: `[F] Kıyı kasası (${stockCount(g.shore[i])} balık)`, run: () => this.openPanel('aktarim', { xfer: ('shore' + i) as StockName }) };
+      });
+      for (let i = 0; i < g.benches; i++) {
+        const b = BENCHES[i];
+        if (near(b.x, b.z + 1.25, 1.5)) {
+          e = { text: '[E] Balık soy', run: () => this.enterCleaning(i) };
+          f = { text: `[F] Kuyruk ve çıkış (${stockCount(g.queue)} / ${stockCount(g.cleanOut)})`, run: () => this.openPanel('aktarim', { xfer: 'queue' }) };
+        }
+      }
+      if (!e && g.benches === 0 && near(SPOT.balikhane.x, SPOT.balikhane.z, 6)) e = { text: '[E] Tezgâh yok: ilk tezgâhı al', run: () => this.openPanel('yonetim', { tab: 'bicak' }) };
+      if (near(SLOTS.pazar.x - 2.2, SLOTS.pazar.z, 3.4)) { e = { text: '[E] Pazar: sat, malzeme al', run: () => this.openPanel('pazar') }; }
+      if (near(SPOT.pano.x - 1, SPOT.pano.z, 2.4)) e = { text: g.build.lonca > 0 ? `[E] Sipariş panosu (${g.orders.length})` : '[E] Pano (Lonca kurulunca siparişler gelir)', run: () => this.openPanel('yonetim', { tab: 'pano' }) };
+      const node = (list: Node3[], kind: 'wood' | 'stone') => {
+        let best: Node3 | null = null, bd = kind === 'wood' ? 2.3 : 2.9;
+        for (const n of list) { if (n.fall > 0) continue; const d = Math.hypot(p.x - n.x, p.z - n.z); if (d < bd) { bd = d; best = n; } }
+        if (best) {
+          const n = best, pct = Math.min(99, Math.floor((n.hp / gatherClicks(g, kind)) * 100));
+          const text = kind === 'wood'
+            ? `🪓 Fareyi basılı tut, hızla aşağı çek, bırak: odun kes (%${pct})${n.weak > 0 ? ' · ✦ ZAYIF NOKTA: şimdi vur!' : ''}`
+            : n.crack ? `⛏️ Çatlağa tıkla: büyük parça kopar (%${pct})` : `⛏️ Tıkla: kayada çatlak açılır, sonra çatlağa tıkla (%${pct})`;
+          e = { text, click: true, gather: { node: n, kind }, run: () => (kind === 'wood' ? this.hitTree(n, GATHER.wood.tap) : this.mineClick(n)) };
+        }
+      };
+      if (!e) node(this.scenery.trees, 'wood');
+      if (!e) node(this.scenery.stones, 'stone');
+      if (!e) {
+        const tabs: Partial<Record<string, Tab>> = { oltaAtolyesi: 'olta', bicakci: 'bicak', lonca: 'koyluler', rayAtolyesi: 'hat', tersane: 'tekne', muze: 'defter', denizFeneri: 'olta' };
+        const vl = villageLevel(g);
+        for (const def of BUILDINGS) {
+          if (def.id === 'kulube' || def.id === 'pazar' || def.id === 'balikhane') continue;
+          const s = SLOTS[def.id as keyof typeof SLOTS];
+          if (!near(s.x, s.z, s.r + 2.6) || (g.build[def.id] === 0 && vl < def.vlvl)) continue;
+          const built = g.build[def.id] > 0;
+          e = { text: built ? `[E] ${def.name}` : `[E] Arsa: ${def.name} kur`, run: () => this.openPanel('yonetim', { tab: built ? tabs[def.id] ?? 'koy' : 'koy' }) };
+        }
+        KULUBE_SLOTS.forEach((s, i) => { if (i <= g.build.kulube && near(s.x, s.z, 4.6)) e = { text: i < g.build.kulube ? '[E] Kulübe: köylüler' : '[E] Arsa: Kulübe kur', run: () => this.openPanel('yonetim', { tab: i < g.build.kulube ? 'koyluler' : 'koy' }) }; });
+      }
+    }
+    this.zoneE = e; this.zoneF = f;
+  }
+  private canFishHere() {
+    const ui = getUi();
+    if (ui.mode === 'boat') return true;
+    const pa = pierAt(this.pos.x, this.pos.z);
+    return !!pa && pa.t > pa.pier.len * 0.5 && regionUnlocked(getG(), pa.pier.region);
+  }
+
+  // ====================================================================== balık tutma
+  private boatMode = false;
+  private startAim() {
+    const g = getG();
+    this.boatMode = getUi().mode === 'boat' || this.boatMode;
+    if (this.boatMode ? holdCap(g) - holdUsed(g) < 1 : kovaFull(g)) {
+      toast(this.boatMode ? 'Ambar dolu! İskeleye dön ve boşalt.' : 'Kova dolu! Sat, tezgâha götür ya da kovayı büyüt.');
+      audio.play('error'); this.endFishing(); return;
+    }
+    if (this.boatMode && this.region === 4 && this.day < 0.3 && g.boat.lamp < 1) { toast('Derin Çukur gece zifiri karanlık: tekneye fener al.'); audio.play('error'); this.endFishing(); return; }
+    this.clearTrophy();
+    this.escapeMsg = '';
+    setUi({ mode: 'fishing' });
+    if (this.boatMode) this.fishDir.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    else {
+      const pa = pierAt(this.pos.x, this.pos.z)!;
+      this.fishDir.set(pa.pier.dx, 0, pa.pier.dz);
+      this.region = pa.pier.region;
+    }
+    this.facing = Math.atan2(this.fishDir.x, this.fishDir.z);
+    if (getUi().view === 'fp') {
+      this.aimFromYaw = this.yaw;
+      this.aimFromPitch = this.pitch;
+      this.aimAlignT = 0.18;
+    }
+    this.phase = 'aim'; this.aimT = 0;
+    this.bobber.visible = false; this.line.visible = false;
+  }
+  private aimValue() { const k = (this.aimT * 1.35) % 2; return k < 1 ? k : 2 - k; }
+  private cast() {
+    const result = castFishing({
+      aim: this.aimValue(), boatMode: this.boatMode, boatPos: this.boatPos, pos: this.pos,
+      fishDir: this.fishDir, castFrom: this.castFrom, castTo: this.castTo, t: this.t,
+      storm: this.storm, bobber: this.bobber, line: this.line, bobTop: this.bobTop,
+      float: (text, color) => this.float(text, color),
+    });
+    this.castBait = result.bait;
+    this.timer = result.timer;
+    this.aimT = 0; this.phase = 'casting';
+    this.biteDip = 0;
+    this.swing = 1;
+  }
+  private hook() {
+    if (this.bite) this.waterEffects.pull(this.bobber.position, fishFeelScale(this.bite.level, this.bite.z, this.bite.boss));
+    const result = hookFishing({
+      bite: this.bite!, lastBehavior: this.lastMinigameBehavior, storm: this.storm,
+      castBait: this.castBait, bobber: this.bobber,
+      setThumb: (thumb) => { this.thumb = thumb; },
+      burst: (kind, at, n, spread, up) => this.burst(kind, at, n, spread, up),
+      land: (clean) => this.land(clean),
+    });
+    if (result.phase) {
+      this.phase = result.phase;
+      this.timer = result.timer;
+      this.mg = result.minigame;
+      this.lastMinigameBehavior = result.behavior;
+      teleCtx.mg = this.mg?.name ?? null;
+      teleCtx.bite = this.bite ? { level: this.bite.level, z: this.bite.z, boss: this.bite.boss, off: this.bite.off } : null;
+      this.clearFightFish();
+      if (result.phase === 'reeling') audio.startReel();
+      if (result.phase === 'reeling' && this.bite) {
+        this.fightFish = makeFish(this.bite.level, this.bite.z);
+        this.fightFish.scale.setScalar(sizeScale(this.bite.z) * (this.bite.boss ? 1.4 : 1));
+        this.scene.add(this.fightFish);
+      }
+      if (result.phase === 'escaped') this.escapeFish('Balık ürküp kaçtı.', 'miss', 'Kaçtı!');
+    } else {
+      this.mg = null;
+    }
+    if (result.phase === 'reeling') this.tap = false;
+  }
+  private escapeFish(msg: string, sound: 'miss' | 'fail', floatTxt: string) {
+    const b = this.bite;
+    logEvent('fish', { ok: false, why: floatTxt, msg, stage: this.phase, mg: this.phase === 'reeling' ? this.mg?.name ?? null : null, level: b?.level ?? null, z: b?.z ?? null, off: b?.off ?? null, boss: !!b?.boss });
+    audio.stopReel();
+    this.clearFightFish();
+    this.phase = 'escaped';
+    this.escapeMsg = msg;
+    this.escapeFloat = floatTxt;
+    this.escapeElapsed = 0;
+    this.escapeOrigin.copy(this.bobber.position);
+    this.escapeDirection.subVectors(this.castTo, this.boatMode ? this.boatPos : this.pos);
+    if (this.escapeDirection.lengthSq() > 0) this.escapeDirection.normalize();
+    this.waterEffects.exit(
+      this.bobber.position,
+      this.escapeDirection,
+      this.bite ? fishFeelScale(this.bite.level, this.bite.z, this.bite.boss) : 1,
+    );
+    this.waitingShadow.position.copy(this.escapeOrigin);
+    this.waitingShadow.visible = true;
+    this.timer = 1.05;
+    this.burst(0, this.bobber.position, 12, 3.4, 2.8);
+    this.float(floatTxt, '#ff7b6b', 1.1);
+    toast(msg);
+    audio.play(sound);
+  }
+  private land(clean: boolean) {
+    audio.stopReel();
+    this.clearFightFish();
+    const result = landFish({
+      bite: this.bite!, castBait: this.castBait, clean, boatMode: this.boatMode,
+      bobber: this.bobber, line: this.line, scene: this.scene,
+      firstPerson: getUi().view === 'fp', t: this.t, storm: this.storm,
+      catchOrigin: this.catchOrigin,
+      burst: (kind, at, n, spread, up) => this.burst(kind, at, n, spread, up),
+      float: (text, color, scale) => this.float(text, color, scale),
+    });
+    this.trophy = result.trophy;
+    this.catchOrigin.copy(result.origin);
+    if (result.phase === 'caught' && this.bite) {
+      this.waterEffects.exit(this.bobber.position, this.fishDir, fishFeelScale(this.bite.level, this.bite.z, this.bite.boss));
+    }
+    if (result.phase === 'caught') this.catchT = 0;
+    this.phase = result.phase;
+    this.timer = result.timer;
+  }
+  private clearFightFish() {
+    if (this.fightFish) {
+      this.scene.remove(this.fightFish);
+      disposeFish(this.fightFish);
+      this.fightFish = null;
+    }
+    this.fishJump = 0;
+    this.fishJumpCooldown = 0.8;
+  }
+  private endFishing() {
+    audio.stopReel();
+    this.fishingCameraFeedback.reset();
+    this.phase = 'idle'; this.mg = null; this.escapeMsg = ''; this.castBait = BAITS[0];
+    this.waterEffects.clear();
+    this.clearFightFish();
+    if (this.escapeFloat) this.floats = this.floats.filter((f) => f.text !== this.escapeFloat);
+    this.escapeFloat = '';
+    this.bobber.visible = false; this.line.visible = false; this.waitingShadow.visible = false;
+    this.clearTrophy();
+    if (getUi().mode === 'fishing') setUi({ mode: this.boatMode ? 'boat' : 'walk' });
+    if (getUi().mode !== 'boat') this.boatMode = false;
+  }
+  private clearTrophy() { if (this.trophy) { this.scene.remove(this.trophy); disposeFish(this.trophy); this.trophy = null; } }
+
+  private updateFishing(dt: number) {
+    const b = this.bobber.position;
+    const base = this.boatMode ? this.boatPos : this.pos;
+    switch (this.phase) {
+      case 'aim':
+        this.aimT += dt;
+        if (this.moveInput().lengthSq() > 0 && !this.boatMode) this.endFishing();
+        break;
+      case 'casting': {
+        const result = updateCasting({
+          aimT: this.aimT, dt, castFrom: this.castFrom, castTo: this.castTo,
+          bobber: this.bobber, t: this.t, storm: this.storm,
+        });
+        this.aimT = result.aimT;
+        if (result.landed) {
+          this.burst(0, b, 13, 2.8, 3.6);
+          this.waterEffects.cast(b);
+          this.waitElapsed = 0; this.waitTeases = scheduleWaitingTeases(this.timer); this.waitTeaseIndex = 0;
+          this.waitTwitch = 0; this.waitRipple = -1;
+          this.phase = 'waiting'; audio.play('water-drop');
+        }
+        break;
+      }
+      case 'waiting': {
+        this.waitTwitch = Math.max(0, this.waitTwitch - dt);
+        const result = updateWaiting({
+          dt, timer: this.timer, elapsed: this.waitElapsed, teaseAt: this.waitTeases, teaseIndex: this.waitTeaseIndex,
+          twitch: this.waitTwitch, t: this.t, storm: this.storm, region: this.region, day: this.day,
+          castBait: this.castBait, castTo: this.castTo, bobber: this.bobber, bobTop: this.bobTop,
+          moving: this.moveInput().lengthSq() > 0, boatMode: this.boatMode,
+          burst: (kind, at, n, spread, up) => this.burst(kind, at, n, spread, up),
+        });
+        this.timer = result.timer;
+        this.waitElapsed += dt; this.waitTeaseIndex = result.teaseIndex;
+        if (result.teaseCount > 0) {
+          this.waitTwitch = 0.3; this.waitRipple = 0;
+          this.waterEffects.tease(this.castTo, result.teaseCount);
+          audio.play('check-tick');
+        }
+        const a = this.waitElapsed * 0.9;
+        this.waitingShadow.position.set(
+          this.castTo.x + Math.cos(a) * 1.4,
+          waterH(this.castTo.x, this.castTo.z, this.t, this.storm) - 0.25,
+          this.castTo.z + Math.sin(a) * 0.8,
+        );
+        this.waitingShadow.rotation.y = Math.PI / 2 - a;
+        if (result.bite) {
+          this.bite = result.bite; this.phase = 'bite';
+          this.fishingCameraFeedback.triggerBite(result.bite);
+          this.bobber.rotation.set(0, 0, 0);
+        } else if (result.cancel) this.endFishing();
+        break;
+      }
+      case 'bite': {
+        const biteResult = updateBite({
+          biteDip: this.biteDip, timer: this.timer, dt, castTo: this.castTo,
+          bobber: this.bobber, t: this.t, storm: this.storm,
+        });
+        this.biteDip = biteResult.biteDip;
+        this.timer = biteResult.timer;
+        if (this.timer <= 0) { A.escaped(); this.escapeFish('Geç kaldın, yemi alıp gitti.', 'miss', 'Kaçtı!'); }
+        break;
+      }
+      case 'reeling': {
+        const mg = this.mg!;
+        mg.update(dt, { held: this.held, tap: this.tap, dir: this.dir }, (n) => audio.play(n));
+        const struggle = mg.fight;
+        const fishForce = this.bite?.boss ? 1.65 : 1;
+        const feel = this.bite ? fishFeelScale(this.bite.level, this.bite.z, this.bite.boss) : 1;
+        const effort = clamp(struggle.tension * fishForce, 0, 1);
+        audio.updateReel(effort);
+        b.copy(this.castTo);
+        const k = clamp(mg.progress, 0, 1) * 0.8;
+        const swim = (0.22 + struggle.surge * 0.38) * (1 - k * 0.35);
+        b.x = lerp(this.castTo.x, base.x + this.fishDir.x * 2.5, k)
+          + Math.sin(this.t * 5 + struggle.direction) * swim + this.fishDir.z * struggle.direction * 0.2 * fishForce;
+        b.z = lerp(this.castTo.z, base.z + this.fishDir.z * 2.5, k)
+          + this.fishDir.x * -struggle.direction * 0.2 * fishForce;
+        b.y = waterH(b.x, b.z, this.t, this.storm) - 0.22;
+        if (this.fightFish && this.bite) {
+          const angle = Math.atan2(this.fishDir.z, this.fishDir.x)
+            + struggle.direction * (0.55 + struggle.surge * 0.6)
+            + Math.sin(this.t * 2.7) * 0.12;
+          const fx = b.x + Math.cos(angle) * 0.42;
+          const fz = b.z + Math.sin(angle) * 0.42;
+          const surface = waterH(fx, fz, this.t, this.storm) - 0.18;
+          this.fightFish.position.set(fx, surface, fz);
+          this.fightFish.rotation.y = -angle;
+          this.fightFish.rotation.z = 0;
+          this.fishJumpCooldown -= dt;
+          if (this.fishJump > 0) this.fishJump = Math.max(0, this.fishJump - dt);
+          else if (this.fishJumpCooldown <= 0) {
+            this.fishJump = 0.38 * feel;
+            this.fishJumpCooldown = lerp(2.2, 0.95, clamp(struggle.surge, 0, 1)) / (this.bite.boss ? 1.3 : 1) * feel;
+            this.burst(0, this.fightFish.position, Math.round((this.bite.boss ? 22 : 12) * feel), (this.bite.boss ? 3.8 : 2.5) * Math.sqrt(feel), (this.bite.boss ? 4.8 : 3.2) * Math.sqrt(feel));
+            this.waterEffects.pull(this.fightFish.position, feel);
+            audio.play('splash', this.bite.boss ? 1.25 : 1);
+          }
+          if (this.fishJump > 0) {
+            const jump = Math.sin((1 - this.fishJump / (0.38 * feel)) * Math.PI) * (0.65 + struggle.surge * 0.7) * Math.sqrt(feel) * (this.bite.boss ? 1.65 : 1);
+            this.fightFish.position.y += jump;
+            this.fightFish.rotation.z = -jump * 0.16;
+          }
+        }
+        if (mg.done === 'win') this.land(mg.clean);
+        else if (mg.done === 'lose') {
+          A.escaped();
+          if (mg.loseText.includes('koptu')) audio.play('line-snap');
+          this.escapeFish(mg.loseText, 'fail', mg.loseText.includes('koptu') ? 'Misina koptu!' : 'Kaçtı!');
+        }
+        break;
+      }
+      case 'caught': {
+        this.catchT = updateCatch({
+          trophy: this.trophy, bite: this.bite, camera: this.camera, catchT: this.catchT, dt,
+          fp: getUi().view === 'fp', base, yaw: this.yaw, t: this.t,
+          catchOrigin: this.catchOrigin, fishForward: this.fishForward,
+          fishTarget: this.fishTarget, cameraOffset: this.cameraOffset,
+          burst: (kind, at, n, spread, up) => this.burst(kind, at, n, spread, up),
+        });
+        this.timer -= dt;
+        if (this.timer <= 0 || (this.moveInput().lengthSq() > 0 && !this.boatMode)) this.endFishing();
+        break;
+      }
+      case 'escaped': {
+        this.escapeElapsed += dt;
+        const x = this.escapeOrigin.x + this.escapeDirection.x * this.escapeElapsed * 12;
+        const z = this.escapeOrigin.z + this.escapeDirection.z * this.escapeElapsed * 12;
+        this.waitingShadow.position.set(x, waterH(x, z, this.t, this.storm) - 0.25, z);
+        this.waitingShadow.rotation.y = Math.atan2(this.escapeDirection.x, this.escapeDirection.z);
+        this.timer -= dt;
+        if (this.timer <= 0) this.endFishing();
+        break;
+      }
+    }
+    if (this.line.visible) {
+      const tip = (getUi().view === 'fp' ? this.firstPersonView.tip : this.rod.tip).getWorldPosition(this.lineTip);
+      const attr = this.line.geometry.attributes.position as THREE.BufferAttribute;
+      const lineTension = this.phase === 'reeling'
+        ? clamp((this.mg?.fight.tension ?? 0) * (this.bite?.boss ? 1.65 : 1), 0, 1)
+        : 0;
+      const sag = this.phase === 'reeling' ? lerp(0.38, 0.02, lineTension) : this.phase === 'bite' ? 0.05 : 0.9;
+      const lineSurge = this.phase === 'reeling' ? (this.mg?.fight.surge ?? 0) : 0;
+      const dx = b.x - tip.x, dz = b.z - tip.z;
+      const horizontalLength = Math.hypot(dx, dz) || 1;
+      const shake = this.phase === 'reeling'
+        ? Math.sin(this.t * 54) * (0.008 + lineTension * 0.025 + lineSurge * 0.035) * (this.bite ? fishFeelScale(this.bite.level, this.bite.z, this.bite.boss) : 1)
+        : 0;
+      for (let i = 0; i < 12; i++) {
+        const k = i / 11;
+        const wave = Math.sin(k * Math.PI);
+        attr.setXYZ(
+          i,
+          lerp(tip.x, b.x, k) - dz / horizontalLength * wave * shake,
+          lerp(tip.y, b.y, k) - wave * sag + wave * Math.sin(k * Math.PI * 3 + this.t * 54) * shake,
+          lerp(tip.z, b.z, k) + dx / horizontalLength * wave * shake,
+        );
+      }
+      attr.needsUpdate = true;
+    }
+    this.waitingShadow.visible = this.phase === 'waiting' || this.phase === 'escaped';
+    if (this.phase !== 'waiting') this.waitRipple = -1;
+    else if (this.waitRipple >= 0) {
+      this.waitRipple += dt;
+      if (this.waitRipple >= 0.85) this.waitRipple = -1;
+    }
+    const rip = this.bobber.visible && this.phase !== 'casting';
+    for (let i = 0; i < this.ripples.length; i++) {
+      const r = this.ripples[i];
+      r.visible = rip;
+      if (!rip) continue;
+      const pulse = this.phase === 'waiting' && this.waitRipple >= 0;
+      const pulseAge = this.waitRipple - i * 0.12;
+      const k = pulse ? clamp(pulseAge / 0.65, 0, 1) : (this.t * (this.phase === 'waiting' ? 0.45 : 1.3) + i * 0.5) % 1;
+      r.position.set(b.x, waterH(b.x, b.z, this.t, this.storm) + 0.04, b.z);
+      r.scale.setScalar((pulse ? 0.7 + k * 2.6 : 0.4 + k * 2.6) * (i === 1 ? 0.9 : 1));
+      (r.material as THREE.MeshBasicMaterial).opacity = (1 - k) * (pulse ? 0.55 : 0.6);
+    }
+  }
+
+  // ====================================================================== toplama
+  // Odun: fare basılı → aşağı çek → bırak = balta darbesi (startChop/chopMove/releaseChop).
+  // Taş: ilk tık çatlak açar, çatlağa ikinci tık büyük parça koparır (mineClick).
+  // Yalnızca fare olaylarıyla tetiklenir; basılı tutarak soyma (knife.auto) burada işlemez.
+  private hintOnce(text: string) {
+    if (this.t < this.gatherHintT) return;
+    this.gatherHintT = this.t + 3;
+    this.float(text, '#cfe8ff', 0.8);
+  }
+  private startChop(n: Node3) {
+    if (n.fall > 0 || n.cd > 0.15) return;
+    this.chop = { node: n, dy: 0, samples: [{ t: performance.now(), y: 0 }] };
+    this.facing = Math.atan2(n.x - this.pos.x, n.z - this.pos.z);
+  }
+  private chopMove(dy: number) {
+    const c = this.chop!;
+    c.dy += dy;
+    const now = performance.now();
+    c.samples.push({ t: now, y: c.dy });
+    while (c.samples.length > 2 && now - c.samples[0].t > 220) c.samples.shift();
+  }
+  private releaseChop() {
+    const c = this.chop!;
+    this.chop = null;
+    const now = performance.now();
+    // hız: son ~140 ms'deki aşağı çekiş (sona doğru yavaşlayıp bekleyen darbe yarım güç kalır)
+    const s0 = c.samples.find((s) => now - s.t <= 140) ?? c.samples[c.samples.length - 1];
+    const speed = Math.max(0, (c.dy - s0.y) / Math.max(0.03, (now - s0.t) / 1000));
+    this.hitTree(c.node, swingPower(Math.max(0, c.dy), speed));
+  }
+  private hitTree(n: Node3, power: number) {
+    const g = getG(), w = GATHER.wood;
+    if (n.fall > 0 || n.cd > 0.15) return;
+    n.cd = w.cooldown;
+    const tap = power <= w.tap;
+    const weak = !tap && n.weak > 0;
+    if (weak) n.weak = -(w.weakOff[0] + Math.random() * (w.weakOff[1] - w.weakOff[0]));
+    if (n.t0 < 0) n.t0 = this.t;
+    n.hp += power * (weak ? w.weakMult : 1); n.hits++;
+    n.shake = tap ? 0.4 : 1; this.swing = 1;
+    this.facing = Math.atan2(n.x - this.pos.x, n.z - this.pos.z);
+    audio.play(tap ? 'chop-weak' : weak ? 'chop-weakspot' : 'chop');
+    this.burst(1, new THREE.Vector3(lerp(this.pos.x, n.x, 0.7), 1.2, lerp(this.pos.z, n.z, 0.7)), tap ? 2 : weak ? 10 : 6, 3, 3);
+    if (weak) this.float('✦ Zayıf nokta!', '#ffd34d', 0.9);
+    else if (tap) this.hintOnce('Fareyi basılı tut, hızla aşağı çek, bırak');
+    else if (power < 0.75) this.hintOnce('Yarım güç: daha hızlı ve uzun çek');
+    if (n.hp >= gatherClicks(g, 'wood') - 1e-6) this.finishNode(n, 'wood');
+  }
+  /** Fare kilitliyse sanal imleç, değilse gerçek imleç. */
+  private aimPoint() {
+    const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
+    return this.locked ? { x: W / 2 + this.gCursor.x, y: H / 2 + this.gCursor.y } : { x: this.hover.x, y: this.hover.y };
+  }
+  private crackNode(): Node3 | null {
+    const gz = this.zoneE?.gather;
+    return gz && gz.kind === 'stone' && gz.node.crack ? gz.node : null;
+  }
+  private mineClick(n: Node3) {
+    const g = getG(), s = GATHER.stone;
+    if (n.fall > 0 || n.cd > 0.05) return;
+    n.cd = s.cooldown;
+    if (n.t0 < 0) n.t0 = this.t;
+    n.hits++; n.shake = 1; this.swing = 1;
+    this.facing = Math.atan2(n.x - this.pos.x, n.z - this.pos.z);
+    const at = new THREE.Vector3(lerp(this.pos.x, n.x, 0.7), 1.0, lerp(this.pos.z, n.z, 0.7));
+    if (!n.crack) {
+      // çatlak, nişan noktasından biraz uzakta belirir: ona ulaşmak için fareyi oynatmak gerekir
+      const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
+      if (this.locked) { this.gCursor.x = 0; this.gCursor.y = 0; }
+      const aim = this.aimPoint(), a = Math.random() * Math.PI * 2, d = 70 + Math.random() * 70;
+      n.crack = { x: clamp((aim.x + Math.cos(a) * d) / W, 0.1, 0.9), y: clamp((aim.y + Math.sin(a) * d * 0.8) / H, 0.15, 0.85), left: crackLife(g) };
+      n.hp += s.first;
+      audio.play('mine'); audio.play('crack-open');
+      this.burst(2, at, 4, 2.5, 2.5);
+    } else {
+      const W = this.canvas.clientWidth, H = this.canvas.clientHeight, aim = this.aimPoint();
+      const hit = Math.hypot(aim.x - n.crack.x * W, aim.y - n.crack.y * H) <= crackRadius(g);
+      n.crack = null;
+      if (this.locked) { this.gCursor.x = 0; this.gCursor.y = 0; }
+      n.hp += hit ? s.crackHit : s.crackMiss;
+      audio.play(hit ? 'rock-break' : 'mine');
+      this.burst(2, at, hit ? 12 : 3, hit ? 4 : 2, hit ? 4 : 2);
+      if (hit) this.float('💥 Büyük parça!', '#ffe9a8', 0.85);
+      else this.hintOnce('Iska: imleci çatlağın üstüne getir');
+    }
+    if (n.hp >= gatherClicks(g, 'stone') - 1e-6) this.finishNode(n, 'stone');
+  }
+  private finishNode(n: Node3, kind: 'wood' | 'stone') {
+    const sec = n.t0 >= 0 ? this.t - n.t0 : 0;
+    this.gatherTimes.push({ kind, sec, hits: n.hits });
+    logEvent('gather', { kind, sec: +sec.toFixed(1), hits: n.hits, tool: getG().knife.tool });
+    if (this.gatherTimes.length > 50) this.gatherTimes.shift();
+    n.hp = 0; n.hits = 0; n.t0 = -1; n.crack = null; n.cd = 0;
+    n.fall = 0.001;
+    if (this.chop?.node === n) this.chop = null;
+    A.gather(kind, 1);
+    this.float(kind === 'wood' ? '+1 odun 🪵' : '+1 taş 🪨', '#ffe9a8');
+    audio.play(kind === 'wood' ? 'fell' : 'rock-break');
+    audio.play('pop');
+    if (kind === 'stone') this.burst(2, new THREE.Vector3(n.x, 0.8, n.z), 14, 5, 4);
+  }
+  /** Ağaç/kaya zamanlayıcıları ve devrilme/yeniden belirme animasyonu. */
+  private updateNodes(dt: number) {
+    const g = getG(), sc = this.scenery;
+    for (const n of sc.trees) {
+      n.cd = Math.max(0, n.cd - dt);
+      if (n.weak > 0) { n.weak -= dt; if (n.weak <= 0) n.weak = -(GATHER.wood.weakOff[0] + Math.random() * (GATHER.wood.weakOff[1] - GATHER.wood.weakOff[0])); }
+      else { n.weak += dt; if (n.weak >= 0) n.weak = weakSpotOn(g); }
+      if (n.fall > 0) {
+        // 0–1 devrilir, 1–1.6 yok, 1.6–2.4 yeniden boy verir
+        n.fall += dt / 0.7;
+        const o = n.obj;
+        if (n.fall < 1) { o.rotation.z = -Math.pow(n.fall, 2.2) * 1.45; }
+        else if (n.fall < 1.6) { o.visible = false; o.rotation.z = 0; }
+        else if (n.fall < 2.4) { o.visible = true; o.scale.setScalar(n.base * (0.2 + 0.8 * (n.fall - 1.6) / 0.8)); }
+        else { n.fall = 0; o.visible = true; o.scale.setScalar(n.base); o.rotation.z = 0; }
+        if (n.fall >= 1 && n.fall - dt / 0.7 < 1) this.burst(1, new THREE.Vector3(n.x, 0.4, n.z), 10, 5, 2);
+        continue;
+      }
+      if (n.shake <= 0) continue;
+      n.shake = Math.max(0, n.shake - dt * 4);
+      n.obj.rotation.z = Math.sin(n.shake * 22) * 0.05 * n.shake;
+    }
+    for (const n of sc.stones) {
+      n.cd = Math.max(0, n.cd - dt);
+      if (n.crack) { n.crack.left -= dt; if (n.crack.left <= 0) { n.crack = null; this.gCursor.x = 0; this.gCursor.y = 0; } }
+      if (n.fall > 0) {
+        n.fall += dt / 0.9;
+        const k = n.fall < 0.35 ? 1 - 0.45 * (n.fall / 0.35) : n.fall < 1 ? 0.55 + 0.45 * ((n.fall - 0.35) / 0.65) : 1;
+        n.obj.scale.setScalar(n.base * k);
+        if (n.fall >= 1) { n.fall = 0; n.obj.scale.setScalar(n.base); }
+      }
+      if (n.shake <= 0) continue;
+      n.shake = Math.max(0, n.shake - dt * 4);
+      n.obj.rotation.z = Math.sin(n.shake * 22) * 0.05 * n.shake;
+    }
+  }
+  private drawGather(c: CanvasRenderingContext2D, W: number, H: number) {
+    const gz = this.zoneE?.gather, ui = getUi();
+    if (!gz || ui.mode !== 'walk' || ui.panel || this.phase !== 'idle') return;
+    const g = getG(), n = gz.node;
+    const p = this.scratchA.set(n.x, gz.kind === 'wood' ? 1.1 * n.base : 0.9, n.z).project(this.camera);
+    const onScreen = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
+    const sx = (p.x * 0.5 + 0.5) * W, sy = (-p.y * 0.5 + 0.5) * H;
+    // ilerleme çubuğu
+    const need = gatherClicks(g, gz.kind), k = clamp(n.hp / need, 0, 1);
+    const bx = onScreen ? sx - 34 : W / 2 - 34, by = onScreen ? sy - 64 : H * 0.6;
+    c.fillStyle = 'rgba(8,30,44,0.75)'; fillRoundRect(c, bx - 2, by - 2, 72, 10, 5);
+    c.fillStyle = gz.kind === 'wood' ? '#c98a4b' : '#b9c2c9'; fillRoundRect(c, bx, by, 68 * k, 6, 3);
+    if (gz.kind === 'wood') {
+      if (n.weak > 0 && onScreen) {
+        const pulse = 1 + Math.sin(this.t * 18) * 0.15;
+        c.strokeStyle = '#ffd34d'; c.lineWidth = 3;
+        c.beginPath(); c.arc(sx, sy, 15 * pulse, 0, Math.PI * 2); c.stroke();
+        c.fillStyle = '#ffd34d'; c.font = '800 18px system-ui'; c.textAlign = 'center'; c.fillText('✦', sx, sy + 6);
+      }
+      if (this.chop) {
+        // darbe göstergesi: çekilen mesafe
+        const q = clamp(this.chop.dy / GATHER.wood.fullDist, 0, 1);
+        const x = W / 2 + 70, y = H / 2 - 50;
+        c.fillStyle = 'rgba(8,30,44,0.75)'; fillRoundRect(c, x - 3, y - 3, 14, 106, 6);
+        c.fillStyle = q >= 1 ? '#7ed957' : '#f2d16b'; fillRoundRect(c, x, y, 8, 100 * q, 4);
+        c.fillStyle = '#fff'; c.font = '700 12px system-ui'; c.textAlign = 'left'; c.fillText('↓', x + 14, y + 100);
+      }
+    } else if (n.crack) {
+      const cx = n.crack.x * W, cy = n.crack.y * H, r = crackRadius(g), life = clamp(n.crack.left / crackLife(g), 0, 1);
+      c.fillStyle = 'rgba(255,233,168,0.12)'; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#ffe9a8'; c.lineWidth = 2; c.beginPath(); c.arc(cx, cy, r * (0.4 + 0.6 * life), 0, Math.PI * 2); c.stroke();
+      c.strokeStyle = '#2b2b2b'; c.lineWidth = 3; c.beginPath();
+      c.moveTo(cx - r * 0.6, cy - r * 0.3); c.lineTo(cx - r * 0.1, cy + r * 0.1); c.lineTo(cx + r * 0.15, cy - r * 0.25); c.lineTo(cx + r * 0.6, cy + r * 0.35);
+      c.moveTo(cx - r * 0.1, cy + r * 0.1); c.lineTo(cx - r * 0.05, cy + r * 0.55);
+      c.stroke();
+      if (this.locked) {
+        const a = this.aimPoint();
+        c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath();
+        c.arc(a.x, a.y, 7, 0, Math.PI * 2); c.moveTo(a.x - 12, a.y); c.lineTo(a.x - 4, a.y); c.moveTo(a.x + 4, a.y); c.lineTo(a.x + 12, a.y);
+        c.moveTo(a.x, a.y - 12); c.lineTo(a.x, a.y - 4); c.moveTo(a.x, a.y + 4); c.lineTo(a.x, a.y + 12); c.stroke();
+      }
+    }
+  }
+
+  // ====================================================================== tekne
+  private enterBoat() {
+    this.endFishing();
+    this.boatMode = true;
+    setUi({ mode: 'boat' });
+    this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatYaw = 0; this.boatSpeed = 0;
+    this.vel.set(0, 0);
+    this.yaw = 0; this.targetDist = 11;
+    this.fuel = boatRange(getG()) * 3;
+    audio.play('horn');
+    toast('WASD ile sür. Kıyıdan uzaklaştıkça balık seviyesi artar; durup [E] ile olta at.');
+  }
+  private leaveBoat() {
+    this.endFishing();
+    this.boatMode = false;
+    setUi({ mode: 'walk', storm: false });
+    this.stormOn = false;
+    this.pos.set(PIERS[0].x + 0.6, PIER_Y, SPOT.boat.z);
+    this.vel.set(0, 0);
+    this.targetDist = 6.5;
+    audio.play('horn');
+    if (stockCount(getG().hold) > 0) this.openPanel('aktarim', { xfer: 'hold' });
+  }
+  private updateBoat(dt: number) {
+    const g = getG(), ui = getUi();
+    if (g.boat.hull !== this.boatHull) {
+      if (this.boat) {
+        this.scene.remove(this.boat);
+        disposeObject(this.boat);
+      }
+      this.boatHull = g.boat.hull;
+      this.boat = g.boat.hull > 0 ? makeBoat(g.boat.hull) : null;
+      if (this.boat) { this.boat.scale.setScalar(1.25); this.scene.add(this.boat); }
+    }
+    if (!this.boat) return;
+    const active = ui.mode === 'boat' || this.boatMode;
+    if (active && ui.mode === 'boat' && !ui.panel) {
+      const inp = this.moveInput();
+      const max = boatSpeed(g) * (this.fuel > 0 ? 1 : 0.3);
+      this.boatSpeed += (inp.y * max - this.boatSpeed) * (1 - Math.exp(-0.9 * dt));
+      this.boatYaw -= inp.x * dt * 0.9 * clamp(Math.abs(this.boatSpeed) / 3, 0.25, 1);
+      const nx = this.boatPos.x + Math.sin(this.boatYaw) * this.boatSpeed * dt, nz = this.boatPos.z + Math.cos(this.boatYaw) * this.boatSpeed * dt;
+      if (groundH(nx, nz) > -1.5 || pierAt(nx, nz, 1.6) || Math.hypot(nx - LAKE.x, nz - LAKE.z) < LAKE.r + 3) this.boatSpeed *= -0.3;
+      else {
+        if (this.fuel > 0) {
+          this.fuel = Math.max(0, this.fuel - Math.abs(this.boatSpeed) * dt);
+          if (this.fuel === 0) toast('Yakıt bitti: kürekle yavaşça dönüyorsun.');
+        }
+        this.boatPos.x = nx; this.boatPos.z = nz;
+      }
+      // fırtına: uzak bantlarda ara sıra
+      if (this.region >= 3) {
+        this.stormT -= dt;
+        if (this.stormT <= 0) {
+          this.stormOn = !this.stormOn;
+          this.stormT = this.stormOn ? 50 : 140 + Math.random() * 160;
+          if (this.stormOn) { toast('⛈️ Fırtına! Çekme zorlaşır ama iri balık sıklaşır.'); audio.play('thunder'); }
+          setUi({ storm: this.stormOn });
+        }
+      } else if (this.stormOn) { this.stormOn = false; setUi({ storm: false }); }
+      setUi({ fuel: clamp(this.fuel / (boatRange(g) * 3), 0, 1), region: this.region });
+    } else if (!active) {
+      this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatYaw = 0; this.boatSpeed = 0;
+    } else this.boatSpeed *= Math.pow(0.2, dt);
+    const wy = waterH(this.boatPos.x, this.boatPos.z, this.t, this.storm);
+    this.boatPos.y = wy + 0.42;
+    const sx = Math.sin(this.boatYaw), cz = Math.cos(this.boatYaw);
+    const hBow = waterH(this.boatPos.x + sx * 1.6, this.boatPos.z + cz * 1.6, this.t, this.storm);
+    const hStern = waterH(this.boatPos.x - sx * 1.6, this.boatPos.z - cz * 1.6, this.t, this.storm);
+    const hRight = waterH(this.boatPos.x + cz * 1.0, this.boatPos.z - sx * 1.0, this.t, this.storm);
+    const hLeft = waterH(this.boatPos.x - cz * 1.0, this.boatPos.z + sx * 1.0, this.t, this.storm);
+    this.boat.rotation.order = 'YXZ';
+    this.boat.position.set(this.boatPos.x, wy + 0.72, this.boatPos.z);
+    this.boat.rotation.set(-Math.atan2(hBow - hStern, 3.2) * 0.85, this.boatYaw, Math.atan2(hRight - hLeft, 2.0) * 0.85);
+    if (active) this.pos.set(this.boatPos.x - sx * 0.6, wy + 0.5, this.boatPos.z - cz * 0.6);
+  }
+
+  // ====================================================================== oyuncu ve kamera
+  private moveInput(): THREE.Vector2 {
+    const k = this.keys;
+    return this.input.set(
+      (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0),
+      (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0),
+    );
+  }
+  private updatePlayer(dt: number) {
+    const g = getG(), ui = getUi();
+    this.fishingCameraFeedback.updatePlayer(dt);
+    const biteKick = this.fishingCameraFeedback.kick;
+    if (this.aimAlignT > 0) {
+      this.aimAlignT = Math.max(0, this.aimAlignT - dt);
+      const progress = 1 - this.aimAlignT / 0.18;
+      const ease = progress * progress * (3 - 2 * progress);
+      const yawDelta = Math.atan2(Math.sin(this.facing - this.aimFromYaw), Math.cos(this.facing - this.aimFromYaw));
+      this.yaw = this.aimFromYaw + yawDelta * ease;
+      this.pitch = this.aimFromPitch + (-0.12 - this.aimFromPitch) * ease;
+    }
+    const inp = this.moveInput();
+    const { canMove, maxSp, speed } = this.playerCamera.updateMovement(
+      this.getPlayerCameraContext(), dt, inp, ui, this.phase === 'idle',
+    );
+
+    const p = this.player, fp = this.viewBlend >= 0.5;
+    if (g.meta.hat !== this.hatId) { this.hatId = g.meta.hat; const h = hatDef(g.meta.hat); p.hat.color.setHex(h.color); p.band.color.setHex(h.band); }
+    p.group.visible = !fp && ui.mode !== 'cleaning';
+    p.group.position.copy(this.pos);
+    let d = (fp ? this.smoothYaw : ui.mode === 'boat' ? this.boatYaw : this.facing) - p.group.rotation.y;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    p.group.rotation.y += d * (1 - Math.exp(-16 * dt));
+    const blend = 1 - Math.exp(-11 * dt);
+    this.moveBlend = lerp(this.moveBlend, canMove ? clamp(speed / WALK, 0, 1.15) : 0, blend);
+    const sprinting = maxSp === RUN && canMove;
+    this.sprintBlend = lerp(this.sprintBlend, sprinting ? clamp(speed / RUN, 0, 1) : 0, 1 - Math.exp(-8 * dt));
+    const moveAmp = this.moveBlend;
+    const sw = Math.sin(this.walkT) * 0.75 * moveAmp;
+    const kneeL = Math.max(0, -Math.sin(this.walkT)) * 0.72 * moveAmp;
+    const kneeR = Math.max(0, Math.sin(this.walkT)) * 0.72 * moveAmp;
+    p.legL.rotation.x = sw; p.legR.rotation.x = -sw;
+    p.kneeL.rotation.x = kneeL; p.kneeR.rotation.x = kneeR;
+    const breath = Math.sin(this.t * 1.6) * 0.015;
+    p.torso.rotation.x = lerp(breath, lerp(0.06, 0.14, this.sprintBlend), moveAmp);
+    p.torso.rotation.y = -Math.sin(this.walkT) * 0.09 * moveAmp;
+    p.group.rotation.z = Math.cos(this.walkT) * 0.035 * moveAmp;
+    p.head.rotation.x = lerp(Math.sin(this.t * 1.6) * 0.02, Math.sin(this.walkT * 2) * 0.03, moveAmp);
+    p.group.position.y += Math.abs(Math.sin(this.walkT)) * 0.05 * moveAmp;
+    this.swing = Math.max(0, this.swing - dt * 3.5);
+    const fishing = ui.mode === 'fishing' && this.phase !== 'caught' && this.phase !== 'idle';
+    this.fishingBlend = lerp(this.fishingBlend, fishing ? 1 : 0, blend);
+    const aim = this.phase === 'aim' ? -0.6 - this.aimValue() * 1.6 : 0;
+    const rodTier = Math.min(4, Math.floor((g.rod.lvl - 1) / 10));
+    const castArm = this.phase !== 'casting' ? 0 : this.aimT < 0.28
+      ? lerp(-1.15 - rodTier * 0.1, -2.25 + rodTier * 0.12, this.aimT / 0.28)
+      : lerp(-2.25 + rodTier * 0.12, -0.75 + rodTier * 0.08, (this.aimT - 0.28) / 0.72);
+    const leftArm = lerp(-sw * 0.55, -0.9, this.fishingBlend);
+    const fishingArm = this.phase === 'casting' ? castArm : this.phase === 'aim' ? aim :
+      -1.1 + (this.phase === 'reeling' ? Math.sin(this.t * 24) * 0.06 - 0.25 : 0) - this.swing * 0.9 - biteKick * 0.45;
+    const rightArm = lerp(sw - Math.sin(this.swing * Math.PI) * (1.9 + rodTier * 0.14), fishingArm, this.fishingBlend);
+    p.armL.rotation.x = leftArm;
+    p.armR.rotation.x = rightArm;
+    p.elbowL.rotation.x = lerp(0.24 + kneeR * 0.2, 0.48, this.fishingBlend);
+    p.elbowR.rotation.x = lerp(0.24 + kneeL * 0.2, 0.56, this.fishingBlend);
+    this.rod.setTier(g.rod.lvl, g.rod.selected);
+    this.rod.rod.visible = fishing;
+    const castFlex = this.phase === 'casting' ? Math.sin(Math.max(0, this.aimT - 0.28) / 0.72 * Math.PI) * 0.55 : 0;
+    const fight = this.phase === 'reeling' ? this.mg?.fight : null;
+    const fishForce = this.bite?.boss ? 1.65 : 1;
+    const tension = this.phase === 'bite' ? 0.9 + biteKick * 0.9 : this.phase === 'reeling'
+      ? 0.28 + clamp((fight?.tension ?? 0) * fishForce, 0, 1) * 1.25
+      : this.phase === 'escaped' ? -Math.max(0, 1 - this.escapeElapsed / 0.22) * 1.4 : castFlex;
+    const rodFlex = 0.24 - rodTier * 0.025;
+    this.rod.bend.rotation.z = -tension * rodFlex;
+    const rodTurn = (fight?.direction ?? 0) * 0.16 * fishForce;
+    const castRod = this.phase !== 'casting' ? 0 : this.aimT < 0.28
+      ? lerp(-0.15 - rodTier * 0.04, -0.55 - rodTier * 0.08, this.aimT / 0.28)
+      : lerp(-0.55 - rodTier * 0.08, 0.2 + rodTier * 0.06, (this.aimT - 0.28) / 0.72);
+    this.rod.rod.rotation.x = 1.9 + castRod + (this.phase === 'reeling' ? 0.1 + tension * 0.1 : 0) + biteKick * 0.18;
+    this.rod.rod.rotation.z = this.phase === 'reeling' ? rodTurn : 0;
+    this.firstPersonView.update({
+      fishing, firstPerson: fp, phase: this.phase, rodLevel: g.rod.lvl, rodId: g.rod.selected,
+      aimValue: this.phase === 'aim' ? this.aimValue() : 0, time: this.t,
+      walkT: this.walkT, moveBlend: this.moveBlend,
+      biteKick, tension, rodTurn, castRod,
+    });
+
+    // ipuçları
+    if (ui.mode === 'walk' || ui.mode === 'boat') {
+      this.zoneT -= dt;
+      if (this.zoneT <= 0) { this.zoneT = 0.1; this.scanZones(); }
+      const lock = this.zoneE as Zone | null, f2 = this.zoneF as Zone | null;
+      const prompt = lock?.text ?? '', prompt2 = f2?.text ?? '';
+      if (ui.prompt !== prompt || ui.prompt2 !== prompt2 || ui.region !== this.region) setUi({ prompt, prompt2, region: this.region });
+    } else if (ui.mode === 'fishing') {
+      const prompt =
+        this.phase === 'aim' ? 'Güç barı yeşildeyken tıkla: isabetli atış ısırmayı hızlandırır' :
+        this.phase === 'waiting' ? 'Bekle… şamandıra batınca tıkla' : this.phase === 'bite' ? 'ŞİMDİ! Tıkla!' :
+        this.phase === 'reeling' ? `${this.mg?.hint ?? ''} · Esc: iptal` : this.phase === 'caught' ? '[E] Tekrar at' : '';
+      if (ui.prompt !== prompt || ui.prompt2 !== '') setUi({ prompt2: '', prompt });
+    }
+  }
+  private getPlayerCameraContext(): PlayerCameraContext {
+    if (!this.cameraContext) {
+      const world = this;
+      this.cameraContext = {
+        camera: this.camera, scenery: this.scenery, village: this.village, player: this.player,
+        pos: this.pos, vel: this.vel, camPos: this.camPos, cameraOffset: this.cameraOffset, keys: this.keys,
+        get yaw() { return world.yaw; }, set yaw(value) { world.yaw = value; },
+        get pitch() { return world.pitch; }, set pitch(value) { world.pitch = value; },
+        get facing() { return world.facing; }, set facing(value) { world.facing = value; },
+        get walkT() { return world.walkT; }, set walkT(value) { world.walkT = value; },
+        get sprintBlend() { return world.sprintBlend; }, set sprintBlend(value) { world.sprintBlend = value; },
+        get smoothYaw() { return world.smoothYaw; }, set smoothYaw(value) { world.smoothYaw = value; },
+        get smoothPitch() { return world.smoothPitch; }, set smoothPitch(value) { world.smoothPitch = value; },
+        get dist() { return world.dist; }, set dist(value) { world.dist = value; },
+        get targetDist() { return world.targetDist; }, set targetDist(value) { world.targetDist = value; },
+        get camDist() { return world.camDist; }, set camDist(value) { world.camDist = value; },
+        get viewBlend() { return world.viewBlend; }, set viewBlend(value) { world.viewBlend = value; },
+        get camBlend() { return world.camBlend; }, set camBlend(value) { world.camBlend = value; },
+        get boatMode() { return world.boatMode; }, set boatMode(value) { world.boatMode = value; },
+        cleaning: this.cleaning,
+      };
+    }
+    return this.cameraContext;
+  }
+  private updateCamera(dt: number) {
+    this.playerCamera.update(this.getPlayerCameraContext(), dt, this.fishingCameraFeedback.fovNarrowing);
+    this.fishingCameraFeedback.updateCamera(this.camera, this.t, dt, this.phase, this.viewBlend, this.bobber.position);
+    if (this.clampPitchAfterViewTransition && this.viewBlend === 0) {
+      this.pitch = clamp(this.pitch, -1.25, 0.35);
+      this.clampPitchAfterViewTransition = false;
+    }
+  }
+
+  // ====================================================================== ortam
+  private burst(kind: number, at: THREE.Vector3, n: number, spread: number, up: number) {
+    let k = 0;
+    for (const f of this.parts[kind]) {
+      if (f.life > 0) continue;
+      f.life = 0.5 + Math.random() * 0.5; f.m.visible = true; f.m.position.copy(at);
+      f.v.set((Math.random() - 0.5) * spread, up * (0.5 + Math.random()), (Math.random() - 0.5) * spread);
+      if (++k >= n) break;
+    }
+  }
+  private float(text: string, color: string, scale = 1) {
+    const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
+    this.floats.push({ x: W / 2 + (Math.random() - 0.5) * 160, y: H * 0.42 + (Math.random() - 0.5) * 40, text, life: 1, color, scale });
+    if (this.floats.length > 14) this.floats.shift();
+  }
+  private flySaleCoins() {
+    const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
+    const p = this.scratchA.set(SLOTS.pazar.x, 1.8, SLOTS.pazar.z).project(this.camera);
+    const x = clamp((p.x * 0.5 + 0.5) * W, 24, W - 24);
+    const y = clamp((-p.y * 0.5 + 0.5) * H, 24, H - 24);
+    for (let i = 0; i < 7; i++) this.coinFlights.push({ x, y, delay: i * 0.045, t: 0, drift: (Math.random() - 0.5) * 46 });
+  }
+  private drawSaleCoins(c: CanvasRenderingContext2D, dt: number) {
+    for (let i = this.coinFlights.length - 1; i >= 0; i--) {
+      const coin = this.coinFlights[i];
+      coin.delay -= dt;
+      if (coin.delay > 0) continue;
+      coin.t += dt / 0.62;
+      if (coin.t >= 1) { this.coinFlights.splice(i, 1); continue; }
+      const ease = 1 - (1 - coin.t) ** 3;
+      const x = coin.x + (30 - coin.x) * ease + Math.sin(coin.t * Math.PI) * coin.drift;
+      const y = coin.y + (27 - coin.y) * ease - Math.sin(coin.t * Math.PI) * 28;
+      c.globalAlpha = Math.min(1, (1 - coin.t) * 2.5);
+      c.fillStyle = '#ffc93c'; c.beginPath(); c.arc(x, y, 8 - coin.t * 2, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#fff0a6'; c.lineWidth = 2; c.stroke();
+      c.fillStyle = '#9b6500'; c.font = '800 10px system-ui'; c.textAlign = 'center'; c.fillText('₵', x, y + 3);
+      c.globalAlpha = 1;
+    }
+  }
+  private updateEnv(dt: number) {
+    const g = getG(), sc = this.scenery;
+    const f = g.day.t / DAY_LENGTH;
+    const ang = f < 0.66 ? (f / 0.66) * Math.PI : Math.PI + ((f - 0.66) / 0.34) * Math.PI;
+    const elev = Math.sin(ang);
+    const D = sstep(elev, -0.14, 0.22);
+    this.day = D;
+    const twilight = 1 - sstep(Math.abs(elev), 0.0, 0.42);
+    const isDawn = sstep(Math.cos(ang), -0.35, 0.35);
+    const dawn = twilight * isDawn;
+    const sunset = twilight * (1 - isDawn);
+    this.weatherT -= dt;
+    if (this.weatherT <= 0) {
+      if (this.weather === 'clear') {
+        this.weather = Math.random() < 0.55 ? 'rain' : 'fog';
+        this.weatherT = 35 + Math.random() * 30;
+      } else {
+        this.weather = 'clear';
+        this.weatherT = 75 + Math.random() * 65;
+      }
+    }
+    const activeWeather: Weather = this.stormOn ? 'storm' : this.weather;
+    if (getUi().weather !== activeWeather) setUi({ weather: activeWeather });
+    const targetStorm = this.stormOn ? 1 : activeWeather === 'rain' ? 0.3 : 0;
+    const targetFog = this.stormOn ? 1 : activeWeather === 'fog' ? 1 : activeWeather === 'rain' ? 0.55 : 0;
+    const targetRain = this.stormOn ? 1 : activeWeather === 'rain' ? 0.75 : 0;
+    this.storm = stepToward(this.storm, targetStorm, 0.35, dt);
+    this.fogAmt = stepToward(this.fogAmt, targetFog, 0.28, dt);
+    this.rainAmt = stepToward(this.rainAmt, targetRain, 0.35, dt);
+    const st = this.storm, fg = this.fogAmt, rn = this.rainAmt;
+    const overcast = Math.max(st, fg * 0.65);
+    const sunDir = this.sunDirection.set(Math.cos(ang) * 0.75, elev, 0.45).normalize();
+    const lightDir = this.lightDirection.copy(sunDir);
+    if (elev <= 0) lightDir.multiplyScalar(-1);
+    const zen = this.envZenith.copy(PAL.nightZen).lerp(PAL.dayZen, D)
+      .lerp(PAL.dawnZen, dawn * 0.65)
+      .lerp(PAL.sunsetZen, sunset * 0.7)
+      .lerp(PAL.storm, overcast * 0.7);
+    const hor = this.envHorizon.copy(PAL.nightHor).lerp(PAL.dayHor, D)
+      .lerp(PAL.dawnHor, dawn * 0.85)
+      .lerp(PAL.sunsetHor, sunset * 0.9)
+      .lerp(PAL.storm, overcast * 0.75);
+    const sunBase = this.envSun.copy(PAL.sun).lerp(PAL.sunDawn, dawn).lerp(PAL.sunSunset, sunset);
+    const sunVis = sstep(elev, 0.0, 0.16);
+    const moonVis = sstep(-elev, 0.02, 0.2);
+    const skySunCol = this.envSkySun.copy(elev > 0 ? sunBase : PAL.moon)
+      .multiplyScalar((elev > 0 ? sunVis : 0.65 * moonVis) * (1 - overcast * 0.6));
+    sc.skyU.zenith.value.copy(zen); sc.skyU.horizon.value.copy(hor); sc.skyU.sunCol.value.copy(skySunCol); sc.skyU.sunDir.value.copy(lightDir);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.copy(hor);
+    fog.near = lerp(60, 82, D) - dawn * 6 - sunset * 8 - fg * 36;
+    fog.far = lerp(220, 340, D) - dawn * 28 - sunset * 48 - fg * 110;
+    const u = sc.waterU;
+    u.uTime.value = this.t; u.uStorm.value = st; u.uDay.value = D; u.uRain.value = rn;
+    u.skyCol.value.copy(hor).lerp(zen, 0.35); u.sunCol.value.copy(skySunCol); u.fogCol.value.copy(hor); u.sunDir.value.copy(lightDir);
+    u.fogNear.value = lerp(80, 110, D) - dawn * 7 - sunset * 10 - fg * 45;
+    u.fogFar.value = lerp(280, 430, D) - dawn * 35 - sunset * 55 - fg * 140;
+    u.shallow.value.copy(PAL.shallowNight).lerp(PAL.shallow, D)
+      .lerp(PAL.shallowDawn, dawn * 0.6)
+      .lerp(PAL.shallowSunset, sunset * 0.75)
+      .lerp(PAL.stormWater, st * 0.65);
+    u.deep.value.copy(PAL.deepNight).lerp(PAL.deep, D)
+      .lerp(PAL.deepDawn, dawn * 0.5)
+      .lerp(PAL.deepSunset, sunset * 0.65)
+      .lerp(PAL.stormWater, st * 0.55);
+    sc.waterFloorMat.color.copy(u.deep.value).multiplyScalar(0.85);
+    (sc.stars.material as THREE.PointsMaterial).opacity = (1 - D) * 0.9 * (1 - overcast);
+    sc.stars.rotation.y += dt * 0.003;
+    sc.sky.position.copy(this.camera.position); sc.stars.position.copy(this.camera.position);
+    sc.cloudMat.emissiveIntensity = 0.06 + 0.19 * D;
+    sc.cloudMat.color.copy(PAL.white).lerp(PAL.dawnHor, dawn * 0.45).lerp(PAL.sunsetHor, sunset * 0.55).lerp(PAL.storm, overcast * 0.8).multiplyScalar(0.4 + 0.6 * D);
+    this.hemi.intensity = (0.38 + 0.27 * D) * (1 - st * 0.25);
+    this.hemi.color.copy(zen).lerp(PAL.hemi, 0.35 + 0.2 * D);
+    this.hemi.groundColor.copy(PAL.groundNight).lerp(PAL.groundDay, D).lerp(PAL.groundDawn, dawn * 0.7).lerp(PAL.groundSunset, sunset * 0.7);
+    this.sun.color.copy(elev > 0 ? sunBase : PAL.moon);
+    this.sun.intensity = (elev > 0 ? 2.45 * sstep(elev, 0, 0.28) : 1.05 * sstep(-elev, 0.02, 0.26)) * (1 - st * 0.45);
+    const focus = getUi().mode === 'boat' || this.boatMode ? this.boatPos : this.pos;
+    this.sun.target.position.copy(focus);
+    this.sunOffset.copy(lightDir);
+    if (this.sunOffset.y < 0.15) this.sunOffset.setY(0.15).normalize();
+    this.sun.position.copy(focus).addScaledVector(this.sunOffset, 80);
+    this.scene.environmentIntensity = (0.34 + 0.36 * D) * (1 - st * 0.25);
+    this.renderer.toneMappingExposure = lerp(1.22, 1.0, D) + twilight * 0.04;
+    const night = 1 - D;
+    for (const m of glowMats) m.emissiveIntensity = 0.3 + night * 2.0;
+    for (const l of sc.lights) l.intensity = night * 18;
+    if (this.bloom?.enabled) this.bloom.strength = 0.18 + night * 0.16;
+
+    for (const c of sc.clouds) { c.position.x += dt * (1.2 + st * 6) * ((c.userData.sp as number) ?? 1); if (c.position.x > 420) c.position.x = -420; }
+    for (const b of sc.birds) {
+      const a = this.t * b.sp + b.ph;
+      b.g.visible = D > 0.3;
+      b.g.position.set(Math.cos(a) * b.r, b.h + Math.sin(this.t * 0.5 + b.ph) * 1.5, Math.sin(a) * b.r + 10);
+      b.g.rotation.y = -a + (b.sp > 0 ? Math.PI : 0);
+      const flap = Math.sin(this.t * 6 + b.ph) * 0.55;
+      b.wl.rotation.z = flap; b.wr.rotation.z = -flap;
+    }
+    for (const s of sc.shadowFish) {
+      const a = this.t * s.sp + s.ph;
+      s.m.position.set(s.cx + Math.cos(a) * s.r, WATER_Y - 0.25, s.cz + Math.sin(a) * s.r * 0.7);
+      s.m.rotation.y = -a + (s.sp > 0 ? -Math.PI / 2 : Math.PI / 2);
+    }
+    this.updateNodes(dt);
+    for (const pool of this.parts) for (const p of pool) {
+      if (p.life <= 0) continue;
+      p.life -= dt; p.v.y -= 9 * dt;
+      p.m.position.addScaledVector(p.v, dt);
+      p.m.rotation.x += dt * 9; p.m.rotation.y += dt * 7;
+      if (p.life <= 0) p.m.visible = false;
+    }
+    (this.rain.material as THREE.LineBasicMaterial).opacity = rn * 0.55;
+    this.rain.visible = rn > 0.02;
+    if (this.rain.visible) { this.rain.position.set(this.camera.position.x, this.camera.position.y - 10 - ((this.t * 22) % 8), this.camera.position.z); }
+    // kıyı kasaları
+    const cap = 20 + g.npc.fisher.bucket * 10;
+    for (let i = 0; i < sc.crates.length; i++) {
+      sc.crates[i].setFill(Math.min(1, (stockCount(g.shore[i]) + (i === 0 ? stockCount(g.shore[3]) + stockCount(g.shore[4]) : 0)) / cap));
+    }
+
+    // ses ortamı
+    const r = Math.hypot(this.pos.x, this.pos.z);
+    const shore = clamp(1 - Math.abs(islandR(Math.atan2(this.pos.z, this.pos.x)) - r) / 22, 0, 1);
+    audio.setVolumes(g.settings.master, g.settings.sfx, g.settings.music);
+    audio.update(dt, Math.max(shore, getUi().mode === 'boat' ? 1 : 0, Math.hypot(this.pos.x - LAKE.x, this.pos.z - LAKE.z) < 18 ? 0.5 : 0, Math.hypot(this.pos.x - COVE.x, this.pos.z - COVE.z) < 22 ? 0.8 : 0), night, st, rn);
+  }
+
+  // ====================================================================== 2D kaplama
+  private drawOverlay(dt: number) {
+    const c = this.octx, ui = getUi();
+    const dpr = this.overlay.width / this.overlay.clientWidth || 1;
+    const W = this.overlay.clientWidth, H = this.overlay.clientHeight;
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, W, H);
+    const saleOnPanel = !!ui.panel && this.coinFlights.length > 0;
+    this.overlay.style.zIndex = saleOnPanel ? '20' : '';
+    this.overlay.style.pointerEvents = saleOnPanel ? 'none' : '';
+    this.drawSaleCoins(c, dt);
+    if (saleOnPanel) return;
+    if (this.phase === 'aim') {
+      const w = Math.min(360, W * 0.5), x = W / 2 - w / 2, y = H * 0.72;
+      c.fillStyle = 'rgba(8,30,44,0.84)'; fillRoundRect(c, x - 12, y - 30, w + 24, 62, 14);
+      c.fillStyle = '#9fc3d4'; c.font = '700 13px system-ui'; c.textAlign = 'center'; c.fillText('ATIŞ GÜCÜ', W / 2, y - 10);
+      c.fillStyle = '#1d5a78'; fillRoundRect(c, x, y, w, 18, 9);
+      c.fillStyle = '#7ed957'; fillRoundRect(c, x + w * FISHING.sweet[0], y, w * (FISHING.sweet[1] - FISHING.sweet[0]), 18, 4);
+      c.fillStyle = '#fff'; fillRoundRect(c, x + w * this.aimValue() - 3, y - 4, 6, 26, 3);
+    }
+    if (this.phase === 'bite') {
+      const p = this.projectedBobber.copy(this.bobber.position).project(this.camera);
+      const x = (p.x * 0.5 + 0.5) * W, y = (-p.y * 0.5 + 0.5) * H - 46;
+      const big = this.bite?.boss || (this.bite?.off ?? 0) >= 2 || (this.bite?.z ?? 0) >= 2;
+      const pulse = 1 + Math.sin(this.t * 28) * 0.14;
+      c.font = `bold ${Math.round((big ? 78 : 68) * pulse)}px system-ui`; c.textAlign = 'center';
+      c.lineWidth = 8; c.strokeStyle = big ? '#5a0000' : '#7a4b00'; c.strokeText(big ? '‼' : '!', x, y);
+      c.fillStyle = big ? '#ff3b30' : '#ffdd33'; c.fillText(big ? '‼' : '!', x, y);
+    }
+    if (this.phase === 'reeling' && this.mg) this.mg.draw(c, W, H, this.t, this.thumb);
+    if (this.phase === 'escaped' && this.escapeMsg) {
+      c.font = '700 14px system-ui';
+      const bw = Math.max(280, Math.min(460, c.measureText(this.escapeMsg).width + 52));
+      const bx = W / 2 - bw / 2, by = H * 0.24;
+      c.fillStyle = 'rgba(42,12,16,0.92)'; fillRoundRect(c, bx, by, bw, 66, 14);
+      c.strokeStyle = '#e94f37'; c.lineWidth = 2; c.beginPath(); c.roundRect(bx, by, bw, 66, 14); c.stroke();
+      c.fillStyle = '#ff8a7a'; c.font = '800 13px system-ui'; c.textAlign = 'center';
+      c.fillText('✖ BAŞARISIZ', W / 2, by + 23);
+      c.fillStyle = '#fff'; c.font = '700 14px system-ui';
+      c.fillText(this.escapeMsg, W / 2, by + 47);
+    }
+    this.cleaning.draw(c, W, H, this.camera);
+    this.drawGather(c, W, H);
+    for (let i = this.floats.length - 1; i >= 0; i--) {
+      const f = this.floats[i];
+      f.life -= dt * 0.9; f.y -= dt * 46;
+      if (f.life <= 0) { this.floats.splice(i, 1); continue; }
+      c.globalAlpha = Math.min(1, f.life * 2);
+      c.font = `800 ${Math.round(22 * (f.scale ?? 1))}px system-ui`; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,0.6)';
+      c.strokeText(f.text, f.x, f.y); c.fillStyle = f.color; c.fillText(f.text, f.x, f.y);
+      c.globalAlpha = 1;
+    }
+    if (this.viewBlend > 0.75 && ui.mode === 'walk' && !ui.panel) { c.fillStyle = 'rgba(255,255,255,0.8)'; c.beginPath(); c.arc(W / 2, H / 2, 2.5, 0, 7); c.fill(); }
+    if (!ui.panel && ui.mode !== 'cleaning') this.drawMap(c, W, H);
+    drawMinigameResult(c, W, H);
+  }
+  private drawMap(c: CanvasRenderingContext2D, W: number, H: number) {
+    const boat = getUi().mode === 'boat' || this.boatMode;
+    const R = 62, cx = W - R - 16, cy = H - R - 44;
+    const span = boat ? Math.max(120, Math.min(420, Math.hypot(this.boatPos.x, this.boatPos.z) * 1.25 + 60)) : 72;
+    const k = R / span;
+    const me = boat ? this.boatPos : this.pos;
+    c.save();
+    c.beginPath(); c.arc(cx, cy, R, 0, 7); c.clip();
+    c.fillStyle = 'rgba(18,70,102,0.85)'; c.fillRect(cx - R, cy - R, R * 2, R * 2);
+    if (boat) {
+      c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 1; c.setLineDash(MAP_DASH); c.beginPath(); c.arc(cx, cy, BOAT.band4 * k, 0, 7); c.stroke();
+      c.strokeStyle = 'rgba(255,201,60,0.5)'; c.beginPath(); c.arc(cx, cy, BOAT.band5 * k, 0, 7); c.stroke();
+      c.setLineDash([]);
+    }
+    c.fillStyle = '#7fc06b'; c.beginPath();
+    for (let i = 0; i < this.outline.length; i++) {
+      const point = this.outline[i];
+      if (i) c.lineTo(cx - point[0] * k, cy - point[1] * k);
+      else c.moveTo(cx - point[0] * k, cy - point[1] * k);
+    }
+    c.fill();
+    c.fillStyle = '#2f9ec9';
+    c.beginPath(); c.arc(cx - LAKE.x * k, cy - LAKE.z * k, LAKE.r * k, 0, 7); c.fill();
+    c.beginPath(); c.arc(cx - COVE.x * k, cy - COVE.z * k, COVE.r * k, 0, 7); c.fill();
+    c.strokeStyle = '#a9743f'; c.lineWidth = Math.max(1.5, 3 * k);
+    for (const p of PIERS) { c.beginPath(); c.moveTo(cx - p.x * k, cy - p.z * k); c.lineTo(cx - (p.x + p.dx * p.len) * k, cy - (p.z + p.dz * p.len) * k); c.stroke(); }
+    if (!boat) {
+      const dot = (x: number, z: number, col: string) => { c.fillStyle = col; c.beginPath(); c.arc(cx - x * k, cy - z * k, 3.2, 0, 7); c.fill(); };
+      dot(SLOTS.pazar.x, SLOTS.pazar.z, '#ffc93c'); dot(SPOT.balikhane.x, SPOT.balikhane.z, '#fff'); dot(SPOT.koru.x, SPOT.koru.z, '#2f7a45'); dot(SPOT.taslik.x, SPOT.taslik.z, '#9aa0a4');
+    }
+    // oyuncu oku (harita +Z yukarı bakacak şekilde çevrili: x ve z ters)
+    const px = cx - me.x * k, py = cy - me.z * k, a = boat ? this.boatYaw : this.yaw;
+    c.translate(px, py); c.rotate(-a + Math.PI);
+    c.fillStyle = '#e94f37'; c.beginPath(); c.moveTo(0, -7); c.lineTo(5, 5); c.lineTo(0, 2); c.lineTo(-5, 5); c.closePath(); c.fill();
+    c.restore();
+    c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = 2; c.beginPath(); c.arc(cx, cy, R, 0, 7); c.stroke();
+  }
+
+  private resize() {
+    const w = this.canvas.clientWidth || window.innerWidth, h = this.canvas.clientHeight || window.innerHeight;
+    const gfx = getG().settings.gfx;
+    const dpr = Math.min(window.devicePixelRatio, gfx === 0 ? 1 : gfx === 1 ? 1.5 : 2);
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(w, h, false);
+    this.composer.setPixelRatio(dpr);
+    this.composer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.overlay.width = w * dpr; this.overlay.height = h * dpr;
+  }
+
+  private loop = (now: number) => {
+    try {
+      const elapsed = Math.max(0, (now - this.last) / 1000);
+      const dt = Math.min(0.05, elapsed) * this.speedup;
+      const economyDt = Math.min(1, elapsed) * this.speedup;
+      this.last = now;
+      this.t += dt;
+      const p0 = performance.now();
+      if (Math.abs(this.canvas.clientWidth * this.renderer.getPixelRatio() - this.overlay.width) > 1) this.resize();
+      const g = getG();
+      if (g !== this.gameState) this.resetForGame(g);
+
+      if (isPaused()) {
+        this.keys.clear(); this.held = false; this.dragging = false; this.tap = false; this.dir = 0; this.chop = null;
+      }
+      tick(g, economyDt, undefined, getUi().mode === 'cleaning');
+      this.syncT -= dt; this.bumpT -= dt;
+      if (this.syncT <= 0) { this.syncT = 0.4; this.village.sync(g); }
+      if (this.bumpT <= 0) { this.bumpT = 0.33; bump(); }
+
+      this.updateBoat(dt);
+      this.updatePlayer(dt);
+      this.updateFishing(dt);
+      this.waterEffects.update(dt, this.t, this.storm);
+      if (getUi().mode === 'cleaning') this.cleaning.update(dt, this.t, this.held);
+      this.village.update(dt, this.t, g.flow);
+      this.updateCamera(dt);
+      this.updateEnv(dt);
+      this.tap = false; this.dir = 0;
+
+      const p1 = performance.now();
+      this.composer.render();
+      this.drawOverlay(dt);
+      this.perf[0] = p1 - p0;
+      this.perf[1] = performance.now() - p1;
+      this.raf = requestAnimationFrame(this.loop);
+    } catch (error) {
+      this.raf = 0;
+      this.onError(error);
+    }
+  };
+
+  /** Test ve hata ayıklama için. */
+  debug = {
+    teleport: (x: number, z: number, yaw = 0) => { this.pos.set(x, 0, z); this.vel.set(0, 0); this.camPos.copy(this.pos); this.yaw = yaw; this.smoothYaw = yaw; this.facing = yaw; },
+    phase: () => this.phase,
+    game: () => this.mg?.name ?? null,
+    win: () => { if (this.mg) this.mg.done = 'win'; },
+    skip: () => { this.timer = 0; },
+    perf: () => this.perf,
+    speed: (k: number) => { this.speedup = k; },
+    region: (r: number) => { this.region = r; },
+    setHeld: (h: boolean) => { this.held = h; },
+    time: (f: number) => { getG().day.t = f * DAY_LENGTH; },
+    storm: (on: boolean) => { this.stormOn = on; },
+    weather: (w: Weather) => { this.weather = w; this.stormOn = w === 'storm'; this.weatherT = 60; setUi({ weather: w, storm: this.stormOn }); },
+    boat: (x: number, z: number) => { this.boatPos.x = x; this.boatPos.z = z; },
+    sizes: () => SIZES.length,
+    gatherTimes: () => this.gatherTimes,
+  };
+}

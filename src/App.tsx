@@ -1,0 +1,292 @@
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { audio } from './audio';
+import { BOAT, DAY_LENGTH } from './data/balance';
+import { REGIONS, fishByLevel } from './data/fish';
+import { hooks, sizeLabel } from './game/actions';
+import { activeBait, clicksFor, fmt, fotdMult, holdCap, holdUsed, kovaCap, rawValue, villageLevel } from './game/logic';
+import { pk, stockCount } from './game/state';
+import { bump, clearOffline, offlineReport, save, useGame } from './game/store';
+import { emitUpgradeFeedback, pushFx, setUi, toast, useUi } from './game/ui';
+import { saleFeedback } from './three/playerFeedback';
+import { World } from './three/World';
+import { FishIcon } from './ui/FishIcon';
+import { Icon } from './ui/Icon';
+import { Aktarim, FlowBar, Pazar, Yonetim } from './ui/Panels';
+
+hooks.toast = toast;
+hooks.sfx = (n) => audio.play(n);
+hooks.upgrade = (info) => {
+  pushFx(info?.title ?? 'Geliştirme tamamlandı', 'rare', info?.sub ?? 'Yeni kademe etkisi etkin');
+  emitUpgradeFeedback();
+};
+hooks.sell = saleFeedback;
+
+function asError(error: unknown): Error {
+  return error instanceof Error ? error : new Error(String(error));
+}
+
+export function App() {
+  const g = useGame();
+  const ui = useUi();
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const overlay = useRef<HTMLCanvasElement>(null);
+  const world = useRef<World | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideStep, setGuideStep] = useState(0);
+  const [controlsOpen, setControlsOpen] = useState(false);
+  const [startupError, setStartupError] = useState<Error | null>(null);
+  const lastVolume = useRef(g.settings.master || 0.8);
+
+  useLayoutEffect(() => {
+    setUi({ pauseOverlay: Boolean(guideOpen || controlsOpen || offlineReport || !ui.started) });
+  }, [guideOpen, controlsOpen, offlineReport, ui.started]);
+
+  useEffect(() => {
+    const canvasElement = canvas.current;
+    const overlayElement = overlay.current;
+    if (!canvasElement || !overlayElement) {
+      setStartupError(new Error('Oyun tuvali bulunamadı.'));
+      return;
+    }
+
+    const handleContextLost = () => setStartupError(new Error('WebGL bağlamı kayboldu.'));
+    canvasElement.addEventListener('webglcontextlost', handleContextLost);
+    let w: World | null = null;
+    try {
+      w = new World(canvasElement, overlayElement, (error) => setStartupError(asError(error)));
+      world.current = w;
+      (window as unknown as { balikhane: World }).balikhane = w;
+    } catch (error) {
+      setStartupError(asError(error));
+    }
+    return () => {
+      canvasElement.removeEventListener('webglcontextlost', handleContextLost);
+      w?.dispose();
+      world.current = null;
+    };
+  }, []);
+
+  if (startupError) return <ErrorScreen error={startupError} />;
+
+  const count = stockCount(g.kova), cap = kovaCap(g);
+  const f = g.day.t / DAY_LENGTH;
+  const clock = f < 0.6 ? '☀️' : f < 0.7 ? '🌇' : f < 0.94 ? '🌙' : '🌅';
+  const weatherIcon = ui.weather === 'storm' ? '⛈️' : ui.weather === 'rain' ? '🌧️' : ui.weather === 'fog' ? '🌫️' : '☀️';
+  const raw = (s: Record<string, number>, src: 'kova' | 'queue') => Object.keys(s).filter((k) => pk(k).k === 'r').sort((a, b) => rawValue(b) - rawValue(a)).map((key) => ({ src, key, n: s[key], ...pk(key) }));
+  const cleanList = ui.mode === 'cleaning' ? [...raw(g.kova, 'kova'), ...raw(g.queue, 'queue')] : [];
+  const hasMats = g.mats.wood + g.mats.stone + g.mats.iron > 0;
+  const bait = activeBait(g);
+  const objective = g.stats.sold > 0
+    ? 'İlk satış tamamlandı · Yönetim panelinde olta veya köyünü geliştir'
+    : g.stats.caught > 0
+      ? 'Balığı pazarda sat · İstersen önce tezgahta soy'
+      : 'Güney iskelesine git ve E ile balık tut';
+  const guideSteps = [
+    { title: '1 · Hareket', text: 'WASD ile yürü, Shift ile koş. İskele başlangıç yerinin güneyindedir; ucuna kadar ilerle.' },
+    { title: '2 · Balık tut', text: 'İskele ucunda E ile oltayı at. Isırınca mini oyunu Boşluk ya da fare tıklamasıyla tamamla; balık kovana gelir.' },
+    { title: '3 · İsteğe bağlı: balığı soy', text: 'Tezgâha gidip E ile etkileş. Soyma mini oyununu tamamlayınca balık daha değerli olur; bu adımı atlayabilirsin.' },
+    { title: '4 · Balığı sat', text: 'Pazara gidip E ile etkileş ve kovandaki balığı sat. Sonraki hedefin yönetim panelinden gelişmek.' },
+  ];
+  const dismissGuide = () => {
+    g.tutorialSeen = true;
+    bump();
+    save();
+    setGuideOpen(false);
+  };
+  const startGame = () => {
+    audio.start();
+    setUi({ started: true });
+    if (!g.tutorialSeen && g.stats.caught === 0 && g.stats.cleaned === 0 && g.stats.sold === 0) {
+      setGuideStep(0);
+      setGuideOpen(true);
+    }
+  };
+  const toggleSound = () => {
+    if (g.settings.master > 0) {
+      lastVolume.current = g.settings.master;
+      g.settings.master = 0;
+    } else {
+      g.settings.master = lastVolume.current;
+    }
+    bump();
+    audio.setVolumes(g.settings.master, g.settings.sfx, g.settings.music);
+  };
+  const toggleGraphicsQuality = () => {
+    const quality = g.settings.gfx === 0 ? 2 : 0;
+    if (world.current) world.current.setGraphicsQuality(quality);
+    else g.settings.gfx = quality;
+    bump();
+    save();
+  };
+
+  return (
+    <div className="game">
+      <canvas ref={canvas} className="view" />
+      <canvas ref={overlay} className="view overlay" />
+
+      <div className="hud top">
+        <span className="chip coin" title="Sikke: Balık satışı, sipariş, kontrat ve sandıklardan kazanılır; olta, bıçak, yem, bina, köylü, tekne, ray ve malzemelere harcanır"><Icon emoji="🪙" /> {fmt(g.coins)}</span>
+        <span className="chip pearl" title="Deniz İncisi: Kontratlar ve göçten kazanılır; Göç sekmesinde kalıcı yeteneklere harcanır"><Icon emoji="🦪" /> {fmt(g.meta.pearls)}</span>
+        {g.contract && (
+          <span className={'chip' + (g.contract.progress >= g.contract.target ? ' ready' : '')} title={`${g.contract.title}: ${g.contract.desc}`}>
+            <Icon emoji="📋" /> {g.contract.progress}/{g.contract.target}
+          </span>
+        )}
+        <span className={'chip' + (count >= cap ? ' warn' : '')}><Icon emoji="🪣" /> {count}/{cap}</span>
+        {g.boat.hull > 0 && <span className={'chip' + (holdUsed(g) >= holdCap(g) ? ' warn' : '')}><Icon emoji="⛵" /> {holdUsed(g)}/{holdCap(g)}</span>}
+        <span className="chip"><Icon emoji="🎣" /> {g.rod.lvl}</span>
+        <span className="chip" title={`Yem: ${bait.name}`}><Icon emoji={bait.icon} /> {bait.id === 'yemsiz' ? 'Yemsiz' : g.bait.counts[bait.id] ?? 0}</span>
+        <span className="chip"><Icon emoji="🔪" /> {g.knife.lvl}</span>
+        {hasMats && <span className="chip"><Icon emoji="🪵" /> {fmt(g.mats.wood)} · <Icon emoji="🪨" /> {fmt(g.mats.stone)} · <Icon emoji="⛓️" /> {fmt(g.mats.iron)}{g.build.tasOcagi > 0 || g.mats.tugla > 0 ? <> · <Icon emoji="🧱" /> {fmt(g.mats.tugla)}{g.furnace.done.some((d) => d > 0) ? ' ✅' : ''}</> : null}</span>}
+        <span className="chip"><Icon emoji="🏘️" /> {villageLevel(g)}</span>
+        <span className="chip" title="Günün balığı"><Icon emoji={clock} /> <Icon emoji={weatherIcon} /> {fishByLevel(g.day.fotd).name} ×{fotdMult(g)}</span>
+      </div>
+      <div className="hud right">
+        <button onClick={() => world.current?.togglePanel('yonetim')}><Icon emoji="📋" /> Yönetim <kbd>Tab</kbd></button>
+        <button onClick={() => world.current?.toggleView()}><Icon emoji="🎥" /> {ui.view === 'tp' ? '3. şahıs' : '1. şahıs'} <kbd>V</kbd></button>
+        <button onClick={toggleGraphicsQuality}><Icon emoji="🎨" /> Grafik: {g.settings.gfx === 0 ? 'Düşük' : 'Yüksek'}</button>
+        <button onClick={() => setControlsOpen(true)}><Icon emoji="⌨" /> Kontroller</button>
+        <button onClick={toggleSound}><Icon emoji={g.settings.master > 0 ? '🔊' : '🔇'} /> {g.settings.master > 0 ? 'Sesi kapat' : 'Sesi aç'}</button>
+      </div>
+      <button className="hud objective" onClick={() => { setGuideStep(g.stats.sold > 0 ? 3 : g.stats.caught > 0 ? 2 : 0); setGuideOpen(true); }}>
+        <Icon emoji="🎯" /> Sıradaki hedef: {objective} · Rehberi aç
+      </button>
+      {g.npc.fisher.n > 0 && !ui.panel && <div className="hud flowhud"><FlowBar g={g} /></div>}
+      {ui.mode === 'boat' && !ui.panel && (
+        <div className="hud boathud">
+          <span className="chip">{REGIONS[ui.region].name}{ui.storm && <> · <Icon emoji="⛈️" /> fırtına</>}</span>
+          <span className="chip"><Icon emoji="⛽" /> <span className="meter small"><i style={{ width: `${ui.fuel * 100}%`, background: ui.fuel < 0.2 ? 'var(--bad)' : 'var(--good)' }} /></span></span>
+          <span className="chip">Açık Deniz {BOAT.band4} m · Derin Çukur {BOAT.band5} m</span>
+        </div>
+      )}
+      <div className="hud help">
+        <kbd>WASD</kbd> {ui.mode === 'boat' ? 'tekne' : 'yürü'} · <kbd>Shift</kbd> koş · fare: bak{ui.locked ? ' (Esc: bırak)' : ' (tıkla ya da sürükle)'} · <kbd>E</kbd> / <kbd>F</kbd> etkileşim · <kbd>Tab</kbd> yönetim
+      </div>
+      <div className="toasts">{ui.toasts.map((t) => <div key={t.id} className="toast">{t.text}</div>)}</div>
+      {!ui.panel && (ui.prompt || ui.prompt2) && (
+        <div className="prompts">
+          {ui.prompt && <div className="prompt">{ui.prompt}</div>}
+          {ui.prompt2 && <div className="prompt second">{ui.prompt2}</div>}
+        </div>
+      )}
+
+      {ui.mode === 'cleaning' && (
+        <aside className="side">
+          <h2>Soyulacaklar</h2>
+          {cleanList.length === 0 && <p className="muted">Çiğ balık yok. İskelede tut ya da kuyruğa balık gelmesini bekle.</p>}
+          <ul className="list">
+            {cleanList.map((x, i) => {
+              const sel = ui.pick ? ui.pick.src === x.src && ui.pick.key === x.key : i === 0;
+              return (
+                <li key={x.src + x.key} className={sel ? 'sel' : ''} onClick={() => setUi({ pick: { src: x.src, key: x.key } })}>
+                  <FishIcon level={x.level} z={x.z} w={44} />
+                  <div>
+                    <b>{sizeLabel(x.level, x.z)}</b> <small>×{x.n} · {x.src === 'kova' ? 'kovam' : 'kuyruk'}</small>
+                    <small className="block">sv {x.level} · {clicksFor(x.level, x.z, g.knife.lvl)} tık</small>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </aside>
+      )}
+
+      {ui.panel && (
+        <div className="modal" onPointerDown={(e) => { if (e.target === e.currentTarget) setUi({ panel: null }); }}>
+          <div className={'panel' + (ui.panel === 'yonetim' ? ' wide' : '')}>
+            <button className="close" onClick={() => setUi({ panel: null })}>✕</button>
+            {ui.panel === 'yonetim' && <Yonetim g={g} ui={ui} />}
+            {ui.panel === 'pazar' && <Pazar g={g} />}
+            {ui.panel === 'aktarim' && <Aktarim g={g} ui={ui} />}
+          </div>
+        </div>
+      )}
+
+      {offlineReport && (
+        <div className="modal">
+          <div className="panel small">
+            <h2>Sen yokken · {(offlineReport.seconds / 3600).toFixed(1)} saat</h2>
+            <p>Köylüler çalıştı: {fmt(offlineReport.caught)} balık tutuldu, {fmt(offlineReport.cleaned)} soyuldu, {fmt(offlineReport.sold)} satıldı.</p>
+            <p className="bigcoin">+{fmt(offlineReport.coins)} <Icon emoji="🪙" /></p>
+            <button className="btn" onClick={clearOffline}>Devam</button>
+          </div>
+        </div>
+      )}
+
+      {!ui.started && (
+        <div className="modal start">
+          <div className="panel small">
+            <h1>Balıkhane</h1>
+            <p>Tut, soy ya da soyma, sat. Önce her şeyi kendin yap; sonra balıkçılar, soyucular ve raylar işi devralsın.</p>
+            <p className="muted"><kbd>WASD</kbd> yürü · fare ile bak · <kbd>E</kbd> etkileşim · <kbd>Tab</kbd> yönetim. İskele güneyde: ucuna yürü, <kbd>E</kbd> ile olta at.</p>
+            <button className="btn" onClick={startGame}>Başla</button>
+          </div>
+        </div>
+      )}
+
+      {guideOpen && (
+        <div className="modal">
+          <div className="panel small guide">
+            <button className="close" onClick={dismissGuide} aria-label="Rehberi kapat">✕</button>
+            <h1>İlk oyun rehberi</h1>
+            <p className="muted">Adım {guideStep + 1} / {guideSteps.length}</p>
+            <h2>{guideSteps[guideStep].title}</h2>
+            <p>{guideSteps[guideStep].text}</p>
+            <div className="row end">
+              <button className="btn ghost" onClick={dismissGuide}>Rehberi atla</button>
+              {guideStep > 0 && <button className="btn ghost" onClick={() => setGuideStep((step) => step - 1)}>Geri</button>}
+              {guideStep < guideSteps.length - 1
+                ? <button className="btn" onClick={() => setGuideStep((step) => step + 1)}>Sonraki</button>
+                : <button className="btn" onClick={dismissGuide}>Oyuna dön</button>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {controlsOpen && (
+        <div className="modal" onPointerDown={(e) => { if (e.target === e.currentTarget) setControlsOpen(false); }}>
+          <div className="panel small">
+            <button className="close" onClick={() => setControlsOpen(false)} aria-label="Kontrolleri kapat">✕</button>
+            <h1>Kontroller</h1>
+            <p><kbd>WASD</kbd> yürü / tekne kullan · <kbd>Shift</kbd> koş · fare ile bak</p>
+            <p><kbd>E</kbd> etkileşim · <kbd>F</kbd> ikinci eylem · <kbd>Tab</kbd> yönetim paneli</p>
+            <p><kbd>V</kbd> kamera değiştir · tekerlek yakınlaş · <kbd>Esc</kbd> fare kilidini bırak</p>
+            <p><kbd>Boşluk</kbd> / tıkla mini oyun · hamle oyununda <kbd>A</kbd>/<kbd>D</kbd> yön</p>
+            <button className="btn" onClick={() => setControlsOpen(false)}>Kapat</button>
+          </div>
+        </div>
+      )}
+
+      <div className="fx-layer">
+        {ui.fx.map((f) => {
+          const count = f.tier === 'boss' ? 14 : f.tier === 'rare' ? 10 : 6;
+          return (
+            <div key={f.id} className={`fx-pop ${f.tier}`}>
+              <div className="fx-num">{f.text}</div>
+              {f.sub && <div className="fx-sub">{f.sub}</div>}
+              {Array.from({ length: count }, (_, i) => {
+                const a = (i / count) * Math.PI * 2;
+                const r = f.tier === 'boss' ? 110 : f.tier === 'rare' ? 85 : 60;
+                return <span key={i} className="fx-pt" style={{ '--tx': `${Math.cos(a) * r}px`, '--ty': `${Math.sin(a) * r - 20}px` } as CSSProperties} />;
+              })}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function ErrorScreen({ error }: { error: unknown }) {
+  const message = error instanceof Error ? error.message : String(error);
+  return (
+    <main className="startup-error" role="alert">
+      <section className="startup-error-panel">
+        <h1>Balıkhane açılamadı</h1>
+        <p>Oyun başlatılırken bir sorun oluştu. WebGL 2 desteğini ve tarayıcının donanım hızlandırma ayarını kontrol edin.</p>
+        <h2>Hata ayrıntısı</h2>
+        <pre>{message || 'Belirtilmemiş hata'}</pre>
+      </section>
+    </main>
+  );
+}
