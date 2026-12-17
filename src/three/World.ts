@@ -16,7 +16,7 @@ import { stockCount } from '../game/state';
 import { A, bump, getG, setOffline, simulateAway } from '../game/store';
 import { tick } from '../game/tick';
 import { getUi, onUpgradeFeedback, setUi, toast, type Tab, type Weather } from '../game/ui';
-import { disposeFish } from './fishMesh';
+import { disposeFish, makeFish, sizeScale } from './fishMesh';
 import { Cleaning } from './cleaning';
 import type { Bite } from './fishing';
 import { castFishing, updateCasting } from './casting';
@@ -146,6 +146,8 @@ export class World {
   private biteKick = 0; private biteShake = 0;
   private castBait: BaitDef = BAITS[0];
   private mg: Minigame | null = null;
+  private fightFish: THREE.Group | null = null;
+  private fishJump = 0; private fishJumpCooldown = 0.8;
   private lastMinigameBehavior: Behavior | null = null;
   private escapeMsg = '';
   private escapeFloat = '';
@@ -323,6 +325,7 @@ export class World {
   private resetForGame(g: ReturnType<typeof getG>) {
     this.gameState = g;
     this.phase = 'idle'; this.mg = null; this.bite = null; this.boatMode = false;
+    this.clearFightFish();
     this.bobber.visible = false; this.line.visible = false; this.waitingShadow.visible = false;
     this.clearTrophy();
     this.cleaning.reset();
@@ -558,6 +561,12 @@ export class World {
       this.timer = result.timer;
       this.mg = result.minigame;
       this.lastMinigameBehavior = result.behavior;
+      this.clearFightFish();
+      if (result.phase === 'reeling' && this.bite) {
+        this.fightFish = makeFish(this.bite.level, this.bite.z);
+        this.fightFish.scale.setScalar(sizeScale(this.bite.z) * (this.bite.boss ? 1.4 : 1));
+        this.scene.add(this.fightFish);
+      }
       if (result.phase === 'escaped') this.escapeFish('Balık ürküp kaçtı.', 'miss', 'Kaçtı!');
     } else {
       this.mg = null;
@@ -565,6 +574,7 @@ export class World {
     if (result.phase === 'reeling') this.tap = false;
   }
   private escapeFish(msg: string, sound: 'miss' | 'fail', floatTxt: string) {
+    this.clearFightFish();
     this.phase = 'escaped';
     this.escapeMsg = msg;
     this.escapeFloat = floatTxt;
@@ -581,6 +591,7 @@ export class World {
     audio.play(sound);
   }
   private land(clean: boolean) {
+    this.clearFightFish();
     const result = landFish({
       bite: this.bite!, castBait: this.castBait, clean, boatMode: this.boatMode,
       bobber: this.bobber, line: this.line, scene: this.scene, t: this.t, storm: this.storm,
@@ -594,8 +605,18 @@ export class World {
     this.phase = result.phase;
     this.timer = result.timer;
   }
+  private clearFightFish() {
+    if (this.fightFish) {
+      this.scene.remove(this.fightFish);
+      disposeFish(this.fightFish);
+      this.fightFish = null;
+    }
+    this.fishJump = 0;
+    this.fishJumpCooldown = 0.8;
+  }
   private endFishing() {
     this.phase = 'idle'; this.mg = null; this.escapeMsg = ''; this.castBait = BAITS[0];
+    this.clearFightFish();
     if (this.escapeFloat) this.floats = this.floats.filter((f) => f.text !== this.escapeFloat);
     this.escapeFloat = '';
     this.bobber.visible = false; this.line.visible = false; this.waitingShadow.visible = false;
@@ -665,12 +686,48 @@ export class World {
       case 'reeling': {
         const mg = this.mg!;
         mg.update(dt, { held: this.held, tap: this.tap, dir: this.dir }, (n) => audio.play(n));
-        if (this.held) { this.reelTick -= dt; if (this.reelTick <= 0) { this.reelTick = 0.07; audio.play('reel'); } }
+        const struggle = mg.fight;
+        const fishForce = this.bite?.boss ? 1.65 : 1;
+        const effort = clamp(struggle.tension * fishForce, 0, 1);
+        if (this.held || effort > 0.72) {
+          this.reelTick -= dt;
+          if (this.reelTick <= 0) {
+            this.reelTick = lerp(0.13, 0.045, effort);
+            audio.play('reel', lerp(0.82, 1.75, effort));
+          }
+        }
         b.copy(this.castTo);
         const k = clamp(mg.progress, 0, 1) * 0.8;
-        b.x = lerp(this.castTo.x, base.x + this.fishDir.x * 2.5, k) + Math.sin(this.t * 5) * 0.7;
-        b.z = lerp(this.castTo.z, base.z + this.fishDir.z * 2.5, k);
+        const swim = (0.22 + struggle.surge * 0.38) * (1 - k * 0.35);
+        b.x = lerp(this.castTo.x, base.x + this.fishDir.x * 2.5, k)
+          + Math.sin(this.t * 5 + struggle.direction) * swim + this.fishDir.z * struggle.direction * 0.2 * fishForce;
+        b.z = lerp(this.castTo.z, base.z + this.fishDir.z * 2.5, k)
+          + this.fishDir.x * -struggle.direction * 0.2 * fishForce;
         b.y = waterH(b.x, b.z, this.t, this.storm) - 0.22;
+        if (this.fightFish && this.bite) {
+          const angle = Math.atan2(this.fishDir.z, this.fishDir.x)
+            + struggle.direction * (0.55 + struggle.surge * 0.6)
+            + Math.sin(this.t * 2.7) * 0.12;
+          const fx = b.x + Math.cos(angle) * 0.42;
+          const fz = b.z + Math.sin(angle) * 0.42;
+          const surface = waterH(fx, fz, this.t, this.storm) - 0.18;
+          this.fightFish.position.set(fx, surface, fz);
+          this.fightFish.rotation.y = -angle;
+          this.fightFish.rotation.z = 0;
+          this.fishJumpCooldown -= dt;
+          if (this.fishJump > 0) this.fishJump = Math.max(0, this.fishJump - dt);
+          else if (this.fishJumpCooldown <= 0) {
+            this.fishJump = 0.38;
+            this.fishJumpCooldown = lerp(2.2, 0.95, clamp(struggle.surge, 0, 1)) / (this.bite.boss ? 1.3 : 1);
+            this.burst(0, this.fightFish.position, this.bite.boss ? 22 : 12, this.bite.boss ? 3.8 : 2.5, this.bite.boss ? 4.8 : 3.2);
+            audio.play('splash', this.bite.boss ? 1.25 : 1);
+          }
+          if (this.fishJump > 0) {
+            const jump = Math.sin((1 - this.fishJump / 0.38) * Math.PI) * (0.65 + struggle.surge * 0.7) * (this.bite.boss ? 1.65 : 1);
+            this.fightFish.position.y += jump;
+            this.fightFish.rotation.z = -jump * 0.16;
+          }
+        }
         if (mg.done === 'win') this.land(mg.clean);
         else if (mg.done === 'lose') { A.escaped(); this.escapeFish(mg.loseText, 'fail', mg.loseText.includes('koptu') ? 'Misina koptu!' : 'Kaçtı!'); }
         break;
@@ -701,7 +758,10 @@ export class World {
     if (this.line.visible) {
       const tip = (getUi().view === 'fp' ? this.fpRod.tip : this.rod.tip).getWorldPosition(this.lineTip);
       const attr = this.line.geometry.attributes.position as THREE.BufferAttribute;
-      const sag = this.phase === 'reeling' || this.phase === 'bite' ? 0.05 : 0.9;
+      const lineTension = this.phase === 'reeling'
+        ? clamp((this.mg?.fight.tension ?? 0) * (this.bite?.boss ? 1.65 : 1), 0, 1)
+        : 0;
+      const sag = this.phase === 'reeling' ? lerp(0.38, 0.02, lineTension) : this.phase === 'bite' ? 0.05 : 0.9;
       for (let i = 0; i < 12; i++) {
         const k = i / 11;
         attr.setXYZ(i, lerp(tip.x, b.x, k), lerp(tip.y, b.y, k) - Math.sin(k * Math.PI) * sag, lerp(tip.z, b.z, k));
@@ -886,15 +946,22 @@ export class World {
     this.rod.rod.visible = fishing;
     this.fpRod.rod.visible = fishing && fp;
     const castFlex = this.phase === 'casting' ? Math.sin(Math.max(0, this.aimT - 0.28) / 0.72 * Math.PI) * 0.55 : 0;
-    const tension = this.phase === 'bite' ? 0.9 + this.biteKick * 0.9 : this.phase === 'reeling' ? 0.35 + (1 - (this.mg?.progress ?? 0)) * 0.35 + Math.sin(this.t * 13) * 0.14 : this.phase === 'escaped' ? -Math.max(0, 1 - this.escapeElapsed / 0.22) * 1.4 : castFlex;
+    const fight = this.phase === 'reeling' ? this.mg?.fight : null;
+    const fishForce = this.bite?.boss ? 1.65 : 1;
+    const tension = this.phase === 'bite' ? 0.9 + this.biteKick * 0.9 : this.phase === 'reeling'
+      ? 0.28 + clamp((fight?.tension ?? 0) * fishForce, 0, 1) * 1.25
+      : this.phase === 'escaped' ? -Math.max(0, 1 - this.escapeElapsed / 0.22) * 1.4 : castFlex;
     const rodFlex = 0.24 - rodTier * 0.025;
     this.rod.bend.rotation.z = -tension * rodFlex;
     this.fpRod.bend.rotation.z = -tension * rodFlex;
+    const rodTurn = (fight?.direction ?? 0) * 0.16 * fishForce;
     const castRod = this.phase !== 'casting' ? 0 : this.aimT < 0.28
       ? lerp(-0.15 - rodTier * 0.04, -0.55 - rodTier * 0.08, this.aimT / 0.28)
       : lerp(-0.55 - rodTier * 0.08, 0.2 + rodTier * 0.06, (this.aimT - 0.28) / 0.72);
-    this.rod.rod.rotation.x = 1.9 + castRod + this.biteKick * 0.18;
-    this.fpRod.rod.rotation.x = -0.95 + (this.phase === 'reeling' ? 0.25 + Math.sin(this.t * 24) * 0.03 : this.phase === 'aim' ? -this.aimValue() * 0.5 : this.phase === 'casting' ? castRod : 0) + this.biteKick * 0.18;
+    this.rod.rod.rotation.x = 1.9 + castRod + (this.phase === 'reeling' ? 0.1 + tension * 0.1 : 0) + this.biteKick * 0.18;
+    this.fpRod.rod.rotation.x = -0.95 + (this.phase === 'reeling' ? 0.25 + Math.sin(this.t * 24) * 0.03 + tension * 0.1 : this.phase === 'aim' ? -this.aimValue() * 0.5 : this.phase === 'casting' ? castRod : 0) + this.biteKick * 0.18;
+    this.rod.rod.rotation.z = this.phase === 'reeling' ? rodTurn : 0;
+    this.fpRod.rod.rotation.z = -0.12 + (this.phase === 'reeling' ? rodTurn : 0);
 
     // ipuçları
     if (ui.mode === 'walk' || ui.mode === 'boat') {

@@ -13,6 +13,14 @@ export class DashGame implements Minigame {
     this.window = Math.max(0.42, (1.15 - Math.max(0, p.diff) * 0.14) * tight(p) / 0.7 * 0.7) / Math.sqrt(agility(p)) + 0.25;
     this.maxFail = 3 + Math.floor(p.line / 5);
   }
+  get fight() {
+    const urgency = this.state === 'prompt' ? 1 - clamp(this.timer / this.window, 0, 1) : 0;
+    return {
+      tension: clamp(this.fails / this.maxFail * 0.6 + urgency * 0.4 + Math.abs(this.x) * 0.2, 0, 1),
+      direction: this.state === 'prompt' ? this.dirn : clamp(this.x, -1, 1),
+      surge: this.state === 'prompt' ? 1 : Math.abs(this.x),
+    };
+  }
   private fail(sfx: (n: string) => void, label: string, reason: string) {
     this.fails++; this.clean = false; this.flash = 1; this.flashOk = false; this.failLabel = label; sfx('miss');
     this.progress = Math.max(0, this.progress - 0.5 / this.N);

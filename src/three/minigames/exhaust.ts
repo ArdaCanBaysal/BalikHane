@@ -20,6 +20,10 @@ export class ExhaustGame implements Minigame {
     this.tol = 1 + p.line * 0.08;
     this.phaseT = clamp(1.5 / Math.sqrt(agility(p)), 0.95, 1.85);
   }
+  get fight() {
+    const surge = this.phase === 'run' ? 1 : this.phase === 'warn' ? 0.75 : this.phase === 'counter' ? 0.55 : 0.2;
+    return { tension: this.tension, direction: this.phase === 'run' ? 1 : this.phase === 'pull' ? -0.35 : 0, surge };
+  }
 
   update(dt: number, inp: Parameters<Minigame['update']>[1], sfx: Parameters<Minigame['update']>[2]) {
     const ag = agility(this.p);

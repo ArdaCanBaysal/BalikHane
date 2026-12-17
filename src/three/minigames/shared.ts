@@ -5,9 +5,11 @@ export interface MgParams {
   /** >1 kolaylaştırır (sakin kıyı) */
   easy: number; storm: number; boss: boolean; pull?: number;
 }
+export interface FightFeedback { tension: number; direction: number; surge: number }
 export interface Minigame {
   name: string; activeName: string; hint: string;
   progress: number; clean: boolean; done: 'win' | 'lose' | null; loseText: string;
+  readonly fight: FightFeedback;
   update(dt: number, inp: MgInput, sfx: (n: string) => void): void;
   draw(c: CanvasRenderingContext2D, W: number, H: number, t: number, thumb: HTMLImageElement | null): void;
 }

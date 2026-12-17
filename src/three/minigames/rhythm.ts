@@ -12,6 +12,14 @@ export class RhythmGame implements Minigame {
     this.N = Math.round((4 + Math.max(0, p.diff) * 1.5) * need(p) / Math.sqrt(speed(p)));
     this.maxMiss = 3 + Math.floor(p.line / 5);
   }
+  get fight() {
+    const timing = clamp(1 - Math.abs(this.angleDiff()) / Math.PI, 0, 1);
+    return {
+      tension: clamp(this.misses / this.maxMiss * 0.6 + (1 - timing) * 0.4, 0, 1),
+      direction: Math.sin(this.a),
+      surge: Math.abs(Math.sin(this.a)),
+    };
+  }
   private angleDiff() {
     let d = (this.a - this.target) % (Math.PI * 2);
     if (d > Math.PI) d -= Math.PI * 2;

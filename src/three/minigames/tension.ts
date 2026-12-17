@@ -8,6 +8,7 @@ export class TensionGame implements Minigame {
   private n = 0.45; private v = 0; private red = 0; private slack = 0; private out = 0; private ph = Math.random() * 6; private jerk = 0; private jt = 1;
   private w: number; private tol: number;
   constructor(private p: MgParams) { this.w = clamp(0.3 * tight(p), 0.1, 0.4); this.tol = 0.7 + p.line * 0.12; }
+  get fight() { return { tension: clamp(Math.abs(this.n - 0.55) * 1.8, 0, 1), direction: Math.sign(this.v), surge: clamp(Math.abs(this.jerk) / 1.6, 0, 1) }; }
   update(dt: number, inp: Parameters<Minigame['update']>[1], sfx: Parameters<Minigame['update']>[2]) {
     const ag = agility(this.p);
     steppedUpdate(dt, inp, () => this.done !== null, (s, sub) => {

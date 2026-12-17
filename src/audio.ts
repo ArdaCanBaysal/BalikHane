@@ -93,7 +93,7 @@ class GameAudio {
       case 'bite': this.tone(1320, 0.07, 'square', 0.1); this.tone(1760, 0.1, 'square', 0.1, undefined, 0.09); this.noise(0.12, 0.08, 1600, 'bandpass', 600); break;
       case 'bigbite': this.arp([880, 1175, 1568], 0.07, 0.12, 'square', 0.1); this.noise(0.18, 0.12, 1800, 'bandpass', 500); break;
       case 'tick': this.tone(900 * pitch, 0.03, 'square', 0.05); break;
-      case 'reel': this.tone(260 + Math.random() * 40, 0.03, 'sawtooth', 0.03); break;
+      case 'reel': this.tone((260 + Math.random() * 40) * pitch, 0.03, 'sawtooth', 0.03); break;
       case 'hit': this.tone(880, 0.09, 'triangle', 0.16, 1320); break;
       case 'miss': this.tone(220, 0.18, 'sawtooth', 0.09, 110); this.noise(0.15, 0.08, 900, 'lowpass', 300); break;
       case 'catch': this.arp([523, 659, 784, 1047], 0.08, 0.22); break;

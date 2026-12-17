@@ -6,7 +6,7 @@ import { RhythmGame } from './minigames/rhythm';
 import { TensionGame } from './minigames/tension';
 import { clamp, finishMinigame, rr, rrStroke, type MgParams, type Minigame } from './minigames/shared';
 
-export type { MgInput, MgParams, Minigame } from './minigames/shared';
+export type { FightFeedback, MgInput, MgParams, Minigame } from './minigames/shared';
 
 class ResultFeedbackGame implements Minigame {
   private recorded = false;
@@ -18,6 +18,7 @@ class ResultFeedbackGame implements Minigame {
   get clean() { return this.game.clean; } set clean(v: boolean) { this.game.clean = v; }
   get done() { return this.game.done; } set done(v: Minigame['done']) { this.game.done = v; }
   get loseText() { return this.game.loseText; } set loseText(v: string) { this.game.loseText = v; }
+  get fight() { return this.game.fight; }
   update(dt: number, inp: Parameters<Minigame['update']>[1], sfx: Parameters<Minigame['update']>[2]) {
     this.game.update(dt, inp, sfx);
     if (!this.recorded && this.game.done) {
@@ -34,6 +35,7 @@ class ResultFeedbackGame implements Minigame {
 class BossGame implements Minigame {
   name = 'Patron'; get activeName() { return this.cur.activeName; }
   hint = ''; progress = 0; clean = true; done: Minigame['done'] = null; loseText = 'Patron kurtuldu. Tekrar dene!';
+  get fight() { return this.cur.fight; }
   private stage = 0; private cur: Minigame;
   private order: Behavior[];
   constructor(private p: MgParams, first: Behavior) {

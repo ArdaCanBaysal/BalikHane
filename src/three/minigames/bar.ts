@@ -7,6 +7,7 @@ export class BarGame implements Minigame {
   progress = 0.3; clean = true; done: Minigame['done'] = null; loseText = 'Balık hedef bölgeden çıktı, ilerleme sıfırlandı.';
   private zone: number; private zp: number; private zv = 0; private fp = 0.5; private ft = 0.5; private timer = 0; private out = 0; private tension = 0;
   constructor(private p: MgParams) { this.zone = clamp(0.3 * tight(p), 0.09, 0.42); this.zp = 0.5 - this.zone / 2; }
+  get fight() { return { tension: this.tension, direction: clamp((this.ft - this.fp) * 3, -1, 1), surge: clamp(Math.abs(this.ft - this.fp) * 2, 0, 1) }; }
   update(dt: number, inp: Parameters<Minigame['update']>[1]) {
     const ag = agility(this.p);
     steppedUpdate(dt, inp, () => this.done !== null, (s, sub) => {
