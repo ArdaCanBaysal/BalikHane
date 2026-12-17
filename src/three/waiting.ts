@@ -8,6 +8,10 @@ import { waterH } from './layout';
 interface WaitingContext {
   dt: number;
   timer: number;
+  elapsed: number;
+  teaseAt: number[];
+  teaseIndex: number;
+  twitch: number;
   t: number;
   storm: number;
   region: number;
@@ -21,11 +25,44 @@ interface WaitingContext {
   burst: (kind: number, at: THREE.Vector3, n: number, spread: number, up: number) => void;
 }
 
-export function updateWaiting(ctx: WaitingContext): { timer: number; bite: Bite | null; cancel: boolean } {
+export function scheduleWaitingTeases(duration: number): number[] {
+  const count = 1 + Math.floor(Math.random() * 3);
+  const start = duration * 0.2, end = duration * 0.78;
+  return Array.from({ length: count }, (_, i) => {
+    const spread = Math.min(0.25, duration * 0.06);
+    return start + (end - start) * (i + 1) / (count + 1) + (Math.random() * 2 - 1) * spread;
+  }).sort((a, b) => a - b);
+}
+
+export function makeWaitingShadow(color: number): THREE.Mesh {
+  const fish = new THREE.Shape();
+  fish.moveTo(-0.9, 0);
+  fish.quadraticCurveTo(-0.45, 0.38, 0.28, 0.2);
+  fish.lineTo(0.55, 0.5);
+  fish.lineTo(0.49, 0.1);
+  fish.lineTo(0.9, 0);
+  fish.lineTo(0.49, -0.1);
+  fish.lineTo(0.55, -0.5);
+  fish.lineTo(0.28, -0.2);
+  fish.quadraticCurveTo(-0.45, -0.38, -0.9, 0);
+  const shadow = new THREE.Mesh(
+    new THREE.ShapeGeometry(fish).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.48, depthWrite: false }),
+  );
+  shadow.renderOrder = 1;
+  shadow.visible = false;
+  return shadow;
+}
+
+export function updateWaiting(ctx: WaitingContext): { timer: number; bite: Bite | null; cancel: boolean; teaseCount: number; teaseIndex: number } {
   const b = ctx.bobber.position;
   b.copy(ctx.castTo);
-  b.y = waterH(b.x, b.z, ctx.t, ctx.storm) + Math.sin(ctx.t * 2.4) * 0.03;
+  const twitch = ctx.twitch > 0 ? Math.sin((0.3 - ctx.twitch) * 32) * ctx.twitch / 0.3 * 0.07 : 0;
+  b.y = waterH(b.x, b.z, ctx.t, ctx.storm) + Math.sin(ctx.t * 2.4) * 0.03 + twitch;
   const timer = ctx.timer - ctx.dt;
+  let teaseIndex = ctx.teaseIndex;
+  while (teaseIndex < ctx.teaseAt.length && ctx.teaseAt[teaseIndex] <= ctx.elapsed + ctx.dt) teaseIndex++;
+  const teaseCount = teaseIndex - ctx.teaseIndex;
   if (timer <= 0) {
     const bite = rollBite(getG(), ctx.region, ctx.day, ctx.storm, ctx.castBait);
     const big = bite.boss || bite.off >= 2 || bite.z >= 2;
@@ -33,7 +70,7 @@ export function updateWaiting(ctx: WaitingContext): { timer: number; bite: Bite 
     ctx.bobTop.emissiveIntensity = big ? 2.5 : 0;
     ctx.burst(0, ctx.bobber.position, big ? 16 : 9, big ? 3.2 : 2.2, big ? 4 : 2.8);
     audio.play(big ? 'bigbite' : 'bite');
-    return { timer: FISHING.biteWindow * ctx.castBait.biteWindowMult, bite, cancel: false };
+    return { timer: FISHING.biteWindow * ctx.castBait.biteWindowMult, bite, cancel: false, teaseCount, teaseIndex };
   }
-  return { timer, bite: null, cancel: ctx.moving && !ctx.boatMode };
+  return { timer, bite: null, cancel: ctx.moving && !ctx.boatMode, teaseCount, teaseIndex };
 }

@@ -87,6 +87,7 @@ class GameAudio {
       case 'error': this.tone(180, 0.16, 'sawtooth', 0.08, 120); break;
       case 'cast': this.noise(0.32, 0.18, 500, 'bandpass', 2600); break;
       case 'plop': this.tone(520, 0.14, 'sine', 0.2, 150); this.noise(0.18, 0.1, 1400, 'lowpass', 400); break;
+      case 'nibble': this.tone(760, 0.06, 'sine', 0.035, 540); this.noise(0.09, 0.025, 1800, 'lowpass', 700); break;
       case 'splash': this.noise(0.5, 0.22, 2200, 'lowpass', 500); this.tone(300, 0.2, 'sine', 0.1, 120); break;
       case 'bite': this.tone(1320, 0.07, 'square', 0.1); this.tone(1760, 0.1, 'square', 0.1, undefined, 0.09); this.noise(0.12, 0.08, 1600, 'bandpass', 600); break;
       case 'bigbite': this.arp([880, 1175, 1568], 0.07, 0.12, 'square', 0.1); this.noise(0.18, 0.12, 1800, 'bandpass', 500); break;

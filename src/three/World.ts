@@ -20,7 +20,7 @@ import { disposeFish } from './fishMesh';
 import { Cleaning } from './cleaning';
 import type { Bite } from './fishing';
 import { castFishing, updateCasting } from './casting';
-import { updateWaiting } from './waiting';
+import { makeWaitingShadow, scheduleWaitingTeases, updateWaiting } from './waiting';
 import { hookFishing, updateBite } from './hooking';
 import { landFish, updateCatch } from './catching';
 import { BENCHES, COVE, KULUBE_SLOTS, LAKE, PIERS, PIER_Y, SLOTS, SPOT, WATER_Y, groundH, islandR, pierAt, waterH } from './layout';
@@ -134,6 +134,9 @@ export class World {
   private bobber: THREE.Group; private bobTop: THREE.MeshStandardMaterial;
   private line: THREE.Line;
   private ripples: THREE.Mesh[] = [];
+  private waitingShadow: THREE.Mesh;
+  private waitElapsed = 0; private waitTeases: number[] = []; private waitTeaseIndex = 0;
+  private waitTwitch = 0; private waitRipple = -1;
   private phase: Phase = 'idle';
   private timer = 0; private aimT = 0;
   private region = 0; private fishDir = new THREE.Vector3(0, 0, 1);
@@ -243,6 +246,8 @@ export class World {
       r.visible = false; r.renderOrder = 3;
       s.add(r); this.ripples.push(r);
     }
+    this.waitingShadow = makeWaitingShadow(PALETTE.water.shadowFish);
+    s.add(this.waitingShadow);
     this.line = new THREE.Line(
       new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(12 * 3), 3)),
       new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }),
@@ -313,7 +318,7 @@ export class World {
   private resetForGame(g: ReturnType<typeof getG>) {
     this.gameState = g;
     this.phase = 'idle'; this.mg = null; this.bite = null; this.boatMode = false;
-    this.bobber.visible = false; this.line.visible = false;
+    this.bobber.visible = false; this.line.visible = false; this.waitingShadow.visible = false;
     this.clearTrophy();
     this.cleaning.reset();
     this.pos.set(SPOT.spawn.x, 0, SPOT.spawn.z); this.vel.set(0, 0);
@@ -578,7 +583,7 @@ export class World {
   }
   private endFishing() {
     this.phase = 'idle'; this.mg = null; this.escapeMsg = ''; this.castBait = BAITS[0];
-    this.bobber.visible = false; this.line.visible = false;
+    this.bobber.visible = false; this.line.visible = false; this.waitingShadow.visible = false;
     this.clearTrophy();
     if (getUi().mode === 'fishing') setUi({ mode: this.boatMode ? 'boat' : 'walk' });
     if (getUi().mode !== 'boat') this.boatMode = false;
@@ -601,18 +606,31 @@ export class World {
         this.aimT = result.aimT;
         if (result.landed) {
           this.burst(0, b, 13, 2.8, 3.6);
+          this.waitElapsed = 0; this.waitTeases = scheduleWaitingTeases(this.timer); this.waitTeaseIndex = 0;
+          this.waitTwitch = 0; this.waitRipple = -1;
           this.phase = 'waiting'; audio.play('plop');
         }
         break;
       }
       case 'waiting': {
+        this.waitTwitch = Math.max(0, this.waitTwitch - dt);
         const result = updateWaiting({
-          dt, timer: this.timer, t: this.t, storm: this.storm, region: this.region, day: this.day,
+          dt, timer: this.timer, elapsed: this.waitElapsed, teaseAt: this.waitTeases, teaseIndex: this.waitTeaseIndex,
+          twitch: this.waitTwitch, t: this.t, storm: this.storm, region: this.region, day: this.day,
           castBait: this.castBait, castTo: this.castTo, bobber: this.bobber, bobTop: this.bobTop,
           moving: this.moveInput().lengthSq() > 0, boatMode: this.boatMode,
           burst: (kind, at, n, spread, up) => this.burst(kind, at, n, spread, up),
         });
         this.timer = result.timer;
+        this.waitElapsed += dt; this.waitTeaseIndex = result.teaseIndex;
+        if (result.teaseCount > 0) { this.waitTwitch = 0.3; this.waitRipple = 0; audio.play('nibble'); }
+        const a = this.waitElapsed * 0.9;
+        this.waitingShadow.position.set(
+          this.castTo.x + Math.cos(a) * 1.4,
+          waterH(this.castTo.x, this.castTo.z, this.t, this.storm) - 0.25,
+          this.castTo.z + Math.sin(a) * 0.8,
+        );
+        this.waitingShadow.rotation.y = Math.PI / 2 - a;
         if (result.bite) { this.bite = result.bite; this.phase = 'bite'; }
         else if (result.cancel) this.endFishing();
         break;
@@ -667,15 +685,22 @@ export class World {
       }
       attr.needsUpdate = true;
     }
+    this.waitingShadow.visible = this.phase === 'waiting';
+    if (this.phase !== 'waiting') this.waitRipple = -1;
+    else if (this.waitRipple >= 0) {
+      this.waitRipple += dt;
+      if (this.waitRipple >= 0.65) this.waitRipple = -1;
+    }
     const rip = this.bobber.visible && this.phase !== 'casting';
     for (let i = 0; i < this.ripples.length; i++) {
       const r = this.ripples[i];
       r.visible = rip;
       if (!rip) continue;
-      const k = (this.t * (this.phase === 'waiting' ? 0.45 : 1.3) + i * 0.5) % 1;
+      const pulse = this.phase === 'waiting' && i === 0 && this.waitRipple >= 0;
+      const k = pulse ? clamp(this.waitRipple / 0.65, 0, 1) : (this.t * (this.phase === 'waiting' ? 0.45 : 1.3) + i * 0.5) % 1;
       r.position.set(b.x, waterH(b.x, b.z, this.t, this.storm) + 0.04, b.z);
-      r.scale.setScalar(0.4 + k * 2.6);
-      (r.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.6;
+      r.scale.setScalar(pulse ? 0.7 + k * 2.6 : 0.4 + k * 2.6);
+      (r.material as THREE.MeshBasicMaterial).opacity = (1 - k) * (pulse ? 0.55 : 0.6);
     }
   }
 
