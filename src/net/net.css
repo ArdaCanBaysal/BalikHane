@@ -1,0 +1,16 @@
+.modal.start.net { cursor: default; }
+.modal.start.net .panel { width: min(520px, 100%); }
+.net-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+.net-inline { display: flex; gap: 8px; align-items: center; }
+.net-field { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; font-size: 14px; color: var(--muted); }
+.net input:not([type="checkbox"]) { flex: 1; min-width: 0; font: inherit; color: var(--text); background: #0b2433; border: 1px solid var(--line); border-radius: 9px; padding: 8px; }
+.net-check { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 14px; }
+.net-error { color: #ffb3a7; font-weight: 600; }
+.net-worlds { list-style: none; padding: 0; }
+.list.net-worlds li { flex-direction: column; align-items: stretch; margin-bottom: 8px; }
+.net-world-head { display: flex; gap: 8px; align-items: center; }
+.net-world-head b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.net-world-set { display: flex; flex-direction: column; gap: 6px; }
+.net-block { margin-top: 16px; }
+.modal.net-down { z-index: 50; background: rgba(5, 18, 26, 0.72); }
+.modal.net-down .panel { border-color: var(--bad); text-align: center; }

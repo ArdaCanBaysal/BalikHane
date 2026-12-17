@@ -1,0 +1,98 @@
+// Tarayıcı tarafı oturum: NetClient'i oyunun store'una bağlar.
+import { useSyncExternalStore } from 'react';
+import { enterRemote, getG, setRemoteGame, bump } from '../game/store';
+import type { Game } from '../game/state';
+import { toast } from '../game/ui';
+import { api, ApiError, getSession, wsUrl, type WorldInfo } from './api';
+import { NetClient, type NetStatus, type Player } from './client';
+import { applySnap, makeRemote } from './remote';
+
+interface SessionState { status: NetStatus | 'idle'; reason: string; players: Player[] }
+let state: SessionState = { status: 'idle', reason: '', players: [] };
+const subs = new Set<() => void>();
+function set(patch: Partial<SessionState>) {
+  state = { ...state, ...patch };
+  subs.forEach((s) => s());
+}
+const subscribe = (cb: () => void) => { subs.add(cb); return () => { subs.delete(cb); }; };
+export const useNetState = () => useSyncExternalStore(subscribe, () => state);
+export const useNetBlocked = () => useSyncExternalStore(subscribe, () => state.status !== 'idle' && state.status !== 'online');
+
+// Ses/grafik ayarı ve öğretici durumu cihaza aittir; yerel kayda dokunmadan ayrı anahtarda tutulur.
+const DEVICE_KEY = 'balikhane-net-cihaz';
+function persistDevice(g: Game) {
+  try { localStorage.setItem(DEVICE_KEY, JSON.stringify({ settings: g.settings, tutorialSeen: g.tutorialSeen })); } catch { /* yoksay */ }
+}
+function deviceBase(): Game {
+  const local = getG();
+  let settings = { ...local.settings }, tutorialSeen = local.tutorialSeen;
+  try {
+    const d = JSON.parse(localStorage.getItem(DEVICE_KEY) ?? 'null') as Partial<Game> | null;
+    if (d?.settings) settings = { ...settings, ...d.settings };
+    if (typeof d?.tutorialSeen === 'boolean') tutorialSeen = d.tutorialSeen;
+  } catch { /* bozuk kayıt */ }
+  return { ...local, settings, tutorialSeen };
+}
+
+const REJECTS: Record<string, string> = {
+  'uygulanamadi': 'Reddedildi: sunucudaki durumda bu işlem yapılamadı.',
+  'yalniz-sahip': 'Reddedildi: bunu yalnızca dünya sahibi yapabilir.',
+  'yetki': 'Reddedildi: bu dünyada yetkin yok.',
+};
+
+let client: NetClient | null = null;
+
+/** Dünyaya bağlanır. İlk tam görüntü gelince oyun çevrimiçi moda geçer ve söz çözülür. */
+export function enterWorld(world: WorldInfo): Promise<void> {
+  client?.stop();
+  return new Promise<void>((ok, fail) => {
+    let entered = false;
+    const c: NetClient = new NetClient({
+      url: () => wsUrl(world.id),
+      onSnap(shared, personal, players) {
+        set({ players });
+        if (!entered) {
+          if (!personal) return;
+          entered = true;
+          clearTimeout(timer);
+          const base = deviceBase();
+          // Yeni nesne: World bunu görünce sahneyi sıfırlar; yerel G'ye dokunulmaz.
+          const g = { ...applySnap({ ...base }, shared, personal) };
+          enterRemote(makeRemote((name, args) => c.send(name, args), persistDevice), g);
+          ok();
+          return;
+        }
+        const before = getG(), next = applySnap(before, shared, personal);
+        if (next !== before) setRemoteGame(next); else bump();
+      },
+      onReject(_name, reason) {
+        toast(REJECTS[reason] ?? 'Reddedildi: sunucu komutu kabul etmedi.');
+        // Bu nedenlerde sunucu düzeltici görüntü yollamaz; tahmini atmak için tam görüntü iste.
+        if (reason !== 'uygulanamadi') c.resync();
+      },
+      onStatus(status, reason) { if (entered) set({ status, reason }); },
+      async fatalCheck() {
+        if (!getSession()) return 'Oturum bulunamadı, tekrar giriş yap.';
+        try {
+          return (await api.worlds()).some((w) => w.id === world.id) ? null : 'Bu dünya artık listende yok.';
+        } catch (e) {
+          return e instanceof ApiError && e.status === 401 ? 'Oturumun sona erdi, tekrar giriş yap.' : null;
+        }
+      },
+    });
+    const timer = setTimeout(() => {
+      if (entered) return;
+      c.stop();
+      client = null;
+      fail(new Error(world.owner || world.sahipYokkenGirilebilir ? 'Dünyaya bağlanılamadı.' : 'Dünyaya bağlanılamadı. Bu dünya yalnızca sahibi içerideyken açık.'));
+    }, 8000);
+    client = c;
+    c.start();
+  });
+}
+
+/** Dünyadan çıkış: sayfa yenilenir, böylece yerel oyun kendi kaydından temiz yüklenir. */
+export function exitWorld() {
+  client?.stop();
+  window.location.reload();
+}

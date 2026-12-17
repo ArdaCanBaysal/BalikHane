@@ -1,6 +1,6 @@
-# Balıkhane çok oyunculu sunucusu (MP-1)
+# Balıkhane çok oyunculu sunucusu
 
-Tek Node süreci: `/api` (HTTP JSON), `/ws` (WebSocket), istenirse `dist/` statik servisi. İstemci bağlantısı MP-2'de gelecek.
+Tek Node süreci: `/api` (HTTP JSON), `/ws` (WebSocket), istenirse `dist/` statik servisi. İstemci kodu `src/net/` altındadır; varsayılan olarak aynı origin'deki `/api` ve `/ws`'e bağlanır (`npm run build`, sonra `STATIC_DIR=dist npm run server`). Vite ile geliştirirken: `CORS_ORIGIN=http://localhost:5173 npm run server` ve `VITE_SERVER_URL=http://127.0.0.1:4180 npm run dev`.
 
 ## Kurulum ve çalıştırma
 

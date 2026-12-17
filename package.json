@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "server": "tsx server/index.ts",
     "server:dev": "tsx watch server/index.ts",
-    "server:test": "tsc -p server && tsx server/test.ts",
+    "server:test": "tsc -p server && tsx server/test.ts && tsx server/test-client.ts",
     "denge": "tsx tools/denge-botu.ts",
     "toplama": "tsx tools/toplama-olcum.ts",
     "log-analiz": "tsx tools/log-analiz.ts",

@@ -13,7 +13,7 @@ import {
   boatSpeed, crackLife, crackRadius, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, regionUnlocked, swingPower, villageLevel, weakSpotOn,
 } from '../game/logic';
 import { stockCount } from '../game/state';
-import { A, bump, getG, setOffline, simulateAway } from '../game/store';
+import { A, bump, getG, isRemote, setOffline, simulateAway } from '../game/store';
 import { tick } from '../game/tick';
 import { logEvent, teleCtx } from '../game/telemetry';
 import { watchVisibilityAway } from './visibilityAway';
@@ -1633,7 +1633,7 @@ export class World {
       if (isPaused()) {
         this.keys.clear(); this.held = false; this.dragging = false; this.tap = false; this.dir = 0; this.chop = null;
       }
-      tick(g, economyDt, undefined, getUi().mode === 'cleaning');
+      if (!isRemote()) tick(g, economyDt, undefined, getUi().mode === 'cleaning');
       this.syncT -= dt; this.bumpT -= dt;
       if (this.syncT <= 0) { this.syncT = 0.4; this.village.sync(g); }
       if (this.bumpT <= 0) { this.bumpT = 0.33; bump(); }

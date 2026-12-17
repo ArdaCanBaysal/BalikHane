@@ -5,7 +5,9 @@ import { REGIONS, fishByLevel } from './data/fish';
 import { hooks, sizeLabel } from './game/actions';
 import { activeBait, clicksFor, fmt, fotdMult, holdCap, holdUsed, kovaCap, rawValue, villageLevel } from './game/logic';
 import { pk, stockCount } from './game/state';
-import { bump, clearOffline, offlineReport, save, useGame } from './game/store';
+import { bump, clearOffline, getG, offlineReport, save, useGame } from './game/store';
+import { useNetBlocked } from './net/session';
+import { NetOverlay, StartScreen } from './net/ui';
 import { emitUpgradeFeedback, pushFx, setUi, toast, useUi } from './game/ui';
 import { saleFeedback } from './three/playerFeedback';
 import { World } from './three/World';
@@ -28,6 +30,7 @@ function asError(error: unknown): Error {
 export function App() {
   const g = useGame();
   const ui = useUi();
+  const netBlocked = useNetBlocked();
   const canvas = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
   const world = useRef<World | null>(null);
@@ -45,8 +48,8 @@ export function App() {
   }, []);
 
   useLayoutEffect(() => {
-    setUi({ pauseOverlay: Boolean(guideOpen || controlsOpen || offlineReport || !ui.started) });
-  }, [guideOpen, controlsOpen, offlineReport, ui.started]);
+    setUi({ pauseOverlay: Boolean(guideOpen || controlsOpen || offlineReport || !ui.started || netBlocked) });
+  }, [guideOpen, controlsOpen, offlineReport, ui.started, netBlocked]);
 
   useEffect(() => {
     const canvasElement = canvas.current;
@@ -103,6 +106,7 @@ export function App() {
   const startGame = () => {
     audio.start();
     setUi({ started: true });
+    const g = getG(); // çevrimiçi girişte oyun nesnesi değişmiş olabilir
     if (!g.tutorialSeen && g.stats.caught === 0 && g.stats.cleaned === 0 && g.stats.sold === 0) {
       setGuideStep(0);
       setGuideOpen(true);
@@ -221,15 +225,9 @@ export function App() {
       )}
 
       {!ui.started && (
-        <div className="modal start">
-          <div className="panel small">
-            <h1>Balıkhane</h1>
-            <p>Tut, soy ya da soyma, sat. Önce her şeyi kendin yap; sonra balıkçılar, soyucular ve raylar işi devralsın.</p>
-            <p className="muted"><kbd>WASD</kbd> yürü · fare ile bak · <kbd>E</kbd> etkileşim · <kbd>Tab</kbd> yönetim. İskele güneyde: ucuna yürü, <kbd>E</kbd> ile olta at.</p>
-            <button className="btn" onClick={startGame}>Başla</button>
-          </div>
-        </div>
+        <StartScreen onStart={startGame} />
       )}
+      <NetOverlay />
 
       {guideOpen && (
         <div className="modal">
