@@ -13,3 +13,11 @@
 
 ek-kontrol: yem, ekonomi, yükseltme, geliştirme => npm run denge
 ek-kontrol: animasyon, fps, kamera, minigame, modül, World.ts => npm run build
+
+## Tur 3
+- [ ] T13 | analiz/oynanis-sonuc.md'deki açık oynanış bulgularını kodla karşılaştır, en etkili 3 düzeltmeyi dosya/fonksiyon düzeyinde yaz | S | Analyst | kabul: analiz/son-tur.md'de öncelikli 3 madde, her birinde hedef dosya ve ölçülebilir kabul var, DECISIONS.md ile çelişen öneri yok
+- [ ] T14 | World.ts'ten kamera ve 1./3. şahıs hareket kodunu ayrı modüle böl | M | Coder | kabul: yeni modül 300 satır altında, davranış değişmez, kullanılmayan import/değişken kalmaz (T2'deki TS6133/TS6192 tekrarlanmaz)
+- [ ] T15 | FPS akıcılığına küçük yama: kare hızından bağımsız yumuşatma, hıza bağlı hafif head-bob ve koşuda FOV geçişi | S | Coder | kabul: 30/60/144 Hz'de aynı tepki formülü, dururken bob sıfıra söner, TPS davranışı değişmez
+- [ ] T16 | Mini oyunlarda ortak sonuç hissi: mükemmel/iyi/kaçtı için ayrı ses, ekran tepkisi ve seri göstergesi | M | Coder | kabul: tüm çekme mini oyunları aynı ortak yardımcıyı kullanır, üç sonuç görsel ve işitsel olarak ayırt edilir, ödül dengesi değişmez
+- [ ] T17 | Nadir ve rekor balık yakalama anını öne çıkar: türde ilk yakalama ve kişisel boy rekoru için kutlama | S | Coder | kabul: ilk tür ve yeni rekor ayrı mesaj, efekt ve ses verir, sıradan yakalamada çıkmaz, eski kayıtlar hatasız yüklenir
+- [ ] T18 | analiz/son-tur.md'deki 1 numaralı düzeltmeyi uygula | M | Coder | kabul: T13'teki 1. maddenin kabul ölçütü sağlanır, T15–T17 ile çakışıyorsa sıradaki çakışmayan madde uygulanır
