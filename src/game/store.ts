@@ -136,6 +136,7 @@ function sanitizeGame(g: Game): Game {
   g.benches = intRange(g.benches, 0, 10, 0);
   g.queueLvl = intRange(g.queueLvl, 0, COST.queue.max, 0);
 
+  g.npc.idle = Math.floor(nonNeg(g.npc.idle, 0));
   g.npc.fisher.n = Math.floor(nonNeg(g.npc.fisher.n, 0));
   g.npc.fisher.assign = fixNumArr(g.npc.fisher.assign, 5, 0).map(Math.floor);
   g.npc.fisher.mastery = intRange(g.npc.fisher.mastery, 1, MAX_LEVEL, 1);

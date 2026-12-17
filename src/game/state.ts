@@ -43,6 +43,7 @@ export interface Meta {
   records: { bestFish: number; bestCombo: number; totalCaught: number };
 }
 
+export type NpcClass = 'fisher' | 'cleaner' | 'porter' | 'seller' | 'worker';
 export interface Game {
   v: 2;
   coins: number; rep: number; earned: number;
@@ -54,6 +55,7 @@ export interface Game {
   shore: Stock[]; queue: Stock; cleanOut: Stock; market: Stock;
   benches: number; queueLvl: number;
   npc: {
+    idle: number;
     fisher: { n: number; assign: number[]; mastery: number; speed: number; bucket: number };
     cleaner: { n: number; mastery: number; speed: number };
     porter: { n: number; speed: number; cap: number; cart: boolean };
@@ -102,6 +104,7 @@ export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sf
     kova: {}, hold: {}, shore: [{}, {}, {}, {}, {}], queue: {}, cleanOut: {}, market: {},
     benches: starter ? 1 : 0, queueLvl: 0,
     npc: {
+      idle: 0,
       fisher: { n: starter ? 1 : 0, assign: [starter ? 1 : 0, 0, 0, 0, 0], mastery: 1, speed: 0, bucket: 0 },
       cleaner: { n: starter ? 1 : 0, mastery: 1, speed: 0 },
       porter: { n: 0, speed: 0, cap: 0, cart: false },

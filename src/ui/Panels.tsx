@@ -9,7 +9,7 @@ import {
   npcCount, offlineEff, offlineLimit, pearlsForMigrate, porterCap, porterRate, pw, queueCap, railRate, rawValue, regionComplete, regionUnlocked,
   rodCap, rodCost, rodDef, sellerRate, shoreCap, villageLevel, workerRate, workerSlots, matchesMarketDemand, boatSpeed,
 } from '../game/logic';
-import { mk, pk, stockCount, type DemandKind, type Game, type Stock } from '../game/state';
+import { mk, pk, stockCount, type DemandKind, type Game, type NpcClass, type Stock } from '../game/state';
 import { A, bump, doMigrate, exportSave, importSave, resetAll, save } from '../game/store';
 import { bottleneck } from '../game/tick';
 import { setUi, type Tab, type UiState } from '../game/ui';
@@ -212,19 +212,12 @@ function Koy({ g }: { g: Game }) {
 const CLASS_NAME = { fisher: 'Balıkçı', cleaner: 'Soyucu', porter: 'Hamal', seller: 'Satıcı', worker: 'İşçi' } as const;
 function Koyluler({ g }: { g: Game }) {
   const full = npcCount(g) >= npcCap(g), cc = classCap(g), n = g.npc;
-  const hire = (cls: keyof Game['npc'], icon: string, desc: string, need?: string) => (
+  const hire = (cls: NpcClass, icon: string, desc: string, need?: string) => (
     <Row icon={icon} name={CLASS_NAME[cls]} sub={`${n[cls].n} kişi`} desc={desc} note={need ?? (full ? 'Kulübe gerek' : undefined)}
       reason={!need && !full && g.coins < hireCost(g, cls) ? `Eksik kaynak: ${fmt(hireCost(g, cls) - g.coins)} 🪙` : undefined}
       btn={`Al · ${fmt(hireCost(g, cls))} 🪙`} disabled={g.coins < hireCost(g, cls)} onClick={() => A.hire(cls)} />
   );
-  const move = (cls: keyof Game['npc']) => n[cls].n > 0 && (
-    <div className="assign"><span>İş değiştir →
-      <select value="" onChange={(e) => { if (e.target.value) A.reassign(cls, e.target.value as keyof Game['npc']); }}>
-        <option value="">Seç</option>
-        {(Object.keys(CLASS_NAME) as (keyof Game['npc'])[]).filter((c) => c !== cls && (c !== 'worker' || g.build.oduncuKampi + g.build.tasOcagi > 0)).map((c) => <option key={c} value={c}>{CLASS_NAME[c]}</option>)}
-      </select></span></div>
-  );
-  const up = (cls: keyof Game['npc'], stat: string, name: string, desc: string, preview: ReactNode) => {
+  const up = (cls: NpcClass, stat: string, name: string, desc: string, preview: ReactNode) => {
     const lvl = (n[cls] as unknown as Record<string, number>)[stat];
     const def = stat === 'haggle' ? COST.haggle : COST.classUp;
     return <Up g={g} icon="⬆️" name={name} lvl={lvl} max={Math.min(def.max, cc)} cost={pw(def, lvl)} buy={() => A.classUp(cls, stat)} desc={desc} preview={preview} capNote={lvl >= def.max ? 'Son seviye' : 'Tavan: Lonca'} />;
@@ -235,9 +228,21 @@ function Koyluler({ g }: { g: Game }) {
   return (
     <>
       <h2>Köylüler · {npcCount(g)} / {npcCap(g)}</h2>
+      <div className="jobs">
+        <h3>İş dağılımı</h3>
+        <p className="muted">Boşta köylü: <b>{n.idle}</b></p>
+        <div className="assign">
+          {([['fisher', '🎣', ''], ['cleaner', '🔪', idleC > 0 ? `${idleC} boşta` : ''], ['porter', '🧺', portIdle ? 'hatlar işi devraldı' : ''], ['seller', '🪙', ''], ['worker', '🪓', '']] as [NpcClass, string, string][]).map(([c, icon, hint]) => (
+            <span key={c}>
+              {icon} {CLASS_NAME[c]}: <b>{n[c].n}</b>{hint && <em> ({hint})</em>}
+              <button disabled={n[c].n <= 0} onClick={() => A.unassignJob(c)}>−</button>
+              <button disabled={n.idle <= 0 || (c === 'worker' && g.build.oduncuKampi + g.build.tasOcagi === 0)} onClick={() => A.assignJob(c)}>+</button>
+            </span>
+          ))}
+        </div>
+      </div>
       <p className="muted">Yükseltmeler sınıfın tamamına işler. Maaş yok; gider yalnız alım ve yükseltme. Sınıf yükseltme tavanı {cc} (Lonca ile artar).</p>
       {hire('fisher', '🎣', `Atandığı bölgede ${fisherInterval(g).toFixed(1)} sn'de bir balık tutar (sv ${n.fisher.mastery}, Normal ve İri).`)}
-      {move('fisher')}
       {n.fisher.n > 0 && <>
         <Up g={g} icon="⭐" name="Balıkçı ustalığı" lvl={n.fisher.mastery} max={g.rod.lvl} cost={pw(COST.fisherMastery, n.fisher.mastery - 1)} buy={() => A.classUp('fisher', 'mastery')} desc="Tuttukları balığın seviyesi. Senin olta seviyeni geçemez." preview={`sv ${n.fisher.mastery} → sv ${n.fisher.mastery + 1} av`} capNote="Tavan: kendi oltan" />
         {up('fisher', 'speed', 'Balıkçı hızı', `Balık başına ${fisherInterval(g).toFixed(1)} sn.`, `${fisherInterval(g).toFixed(1)} → ${(fisherInterval(g) * 0.94).toFixed(1)} sn / balık`)}
@@ -254,15 +259,11 @@ function Koyluler({ g }: { g: Game }) {
         <p className="muted">Bir bölgeye balıkçı koymak için ustalık o bölgenin en düşük seviyesine yetmeli. Açık deniz ve derin çukur için balıkçı teknesi gerekir: {n.fisher.assign[3] + n.fisher.assign[4]}/{g.boat.npcBoats} tekne kullanımda.</p>
       </>}
       {hire('cleaner', '🔪', `Tezgâhta saniyede ${cleanerCps(g).toFixed(1)} tık atar (bıçak sv ${n.cleaner.mastery}). Kombo yapmaz, temiz soyma bonusu almaz.`, g.benches === 0 ? 'Tezgâh gerek' : undefined)}
-      {move('cleaner')}
-      {idleC > 0 && <p className="muted">{idleC} soyucu boşta{g.rail.peelMode === 'machine' ? ' (yalnız makineler soyuyor)' : ' (tezgâh yetmiyor)'}.</p>}
       {n.cleaner.n > 0 && <>
         <Up g={g} icon="⭐" name="Soyucu ustalığı" lvl={n.cleaner.mastery} max={g.knife.lvl} cost={pw(COST.cleanerMastery, n.cleaner.mastery - 1)} buy={() => A.classUp('cleaner', 'mastery')} desc="Soyucuların bıçak seviyesi. Senin bıçağını geçemez." preview={`${clicksFor(g.knife.lvl, 0, n.cleaner.mastery)} → ${clicksFor(g.knife.lvl, 0, n.cleaner.mastery + 1)} tık / sv ${g.knife.lvl} balık`} capNote="Tavan: kendi bıçağın" />
         {up('cleaner', 'speed', 'El hızı', `Saniyede ${cleanerCps(g).toFixed(1)} tık.`, `${cleanerCps(g).toFixed(1)} → ${(cleanerCps(g) * 1.149).toFixed(1)} tık / sn`)}
       </>}
       {hire('porter', '🧺', `Balığı kıyıdan balıkhaneye, oradan pazara taşır. Şu an dakikada ${(porterRate(g) * 60).toFixed(1)} balık.`)}
-      {move('porter')}
-      {portIdle && <p className="muted">{n.porter.n} hamal boşta — hatlar işi devraldı.</p>}
       {n.porter.n > 0 && <>
         {up('porter', 'speed', 'Yürüme hızı', 'Sefer süresi kısalır.', `${(porterRate(g) * 60).toFixed(1)} → ${(porterRate(g) * 60 / 0.95).toFixed(1)} balık / dk`)}
         {up('porter', 'cap', 'Taşıma kapasitesi', `Sefer başına ${porterCap(g)} balık.`, `${porterCap(g)} → ${porterCap(g) + (n.porter.cart ? 3 : 1)} balık / sefer`)}
@@ -271,13 +272,11 @@ function Koyluler({ g }: { g: Game }) {
           btn={costText(RAIL.cart)} disabled={!canPay(g, RAIL.cart)} onClick={A.buyCart} />
       </>}
       {hire('seller', '🪙', `Pazardaki malı kendisi satar: dakikada ${(sellerRate(g) * 60).toFixed(1)} balık.`)}
-      {move('seller')}
       {n.seller.n > 0 && <>
         {up('seller', 'speed', 'Satış hızı', `Dakikada ${(sellerRate(g) * 60).toFixed(1)} balık.`, `${(sellerRate(g) * 60).toFixed(1)} → ${(sellerRate(g) * 60 * 1.2).toFixed(1)} balık / dk`)}
         {up('seller', 'haggle', 'Pazarlık', `Satıcının sattığı balık +%${n.seller.haggle * 2} eder.`, `+%${n.seller.haggle * 2} → +%${(n.seller.haggle + 1) * 2} satış değeri`)}
       </>}
       {hire('worker', '🪓', `Odun ve taş üretir: kişi başı dakikada ${(workerRate(g) * 60).toFixed(1)}.`, g.build.oduncuKampi + g.build.tasOcagi === 0 ? 'Kamp ya da ocak gerek' : undefined)}
-      {move('worker')}
       {n.worker.n > 0 && <>
         {up('worker', 'speed', 'İşçi hızı', 'Üretim hızlanır.', `${(workerRate(g) * 60).toFixed(1)} → ${(workerRate(g) * 60 * 1.12).toFixed(1)} malzeme / dk`)}
         <div className="assign">

@@ -7,7 +7,7 @@ import {
   kovaCap, lineCost, luckCap, marketCap, marketPay, matPrice, npcCap, npcCount, pay, pearlsForMigrate, pw, queueCap, rawValue, regionUnlocked,
   rodCap, rodCost, shoreCap, villageLevel, workerSlots, fmt, marketDemandMultiplier, matchesMarketDemand,
 } from './logic';
-import { freshGame, mk, pk, stockAdd, stockCount, type Contract, type ContractKind, type Game, type Stock } from './state';
+import { freshGame, mk, pk, stockAdd, stockCount, type Contract, type ContractKind, type Game, type NpcClass, type Stock } from './state';
 
 export const hooks = {
   toast: (_text: string) => {},
@@ -414,7 +414,7 @@ export const act = {
   },
 
   // ---------- köylüler ----------
-  hire(g: Game, cls: keyof Game['npc']) {
+  hire(g: Game, cls: NpcClass) {
     if (npcCount(g) >= npcCap(g)) return false;
     if (cls === 'worker' && g.build.oduncuKampi + g.build.tasOcagi === 0) return false;
     if (!coinsOnly(g, hireCost(g, cls))) return false;
@@ -426,7 +426,7 @@ export const act = {
     }
     return done('hire');
   },
-  classUp(g: Game, cls: keyof Game['npc'], stat: string) {
+  classUp(g: Game, cls: NpcClass, stat: string) {
     const c = g.npc[cls] as unknown as Record<string, number>;
     if (stat === 'mastery') {
       const cap = cls === 'fisher' ? g.rod.lvl : g.knife.lvl;
@@ -437,7 +437,7 @@ export const act = {
       if (c[stat] >= Math.min(def.max, classCap(g)) || !coinsOnly(g, pw(def, c[stat]))) return false;
       c[stat]++;
     }
-    const classes: Record<keyof Game['npc'], string> = { fisher: 'Balıkçı', cleaner: 'Soyucu', seller: 'Satıcı', porter: 'Hamal', worker: 'İşçi' };
+    const classes: Record<NpcClass, string> = { fisher: 'Balıkçı', cleaner: 'Soyucu', seller: 'Satıcı', porter: 'Hamal', worker: 'İşçi' };
     const names: Record<string, string> = { mastery: 'ustalığı', haggle: 'pazarlık', speed: 'hız', capacity: 'kapasite', bonus: 'bonus' };
     return done('upgrade', { title: `${classes[cls]} ${names[stat] ?? stat} sv ${c[stat]}` });
   },
@@ -453,27 +453,32 @@ export const act = {
     } else { if (a[r] <= 0 || r === 0) return false; a[r]--; a[0]++; }
     return done('pop');
   },
-  reassign(g: Game, from: keyof Game['npc'], to: keyof Game['npc']) {
-    if (from === to || g.npc[from].n <= 0) return false;
-    if (to === 'worker' && g.build.oduncuKampi + g.build.tasOcagi === 0) return false;
-    if (from === 'fisher') {
+  unassignJob(g: Game, cls: NpcClass) {
+    if (g.npc[cls].n <= 0) return false;
+    if (cls === 'fisher') {
       const a = g.npc.fisher.assign;
       if (g.npc.fisher.n - a.reduce((x, y) => x + y, 0) <= 0) {
         let r = -1;
         a.forEach((n, i) => { if (n > 0 && (r < 0 || n >= a[r])) r = i; });
         a[r]--;
       }
-    } else if (from === 'worker') {
+    } else if (cls === 'worker') {
       const w = g.npc.worker;
       if (w.n - w.wood - w.stone - w.iron <= 0) { if (w.iron > 0) w.iron--; else if (w.stone > 0) w.stone--; else w.wood--; }
     }
-    g.npc[from].n--; g.npc[to].n++;
-    if (to === 'fisher') g.npc.fisher.assign[0]++;
-    if (to === 'worker') {
+    g.npc[cls].n--; g.npc.idle++;
+    return done('pop');
+  },
+  assignJob(g: Game, cls: NpcClass) {
+    if (g.npc.idle <= 0) return false;
+    if (cls === 'worker' && g.build.oduncuKampi + g.build.tasOcagi === 0) return false;
+    g.npc.idle--; g.npc[cls].n++;
+    if (cls === 'fisher') g.npc.fisher.assign[0]++;
+    if (cls === 'worker') {
       const s = workerSlots(g), w = g.npc.worker;
       if (w.wood < s.wood) w.wood++; else if (w.stone < s.stone) w.stone++; else if (w.iron < s.iron) w.iron++;
     }
-    return done('hire');
+    return done('pop');
   },
   assignWorker(g: Game, kind: 'wood' | 'stone' | 'iron', d: number) {
     const w = g.npc.worker, s = workerSlots(g);

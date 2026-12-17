@@ -4,7 +4,7 @@ import {
   SUB_MAX, VILLAGE_REP, type BaitId, type BuildingId, type Mats,
 } from '../data/balance';
 import { FISH, REGIONS, fishByLevel, regionOfLevel, type Behavior } from '../data/fish';
-import { pk, stockCount, type DemandKind, type Game } from './state';
+import { pk, stockCount, type DemandKind, type Game, type NpcClass } from './state';
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 export const pw = (c: { base: number; growth: number }, lvl: number) => Math.round(c.base * Math.pow(c.growth, lvl));
@@ -154,7 +154,7 @@ export const knifeCap = (g: Game) => Math.min(MAX_LEVEL, 10 + g.build.bicakci * 
 export const luckCap = (g: Game) => Math.min(SUB_MAX, 8 + g.build.denizFeneri * 3);
 export const classCap = (g: Game) => 5 + g.build.lonca * 5;
 export const npcCap = (g: Game) => g.build.kulube * 2;
-export const npcCount = (g: Game) => g.npc.fisher.n + g.npc.cleaner.n + g.npc.porter.n + g.npc.seller.n + g.npc.worker.n;
+export const npcCount = (g: Game) => g.npc.idle + g.npc.fisher.n + g.npc.cleaner.n + g.npc.porter.n + g.npc.seller.n + g.npc.worker.n;
 export const benchSlots = (g: Game) => Math.min(10, 1 + g.build.balikhane * 2);
 export const queueCap = (g: Game) => Math.max(1, g.benches) * (5 + g.queueLvl * 3);
 export const cleanOutCap = (g: Game) => 20 + g.benches * 10;
@@ -190,7 +190,7 @@ export const offlineEff = (g: Game) => Math.min(0.1, OFFLINE.maxEff, OFFLINE.eff
 export const rodCost = (g: Game) => pw(COST.rod, g.rod.lvl - 1);
 export const knifeCost = (g: Game) => Math.round(pw(COST.knife, g.knife.lvl - 1) * (trait(g, 'bereketli') ? 1.3 : 1));
 export const benchCost = (g: Game) => pw(COST.bench, g.benches);
-export const hireCost = (g: Game, cls: keyof Game['npc']) =>
+export const hireCost = (g: Game, cls: NpcClass) =>
   Math.round(pw(COST.npcHire, g.npc[cls].n) * (cls === 'seller' ? 2.5 : cls === 'worker' ? 1.5 : 1) * (trait(g, 'zengin') ? 1.25 : 1));
 export function buildCost(g: Game, id: BuildingId): Mats {
   const d = BUILDING_BY_ID[id], l = g.build[id];
