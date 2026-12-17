@@ -1,4 +1,5 @@
 // Kodla üretilen low-poly modeller: karakter, olta, tekne, binalar, tezgâh, ray, ağaç, kaya.
+import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
 import type { RodId } from '../data/balance';
 import { boatFlagDef, boatPaintDef, rodSkinDef, type BoatFlag } from '../data/cosmetics';
@@ -62,7 +63,7 @@ export function gradientColors(geo: THREE.BufferGeometry, low: number, high: num
   geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
   return geo;
 }
-export const leafMat = registerSharedMaterial(vertexStd({ roughness: ROUGHNESS.foliage }));
+export const leafMat = registerSeasonMat('leaf', registerSharedMaterial(vertexStd({ roughness: ROUGHNESS.foliage })));
 const rockMat = registerSharedMaterial(vertexStd({ roughness: ROUGHNESS.matte, map: getTexture('stone', 2, 2) }));
 export const roofMat = registerSharedMaterial(vertexStd({ roughness: ROUGHNESS.foliage, map: getTexture('roof', 4, 2) }));
 const barkMat = registerSharedMaterial(std(PALETTE.wood.bark, { roughness: ROUGHNESS.matte }));

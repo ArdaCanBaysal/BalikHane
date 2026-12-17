@@ -1,4 +1,5 @@
 // Sabit dünya: gökyüzü, deniz, arazi, çimen, ağaçlar, kayalar, iskeleler.
+import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
 import { COVE, HMAP, LAKE, PIERS, PIER_Y, SPOT, WATER_Y, groundH, isLand, noise, pathMask, pierAt, railDist } from './layout';
 import { ball, box, cyl, gradientColors, lampPost, lantern, leafMat, makeCrate, makeLabel, makeLeafy, makePine, makeRock, mesh, rng, roofMat, shadows } from './models';
@@ -92,7 +93,7 @@ function makeTerrain() {
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.computeVertexNormals();
-  const m = mesh(geo, vertexStd({ map: getTexture('terrain', 60, 60), roughness: ROUGHNESS.matte }));
+  const m = mesh(geo, registerSeasonMat('ground', vertexStd({ map: getTexture('terrain', 60, 60), roughness: ROUGHNESS.matte })));
   m.receiveShadow = true;
   return m;
 }

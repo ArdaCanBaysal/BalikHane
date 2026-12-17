@@ -97,7 +97,7 @@ export interface Game {
   flow: number[];
   stats: { caught: number; escaped: number; cleaned: number; sold: number; playTime: number };
   meta: Meta;
-  settings: { master: number; sfx: number; music: number; gfx: number; hideTasks?: boolean };
+  settings: { master: number; sfx: number; music: number; gfx: number; hideTasks?: boolean; seasons?: boolean };
   tutorialSeen: boolean;
   /** hazine haritaları: kazılmamış nokta indisleri (data/crates.ts DIG_SPOTS), kişisel */
   maps: number[];

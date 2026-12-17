@@ -37,6 +37,7 @@ import { routeTarget, steerYaw } from './boatRoute';
 import { SeaEvents } from './seaEvents';
 import { EventVisuals } from './eventVisuals';
 import { Gull } from './gull';
+import { Seasons } from './seasons';
 import { applyEmote } from './emotes';
 import { EMOTES, emoteDef, type EmoteId } from '../data/emotes';
 import { feedbackCtx } from '../game/feedback';
@@ -105,6 +106,7 @@ export class World {
   private village: Village;
   private sun: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
+  private seasons!: Seasons;
   private cleanups: (() => void)[] = [];
   private syncT = 0; private bumpT = 0;
   private zoneT = 0;
@@ -336,6 +338,7 @@ export class World {
     this.rain = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(rp, 3)), new THREE.LineBasicMaterial({ color: 0xcfe6f5, transparent: true, opacity: 0 }));
     this.rain.frustumCulled = false;
     s.add(this.rain);
+    this.seasons = new Seasons(s, gfx);
 
     for (let i = 0; i <= 72; i++) { const a = (i / 72) * Math.PI * 2; this.outline.push([Math.cos(a) * islandR(a), Math.sin(a) * islandR(a)]); }
     this.camPos.copy(this.pos);
@@ -350,6 +353,7 @@ export class World {
   }
 
   dispose() {
+    this.seasons.dispose(this.scene);
     this.peers?.dispose();
     cancelAnimationFrame(this.raf);
     this.cleanups.forEach((c) => c());
@@ -1597,6 +1601,7 @@ export class World {
       .lerp(PAL.deepDawn, dawn * 0.5)
       .lerp(PAL.deepSunset, sunset * 0.65)
       .lerp(PAL.stormWater, st * 0.55);
+    if (g.settings.seasons !== false) { u.shallow.value.multiply(this.seasons.water); u.deep.value.multiply(this.seasons.water); }
     sc.waterFloorMat.color.copy(u.deep.value).multiplyScalar(0.85);
     (sc.stars.material as THREE.PointsMaterial).opacity = (1 - D) * 0.9 * (1 - overcast);
     sc.stars.rotation.y += dt * 0.003;
@@ -1645,6 +1650,7 @@ export class World {
       p.m.rotation.x += dt * 9; p.m.rotation.y += dt * 7;
       if (p.life <= 0) p.m.visible = false;
     }
+    this.seasons.update(g.day, g.settings.seasons !== false, this.camera.position, this.t, 0);
     (this.rain.material as THREE.LineBasicMaterial).opacity = rn * 0.55;
     this.rain.visible = rn > 0.02;
     if (this.rain.visible) { this.rain.position.set(this.camera.position.x, this.camera.position.y - 10 - ((this.t * 22) % 8), this.camera.position.z); }

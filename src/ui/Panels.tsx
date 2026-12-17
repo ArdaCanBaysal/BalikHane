@@ -1,6 +1,7 @@
 // Yönetim paneli (sekmeli), pazar ve aktarım panelleri.
 import { useState, type ReactNode } from 'react';
 import { BOSS_REWARDS } from '../data/bossRewards';
+import { SEASON_DAYS, seasonOf } from '../data/seasons';
 import { QUIRKS } from '../data/quirks';
 import { NPC_NAME_MAX, defaultNpcName } from '../data/names';
 import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, COLOR_PALETTE, HAIR_PALETTE, HAIR_STYLES, ROD_SKINS, SKIN_TONES, type Outfit } from '../data/cosmetics';
@@ -568,6 +569,7 @@ function Pano({ g }: { g: Game }) {
           btn="Kabul et" disabled={!!c} onClick={() => A.acceptContract(o.id)} />
       ))}
       <h2 style={{ marginTop: 14 }}>Günün balığı · {g.day.n}. gün</h2>
+      {g.settings.seasons !== false && <p className="muted">{seasonOf(g.day).emoji} {seasonOf(g.day).name} · her mevsim {SEASON_DAYS} gün (yalnız görsel)</p>}
       <div className="upgrade"><FishIcon level={f.level} z={0} w={64} /><div><b>{f.name}</b> <small>sv {f.level}</small><small className="block">Bugün ×{fotdMult(g)} eder. Her oyun günü (20 dk) değişir.</small></div></div>
       {g.marketDemand.kind && <div className="upgrade">
         <Icon emoji="🛒" className="big" />
@@ -665,6 +667,10 @@ function Ayarlar({ g }: { g: Game }) {
       <div className="assign">
         {['Düşük', 'Orta', 'Yüksek'].map((n, i) => <button key={n} className={s.gfx === i ? 'on' : ''} onClick={() => { s.gfx = i; save(); window.location.reload(); }}>{n}</button>)}
         <span className="off">Değişince sayfa yenilenir. Kasıyorsa Orta ya da Düşük seç.</span>
+      </div>
+      <div className="assign">
+        <button className={s.seasons !== false ? 'on' : ''} onClick={() => { s.seasons = s.seasons === false; save(); bump(); }}>🍂 Mevsim görünümü: {s.seasons !== false ? 'Açık' : 'Kapalı'}</button>
+        <span className="off">Yalnız görsel (yaprak rengi, kar, düşen yaprak). Düşük grafikte parçacık yok.</span>
       </div>
       <h2 style={{ marginTop: 14 }}>Kontroller</h2>
       <p className="muted">WASD yürü · Shift koş · fare bak (tıkla: kilitle, Esc: bırak) · tekerlek yakınlaş · E etkileşim · F ikinci eylem · V 1./3. şahıs · Tab yönetim · Boşluk tık/basılı tut · A/D hamle oyununda yön · Koruda: fareyi basılı tutup hızla aşağı çek (balta) · Taşlıkta: tıkla, çatlağa tekrar tıkla (kazma)</p>
