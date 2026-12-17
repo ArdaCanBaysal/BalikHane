@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { audio } from './audio';
 import { BOAT, DAY_LENGTH } from './data/balance';
 import { REGIONS, fishByLevel } from './data/fish';
@@ -36,6 +36,10 @@ export function App() {
   const [controlsOpen, setControlsOpen] = useState(false);
   const [startupError, setStartupError] = useState<Error | null>(null);
   const lastVolume = useRef(g.settings.master || 0.8);
+
+  useLayoutEffect(() => {
+    setUi({ pauseOverlay: Boolean(guideOpen || controlsOpen || offlineReport || !ui.started) });
+  }, [guideOpen, controlsOpen, offlineReport, ui.started]);
 
   useEffect(() => {
     const canvasElement = canvas.current;

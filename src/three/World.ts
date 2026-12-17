@@ -16,7 +16,7 @@ import { stockCount } from '../game/state';
 import { A, bump, getG, setOffline, simulateAway } from '../game/store';
 import { tick } from '../game/tick';
 import { watchVisibilityAway } from './visibilityAway';
-import { getUi, onUpgradeFeedback, setUi, toast, type Tab, type Weather } from '../game/ui';
+import { getUi, isPaused, onUpgradeFeedback, setUi, toast, type Tab, type Weather } from '../game/ui';
 import { disposeFish, makeFish, sizeScale } from './fishMesh';
 import { Cleaning } from './cleaning';
 import type { Bite } from './fishing';
@@ -365,11 +365,16 @@ export class World {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       audio.start();
-      if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) this.togglePanel('yonetim'); return; }
+      if (e.code === 'Tab') {
+        e.preventDefault();
+        if (!e.repeat && (!isPaused() || getUi().panel)) this.togglePanel('yonetim');
+        return;
+      }
       if (e.repeat) return;
+      if (e.code === 'Escape' && getUi().panel) { this.escape(); return; }
+      if (isPaused()) return;
       this.keys.add(e.code);
       if (e.code === 'Escape') this.escape();
-      else if (getUi().panel) return;
       else if (e.code === 'KeyV') this.toggleView();
       else if (e.code === 'KeyE') { if (getUi().mode === 'cleaning') this.cleaning.leave(); else this.action(); }
       else if (e.code === 'KeyF') this.zoneF?.run();
@@ -380,7 +385,7 @@ export class World {
     on(window, 'keyup', (e: KeyboardEvent) => { this.keys.delete(e.code); if (e.code === 'Space') this.held = false; });
     on(this.canvas, 'pointerdown', (e: PointerEvent) => {
       audio.start();
-      if (e.button !== 0 || getUi().panel) return;
+      if (e.button !== 0 || isPaused()) return;
       this.dragging = true; this.held = true;
       const ui = getUi();
       if (ui.mode === 'cleaning') {
@@ -397,7 +402,7 @@ export class World {
     });
     on(window, 'pointerup', () => { this.dragging = false; this.held = false; });
     on(document, 'mousemove', (e: MouseEvent) => {
-      if (!(this.locked || this.dragging) || getUi().panel || getUi().mode === 'cleaning' || this.phase === 'reeling') return;
+      if (!(this.locked || this.dragging) || isPaused() || getUi().mode === 'cleaning' || this.phase === 'reeling') return;
       if (e.movementX || e.movementY) this.aimAlignT = 0;
       this.yaw -= e.movementX * 0.0032;
       const fp = getUi().view === 'fp';
@@ -415,10 +420,17 @@ export class World {
   openPanel(panel: 'yonetim' | 'pazar' | 'aktarim', opts: { tab?: Tab; xfer?: StockName } = {}) {
     this.unlock();
     this.keys.clear();
+    this.held = false; this.dragging = false; this.tap = false; this.dir = 0;
     audio.play('click');
     setUi({ panel, ...(opts.tab ? { tab: opts.tab } : {}), ...(opts.xfer ? { xfer: opts.xfer } : {}) });
   }
-  togglePanel(panel: 'yonetim' | 'pazar' | 'aktarim') { if (getUi().panel === panel) setUi({ panel: null }); else this.openPanel(panel); }
+  togglePanel(panel: 'yonetim' | 'pazar' | 'aktarim') {
+    if (getUi().panel === panel) {
+      this.keys.clear();
+      this.held = false; this.dragging = false; this.tap = false; this.dir = 0;
+      setUi({ panel: null });
+    } else this.openPanel(panel);
+  }
   toggleView() {
     const view = getUi().view === 'tp' ? 'fp' : 'tp';
     this.clampPitchAfterViewTransition = view === 'tp';
@@ -437,7 +449,7 @@ export class World {
 
   private action() {
     const ui = getUi();
-    if (ui.panel || ui.mode === 'cleaning') return;
+    if (isPaused() || ui.mode === 'cleaning') return;
     this.tap = true;
     switch (this.phase) {
       case 'idle': this.zoneE?.run(); break;
@@ -1350,6 +1362,9 @@ export class World {
       const g = getG();
       if (g !== this.gameState) this.resetForGame(g);
 
+      if (isPaused()) {
+        this.keys.clear(); this.held = false; this.dragging = false; this.tap = false; this.dir = 0;
+      }
       tick(g, economyDt, undefined, getUi().mode === 'cleaning');
       this.syncT -= dt; this.bumpT -= dt;
       if (this.syncT <= 0) { this.syncT = 0.4; this.village.sync(g); }

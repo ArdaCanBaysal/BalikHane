@@ -6,7 +6,7 @@ import { stockRoom } from '../game/actions';
 import { autoRate, clickPower, clicksFor, goldSpotChance, goldSpotDuration, rawValue } from '../game/logic';
 import { pk } from '../game/state';
 import { A, getG } from '../game/store';
-import { getUi, setUi, toast } from '../game/ui';
+import { getUi, isPaused, setUi, toast } from '../game/ui';
 import { disposeFish, makeFish, setScrape, sizeScale } from './fishMesh';
 import { BENCHES } from './layout';
 import { isSharedGeometry, isSharedMaterial, makeKnife } from './models';
@@ -33,6 +33,7 @@ export class Cleaning {
   private combo = 0;
   private lastClick = -9;
   private autoAcc = 0;
+  private pauseOffset = 0;
   private shake = 0;
   private slash = 0;
   private targetTimer = 0;
@@ -53,6 +54,7 @@ export class Cleaning {
 
   enter(i: number) {
     setUi({ mode: 'cleaning', pick: null });
+    this.pauseOffset = 0;
     this.bench = i;
     this.benchKey = '';
     this.work = 0;
@@ -102,11 +104,12 @@ export class Cleaning {
   }
 
   pointerDown(time: number, x: number, y: number, width: number, height: number, camera: THREE.Camera) {
-    if (!this.current || !this.fish) return;
+    if (isPaused() || !this.current || !this.fish) return;
+    const activeTime = time - this.pauseOffset;
     if (this.critTimer > 0) {
       const remaining = this.critTimer / CRIT_RING_DURATION;
       const perfect = remaining >= CRIT_PERFECT_REMAINING[0] && remaining <= CRIT_PERFECT_REMAINING[1];
-      this.resolveCrit(time, perfect ? 'perfect' : 'near');
+      this.resolveCrit(activeTime, perfect ? 'perfect' : 'near');
       return;
     }
     this.pointer.set((x / width) * 2 - 1, -(y / height) * 2 + 1);
@@ -128,16 +131,20 @@ export class Cleaning {
       this.targetGold = false;
       this.goldTimer = 0;
       audio.playCleaning('scrape');
-      this.strike(2, true, 0.75, time);
+      this.strike(2, true, 0.75, activeTime);
     } else {
       this.emptyClicks++;
       audio.playCleaning('click');
-      if (onFish) this.strike(1, true, 0.75, time);
+      if (onFish) this.strike(1, true, 0.75, activeTime);
     }
   }
 
   update(dt: number, time: number, held: boolean) {
-    if (getUi().panel) this.clearCritRing();
+    if (isPaused()) {
+      this.pauseOffset += dt;
+      return;
+    }
+    const activeTime = time - this.pauseOffset;
     const g = getG();
     const tier = Math.min(4, Math.floor((g.knife.lvl - 1) / 10));
     if (tier !== this.knifeTier) {
@@ -181,21 +188,21 @@ export class Cleaning {
     if (this.current && this.fish) {
       if (this.critTimer > 0) {
         this.critTimer = Math.max(0, this.critTimer - dt);
-        if (this.critTimer === 0) this.resolveCrit(time, 'miss');
+        if (this.critTimer === 0) this.resolveCrit(activeTime, 'miss');
       }
       this.targetTimer -= dt;
       this.goldTimer -= dt;
       if (this.goldTimer <= 0) this.targetGold = false;
       if (this.targetTimer <= 0 && this.critTimer === 0) this.moveTarget();
     }
-    if (this.combo > 0 && time - this.lastClick > 0.95) {
+    if (this.combo > 0 && activeTime - this.lastClick > 0.95) {
       this.combo = 0;
     }
     if (held && target && this.critTimer === 0 && autoRate(g) > 0) {
       this.autoAcc += autoRate(g) * dt;
       while (this.autoAcc >= 1 && this.current) {
         this.autoAcc -= 1;
-        this.strike(1, false, 0.75, time);
+        this.strike(1, false, 0.75, activeTime);
       }
     }
     this.shake = Math.max(0, this.shake - dt * 8);
