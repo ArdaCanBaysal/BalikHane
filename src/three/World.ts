@@ -35,6 +35,7 @@ import { PlayerCamera, RUN, WALK, type PlayerCameraContext } from './playerCamer
 import { onSaleFeedback } from './playerFeedback';
 import { buildScenery, makeSky, type Node3, type Scenery } from './scenery';
 import { Village } from './village';
+import { WaterEffects } from './waterEffects';
 
 type Phase = 'idle' | 'aim' | 'casting' | 'waiting' | 'bite' | 'reeling' | 'caught' | 'escaped';
 interface Zone { text: string; run: () => void; click?: boolean }
@@ -153,6 +154,7 @@ export class World {
   private mg: Minigame | null = null;
   private fightFish: THREE.Group | null = null;
   private fishJump = 0; private fishJumpCooldown = 0.8;
+  private waterEffects: WaterEffects;
   private lastMinigameBehavior: Behavior | null = null;
   private escapeMsg = '';
   private escapeFloat = '';
@@ -191,6 +193,7 @@ export class World {
     this.renderer.toneMappingExposure = 1.05;
     this.octx = overlay.getContext('2d')!;
     const s = this.scene;
+    this.waterEffects = new WaterEffects(s);
     s.fog = new THREE.Fog(PALETTE.sky.horizon, 70, 300);
 
     const pm = new THREE.PMREMGenerator(this.renderer);
@@ -309,6 +312,7 @@ export class World {
   dispose() {
     cancelAnimationFrame(this.raf);
     this.cleanups.forEach((c) => c());
+    this.waterEffects.dispose();
     if (this.boat) disposeObject(this.boat);
     this.renderer.dispose();
   }
@@ -330,6 +334,7 @@ export class World {
   private resetForGame(g: ReturnType<typeof getG>) {
     this.gameState = g;
     this.phase = 'idle'; this.mg = null; this.bite = null; this.boatMode = false;
+    this.waterEffects.clear();
     this.clearFightFish();
     this.bobber.visible = false; this.line.visible = false; this.waitingShadow.visible = false;
     this.clearTrophy();
@@ -554,6 +559,7 @@ export class World {
     this.swing = 1;
   }
   private hook() {
+    if (this.bite) this.waterEffects.pull(this.bobber.position, fishFeelScale(this.bite.level, this.bite.z, this.bite.boss));
     const result = hookFishing({
       bite: this.bite!, lastBehavior: this.lastMinigameBehavior, storm: this.storm,
       castBait: this.castBait, bobber: this.bobber,
@@ -589,6 +595,11 @@ export class World {
     this.escapeOrigin.copy(this.bobber.position);
     this.escapeDirection.subVectors(this.castTo, this.boatMode ? this.boatPos : this.pos);
     if (this.escapeDirection.lengthSq() > 0) this.escapeDirection.normalize();
+    this.waterEffects.exit(
+      this.bobber.position,
+      this.escapeDirection,
+      this.bite ? fishFeelScale(this.bite.level, this.bite.z, this.bite.boss) : 1,
+    );
     this.waitingShadow.position.copy(this.escapeOrigin);
     this.waitingShadow.visible = true;
     this.timer = 1.05;
@@ -610,6 +621,9 @@ export class World {
     });
     this.trophy = result.trophy;
     this.catchOrigin.copy(result.origin);
+    if (result.phase === 'caught' && this.bite) {
+      this.waterEffects.exit(this.bobber.position, this.fishDir, fishFeelScale(this.bite.level, this.bite.z, this.bite.boss));
+    }
     if (result.phase === 'caught') this.catchT = 0;
     this.phase = result.phase;
     this.timer = result.timer;
@@ -627,6 +641,7 @@ export class World {
     audio.stopReel();
     this.fishingCameraFeedback.reset();
     this.phase = 'idle'; this.mg = null; this.escapeMsg = ''; this.castBait = BAITS[0];
+    this.waterEffects.clear();
     this.clearFightFish();
     if (this.escapeFloat) this.floats = this.floats.filter((f) => f.text !== this.escapeFloat);
     this.escapeFloat = '';
@@ -653,6 +668,7 @@ export class World {
         this.aimT = result.aimT;
         if (result.landed) {
           this.burst(0, b, 13, 2.8, 3.6);
+          this.waterEffects.cast(b);
           this.waitElapsed = 0; this.waitTeases = scheduleWaitingTeases(this.timer); this.waitTeaseIndex = 0;
           this.waitTwitch = 0; this.waitRipple = -1;
           this.phase = 'waiting'; audio.play('water-drop');
@@ -670,7 +686,11 @@ export class World {
         });
         this.timer = result.timer;
         this.waitElapsed += dt; this.waitTeaseIndex = result.teaseIndex;
-        if (result.teaseCount > 0) { this.waitTwitch = 0.3; this.waitRipple = 0; audio.play('check-tick'); }
+        if (result.teaseCount > 0) {
+          this.waitTwitch = 0.3; this.waitRipple = 0;
+          this.waterEffects.tease(this.castTo, result.teaseCount);
+          audio.play('check-tick');
+        }
         const a = this.waitElapsed * 0.9;
         this.waitingShadow.position.set(
           this.castTo.x + Math.cos(a) * 1.4,
@@ -727,6 +747,7 @@ export class World {
             this.fishJump = 0.38 * feel;
             this.fishJumpCooldown = lerp(2.2, 0.95, clamp(struggle.surge, 0, 1)) / (this.bite.boss ? 1.3 : 1) * feel;
             this.burst(0, this.fightFish.position, Math.round((this.bite.boss ? 22 : 12) * feel), (this.bite.boss ? 3.8 : 2.5) * Math.sqrt(feel), (this.bite.boss ? 4.8 : 3.2) * Math.sqrt(feel));
+            this.waterEffects.pull(this.fightFish.position, feel);
             audio.play('splash', this.bite.boss ? 1.25 : 1);
           }
           if (this.fishJump > 0) {
@@ -1336,6 +1357,7 @@ export class World {
       this.updateBoat(dt);
       this.updatePlayer(dt);
       this.updateFishing(dt);
+      this.waterEffects.update(dt, this.t, this.storm);
       if (getUi().mode === 'cleaning') this.cleaning.update(dt, this.t, this.held);
       this.village.update(dt, this.t, g.flow);
       this.updateCamera(dt);
