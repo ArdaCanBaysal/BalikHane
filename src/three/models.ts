@@ -121,12 +121,19 @@ export function lampPost(x: number, z: number, h = 2.8) {
   return g;
 }
 
-export function makeKnife(): THREE.Group {
+export function makeKnife(tier = 0): THREE.Group {
+  const t = Math.max(0, Math.min(4, tier));
+  const bladeWidth = [0.07, 0.08, 0.14, 0.1, 0.13][t];
+  const bladeLength = [0.3, 0.36, 0.33, 0.42, 0.4][t];
   const g = new THREE.Group();
   g.add(
     box(0.04, 0.14, 0.04, PALETTE.wood.charred, 0, 0.06, 0),
-    box(0.02, 0.3, 0.07, PALETTE.metal.blade, 0, 0.28, 0.01, { metalness: 0.85, roughness: ROUGHNESS.metalPolished }),
+    box(0.02, bladeLength, bladeWidth, PALETTE.metal.blade, 0, 0.14 + bladeLength / 2, 0.01, { metalness: 0.85, roughness: ROUGHNESS.metalPolished }),
   );
+  if (t >= 2) g.add(box(0.16, 0.035, 0.055, PALETTE.metal.steel, 0, 0.13, 0.01, { metalness: 0.8, roughness: ROUGHNESS.metalBrushed }));
+  if (t === 4) {
+    for (let i = 0; i < 5; i++) g.add(mesh(new THREE.ConeGeometry(0.018, 0.055, 4), std(PALETTE.metal.steel), 0.025, 0.22 + i * 0.065, -0.065));
+  }
   return shadows(g, true, false) as THREE.Group;
 }
 

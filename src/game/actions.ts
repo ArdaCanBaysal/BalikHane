@@ -12,11 +12,17 @@ import { freshGame, mk, pk, stockAdd, stockCount, type Contract, type ContractKi
 export const hooks = {
   toast: (_text: string) => {},
   sfx: (_name: string) => {},
+  upgrade: () => {},
   sell: (_info: { coins: number; count: number; rare: boolean; boss: boolean }) => {},
   changed: () => {},
   persist: () => {},
 };
-const done = (sound = 'buy') => { hooks.sfx(sound); hooks.changed(); return true; };
+const done = (sound = 'buy') => {
+  hooks.sfx(sound);
+  if (sound === 'upgrade' || sound === 'build') hooks.upgrade();
+  hooks.changed();
+  return true;
+};
 const coinsOnly = (g: Game, cost: number) => { if (g.coins < cost) return false; g.coins -= cost; return true; };
 
 export function award(g: Game, id: AchId) {

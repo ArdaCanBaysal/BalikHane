@@ -16,7 +16,7 @@ import {
 import { mk, stockCount } from '../game/state';
 import { A, bump, getG, setOffline, simulateAway } from '../game/store';
 import { tick } from '../game/tick';
-import { getUi, setUi, toast, type Tab, type Weather } from '../game/ui';
+import { getUi, onUpgradeFeedback, setUi, toast, type Tab, type Weather } from '../game/ui';
 import { disposeFish, fishThumb, makeFish, sizeScale } from './fishMesh';
 import { Cleaning } from './cleaning';
 import { rollBite, type Bite } from './fishing';
@@ -283,6 +283,10 @@ export class World {
     this.fuel = boatRange(g) * 3;
     this.camPos.copy(this.pos);
     this.bind();
+    this.cleanups.push(onUpgradeFeedback(() => {
+      this.swing = 1;
+      this.burst(3, this.scratchA.set(this.pos.x, this.pos.y + 1.2, this.pos.z), 18, 3.8, 3.5);
+    }));
     this.resize();
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -881,13 +885,14 @@ export class World {
     const fishing = ui.mode === 'fishing' && this.phase !== 'caught' && this.phase !== 'idle';
     this.fishingBlend = lerp(this.fishingBlend, fishing ? 1 : 0, blend);
     const aim = this.phase === 'aim' ? -0.6 - this.aimValue() * 1.6 : 0;
+    const rodTier = Math.min(4, Math.floor((g.rod.lvl - 1) / 10));
     const castArm = this.phase !== 'casting' ? 0 : this.aimT < 0.28
-      ? lerp(-1.15, -2.25, this.aimT / 0.28)
-      : lerp(-2.25, -0.75, (this.aimT - 0.28) / 0.72);
+      ? lerp(-1.15 - rodTier * 0.1, -2.25 + rodTier * 0.12, this.aimT / 0.28)
+      : lerp(-2.25 + rodTier * 0.12, -0.75 + rodTier * 0.08, (this.aimT - 0.28) / 0.72);
     const leftArm = lerp(-sw * 0.55, -0.9, this.fishingBlend);
     const fishingArm = this.phase === 'casting' ? castArm : this.phase === 'aim' ? aim :
       -1.1 + (this.phase === 'reeling' ? Math.sin(this.t * 24) * 0.06 - 0.25 : 0) - this.swing * 0.9;
-    const rightArm = lerp(sw - Math.sin(this.swing * Math.PI) * 1.9, fishingArm, this.fishingBlend);
+    const rightArm = lerp(sw - Math.sin(this.swing * Math.PI) * (1.9 + rodTier * 0.14), fishingArm, this.fishingBlend);
     p.armL.rotation.x = leftArm;
     p.armR.rotation.x = rightArm;
     p.elbowL.rotation.x = lerp(0.24 + kneeR * 0.2, 0.48, this.fishingBlend);
@@ -896,8 +901,9 @@ export class World {
     this.rod.rod.visible = fishing;
     this.fpRod.rod.visible = fishing && fp;
     const tension = this.phase === 'bite' ? 0.9 : this.phase === 'reeling' ? 0.35 + (1 - (this.mg?.progress ?? 0)) * 0.35 + Math.sin(this.t * 13) * 0.14 : 0;
-    this.rod.bend.rotation.z = -tension * 0.24;
-    this.fpRod.bend.rotation.z = -tension * 0.24;
+    const rodFlex = 0.24 - rodTier * 0.025;
+    this.rod.bend.rotation.z = -tension * rodFlex;
+    this.fpRod.bend.rotation.z = -tension * rodFlex;
     const castRod = this.phase !== 'casting' ? 0 : this.aimT < 0.28
       ? lerp(-0.15, -0.55, this.aimT / 0.28)
       : lerp(-0.55, 0.2, (this.aimT - 0.28) / 0.72);

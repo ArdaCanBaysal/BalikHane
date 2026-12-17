@@ -32,6 +32,7 @@ export interface UiState {
 
 let ui: UiState = { mode: 'walk', prompt: '', prompt2: '', panel: null, tab: 'olta', xfer: null, view: 'tp', toasts: [], fx: [], pick: null, locked: false, region: 0, combo: 0, fuel: 1, storm: false, weather: 'clear', started: false };
 const subs = new Set<() => void>();
+const upgradeSubs = new Set<() => void>();
 let toastId = 1;
 let fxId = 1;
 
@@ -52,5 +53,12 @@ export function pushFx(text: string, tier: FxBurst['tier'] = 'normal', sub?: str
   const id = fxId++;
   setUi({ fx: [...ui.fx.slice(-4), { id, text, sub, tier }] });
   setTimeout(() => setUi({ fx: ui.fx.filter((f) => f.id !== id) }), tier === 'boss' ? 1900 : 1400);
+}
+export function onUpgradeFeedback(callback: () => void) {
+  upgradeSubs.add(callback);
+  return () => upgradeSubs.delete(callback);
+}
+export function emitUpgradeFeedback() {
+  upgradeSubs.forEach((callback) => callback());
 }
 export const useUi = () => useSyncExternalStore((cb) => { subs.add(cb); return () => subs.delete(cb); }, getUi);

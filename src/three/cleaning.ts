@@ -8,6 +8,7 @@ import { A, getG } from '../game/store';
 import { getUi, setUi, toast } from '../game/ui';
 import { disposeFish, makeFish, setScrape, sizeScale } from './fishMesh';
 import { BENCHES } from './layout';
+import { isSharedGeometry, isSharedMaterial, makeKnife } from './models';
 import { cleanFeedback } from './playerFeedback';
 
 type CleaningTarget = { src: 'kova' | 'queue'; key: string };
@@ -23,6 +24,8 @@ export class Cleaning {
   readonly holder = new THREE.Group();
   private bench = -1;
   private fish: THREE.Group | null = null;
+  private knife: THREE.Group | null = null;
+  private knifeTier = -1;
   private benchKey = '';
   private current: CleaningTarget | null = null;
   private work = 0;
@@ -31,6 +34,7 @@ export class Cleaning {
   private tidyBroken = false;
   private autoAcc = 0;
   private shake = 0;
+  private slash = 0;
   private slice: SliceState = { active: false, dev: 0, idx: 0 };
   private coords = { ax: 0, ay: 0, bx: 0, by: 0 };
 
@@ -50,6 +54,7 @@ export class Cleaning {
   leave() {
     setUi({ mode: 'walk', prompt2: '' });
     this.clearFish();
+    if (this.knife) this.knife.visible = false;
     this.benchKey = '';
     this.bench = -1;
     this.current = null;
@@ -57,6 +62,8 @@ export class Cleaning {
 
   reset() {
     this.clearFish();
+    this.removeKnife();
+    this.knifeTier = -1;
     this.benchKey = '';
     this.bench = -1;
     this.current = null;
@@ -99,6 +106,20 @@ export class Cleaning {
 
   update(dt: number, time: number, held: boolean) {
     const g = getG();
+    const tier = Math.min(4, Math.floor((g.knife.lvl - 1) / 10));
+    if (tier !== this.knifeTier) {
+      this.removeKnife();
+      this.knifeTier = tier;
+      this.knife = makeKnife(tier);
+      this.knife.position.set(-0.45, 0.27, 0.32);
+      this.holder.add(this.knife);
+    }
+    this.slash = Math.max(0, this.slash - dt * (8 + tier * 0.8));
+    if (this.knife) {
+      this.knife.visible = getUi().mode === 'cleaning';
+      this.knife.position.y = 0.27 + this.slash * (0.16 + tier * 0.025);
+      this.knife.rotation.set(Math.PI / 2 - this.slash * (0.55 + tier * 0.08), 0, -0.5 + this.slash * (0.3 + tier * 0.05));
+    }
     const target = this.benchTarget();
     const key = target ? target.src + target.key : '';
     if (key !== this.benchKey) {
@@ -174,6 +195,20 @@ export class Cleaning {
     this.fish = null;
   }
 
+  private removeKnife() {
+    if (!this.knife) return;
+    this.holder.remove(this.knife);
+    this.knife.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      if (!isSharedGeometry(mesh.geometry)) mesh.geometry.dispose();
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        if (!isSharedMaterial(material)) material.dispose();
+      }
+    });
+    this.knife = null;
+  }
+
   private benchTarget(): CleaningTarget | null {
     const g = getG(), pick = getUi().pick;
     const isRaw = (key: string) => pk(key).k === 'r';
@@ -217,6 +252,7 @@ export class Cleaning {
       A.combo(this.combo);
     }
     this.lastClick = time;
+    this.slash = 1;
     const at = this.holder.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.9, 0.15, (Math.random() - 0.5) * 0.2));
     let power = clickPower(g) * mult * (1 + (manual ? this.combo : Math.min(this.combo, 5)) / 10);
     if (manual && Math.random() < critChance(g)) {

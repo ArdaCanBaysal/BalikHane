@@ -171,11 +171,12 @@ export class Village {
       seller: npcTier(g, 'seller'),
       worker: npcTier(g, 'worker'),
     };
+    const cleanerKnifeTier = Math.min(4, Math.floor((g.npc.cleaner.mastery - 1) / 10));
     const rodTier = Math.min(4, Math.floor((f.mastery - 1) / 10));
     const key = [
       shownF, shownC, shownP, shownS, shownW,
       g.npc.porter.cart, g.benches, g.build.pazar,
-      tiers.fisher, tiers.cleaner, tiers.porter, tiers.seller, tiers.worker, rodTier,
+      tiers.fisher, tiers.cleaner, tiers.porter, tiers.seller, tiers.worker, cleanerKnifeTier, rodTier,
     ].join('|');
     if (key !== this.npcKey) {
       this.npcKey = key;
@@ -208,7 +209,7 @@ export class Village {
       for (let i = 0; i < shownC; i++) {
         const b = BENCHES[g.benches - 1 - i];
         const npc = add('cleaner', b.x, b.z - 1.15, 0);
-        const knife = makeKnife();
+        const knife = makeKnife(cleanerKnifeTier);
         knife.rotation.x = Math.PI / 2;
         npc.c.hand.add(knife);
         this.cleaners.push({ npc });

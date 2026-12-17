@@ -6,7 +6,7 @@ import { hooks, sizeLabel } from './game/actions';
 import { activeBait, clicksFor, fmt, fotdMult, holdCap, holdUsed, kovaCap, rawValue, villageLevel } from './game/logic';
 import { pk, stockCount } from './game/state';
 import { bump, clearOffline, offlineReport, save, useGame } from './game/store';
-import { setUi, toast, useUi } from './game/ui';
+import { emitUpgradeFeedback, pushFx, setUi, toast, useUi } from './game/ui';
 import { saleFeedback } from './three/playerFeedback';
 import { World } from './three/World';
 import { FishIcon } from './ui/FishIcon';
@@ -15,6 +15,10 @@ import { Aktarim, FlowBar, Pazar, Yonetim } from './ui/Panels';
 
 hooks.toast = toast;
 hooks.sfx = (n) => audio.play(n);
+hooks.upgrade = () => {
+  pushFx('Geliştirme tamamlandı', 'rare', 'Yeni kademe etkisi etkin');
+  emitUpgradeFeedback();
+};
 hooks.sell = saleFeedback;
 
 function asError(error: unknown): Error {
