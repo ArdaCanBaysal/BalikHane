@@ -22,3 +22,9 @@ ek-kontrol: vuruş, çekiş, yakalama, kaçırma, soyma, satış => npm run deng
 - [ ] T13 | Misina ve şamandıraya fizik hissi ver: boştayken sarkma, çekişte gerilme ve titreme, yoklamada şamandıra dalması ve su halkası | M | Coder | kabul: misina eğriliği gerilime bağlı, her yoklamada şamandıra tepkisi ve halka görünür
 - [ ] T14 | Olta akışına katmanlı ses ekle: savurma vınlaması, suya düşüş, yoklama tıkı, gerilime bağlı makara sesi, kopma | S | Coder | kabul: her olay audio.ts'te kodla üretilen ayrı ses çalar, makara sesi çekiş bitince veya iptalde susar
 - [ ] T15 | Balık boyu ve nadirliğine göre his ölçekle: sarsıntı, sıçrama, su patlaması ve yakalama anı süresi | S | Coder | kabul: küçük sıradan balık kısa ve hafif, büyük/nadir balık belirgin biçimde ağır hissedilir, denge sayıları değişmez
+
+## Tur 3
+- [ ] T16 | World.ts'ten av sırasındaki kamera ve geri bildirim bağlantılarını ayrı modüle böl | M | Coder | kabul: av kamera/efekt orkestrasyonu yeni modülde, World.ts yalnızca çağırıyor, davranış aynı
+- [ ] T17 | Av kamerasına odak ver: atışta şamandırayı hafif takip, vuruşta kısa FOV daralması, çekişte balığa doğru yumuşak eğilme | M | Coder | kabul: 1. şahısta üç etki görünür, fare kontrolü kilitlenmez, av bitince veya iptalde FOV ve açı normale döner
+- [ ] T18 | Yakalanan balığı 1. şahısta elde göster: sudan çıkıp ele gelir, türüne ve boyuna göre çırpınır, sonra kovaya atılır | M | Coder | kabul: mevcut fishMesh modeli kullanılır, sahne 2 sn'yi aşmaz ve tuşla geçilir, envantere tek kez eklenir
+- [ ] T19 | Suyu olaylara tepkili yap: atış, yoklama, çekiş ve çıkışta büyüklüğe göre halka, damla ve balık izi | S | Coder | kabul: dört olayda farklı su tepkisi var, parçacıklar havuzlanır ve av bitince temizlenir
