@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { BUILDINGS, type BuildingId } from '../data/balance';
 import { villageLevel, cleanerCps } from '../game/logic';
 import type { Game } from '../game/state';
-import { BENCHES, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_RAIL, PIERS, PIER_Y, PORTER_ROUTE, RAIL_ROUTES, SLOTS, SORTER_SLOT, SPOT, WATER_Y, type Route } from './layout';
+import { BENCHES, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_PATH, PIERS, PIER_Y, PORTER_ROUTE, RAIL_PATHS, SLOTS, SORTER_SLOT, SPOT, WATER_Y, type Route } from './layout';
 import { isSharedGeometry, isSharedMaterial, makeBench, makeBoat, makeBuilding, makeCart, makeCharacter, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, shadows, type Character } from './models';
 import { getNpcLook, npcTier, type NpcKind, type WorkerVariant } from './npcVisuals';
 import type { Obstacle } from './scenery';
@@ -134,8 +134,8 @@ export class Village {
     for (let i = 0; i < g.benches; i++) obs.push({ x: BENCHES[i].x, z: BENCHES[i].z, r: 1.15 });
     // raylar
     const want = new Map<string, Route>();
-    g.rail.lines.forEach((on, r) => { if (on) want.set('r' + Math.min(r, 3), RAIL_ROUTES[r]); });
-    if (g.rail.market) want.set('m', MARKET_RAIL);
+    g.rail.lines.forEach((on, r) => { if (on) want.set('r' + Math.min(r, 3), RAIL_PATHS[r]); });
+    if (g.rail.market) want.set('m', MARKET_PATH);
     for (const [k, t] of this.tracks) {
       if (!want.has(k)) { this.root.remove(t); disposeTree(t); this.tracks.delete(k); }
     }

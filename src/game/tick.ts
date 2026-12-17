@@ -213,7 +213,8 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
   // akış paneli (dakikada, yumuşatılmış)
   const a = 1 - Math.exp(-dt / 40);
   const d = [rep.caught - before.c, rep.moved - before.m, rep.cleaned - before.k, rep.sold - before.s];
-  for (let i = 0; i < 4; i++) g.flow[i] += ((d[i] * 60) / dt - g.flow[i]) * a;
+  if (dt > 0) for (let i = 0; i < 4; i++) g.flow[i] += ((d[i] * 60) / dt - g.flow[i]) * a;
+  for (let i = 0; i < 4; i++) if (!Number.isFinite(g.flow[i])) g.flow[i] = 0; // eski NaN'ları temizle
   g.stats.playTime += dt;
   return rep;
 }

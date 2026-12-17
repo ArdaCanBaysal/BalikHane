@@ -220,7 +220,7 @@ function Koyluler({ g }: { g: Game }) {
   const up = (cls: NpcClass, stat: string, name: string, desc: string, preview: ReactNode) => {
     const lvl = (n[cls] as unknown as Record<string, number>)[stat];
     const def = stat === 'haggle' ? COST.haggle : COST.classUp;
-    return <Up g={g} icon="⬆️" name={name} lvl={lvl} max={Math.min(def.max, cc)} cost={pw(def, lvl)} buy={() => A.classUp(cls, stat)} desc={desc} preview={preview} capNote={lvl >= def.max ? 'Son seviye' : 'Tavan: Lonca'} />;
+    return <Up g={g} icon="⬆️" name={name} lvl={lvl} max={Math.min(def.max, cc)} cost={pw(def, lvl)} buy={() => A.classUp(cls, stat)} desc={desc} preview={preview} capNote={lvl >= def.max ? 'Son seviye' : `Tavan: Lonca (sv ${cc}) – Lonca'yı yükselt`} />;
   };
   const slots = workerSlots(g), idleF = n.fisher.n - n.fisher.assign.reduce((a, b) => a + b, 0), idleW = n.worker.n - n.worker.wood - n.worker.stone - n.worker.iron;
   const idleC = g.rail.peelMode === 'machine' ? n.cleaner.n : Math.max(0, n.cleaner.n - g.benches);

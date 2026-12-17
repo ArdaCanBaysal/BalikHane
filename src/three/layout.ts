@@ -103,16 +103,36 @@ export type Route = [number, number][];
 /** Kıyıdan balıkhaneye ray güzergâhları (bölgeye göre). 3 ve 4 (tekne) ana iskeleyi kullanır. */
 export const RAIL_ROUTES: Route[] = [
   [[2.5, 62], [2.5, 37], [-5.6, 34.6]],
-  [[-25.4, -20.5], [-27, -19], [-27, -13], [19.5, -13], [19.5, 0.5], [-3.2, 6], [-3.2, 24.5], [-5.6, 26]],
-  [[46, 4.6], [15, 4.6], [3.4, 13], [3.4, 24.5], [-4.6, 27.6]],
-  [[-2.5, 62], [-2.5, 37], [-5.6, 33]],
-  [[-2.5, 62], [-2.5, 37], [-5.6, 33]],
+  [[-25.9, -17.2], [-25.9, -15], [-27, -13], [19.5, -13], [19.5, 0.5], [-3.2, 6], [-3.2, 24.5], [-5.6, 26]],
+  [[43.7, 4.6], [15, 4.6], [3.4, 13], [3.4, 24.5], [-4.6, 27.6]],
+  [[-4.4, 62], [-4.4, 37], [-5.6, 33]],
+  [[-4.4, 62], [-4.4, 37], [-5.6, 33]],
 ];
 export const MARKET_RAIL: Route = [[-5.2, 31.4], [10.5, 31.4]];
+/** Köşeleri yuvarlar (ikinci derece Bézier, ~r yarıçap): hem ray çizimi hem vagon aynı yolu kullanır. */
+export function smoothRoute(r: Route, rad = 2.2, steps = 5): Route {
+  const out: Route = [r[0]];
+  for (let i = 1; i < r.length - 1; i++) {
+    const [px, pz] = r[i], ax = px - r[i - 1][0], az = pz - r[i - 1][1], bx = r[i + 1][0] - px, bz = r[i + 1][1] - pz;
+    const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+    const turn = Math.acos(Math.max(-1, Math.min(1, (ax * bx + az * bz) / (la * lb))));
+    const t = Math.min(rad * Math.tan(turn / 2), 0.45 * Math.min(la, lb));
+    if (turn < 0.02 || t < 0.05) { out.push(r[i]); continue; }
+    const sx = px - (ax / la) * t, sz = pz - (az / la) * t, ex = px + (bx / lb) * t, ez = pz + (bz / lb) * t;
+    for (let k = 0; k <= steps + 1; k++) {
+      const u = k / (steps + 1), v = 1 - u;
+      out.push([v * v * sx + 2 * u * v * px + u * u * ex, v * v * sz + 2 * u * v * pz + u * u * ez]);
+    }
+  }
+  out.push(r[r.length - 1]);
+  return out;
+}
+export const RAIL_PATHS: Route[] = RAIL_ROUTES.map((r) => smoothRoute(r));
+export const MARKET_PATH: Route = smoothRoute(MARKET_RAIL);
 /** (x,z) noktasının tüm ray hatlarına en kısa uzaklığı. */
 export function railDist(x: number, z: number) {
   let d = 99;
-  for (const r of [...RAIL_ROUTES, MARKET_RAIL]) for (let i = 0; i < r.length - 1; i++) d = Math.min(d, segDist(x, z, r[i][0], r[i][1], r[i + 1][0], r[i + 1][1]));
+  for (const r of [...RAIL_PATHS, MARKET_PATH]) for (let i = 0; i < r.length - 1; i++) d = Math.min(d, segDist(x, z, r[i][0], r[i][1], r[i + 1][0], r[i + 1][1]));
   return d;
 }
 export const SORTER_SLOT = { x: -5.2, z: 32.1 };

@@ -269,7 +269,7 @@ export function makeTrack(route: [number, number][]): THREE.Group {
     seg.rotation.y = ang;
     for (const s of [-0.32, 0.32]) {
       const r = mesh(railGeo, rail, s, 0.1, 0);
-      r.scale.z = len + 0.2;
+      r.scale.z = len + (i === 0 || i === route.length - 2 ? 0.1 : 0.02);
       seg.add(r);
     }
     const n = Math.floor(len / 0.7);
