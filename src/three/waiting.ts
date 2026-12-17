@@ -57,8 +57,11 @@ export function makeWaitingShadow(color: number): THREE.Mesh {
 export function updateWaiting(ctx: WaitingContext): { timer: number; bite: Bite | null; cancel: boolean; teaseCount: number; teaseIndex: number } {
   const b = ctx.bobber.position;
   b.copy(ctx.castTo);
-  const twitch = ctx.twitch > 0 ? Math.sin((0.3 - ctx.twitch) * 32) * ctx.twitch / 0.3 * 0.07 : 0;
+  const twitchStrength = ctx.twitch > 0 ? ctx.twitch / 0.3 : 0;
+  const twitchWave = Math.sin((0.3 - ctx.twitch) * 32);
+  const twitch = twitchWave * twitchStrength * 0.17;
   b.y = waterH(b.x, b.z, ctx.t, ctx.storm) + Math.sin(ctx.t * 2.4) * 0.03 + twitch;
+  ctx.bobber.rotation.set(twitchWave * twitchStrength * 0.12, 0, twitchWave * twitchStrength * 0.18);
   const timer = ctx.timer - ctx.dt;
   let teaseIndex = ctx.teaseIndex;
   while (teaseIndex < ctx.teaseAt.length && ctx.teaseAt[teaseIndex] <= ctx.elapsed + ctx.dt) teaseIndex++;

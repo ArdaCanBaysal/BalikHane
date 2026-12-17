@@ -674,6 +674,7 @@ export class World {
         if (result.bite) {
           this.bite = result.bite; this.phase = 'bite';
           this.biteKick = 1; this.biteShake = 0.22;
+          this.bobber.rotation.set(0, 0, 0);
         } else if (result.cancel) this.endFishing();
         break;
       }
@@ -766,9 +767,21 @@ export class World {
         ? clamp((this.mg?.fight.tension ?? 0) * (this.bite?.boss ? 1.65 : 1), 0, 1)
         : 0;
       const sag = this.phase === 'reeling' ? lerp(0.38, 0.02, lineTension) : this.phase === 'bite' ? 0.05 : 0.9;
+      const lineSurge = this.phase === 'reeling' ? (this.mg?.fight.surge ?? 0) : 0;
+      const dx = b.x - tip.x, dz = b.z - tip.z;
+      const horizontalLength = Math.hypot(dx, dz) || 1;
+      const shake = this.phase === 'reeling'
+        ? Math.sin(this.t * 54) * (0.008 + lineTension * 0.025 + lineSurge * 0.035)
+        : 0;
       for (let i = 0; i < 12; i++) {
         const k = i / 11;
-        attr.setXYZ(i, lerp(tip.x, b.x, k), lerp(tip.y, b.y, k) - Math.sin(k * Math.PI) * sag, lerp(tip.z, b.z, k));
+        const wave = Math.sin(k * Math.PI);
+        attr.setXYZ(
+          i,
+          lerp(tip.x, b.x, k) - dz / horizontalLength * wave * shake,
+          lerp(tip.y, b.y, k) - wave * sag + wave * Math.sin(k * Math.PI * 3 + this.t * 54) * shake,
+          lerp(tip.z, b.z, k) + dx / horizontalLength * wave * shake,
+        );
       }
       attr.needsUpdate = true;
     }
@@ -776,17 +789,18 @@ export class World {
     if (this.phase !== 'waiting') this.waitRipple = -1;
     else if (this.waitRipple >= 0) {
       this.waitRipple += dt;
-      if (this.waitRipple >= 0.65) this.waitRipple = -1;
+      if (this.waitRipple >= 0.85) this.waitRipple = -1;
     }
     const rip = this.bobber.visible && this.phase !== 'casting';
     for (let i = 0; i < this.ripples.length; i++) {
       const r = this.ripples[i];
       r.visible = rip;
       if (!rip) continue;
-      const pulse = this.phase === 'waiting' && i === 0 && this.waitRipple >= 0;
-      const k = pulse ? clamp(this.waitRipple / 0.65, 0, 1) : (this.t * (this.phase === 'waiting' ? 0.45 : 1.3) + i * 0.5) % 1;
+      const pulse = this.phase === 'waiting' && this.waitRipple >= 0;
+      const pulseAge = this.waitRipple - i * 0.12;
+      const k = pulse ? clamp(pulseAge / 0.65, 0, 1) : (this.t * (this.phase === 'waiting' ? 0.45 : 1.3) + i * 0.5) % 1;
       r.position.set(b.x, waterH(b.x, b.z, this.t, this.storm) + 0.04, b.z);
-      r.scale.setScalar(pulse ? 0.7 + k * 2.6 : 0.4 + k * 2.6);
+      r.scale.setScalar((pulse ? 0.7 + k * 2.6 : 0.4 + k * 2.6) * (i === 1 ? 0.9 : 1));
       (r.material as THREE.MeshBasicMaterial).opacity = (1 - k) * (pulse ? 0.55 : 0.6);
     }
   }
