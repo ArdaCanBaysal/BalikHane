@@ -1308,7 +1308,8 @@ export class World {
   }
   private mapCache: { key: string; cv: HTMLCanvasElement } | null = null;
   /** Haritanın durağan katmanı (kıyı, su, yol, ray, bina); anahtar değişmedikçe bir kez çizilir. */
-  private buildMapLayer(boat: boolean, span: number, R: number, dpr: number, build: Record<string, number>): HTMLCanvasElement {
+  private buildMapLayer(boat: boolean, span: number, R: number, dpr: number, g: ReturnType<typeof getG>): HTMLCanvasElement {
+    const build = g.build, open = [0, 1, 2, 3, 4].map((r) => regionUnlocked(g, r));
     const cv = document.createElement('canvas');
     cv.width = cv.height = Math.ceil(R * 2 * dpr);
     const c = cv.getContext('2d')!;
@@ -1318,8 +1319,9 @@ export class World {
     c.lineCap = 'round'; c.lineJoin = 'round';
     c.fillStyle = '#1d5f8a'; c.fillRect(0, 0, R * 2, R * 2);
     if (boat) {
-      c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 1; c.setLineDash(MAP_DASH); c.beginPath(); c.arc(R, R, BOAT.band4 * k, 0, 7); c.stroke();
-      c.strokeStyle = 'rgba(255,201,60,0.5)'; c.beginPath(); c.arc(R, R, BOAT.band5 * k, 0, 7); c.stroke();
+      c.lineWidth = 1; c.setLineDash(MAP_DASH);
+      if (open[3]) { c.strokeStyle = 'rgba(255,255,255,0.35)'; c.beginPath(); c.arc(R, R, BOAT.band4 * k, 0, 7); c.stroke(); }
+      if (open[4]) { c.strokeStyle = 'rgba(255,201,60,0.5)'; c.beginPath(); c.arc(R, R, BOAT.band5 * k, 0, 7); c.stroke(); }
       c.setLineDash([]);
     }
     const coast = () => { c.beginPath(); this.outline.forEach((p, i) => (i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1])))); c.closePath(); };
@@ -1327,49 +1329,56 @@ export class World {
     c.strokeStyle = 'rgba(120,200,225,0.55)'; c.lineWidth = Math.max(4, 7 * k); coast(); c.stroke();
     c.fillStyle = '#86c46f'; coast(); c.fill();
     // göl ve koy: açık mavi kıyı + koyu iç
-    for (const w of [LAKE, COVE]) {
+    for (const [w, ri] of [[LAKE, 1], [COVE, 2]] as const) {
+      if (!open[ri]) continue;
       c.fillStyle = '#7ccbe0'; c.beginPath(); c.arc(X(w.x), Y(w.z), (w.r + 1.4) * k, 0, 7); c.fill();
       c.fillStyle = '#2f9ec9'; c.beginPath(); c.arc(X(w.x), Y(w.z), w.r * k, 0, 7); c.fill();
     }
     // yollar
     c.strokeStyle = '#ecd29a'; c.lineCap = 'butt';
-    for (const r of ROADS) { c.lineWidth = Math.max(1.8, r[5] * k * 1.1); line([[r[1], r[2]], [r[3], r[4]]]); }
+    const kb = build.kulube ?? 0, has = (id: string) => ((build as Record<string, number>)[id] ?? 0) > 0;
+    const roadOn = (id: string) => {
+      if (id === 'muze-yol') return has('muze');
+      if (id === 'bicakci-yol') return has('bicakci');
+      if (id === 'olta-yol') return has('oltaAtolyesi');
+      if (id === 'ray-yol') return has('rayAtolyesi');
+      if (id === 'lonca-yol') return has('lonca');
+      if (id === 'gol-yol') return open[1];
+      if (id === 'tas-ocagi') return has('tasOcagi');
+      if (id === 'tersane-yol') return has('tersane');
+      if (id === 'fener') return has('denizFeneri');
+      if (id.startsWith('oduncu-')) return has('oduncuKampi');
+      if (id.startsWith('kulube2-')) return kb > 7;
+      if (id.startsWith('kulube-') && id !== 'kulube-sokak') { const i = [-21, -14, -7, 0, 7, 14, 21].indexOf(+id.slice(7)); return i < kb; }
+      return true;
+    };
+    for (const r of ROADS) { if (!roadOn(r[0])) continue; c.lineWidth = Math.max(1.8, r[5] * k * 1.1); line([[r[1], r[2]], [r[3], r[4]]]); }
     c.lineCap = 'round';
     // raylar: ince kesikli koyu kahve
     c.strokeStyle = '#5b3a22'; c.lineWidth = 1; c.setLineDash([3, 2]);
-    for (const r of [...RAIL_PATHS, MARKET_PATH]) line(r);
+    RAIL_PATHS.forEach((r, i) => { if (g.rail.lines[i]) line(r); });
+    if (g.rail.market) line(MARKET_PATH);
     c.setLineDash([]);
     // iskeleler
     c.strokeStyle = '#a9743f'; c.lineWidth = Math.max(2, 2.6 * k * 1.2);
     c.lineCap = 'butt';
-    for (const p of PIERS) line([[p.x, p.z], [p.x + p.dx * p.len, p.z + p.dz * p.len]]);
+    for (const p of PIERS) if (open[p.region]) line([[p.x, p.z], [p.x + p.dx * p.len, p.z + p.dz * p.len]]);
     c.lineCap = 'round';
-    // binalar: yuvarlak köşeli küçük kareler (kurulu = dolu, kurulmamış = soluk)
-    const box = (x: number, z: number, built: boolean, col: string) => {
+    // binalar: yalnız kurulu olanlar
+    const box = (x: number, z: number, col: string) => {
       const s = 6;
-      c.globalAlpha = built ? 1 : 0.28;
-      c.fillStyle = built ? col : '#f3ead4'; c.strokeStyle = 'rgba(40,30,20,0.75)'; c.lineWidth = 1;
-      c.beginPath(); c.roundRect(X(x) - s / 2, Y(z) - s / 2, s, s, 1.8); c.fill(); if (built) c.stroke();
-      c.globalAlpha = 1;
+      c.fillStyle = col; c.strokeStyle = 'rgba(40,30,20,0.75)'; c.lineWidth = 1;
+      c.beginPath(); c.roundRect(X(x) - s / 2, Y(z) - s / 2, s, s, 1.8); c.fill(); c.stroke();
     };
-    for (const [id, sl] of Object.entries(SLOTS)) box(sl.x, sl.z, (build[id] ?? 0) > 0, id === 'pazar' ? '#ffc93c' : id === 'balikhane' ? '#f4f0e6' : '#d9825b');
-    KULUBE_SLOTS.forEach((sl, i) => box(sl.x, sl.z, i < (build.kulube ?? 0), '#c98c5a'));
-    // kaynak alanları
-    const spot = (s: { x: number; z: number; r: number }, col: string, label: string) => {
-      c.fillStyle = col; c.globalAlpha = 0.45; c.beginPath(); c.arc(X(s.x), Y(s.z), s.r * k, 0, 7); c.fill(); c.globalAlpha = 1;
-      this.mapLabel(c, label, X(s.x), Y(s.z));
-    };
-    spot(SPOT.koru, '#2f7a45', 'Koru'); spot(SPOT.taslik, '#8d9498', 'Taşlık');
-    // balık noktaları
-    const tip = (p: (typeof PIERS)[number], label: string) => { const e = pierEnd(p); this.mapLabel(c, label, X(e.x + p.dx * 4), Y(e.z + p.dz * 4), p.dx > 0 ? 'left' : 'center'); };
-    tip(PIERS[0], 'İskele'); tip(PIERS[1], 'Göl'); tip(PIERS[2], 'Kayalık Koy');
-    if (boat) this.mapLabel(c, 'Açık Deniz', X(0), Y(BOAT.band4 * 1.02));
+    for (const [id, sl] of Object.entries(SLOTS)) if (has(id)) box(sl.x, sl.z, id === 'pazar' ? '#ffc93c' : id === 'balikhane' ? '#f4f0e6' : '#d9825b');
+    KULUBE_SLOTS.forEach((sl, i) => { if (i < kb) box(sl.x, sl.z, '#c98c5a'); });
+    // kaynak alanları (koru ve taşlık oyun başından erişilebilir)
+    for (const [s, col] of [[SPOT.koru, '#2f7a45'], [SPOT.taslik, '#8d9498']] as const) {
+      c.fillStyle = col; c.globalAlpha = 0.6; c.beginPath(); c.arc(X(s.x), Y(s.z), s.r * k, 0, 7); c.fill(); c.globalAlpha = 1;
+    }
+    // balık noktaları: iskele ucunda küçük açık disk
+    for (const p of PIERS) if (open[p.region]) { const e = pierEnd(p); c.fillStyle = '#ffe9a8'; c.strokeStyle = 'rgba(10,30,45,0.85)'; c.lineWidth = 1; c.beginPath(); c.arc(X(e.x + p.dx * 2), Y(e.z + p.dz * 2), 2.6, 0, 7); c.fill(); c.stroke(); }
     return cv;
-  }
-  private mapLabel(c: CanvasRenderingContext2D, text: string, x: number, y: number, align: CanvasTextAlign = 'center') {
-    c.font = '700 8px system-ui'; c.textAlign = align; c.textBaseline = 'middle';
-    c.lineWidth = 2.5; c.strokeStyle = 'rgba(10,30,45,0.85)'; c.strokeText(text, x, y);
-    c.fillStyle = '#fff'; c.fillText(text, x, y); c.textBaseline = 'alphabetic';
   }
   private drawMap(c: CanvasRenderingContext2D, W: number, H: number) {
     const boat = getUi().mode === 'boat' || this.boatMode;
@@ -1377,10 +1386,10 @@ export class World {
     const span = boat ? Math.max(120, Math.min(420, Math.hypot(this.boatPos.x, this.boatPos.z) * 1.25 + 60)) : 72;
     const spanQ = boat ? Math.ceil(span / 4) * 4 : span; // sürekli değişen kapsamı kademelendir
     const me = boat ? this.boatPos : this.pos;
-    const build = getG().build;
+    const g = getG();
     const dpr = this.overlay.width / this.overlay.clientWidth || 1;
-    const key = `${boat}|${spanQ}|${dpr}|${Object.values(build).join(',')}`;
-    if (!this.mapCache || this.mapCache.key !== key) this.mapCache = { key, cv: this.buildMapLayer(boat, spanQ, R, dpr, build) };
+    const key = `${boat}|${spanQ}|${dpr}|${Object.values(g.build).join(',')}|${[0, 1, 2, 3, 4].map((r) => +regionUnlocked(g, r)).join('')}|${g.rail.lines.map(Number).join('')}${+g.rail.market}`;
+    if (!this.mapCache || this.mapCache.key !== key) this.mapCache = { key, cv: this.buildMapLayer(boat, spanQ, R, dpr, g) };
     const kq = R / spanQ;
     c.save();
     c.beginPath(); c.arc(cx, cy, R, 0, 7); c.clip();
