@@ -1,6 +1,7 @@
 // Bütün sesler WebAudio ile kodla üretilir; ses dosyası yok.
 // İlk tıklamada başlar (tarayıcılar kullanıcı hareketi olmadan ses açtırmaz).
 type Wave = OscillatorType;
+type CleaningSound = 'click' | 'scrape' | 'hit' | 'miss' | 'crit' | 'done' | 'tidydone' | 'goldcatch';
 
 class GameAudio {
   private ctx: AudioContext | null = null;
@@ -16,6 +17,9 @@ class GameAudio {
   private vol = { master: 0.8, sfx: 0.9, music: 0.35 };
   private musicTimer = 0; private step = 0; private nextGull = 4; private nextCricket = 1;
   private last = new Map<string, number>();
+  private cleaningPending: { name: CleaningSound; pitch: number; priority: number } | null = null;
+  private cleaningQueued = false;
+  private cleaningUntil = 0;
 
   /** Kullanıcı hareketinden çağrılmalı. */
   start() {
@@ -153,7 +157,6 @@ class GameAudio {
       case 'bosscatch': this.arp([523, 659, 784, 1047, 1319, 1568], 0.07, 0.38, 'triangle', 0.2); this.tone(196, 0.65, 'sawtooth', 0.09, 261.6); break;
       case 'fail': this.arp([392, 330, 262], 0.11, 0.2, 'triangle', 0.12); break;
       case 'scrape': this.noise(0.06, 0.16, 2600 * pitch, 'highpass'); this.tone(300 * pitch, 0.04, 'triangle', 0.06); break;
-      case 'slice': this.noise(0.14, 0.2, 4200, 'bandpass', 900); break;
       case 'crit': this.arp([1568, 2093], 0.05, 0.16, 'square', 0.1); break;
       case 'done': this.arp([659, 988], 0.07, 0.16, 'triangle', 0.15); break;
       case 'tidydone': this.arp([659, 880, 1175], 0.06, 0.2, 'triangle', 0.17); break;
@@ -162,6 +165,11 @@ class GameAudio {
       case 'result-missed': this.arp([330, 262, 196], 0.12, 0.22, 'sawtooth', 0.11); break;
       case 'chop': this.noise(0.09, 0.25, 500, 'lowpass'); this.tone(150, 0.1, 'sine', 0.2, 70); break;
       case 'mine': this.noise(0.07, 0.2, 2200, 'bandpass'); this.tone(980, 0.12, 'triangle', 0.1, 700); break;
+      case 'chop-weak': this.noise(0.05, 0.1, 700, 'lowpass'); this.tone(190, 0.05, 'sine', 0.08, 120); break;
+      case 'chop-weakspot': this.noise(0.1, 0.3, 600, 'lowpass'); this.tone(140, 0.14, 'sine', 0.24, 60); this.tone(1240, 0.06, 'triangle', 0.08); break;
+      case 'fell': this.noise(0.35, 0.18, 1800, 'highpass', 400); this.noise(0.5, 0.32, 260, 'lowpass', 60, 0.32); this.tone(90, 0.4, 'sine', 0.22, 40, 0.32); break;
+      case 'crack-open': this.noise(0.05, 0.14, 3200, 'highpass'); this.tone(1400, 0.05, 'square', 0.04, 900); break;
+      case 'rock-break': this.noise(0.22, 0.3, 1400, 'bandpass', 300); this.tone(620, 0.16, 'triangle', 0.14, 240); this.noise(0.18, 0.18, 500, 'lowpass', undefined, 0.08); break;
       case 'coin': this.arp([1568, 2093], 0.06, 0.18, 'sine', 0.14); break;
       case 'raresell': this.arp([1319, 1568, 2093, 2637], 0.055, 0.22, 'triangle', 0.16); break;
       case 'bosssell': this.arp([1047, 1319, 1568, 2093, 2637], 0.06, 0.28, 'triangle', 0.18); break;
@@ -177,6 +185,30 @@ class GameAudio {
       case 'gull': this.tone(1500, 0.18, 'sine', 0.05, 1050); this.tone(1700, 0.22, 'sine', 0.05, 1000, 0.22); break;
       case 'cricket': for (let i = 0; i < 4; i++) this.tone(4300, 0.03, 'square', 0.012, undefined, i * 0.055); break;
     }
+  }
+
+  playCleaning(name: CleaningSound, pitch = 1) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const priority: Record<CleaningSound, number> = {
+      click: 0, scrape: 1, hit: 2, miss: 2, crit: 3, done: 4, tidydone: 5, goldcatch: 6,
+    };
+    if (!this.cleaningPending || priority[name] > this.cleaningPending.priority) {
+      this.cleaningPending = { name, pitch, priority: priority[name] };
+    }
+    if (this.cleaningQueued) return;
+    this.cleaningQueued = true;
+    requestAnimationFrame(() => {
+      this.cleaningQueued = false;
+      const sound = this.cleaningPending;
+      this.cleaningPending = null;
+      const ctx = this.ctx;
+      if (!sound || !ctx || ctx.state !== 'running' || ctx.currentTime < this.cleaningUntil) return;
+      const duration: Record<CleaningSound, number> = {
+        click: 0.06, scrape: 0.08, hit: 0.1, miss: 0.2, crit: 0.22, done: 0.24, tidydone: 0.32, goldcatch: 0.6,
+      };
+      this.cleaningUntil = ctx.currentTime + duration[sound.name];
+      this.play(sound.name, sound.pitch);
+    });
   }
 
   /** Her karede: ortam seslerini ve müziği günceller. shore 0–1 (denize yakınlık), night 0–1, storm 0–1. */

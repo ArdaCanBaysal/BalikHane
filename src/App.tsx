@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { audio } from './audio';
 import { BOAT, DAY_LENGTH } from './data/balance';
 import { REGIONS, fishByLevel } from './data/fish';
@@ -36,6 +36,10 @@ export function App() {
   const [controlsOpen, setControlsOpen] = useState(false);
   const [startupError, setStartupError] = useState<Error | null>(null);
   const lastVolume = useRef(g.settings.master || 0.8);
+
+  useLayoutEffect(() => {
+    setUi({ pauseOverlay: Boolean(guideOpen || controlsOpen || offlineReport || !ui.started) });
+  }, [guideOpen, controlsOpen, offlineReport, ui.started]);
 
   useEffect(() => {
     const canvasElement = canvas.current;
@@ -133,7 +137,7 @@ export function App() {
         <span className="chip"><Icon emoji="🎣" /> {g.rod.lvl}</span>
         <span className="chip" title={`Yem: ${bait.name}`}><Icon emoji={bait.icon} /> {bait.id === 'yemsiz' ? 'Yemsiz' : g.bait.counts[bait.id] ?? 0}</span>
         <span className="chip"><Icon emoji="🔪" /> {g.knife.lvl}</span>
-        {hasMats && <span className="chip"><Icon emoji="🪵" /> {fmt(g.mats.wood)} · <Icon emoji="🪨" /> {fmt(g.mats.stone)} · <Icon emoji="⛓️" /> {fmt(g.mats.iron)}</span>}
+        {hasMats && <span className="chip"><Icon emoji="🪵" /> {fmt(g.mats.wood)} · <Icon emoji="🪨" /> {fmt(g.mats.stone)} · <Icon emoji="⛓️" /> {fmt(g.mats.iron)}{g.build.tasOcagi > 0 || g.mats.tugla > 0 ? <> · <Icon emoji="🧱" /> {fmt(g.mats.tugla)}{g.furnace.done.some((d) => d > 0) ? ' ✅' : ''}</> : null}</span>}
         <span className="chip"><Icon emoji="🏘️" /> {villageLevel(g)}</span>
         <span className="chip" title="Günün balığı"><Icon emoji={clock} /> <Icon emoji={weatherIcon} /> {fishByLevel(g.day.fotd).name} ×{fotdMult(g)}</span>
       </div>
@@ -151,7 +155,6 @@ export function App() {
       {ui.mode === 'boat' && !ui.panel && (
         <div className="hud boathud">
           <span className="chip">{REGIONS[ui.region].name}{ui.storm && <> · <Icon emoji="⛈️" /> fırtına</>}</span>
-          <span className="chip"><Icon emoji="⛽" /> <span className="meter small"><i style={{ width: `${ui.fuel * 100}%`, background: ui.fuel < 0.2 ? 'var(--bad)' : 'var(--good)' }} /></span></span>
           <span className="chip">Açık Deniz {BOAT.band4} m · Derin Çukur {BOAT.band5} m</span>
         </div>
       )}

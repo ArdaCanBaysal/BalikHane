@@ -1,9 +1,9 @@
 // Ekonomi simülasyonu: NPC hattı (tut → taşı → soy → sat), işçiler, gün, siparişler.
 // Çevrimdışı kazanç da aynı fonksiyonun büyük adımlarla çağrılmasıdır.
-import { DAY_LENGTH, MARKET_DEMAND, SIZES } from '../data/balance';
+import { DAY_LENGTH, FURNACE, MARKET_DEMAND, SIZES } from '../data/balance';
 import { REGIONS, type Behavior } from '../data/fish';
 import {
-  basePrice, cleanOutCap, cleanerCps, clicksFor, fisherInterval, keyValue, marketCap, marketPay, porterRate, queueCap, railRate,
+  basePrice, brickRate, cleanOutCap, furnaceSlots, cleanerCps, clicksFor, machineCps, fisherInterval, keyValue, marketCap, marketPay, porterRate, queueCap, railRate,
   rawValue, regionUnlocked, rollSize, saleMult, sellerRate, shoreCap, workerRate, workerSlots,
 } from './logic';
 import { mk, pk, stockAdd, stockCount, type DemandKind, type Game, type Stock } from './state';
@@ -142,8 +142,9 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
   }
 
   // 3) soyucular ve makineler
-  const workers = Math.max(0, Math.min(g.npc.cleaner.n, g.benches - (playerAtBench ? 1 : 0)));
-  const machines = g.rail.machines;
+  const mode = g.rail.peelMode;
+  const workers = mode === 'machine' ? 0 : Math.max(0, Math.min(g.npc.cleaner.n, g.benches - (playerAtBench ? 1 : 0)));
+  const machines = mode === 'npc' ? 0 : g.rail.machines;
   const total = workers + machines;
   while (g.cl.length > total) {
     const idx = machines > 0 && workers < g.cl.length - machines ? workers : g.cl.length - 1;
@@ -155,12 +156,12 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
   let outN = stockCount(g.cleanOut);
   for (let i = 0; i < total; i++) {
     const slot = g.cl[i], machine = i >= workers;
-    let budget = (machine ? 3 : cps) * dt;
+    let budget = (machine ? machineCps(g) : cps) * dt;
     for (let guard = 0; guard < 40 && budget > 0; guard++) {
       if (!slot.key) {
         const key = bestKey(g.queue, (k) => {
           const p = pk(k);
-          return p.k === 'r' && (!machine || (p.level < g.rail.machineLvl && p.z <= 1));
+          return p.k === 'r' && (!machine || p.level <= g.rail.machineLvl);
         });
         if (!key) break;
         const p = pk(key);
@@ -196,6 +197,20 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
     const n = Math.floor(g.acc[kind]);
     if (n > 0) { g.acc[kind] -= n; g.mats[kind] += n; }
   }
+  // ocakçılar: aynı tarifle tuğla pişirir; malzeme yoksa beklerler (birikim 1 tuğlada durur)
+  g.acc.brick += Math.min(w.brick, slots.brick) * brickRate(g) * dt;
+  while (g.acc.brick >= 1 && g.mats.stone >= FURNACE.stone && g.mats.wood >= FURNACE.wood) {
+    g.acc.brick -= 1;
+    g.mats.stone -= FURNACE.stone; g.mats.wood -= FURNACE.wood; g.mats.tugla += 1;
+  }
+  if (g.acc.brick > 1) g.acc.brick = 1;
+  // oyuncunun fırını: pişme çevrimdışı da ilerler; biten tuğla yuvada bekler (panelden "Topla")
+  const fs = furnaceSlots(g);
+  for (let i = 0; i < fs; i++) {
+    if (g.furnace.left[i] <= 0) continue;
+    g.furnace.left[i] -= dt;
+    if (g.furnace.left[i] <= 0) { g.furnace.left[i] = 0; g.furnace.done[i] = 1; }
+  }
 
   // 6) gün, siparişler, malzeme fiyatı
   g.day.t += dt;
@@ -212,7 +227,8 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
   // akış paneli (dakikada, yumuşatılmış)
   const a = 1 - Math.exp(-dt / 40);
   const d = [rep.caught - before.c, rep.moved - before.m, rep.cleaned - before.k, rep.sold - before.s];
-  for (let i = 0; i < 4; i++) g.flow[i] += ((d[i] * 60) / dt - g.flow[i]) * a;
+  if (dt > 0) for (let i = 0; i < 4; i++) g.flow[i] += ((d[i] * 60) / dt - g.flow[i]) * a;
+  for (let i = 0; i < 4; i++) if (!Number.isFinite(g.flow[i])) g.flow[i] = 0; // eski NaN'ları temizle
   g.stats.playTime += dt;
   return rep;
 }

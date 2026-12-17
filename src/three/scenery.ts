@@ -1,6 +1,6 @@
 // Sabit dünya: gökyüzü, deniz, arazi, çimen, ağaçlar, kayalar, iskeleler.
 import * as THREE from 'three';
-import { COVE, HMAP, LAKE, PIERS, PIER_Y, SPOT, WATER_Y, groundH, isLand, noise, pathMask, pierAt } from './layout';
+import { COVE, HMAP, LAKE, PIERS, PIER_Y, SPOT, WATER_Y, groundH, isLand, noise, pathMask, pierAt, railDist } from './layout';
 import { ball, box, cyl, gradientColors, lampPost, lantern, leafMat, makeCrate, makeLabel, makeLeafy, makePine, makeRock, mesh, rng, roofMat, shadows } from './models';
 import { PALETTE, ROUGHNESS, std, vertexStd } from './palette';
 import { getTexture } from './textures';
@@ -8,7 +8,17 @@ import { blocked, makeGrass } from './grass';
 import { makeHeightMap, makeWater } from './water';
 
 export interface Obstacle { x: number; z: number; r: number }
-export interface Node3 { x: number; z: number; obj: THREE.Object3D; hits: number; shake: number }
+/**
+ * Toplanabilir ağaç/kaya. Toplama durumu kaydedilmez (sayfa yenilenince sıfırlanır).
+ * hp: birikmiş güç · cd: sonraki vuruşa kalan sn · weak: >0 zayıf nokta görünür (kalan sn), ≤0 görünmesine kalan sn
+ * crack: kayadaki çatlak (ekran oranı, kalan sn) · fall: devrilme/yeniden belirme animasyonu (0 = yok)
+ * base: özgün ölçek · t0: bu düğümdeki ilk vuruşun zamanı (süre ölçümü) · hits: vuruş sayısı
+ */
+export interface Node3 {
+  x: number; z: number; obj: THREE.Object3D; hits: number; shake: number;
+  hp: number; cd: number; weak: number; crack: { x: number; y: number; left: number } | null; fall: number; base: number; t0: number;
+}
+const node3 = (x: number, z: number, obj: THREE.Object3D): Node3 => ({ x, z, obj, hits: 0, shake: 0, hp: 0, cd: 0, weak: -1.5, crack: null, fall: 0, base: obj.scale.x, t0: -1 });
 
 const sstep = THREE.MathUtils.smoothstep;
 
@@ -54,12 +64,12 @@ function makeStars() {
 
 // ---------- zemin ----------
 function makeTerrain() {
-  const geo = new THREE.PlaneGeometry(HMAP * 2, HMAP * 2, 300, 300);
+  const geo = new THREE.PlaneGeometry(HMAP * 2, HMAP * 2, 500, 500);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const col = new Float32Array(pos.count * 3);
   const gA = new THREE.Color(PALETTE.terrain.grassA), gB = new THREE.Color(PALETTE.terrain.grassB), gC = new THREE.Color(PALETTE.terrain.grassC);
-  const path = new THREE.Color(PALETTE.terrain.path), sand = new THREE.Color(PALETTE.terrain.sand), wet = new THREE.Color(PALETTE.terrain.wetSand), bed = new THREE.Color(PALETTE.terrain.seaBed);
+  const path = new THREE.Color(PALETTE.terrain.path), pathEdge = new THREE.Color(PALETTE.terrain.pathEdge), sand = new THREE.Color(PALETTE.terrain.sand), wet = new THREE.Color(PALETTE.terrain.wetSand), bed = new THREE.Color(PALETTE.terrain.seaBed);
   const mud = new THREE.Color(PALETTE.terrain.mud), stone = new THREE.Color(PALETTE.stone.mid);
   const c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
@@ -67,7 +77,10 @@ function makeTerrain() {
     const h = groundH(x, z);
     pos.setY(i, h + (h > -0.05 ? (noise(x * 0.5, z * 0.5) - 0.5) * 0.05 : 0));
     c.copy(gA).lerp(gB, noise(x * 0.16, z * 0.16)).lerp(gC, noise(x * 0.9 + 9, z * 0.9) * 0.35);
-    if (h > -0.3) c.lerp(path, pathMask(x, z) * (0.85 + noise(x * 3, z * 3) * 0.15));
+    if (h > -0.3) {
+      const pm = pathMask(x, z);
+      if (pm > 0.01) c.lerp(path.clone().multiplyScalar(0.94 + noise(x * 3, z * 3) * 0.1), pm).lerp(pathEdge, sstep(pm, 0.1, 0.4) * (1 - sstep(pm, 0.4, 0.7)) * 0.7);
+    }
     const dl = Math.hypot(x - LAKE.x, z - LAKE.z), dc = Math.hypot(x - COVE.x, z - COVE.z), dt = Math.hypot(x - SPOT.taslik.x, z - SPOT.taslik.z);
     const nearLake = dl < LAKE.r + 4;
     c.lerp(nearLake ? mud : sand, sstep(-h + (noise(x * 0.6, z * 0.6) - 0.5) * 0.12, 0.02, 0.2));
@@ -175,7 +188,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   world.add(pano);
   obstacles.push({ x: SPOT.pano.x, z: SPOT.pano.z, r: 1.1 });
   const l2 = makeLabel('PANO', 1.8); l2.position.set(SPOT.pano.x, 3.3, SPOT.pano.z); scene.add(l2);
-  for (const [x, z] of [[-1.8, 46], [1.8, 36], [-1.8, 24], [1.8, 12], [-1.8, 4], [8, 3.6], [-10, 3.6], [-20, 3.6], [1.8, -8], [-12, -11.4], [12, -11.4], [9, 28], [-6, 36.5]]) {
+  for (const [x, z] of [[1.9, 42], [1.8, 36], [-1.8, 24], [1.8, 12], [-1.8, 4], [8, 3.8], [-10, 3.8], [-20, 3.8], [1.8, -8], [-12, -11.4], [12, -11.4], [9, 28], [-8, 37.5]]) {
     world.add(lampPost(x, z));
     obstacles.push({ x, z, r: 0.25 });
     if (lights.length < 12) { const pl = new THREE.PointLight(PALETTE.glow.lampEmissive, 0, 15, 1.6); pl.position.set(x + 0.4, 2.5, z); scene.add(pl); lights.push(pl); }
@@ -184,20 +197,20 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   well.add(cyl(0.9, 1, 0.8, PALETTE.stone.mid, 0, 0.4, 0, 14, { roughness: ROUGHNESS.matte, map: getTexture('stone', 4, 1) }), cyl(0.7, 0.7, 0.05, PALETTE.roof.blueLow, 0, 0.7, 0, 14), cyl(0.07, 0.07, 2, PALETTE.wood.dark, -0.8, 1.4, 0, 6, { map: getTexture('pier', 1, 2) }), cyl(0.07, 0.07, 2, PALETTE.wood.dark, 0.8, 1.4, 0, 6, { map: getTexture('pier', 1, 2) }));
   const wr = mesh(gradientColors(new THREE.ConeGeometry(1.4, 0.8, 4), PALETTE.roof.redLow, PALETTE.roof.redHigh), roofMat, 0, 2.8, 0); wr.rotation.y = Math.PI / 4;
   well.add(wr);
-  well.position.set(6.5, 0, -10.5);
+  well.position.set(6.5, 0, -9.7);
   world.add(well);
-  obstacles.push({ x: 6.5, z: -10.5, r: 1.3 });
+  obstacles.push({ x: 6.5, z: -9.7, r: 1.3 });
 
   // --- koru (odun) ve taşlık (taş): tıklanabilir düğümler ---
   const trees: Node3[] = [], stones: Node3[] = [];
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2 + rnd() * 0.3, r = 2.5 + rnd() * (SPOT.koru.r - 2.5);
     const x = SPOT.koru.x + Math.cos(a) * r, z = SPOT.koru.z + Math.sin(a) * r;
-    if (!isLand(x, z) || pathMask(x, z) > 0.2) continue;
+    if (!isLand(x, z) || pathMask(x, z) > 0.2 || railDist(x, z) < 3) continue;
     const t = i % 3 === 0 ? makePine(rnd) : makeLeafy(rnd, PALETTE.terrain.koruLow, PALETTE.terrain.bushHigh);
     t.scale.setScalar(1 + rnd() * 0.5); t.position.set(x, 0, z);
     world.add(t);
-    trees.push({ x, z, obj: t, hits: 0, shake: 0 });
+    trees.push(node3(x, z, t));
     obstacles.push({ x, z, r: 0.55 });
   }
   const l3 = makeLabel('KORU', 2.4); l3.position.set(SPOT.koru.x, 7.5, SPOT.koru.z); scene.add(l3);
@@ -208,7 +221,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     const k = makeRock(s, rnd, PALETTE.stone.rockMid, PALETTE.stone.light);
     k.position.set(x, s * 0.35, z);
     world.add(k);
-    stones.push({ x, z, obj: k, hits: 0, shake: 0 });
+    stones.push(node3(x, z, k));
     obstacles.push({ x, z, r: s * 0.85 });
   }
   const l4 = makeLabel('TAŞLIK', 2.4); l4.position.set(SPOT.taslik.x, 4.5, SPOT.taslik.z); scene.add(l4);
@@ -217,7 +230,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   let placed = 0;
   for (let tries = 0; placed < 120 && tries < 4000; tries++) {
     const x = (rnd() - 0.5) * 132, z = (rnd() - 0.5) * 132;
-    if (!isLand(x, z) || groundH(x, z) < -0.01 || pathMask(x, z) > 0 || blocked(x, z, 2.2)) continue;
+    if (!isLand(x, z) || groundH(x, z) < -0.01 || pathMask(x, z) > 0 || railDist(x, z) < 3 || blocked(x, z, 2.2)) continue;
     if (Math.abs(x) < 4 && z > 0) continue; // ana yol
     if (z > 20 && z < 40 && Math.abs(x) < 28) continue; // meydan
     if (Math.hypot(x - SPOT.koru.x, z - SPOT.koru.z) < SPOT.koru.r + 1) continue;
@@ -232,7 +245,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   }
   for (let i = 0; i < 140; i++) {
     const x = (rnd() - 0.5) * 128, z = (rnd() - 0.5) * 128;
-    if (!isLand(x, z) || pathMask(x, z) > 0 || blocked(x, z, 0.6) || obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.6)) continue;
+    if (!isLand(x, z) || pathMask(x, z) > 0 || railDist(x, z) < 1.2 || blocked(x, z, 0.6) || obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.6)) continue;
     const s = 0.3 + rnd() * 0.35;
     const b = mesh(gradientColors(new THREE.IcosahedronGeometry(s, 1), PALETTE.terrain.leafLow, PALETTE.terrain.bushHigh), leafMat, x, s * 0.6, z);
     b.scale.y = 0.8; b.rotation.y = rnd() * 6;
@@ -246,7 +259,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     else if (lake) { const a = rnd() * Math.PI * 2, r = LAKE.r + 0.5 + rnd() * 2; x = LAKE.x + Math.cos(a) * r; z = LAKE.z + Math.sin(a) * r; }
     else { const a = rnd() * Math.PI * 2, r = 54 + rnd() * 14; x = Math.cos(a) * r; z = Math.sin(a) * r; }
     const h = groundH(x, z);
-    if (h < -1.7 || pathMask(x, z) > 0 || pierAt(x, z, 2.5) || (cove && Math.abs(z - 2) < 3 && x < 60)) continue;
+    if (h < -1.7 || pathMask(x, z) > 0 || railDist(x, z) < 2 || pierAt(x, z, 2.5) || (cove && Math.abs(z - 2) < 3 && x < 60)) continue;
     const s = (cove ? 0.8 : 0.45) + rnd() * (cove ? 1.9 : 1.2);
     const k = makeRock(s, rnd);
     k.position.set(x, h + s * 0.25, z);

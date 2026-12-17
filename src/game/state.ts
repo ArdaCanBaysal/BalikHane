@@ -43,6 +43,7 @@ export interface Meta {
   records: { bestFish: number; bestCombo: number; totalCaught: number };
 }
 
+export type NpcClass = 'fisher' | 'cleaner' | 'porter' | 'seller' | 'worker';
 export interface Game {
   v: 2;
   coins: number; rep: number; earned: number;
@@ -54,16 +55,21 @@ export interface Game {
   shore: Stock[]; queue: Stock; cleanOut: Stock; market: Stock;
   benches: number; queueLvl: number;
   npc: {
+    idle: number;
     fisher: { n: number; assign: number[]; mastery: number; speed: number; bucket: number };
     cleaner: { n: number; mastery: number; speed: number };
     porter: { n: number; speed: number; cap: number; cart: boolean };
     seller: { n: number; speed: number; haggle: number };
-    worker: { n: number; wood: number; stone: number; iron: number; speed: number };
+    /** brick: ocakçı (tuğla pişirir) · policy: yeni alınan işçinin varsayılan görevi */
+    worker: { n: number; wood: number; stone: number; iron: number; brick: number; speed: number; policy: WorkerPolicy };
   };
+  /** Fırın: her yuva için kalan pişme süresi (sn, 0 = boş/bitti) ve yuvada bekleyen biten tuğla (0/1). Yuva sayısı = Taş Ocağı seviyesi. */
+  furnace: { left: number[]; done: number[] };
   build: Record<BuildingId, number>;
-  rail: { lines: boolean[]; market: boolean; sorter: boolean; wagons: number; speed: number; cap: number; rawBelow: number; normalRaw: boolean; npcToMarket: boolean; machines: number; machineLvl: number };
+  rail: { lines: boolean[]; market: boolean; sorter: boolean; wagons: number; speed: number; cap: number; rawBelow: number; normalRaw: boolean; npcToMarket: boolean; machines: number; machineLvl: number; machineSpeed: number; peelMode: 'both' | 'npc' | 'machine' };
   boat: { hull: number; motor: number; lamp: number; winch: number; npcBoats: number };
-  mats: { wood: number; stone: number; iron: number };
+  /** tugla: yalnızca fırında/ocakçıyla üretilir, satın alınamaz */
+  mats: { wood: number; stone: number; iron: number; tugla: number };
   surge: { wood: number; stone: number; iron: number };
   boss: boolean[];
   day: { t: number; n: number; fotd: number };
@@ -72,7 +78,7 @@ export interface Game {
   marketDemand: MarketDemand;
   contract: Contract | null; contractOffers: Contract[]; contractId: number;
   /** tick biriktiricileri (kesirli üretim) */
-  acc: { fish: number[]; port: number; rail: number[]; mrail: number; sell: number; wood: number; stone: number; iron: number; surge: number };
+  acc: { fish: number[]; port: number; rail: number[]; mrail: number; sell: number; wood: number; stone: number; iron: number; brick: number; surge: number };
   /** çalışan soyucuların/makinelerin elindeki iş */
   cl: { key: string | null; left: number }[];
   /** dakikada: tutulan, taşınan, soyulan, satılan */
@@ -83,6 +89,12 @@ export interface Game {
   tutorialSeen: boolean;
   seen: number;
 }
+
+export type WorkerTask = 'wood' | 'stone' | 'iron' | 'brick';
+export const WORKER_TASKS: WorkerTask[] = ['wood', 'stone', 'iron', 'brick'];
+/** least: en az stoklu ham malzemeye (odun/taş/demir) ata; ya da hep belirli göreve */
+export type WorkerPolicy = 'least' | WorkerTask;
+export const FURNACE_MAX = 5;
 
 export const BUILD_IDS: BuildingId[] = ['kulube', 'balikhane', 'oltaAtolyesi', 'bicakci', 'oduncuKampi', 'tasOcagi', 'pazar', 'lonca', 'rayAtolyesi', 'tersane', 'denizFeneri', 'muze'];
 
@@ -102,22 +114,24 @@ export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sf
     kova: {}, hold: {}, shore: [{}, {}, {}, {}, {}], queue: {}, cleanOut: {}, market: {},
     benches: starter ? 1 : 0, queueLvl: 0,
     npc: {
+      idle: 0,
       fisher: { n: starter ? 1 : 0, assign: [starter ? 1 : 0, 0, 0, 0, 0], mastery: 1, speed: 0, bucket: 0 },
       cleaner: { n: starter ? 1 : 0, mastery: 1, speed: 0 },
       porter: { n: 0, speed: 0, cap: 0, cart: false },
       seller: { n: 0, speed: 0, haggle: 0 },
-      worker: { n: 0, wood: 0, stone: 0, iron: 0, speed: 0 },
+      worker: { n: 0, wood: 0, stone: 0, iron: 0, brick: 0, speed: 0, policy: 'least' },
     },
+    furnace: { left: Array(FURNACE_MAX).fill(0), done: Array(FURNACE_MAX).fill(0) },
     build: Object.fromEntries(BUILD_IDS.map((id) => [id, 0])) as Record<BuildingId, number>,
-    rail: { lines: [false, false, false, false, false], market: false, sorter: false, wagons: 0, speed: 0, cap: 0, rawBelow: 1, normalRaw: false, npcToMarket: true, machines: 0, machineLvl: 1 },
+    rail: { lines: [false, false, false, false, false], market: false, sorter: false, wagons: 0, speed: 0, cap: 0, rawBelow: 1, normalRaw: false, npcToMarket: true, machines: 0, machineLvl: 1, machineSpeed: 0, peelMode: 'both' },
     boat: { hull: 0, motor: 0, lamp: 0, winch: 0, npcBoats: 0 },
-    mats: { wood: 0, stone: 0, iron: 0 }, surge: { wood: 0, stone: 0, iron: 0 },
+    mats: { wood: 0, stone: 0, iron: 0, tugla: 0 }, surge: { wood: 0, stone: 0, iron: 0 },
     boss: [false, false, false, false, false],
     day: { t: 60, n: 1, fotd: 1 },
     orders: [], orderT: 60, orderId: 1, mUsed: 0,
     marketDemand: { kind: null, behavior: null, target: 0, progress: 0, remaining: MARKET_DEMAND.firstIn },
     contract: null, contractOffers: [], contractId: 1,
-    acc: { fish: [0, 0, 0, 0, 0], port: 0, rail: [0, 0, 0, 0, 0], mrail: 0, sell: 0, wood: 0, stone: 0, iron: 0, surge: 0 },
+    acc: { fish: [0, 0, 0, 0, 0], port: 0, rail: [0, 0, 0, 0, 0], mrail: 0, sell: 0, wood: 0, stone: 0, iron: 0, brick: 0, surge: 0 },
     cl: [], flow: [0, 0, 0, 0],
     stats: { caught: 0, escaped: 0, cleaned: 0, sold: 0, playTime: 0 },
     meta, settings, tutorialSeen: false, seen: Date.now(),

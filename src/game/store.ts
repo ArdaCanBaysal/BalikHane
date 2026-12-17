@@ -1,10 +1,10 @@
 // Tarayıcı tarafı: kayıt/yükleme, React bağlantısı, çevrimdışı kazanç.
 import { useSyncExternalStore } from 'react';
-import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, HATS, MARKET_DEMAND, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
+import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, FURNACE, HATS, MARKET_DEMAND, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
 import type { Behavior } from '../data/fish';
 import { act, ensureContractOffers, hooks } from './actions';
-import { offlineEff, offlineLimit } from './logic';
-import { BUILD_IDS, freshGame, freshMeta, mk, type Contract, type ContractKind, type DemandKind, type Game, type Order, type Stock } from './state';
+import { machineSpeedFloor, offlineEff, offlineLimit } from './logic';
+import { BUILD_IDS, FURNACE_MAX, WORKER_TASKS, freshGame, freshMeta, mk, type Contract, type ContractKind, type DemandKind, type Game, type Order, type Stock } from './state';
 import { emptyReport, tick, type TickReport } from './tick';
 
 const KEY = 'balikhane-kayit-v2';
@@ -136,6 +136,7 @@ function sanitizeGame(g: Game): Game {
   g.benches = intRange(g.benches, 0, 10, 0);
   g.queueLvl = intRange(g.queueLvl, 0, COST.queue.max, 0);
 
+  g.npc.idle = Math.floor(nonNeg(g.npc.idle, 0));
   g.npc.fisher.n = Math.floor(nonNeg(g.npc.fisher.n, 0));
   g.npc.fisher.assign = fixNumArr(g.npc.fisher.assign, 5, 0).map(Math.floor);
   g.npc.fisher.mastery = intRange(g.npc.fisher.mastery, 1, MAX_LEVEL, 1);
@@ -159,6 +160,16 @@ function sanitizeGame(g: Game): Game {
   g.npc.worker.stone = Math.floor(nonNeg(g.npc.worker.stone, 0));
   g.npc.worker.iron = Math.floor(nonNeg(g.npc.worker.iron, 0));
   g.npc.worker.speed = Math.floor(nonNeg(g.npc.worker.speed, 0));
+  g.npc.worker.brick = Math.floor(nonNeg(g.npc.worker.brick, 0));
+  if (g.npc.worker.policy !== 'least' && !WORKER_TASKS.includes(g.npc.worker.policy)) g.npc.worker.policy = 'least';
+  // eski kayıtta görevli sayısı kişi sayısını aşamaz
+  {
+    const w = g.npc.worker;
+    let over = w.wood + w.stone + w.iron + w.brick - w.n;
+    for (const k of ['brick', 'iron', 'stone', 'wood'] as const) { const cut = Math.min(over, w[k]); if (cut > 0) { w[k] -= cut; over -= cut; } }
+  }
+  g.furnace.left = fixNumArr(g.furnace?.left, FURNACE_MAX, 0).map((v) => Math.min(v, FURNACE.time));
+  g.furnace.done = fixNumArr(g.furnace?.done, FURNACE_MAX, 0).map((v) => (v >= 1 ? 1 : 0));
 
   for (const id of BUILD_IDS) g.build[id] = intRange(g.build[id], 0, BUILDING_BY_ID[id].max, 0);
 
@@ -169,16 +180,22 @@ function sanitizeGame(g: Game): Game {
   g.rail.rawBelow = intRange(g.rail.rawBelow, 1, MAX_LEVEL, 1);
   g.rail.machines = intRange(g.rail.machines, 0, RAIL.machine.max, 0);
   g.rail.machineLvl = intRange(g.rail.machineLvl, 1, MAX_LEVEL, 1);
+  g.rail.machineSpeed = intRange(g.rail.machineSpeed, 0, COST.machineSpeed.max, 0);
+  if (g.rail.machines > 0) g.rail.machineSpeed = Math.max(g.rail.machineSpeed, machineSpeedFloor(g));
+  if (g.rail.peelMode !== 'npc' && g.rail.peelMode !== 'machine') g.rail.peelMode = 'both';
 
   g.boat.hull = intRange(g.boat.hull, 0, BOAT.hulls.length - 1, 0);
   g.boat.motor = intRange(g.boat.motor, 0, BOAT.motor.max, 0);
   g.boat.lamp = intRange(g.boat.lamp, 0, BOAT.lamp.max, 0);
   g.boat.winch = intRange(g.boat.winch, 0, BOAT.winch.max, 0);
   g.boat.npcBoats = Math.floor(nonNeg(g.boat.npcBoats, 0));
+  const a = g.npc.fisher.assign;
+  for (let r = 4; r >= 3; r--) { const ex = Math.min(a[r], Math.max(0, a[3] + a[4] - g.boat.npcBoats)); a[r] -= ex; a[0] += ex; }
 
   g.mats.wood = nonNeg(g.mats.wood, 0);
   g.mats.stone = nonNeg(g.mats.stone, 0);
   g.mats.iron = nonNeg(g.mats.iron, 0);
+  g.mats.tugla = Math.floor(nonNeg(g.mats.tugla, 0));
   g.surge.wood = nonNeg(g.surge.wood, 0);
   g.surge.stone = nonNeg(g.surge.stone, 0);
   g.surge.iron = nonNeg(g.surge.iron, 0);
@@ -259,6 +276,7 @@ function sanitizeGame(g: Game): Game {
   g.acc.wood = nonNeg(g.acc.wood, 0);
   g.acc.stone = nonNeg(g.acc.stone, 0);
   g.acc.iron = nonNeg(g.acc.iron, 0);
+  g.acc.brick = Math.min(1, nonNeg(g.acc.brick, 0));
   g.acc.surge = nonNeg(g.acc.surge, 0);
 
   const cl: { key: string | null; left: number }[] = [];
@@ -429,10 +447,10 @@ hooks.persist = save;
 
 // ---------- çevrimdışı ----------
 export interface OfflineReport extends TickReport { seconds: number }
-export function simulateAway(seconds: number): OfflineReport | null {
-  if (!Number.isFinite(seconds) || seconds < 60) return null;
-  const clamped = Math.min(seconds, offlineLimit(G));
-  const used = clamped * offlineEff(G);
+export function simulateAway(seconds: number, full = false): OfflineReport | null {
+  if (!Number.isFinite(seconds) || seconds < (full ? 10 : 60)) return null;
+  const clamped = Math.min(seconds, full ? 2 * 3600 : offlineLimit(G));
+  const used = clamped * (full ? 1 : offlineEff(G));
   const rep = emptyReport();
   const step = used > 3600 ? 4 : 2;
   for (let t = 0; t < used; t += step) tick(G, Math.min(step, used - t), rep);
@@ -452,8 +470,16 @@ if (typeof window !== 'undefined') {
 
 // ---------- komutlar ----------
 type Bound = { [K in keyof typeof act]: (typeof act)[K] extends (g: Game, ...a: infer P) => infer R ? (...a: P) => R : never };
+/** Komut gözlemcileri (analitik kaydı). Komuttan önce/sonra sikke ve malzeme görür; hata oyunu etkilemez. */
+export interface ActInfo { name: string; args: unknown[]; result: unknown; g: Game; before: { coins: number; mats: Game['mats'] } }
+export const actListeners = new Set<(info: ActInfo) => void>();
 export const A = new Proxy({}, {
-  get: (_t, name: string) => (...args: unknown[]) => (act as unknown as Record<string, (...a: unknown[]) => unknown>)[name](G, ...args),
+  get: (_t, name: string) => (...args: unknown[]) => {
+    const before = actListeners.size ? { coins: G.coins, mats: { ...G.mats } } : null;
+    const result = (act as unknown as Record<string, (...a: unknown[]) => unknown>)[name](G, ...args);
+    if (before) for (const l of actListeners) { try { l({ name, args, result, g: G, before }); } catch { /* analitik hatası oyunu etkilemez */ } }
+    return result;
+  },
 }) as Bound;
 
 export function doMigrate() {

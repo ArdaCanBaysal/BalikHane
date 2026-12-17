@@ -25,9 +25,34 @@ export const LEVEL_ROLL = [
 
 export const PRICE = { base: 3, growth: 1.4 };
 export const CLEAN = { mult: 2.5, tidyMult: 3, cleanCatch: 1.2 };
+export const CLEAN_QUALITY = { maxEmptyClickRate: 0.25, minTargetHits: 3 };
+export const CLEAN_TARGET = {
+  durationBase: 1.2, durationKnifeStep: 0.014, durationToolStep: 0.018, durationMax: 2.1,
+  radiusBase: 12, radiusKnifeStep: 0.18, radiusToolStep: 0.28, radiusMax: 24,
+  smallFishScale: 1.25, bigFishScale: 0.7, bossScale: 0.75, hitScale: 1.4,
+  bigFishDuration: 0.72, bossDuration: 0.7,
+};
+// Balık başına tek üretim zarı: sv 1'de %0,325, sv 20'de %1,75 (eski tık başı %5–25'in altında).
+// En fazla bir altın nokta üretildiğinden balık başı kritik beklentisi de bu oranı aşmaz.
+export const GOLD_SPOT = {
+  chanceBase: 0.0025, chanceStep: 0.00075, chanceMax: 0.02,
+  durationBase: 0.2, durationStep: 0.025, durationMax: 0.7,
+};
 export const MARKET_DEMAND = {
   firstIn: 60, duration: 300, cooldown: 60, satRelief: 0.5, quotaBase: 8, quotaStep: 2, rodStep: 4, quotaMax: 20,
   multipliers: { big: 1.4, clean_catch: 1.45, cleaned: 1.35, behavior: 1.35 },
+};
+/**
+ * Elle odun/taş toplama (toplam güç modeli). Bir ağaç/kaya `need` güç ister; Alet seviyesi ihtiyacı
+ * (1 + tool × toolStep) ile böler (Alet 15'te ~%47 kısa). Ölçü: tam güçte bir balta darbesi = 1.
+ * Odun: fareyi basılı tutup aşağı çekip bırakmak = darbe. Güç = half + (1 − half) × min(mesafe/fullDist, hız/fullSpeed),
+ *   düz tık/E = tap; zayıf noktaya denk gelen darbe × weakMult.
+ * Taş: ilk vuruş `first` güç verir ve çatlak açar; çatlağa isabet `crackHit`, kaçırma `crackMiss`.
+ */
+export const GATHER = {
+  wood: { need: 11, half: 0.5, tap: 0.15, fullDist: 90, fullSpeed: 900, minDist: 12, cooldown: 0.5, weakMult: 1.8, weakOn: 0.55, weakOnTool: 0.03, weakOff: [1.4, 2.4] as [number, number] },
+  stone: { need: 40, first: 1, crackHit: 3.5, crackMiss: 0.4, cooldown: 0.4, crackLife: 1.3, crackLifeTool: 0.08, crackR: 22, crackRTool: 1.5 },
+  toolStep: 0.06,
 };
 /** Balık seviyesi − bıçak seviyesi → Normal boy için tık sayısı. */
 export const CLICK_TABLE: Record<number, number> = { [-3]: 1, [-2]: 2, [-1]: 3, 0: 4, 1: 6, 2: 9, 3: 14 };
@@ -72,26 +97,40 @@ export const COST = {
   queue: { base: 200, growth: 2, max: 10 },
   bench: { base: 150, growth: 3 },
   npcHire: { base: 150, growth: 2 },
-  classUp: { base: 300, growth: 1.6, max: 20 },
+  classUp: { base: 300, growth: 1.6, max: 30 },
   haggle: { base: 400, growth: 1.7, max: 15 },
   fisherMastery: { base: 60, growth: 1.5 }, cleanerMastery: { base: 80, growth: 1.5 }, machineLevel: { base: 400, growth: 1.5 },
+  machineSpeed: { base: 200000, growth: 2, max: 30 },
 };
 
-export type Mats = { coins: number; wood?: number; stone?: number; iron?: number };
+export type Mats = { coins: number; wood?: number; stone?: number; iron?: number; tugla?: number };
+
+/**
+ * Tuğla: satın alınamaz, yalnız üretilir. Oyuncunun fırını (Taş Ocağı ≥ 1; yuva sayısı = Taş Ocağı seviyesi):
+ * stone + wood → 1 tuğla, `time` sn. Ocakçı (işçi, brick görevi): aynı tarif, workerRate × workerMult hızında (fırından yavaş).
+ */
+export const FURNACE = { stone: 3, wood: 2, time: 25, workerMult: 0.25 };
+/** İşe alımda tuğla: ilk alım `base`, sonraki her alım × growth (n = o sınıftaki kişi sayısı). */
+export const HIRE_TUGLA: Partial<Record<'fisher' | 'cleaner' | 'porter' | 'seller' | 'worker', number>> = { porter: 4, cleaner: 5 };
+export const HIRE_TUGLA_GROWTH = 1.5;
+/** Sınıf kilidi: işe almak için gereken bina seviyeleri. Balıkçı serbest (ilk NPC). */
+export const HIRE_REQ: Partial<Record<'fisher' | 'cleaner' | 'porter' | 'seller' | 'worker', Partial<Record<BuildingId, number>>>> = {
+  porter: { kulube: 2 }, cleaner: { balikhane: 1 }, seller: { pazar: 1 },
+};
 
 export type BuildingId = 'kulube' | 'balikhane' | 'oltaAtolyesi' | 'bicakci' | 'oduncuKampi' | 'tasOcagi' | 'pazar' | 'lonca' | 'rayAtolyesi' | 'tersane' | 'denizFeneri' | 'muze';
 export interface BuildingDef {
   id: BuildingId; name: string; icon: string; max: number; vlvl: number; desc: string;
-  coins: [number, number]; wood?: [number, number]; stone?: [number, number, number?]; iron?: [number, number, number?]; // [taban, büyüme, hangi seviyeden itibaren]
+  coins: [number, number]; wood?: [number, number]; stone?: [number, number, number?]; iron?: [number, number, number?]; tugla?: [number, number, number?]; // [taban, büyüme, hangi seviyeden itibaren]
   effect: (lvl: number) => string;
 }
 export const BUILDINGS: BuildingDef[] = [
-  { id: 'kulube', name: 'Kulübe', icon: '🏠', max: 10, vlvl: 1, desc: 'Köylüler burada kalır. Her kulübe 2 NPC yeri açar.', coins: [300, 2.4], wood: [10, 1.6], stone: [5, 1.6, 2], effect: (l) => `NPC kapasitesi ${l * 2}` },
+  { id: 'kulube', name: 'Kulübe', icon: '🏠', max: 10, vlvl: 1, desc: 'Köylüler burada kalır. Her kulübe 2 NPC yeri açar.', coins: [300, 2.4], wood: [10, 1.6], stone: [5, 1.6, 2], tugla: [3, 1.3, 1], effect: (l) => `NPC kapasitesi ${l * 2}` },
   { id: 'balikhane', name: 'Balıkhane', icon: '🔪', max: 5, vlvl: 1, desc: 'Soyma tezgâhlarının durduğu çatı. Her seviye 2 tezgâh yeri açar.', coins: [1200, 4.2], wood: [20, 2], stone: [10, 2, 1], effect: (l) => `${Math.min(10, 1 + l * 2)} tezgâh yeri` },
   { id: 'oltaAtolyesi', name: 'Olta Atölyesi', icon: '🎣', max: 4, vlvl: 2, desc: 'Olta seviye tavanını yükseltir.', coins: [1200, 30], wood: [12, 1.8], stone: [8, 1.8], iron: [6, 1.8, 1], effect: (l) => `Olta tavanı ${10 + l * 10}` },
   { id: 'bicakci', name: 'Bıçakçı', icon: '⚒️', max: 4, vlvl: 2, desc: 'Bıçak seviye tavanını yükseltir.', coins: [1400, 30], wood: [10, 1.8], stone: [10, 1.8], iron: [6, 1.8, 1], effect: (l) => `Bıçak tavanı ${10 + l * 10}` },
   { id: 'oduncuKampi', name: 'Oduncu Kampı', icon: '🪓', max: 5, vlvl: 2, desc: 'İşçi sınıfını açar; işçiler burada odun keser.', coins: [500, 4.5], wood: [10, 1.65], effect: (l) => `${l * 2} oduncu yeri` },
-  { id: 'tasOcagi', name: 'Taş Ocağı', icon: '⛏️', max: 5, vlvl: 3, desc: 'İşçiler taş çıkarır; 3. seviyede demir de çıkar.', coins: [1500, 5], wood: [25, 2], stone: [10, 2], effect: (l) => `${l * 2} taşçı yeri${l >= 3 ? ', demir açık' : ''}` },
+  { id: 'tasOcagi', name: 'Taş Ocağı', icon: '⛏️', max: 5, vlvl: 3, desc: 'İşçiler taş çıkarır; tuğla fırınını ve ocakçıyı açar; 3. seviyede demir de çıkar.', coins: [1500, 5], wood: [25, 2], stone: [10, 2], effect: (l) => `${l * 2} taşçı yeri, ${l} fırın yuvası ve ocakçı yeri${l >= 3 ? ', demir açık' : ''}` },
   { id: 'pazar', name: 'Pazar', icon: '🪙', max: 12, vlvl: 2, desc: 'Dakikalık tam fiyat sınırını ve fiyatı artırır.', coins: [800, 5.5], wood: [12, 1.45], stone: [8, 1.45], iron: [6, 1.45, 3], effect: (l) => `Fiyat +%${l * 5}, kapasite ×${Math.pow(5, l).toLocaleString('tr-TR')}` },
   { id: 'lonca', name: 'Lonca', icon: '📜', max: 5, vlvl: 4, desc: 'Sipariş panosunu açar, NPC sınıf yükseltme tavanını artırır.', coins: [8000, 9], wood: [60, 2], stone: [40, 2], effect: (l) => `Sınıf yükseltme tavanı ${5 + l * 5}` },
   { id: 'rayAtolyesi', name: 'Ray Atölyesi', icon: '🛤️', max: 3, vlvl: 5, desc: '1: ray hatları · 2: dağıtıcı, ayıklayıcı, pazar rayı · 3: soyma makinesi.', coins: [15000, 20], wood: [25, 1.7], stone: [30, 1.7], iron: [15, 1.7], effect: (l) => ['—', 'Ray hatları', 'Dağıtıcı ve ayıklayıcı', 'Soyma makinesi'][l] },
