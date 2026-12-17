@@ -53,8 +53,11 @@ export const marketBudget = (g: Game) => 300 * Math.pow(5, g.build.pazar) * (tra
 export function marketPay(g: Game, v: number) {
   const left = Math.max(0, marketBudget(g) - g.mUsed);
   g.mUsed += v;
+  marketStats.full += Math.min(v, left); marketStats.half += Math.max(0, v - left);
   return Math.min(v, left) + Math.max(0, v - left) * 0.5;
 }
+/** Yalnız analiz için (kayda girmez): satış değerinin tam ve yarı fiyattan giden kısmı. */
+export const marketStats = { full: 0, half: 0 };
 
 // ---------- zar ----------
 export const rodDef = (g: Game) => RODS.find((r) => r.id === g.rod.selected) ?? RODS[0];

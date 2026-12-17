@@ -13,6 +13,7 @@ import {
 import { pk, stockCount, type DemandKind, type Game, type Stock } from '../game/state';
 import { A, bump, doMigrate, exportSave, importSave, resetAll, save } from '../game/store';
 import { bottleneck } from '../game/tick';
+import { telemetry } from '../game/telemetry';
 import { setUi, type Tab, type UiState } from '../game/ui';
 import { KNIFE_NAMES, ROD_NAMES } from '../three/models';
 import { FishIcon } from './FishIcon';
@@ -596,6 +597,13 @@ function Ayarlar({ g }: { g: Game }) {
       </div>
       <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Kayıt kodu" rows={3} />
       {msg && <p className="muted">{msg}</p>}
+      <h2 style={{ marginTop: 14 }}>Analitik kaydı</h2>
+      <p className="muted">Oyunun nerede tıkandığını görmek için anonim oyun verileri bu tarayıcıda tutulur. Kişisel bilgi yok (yalnızca rastgele bir oyuncu kimliği ve oyun süresi); veri hiçbir yere otomatik gönderilmez, istersen dosya olarak dışa aktarıp paylaşırsın. Şu an {telemetry.count()} olay kayıtlı.</p>
+      <div className="row">
+        <button className={'btn' + (telemetry.enabled() ? '' : ' ghost')} onClick={() => { telemetry.setEnabled(!telemetry.enabled()); bump(); }}>Analitik kaydı: {telemetry.enabled() ? 'açık' : 'kapalı'}</button>
+        <button className="btn ghost" onClick={() => telemetry.download()}>Kaydı dışa aktar (JSON)</button>
+        <button className="btn ghost" onClick={() => { telemetry.clear(); setMsg('Analitik kaydı temizlendi.'); bump(); }}>Kaydı temizle</button>
+      </div>
     </>
   );
 }

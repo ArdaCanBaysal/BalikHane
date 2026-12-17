@@ -15,6 +15,7 @@ import {
 import { stockCount } from '../game/state';
 import { A, bump, getG, setOffline, simulateAway } from '../game/store';
 import { tick } from '../game/tick';
+import { logEvent, teleCtx } from '../game/telemetry';
 import { watchVisibilityAway } from './visibilityAway';
 import { getUi, isPaused, onUpgradeFeedback, setUi, toast, type Tab, type Weather } from '../game/ui';
 import { disposeFish, makeFish, sizeScale } from './fishMesh';
@@ -621,6 +622,8 @@ export class World {
       this.timer = result.timer;
       this.mg = result.minigame;
       this.lastMinigameBehavior = result.behavior;
+      teleCtx.mg = this.mg?.name ?? null;
+      teleCtx.bite = this.bite ? { level: this.bite.level, z: this.bite.z, boss: this.bite.boss, off: this.bite.off } : null;
       this.clearFightFish();
       if (result.phase === 'reeling') audio.startReel();
       if (result.phase === 'reeling' && this.bite) {
@@ -635,6 +638,8 @@ export class World {
     if (result.phase === 'reeling') this.tap = false;
   }
   private escapeFish(msg: string, sound: 'miss' | 'fail', floatTxt: string) {
+    const b = this.bite;
+    logEvent('fish', { ok: false, why: floatTxt, msg, stage: this.phase, mg: this.phase === 'reeling' ? this.mg?.name ?? null : null, level: b?.level ?? null, z: b?.z ?? null, off: b?.off ?? null, boss: !!b?.boss });
     audio.stopReel();
     this.clearFightFish();
     this.phase = 'escaped';
@@ -971,6 +976,7 @@ export class World {
   private finishNode(n: Node3, kind: 'wood' | 'stone') {
     const sec = n.t0 >= 0 ? this.t - n.t0 : 0;
     this.gatherTimes.push({ kind, sec, hits: n.hits });
+    logEvent('gather', { kind, sec: +sec.toFixed(1), hits: n.hits, tool: getG().knife.tool });
     if (this.gatherTimes.length > 50) this.gatherTimes.shift();
     n.hp = 0; n.hits = 0; n.t0 = -1; n.crack = null; n.cd = 0;
     n.fall = 0.001;
