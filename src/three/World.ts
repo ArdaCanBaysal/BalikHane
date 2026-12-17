@@ -116,7 +116,7 @@ export class World {
   private smoothYaw = Math.PI; private smoothPitch = -0.28;
   private clampPitchAfterViewTransition = false;
   private dist = 6.5; private targetDist = 6.5; private camDist = 6.5;
-  private viewBlend = 0;
+  private viewBlend = 1;
   private aimAlignT = 0; private aimFromYaw = 0; private aimFromPitch = 0;
   private walkT = 0; private swing = 0;
   private moveBlend = 0; private sprintBlend = 0; private fishingBlend = 0;
