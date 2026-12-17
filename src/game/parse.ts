@@ -1,4 +1,5 @@
 // Kayıt ayrıştırma ve temizleme. Tarayıcıdan bağımsız: store.ts ve server/ birlikte kullanır.
+import { DIG_SPOTS, MAP_MAX } from '../data/crates';
 import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, DEFAULT_OUTFIT, ROD_SKINS } from '../data/cosmetics';
 import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, FURNACE, HATS, MARKET_DEMAND, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
 import type { Behavior } from '../data/fish';
@@ -341,6 +342,7 @@ function sanitizeGame(g: Game): Game {
   if (typeof g.boat.flag !== 'string' || !m.boatFlags.includes(g.boat.flag)) g.boat.flag = 'duz';
   m.outfit = { shirt: col(o.shirt, DEFAULT_OUTFIT.shirt), pants: col(o.pants, DEFAULT_OUTFIT.pants), hair: col(o.hair, DEFAULT_OUTFIT.hair), skin: col(o.skin, DEFAULT_OUTFIT.skin), hairStyle: hs };
 
+  g.maps = Array.isArray(g.maps) ? [...new Set(g.maps.filter((x): x is number => Number.isInteger(x) && x >= 0 && x < DIG_SPOTS.length))].slice(0, MAP_MAX) : [];
   const qs: Record<number, number> = {};
   if (isRecord(m.quirks)) for (const [k, v] of Object.entries(m.quirks)) { const i = Number(k); if (Number.isInteger(i) && i >= 1 && i <= 7 && typeof v === 'number' && v > 0) qs[i] = Math.floor(v); }
   m.quirks = qs;

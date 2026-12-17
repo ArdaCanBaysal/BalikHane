@@ -29,10 +29,12 @@ export interface UiState {
   weather: Weather;
   /** fırtına başlamadan kalan saniye (0 = uyarı yok) */
   stormWarn: number;
+  /** açık kasa animasyonu: sonuç animasyondan önce belirlenir */
+  crate: { source: string; seed: number; id: string; dupe: boolean; coins: number } | null;
   started: boolean;
 }
 
-let ui: UiState = { mode: 'walk', prompt: '', prompt2: '', panel: null, pauseOverlay: true, tab: 'olta', xfer: null, view: 'fp', toasts: [], fx: [], pick: null, locked: false, region: 0, combo: 0, storm: false, weather: 'clear', stormWarn: 0, started: false };
+let ui: UiState = { mode: 'walk', prompt: '', prompt2: '', panel: null, pauseOverlay: true, tab: 'olta', xfer: null, view: 'fp', toasts: [], fx: [], pick: null, locked: false, region: 0, combo: 0, storm: false, weather: 'clear', stormWarn: 0, crate: null, started: false };
 const subs = new Set<() => void>();
 const upgradeSubs = new Set<() => void>();
 let toastId = 1;

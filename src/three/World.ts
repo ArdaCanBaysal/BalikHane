@@ -10,7 +10,7 @@ import { BAITS, BOAT, BUILDINGS, DAY_LENGTH, FISHING, GATHER, SIZES, type BaitDe
 import { REGIONS, type Behavior } from '../data/fish';
 import { type StockName } from '../game/actions';
 import {
-  boatSpeed, fmt, crackLife, crackRadius, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, regionUnlocked, swingPower, villageLevel, weakSpotOn,
+  boatSpeed, crackLife, crackRadius, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, regionUnlocked, swingPower, villageLevel, weakSpotOn,
 } from '../game/logic';
 import { stockCount } from '../game/state';
 import { A, bump, getG, isRemote, setOffline, simulateAway } from '../game/store';
@@ -35,7 +35,8 @@ import { drawMinigameResult } from './minigames/shared';
 import { applyLook } from './humans';
 import { routeTarget, steerYaw } from './boatRoute';
 import { SeaEvents } from './seaEvents';
-import { crateItem } from '../data/crates';
+import { DIG_SPOTS, DIG_TIME } from '../data/crates';
+import { openCrateUi } from '../game/crate';
 import { cyl, glowMats, isSharedGeometry, isSharedMaterial, makeBoat, lantern, makeCharacter, makeRod, windowGlass, type Character } from './models';
 import { PALETTE } from './palette';
 import { Peers } from '../net/peers3d';
@@ -46,7 +47,7 @@ import { Village } from './village';
 import { WaterEffects } from './waterEffects';
 
 type Phase = 'idle' | 'aim' | 'casting' | 'waiting' | 'bite' | 'reeling' | 'caught' | 'escaped';
-interface Zone { text: string; run: () => void; click?: boolean; gather?: { node: Node3; kind: 'wood' | 'stone' } }
+interface Zone { text: string; run: () => void; click?: boolean; dig?: number; gather?: { node: Node3; kind: 'wood' | 'stone' } }
 const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, sstep = THREE.MathUtils.smoothstep;
 const C = (hex: number) => new THREE.Color(hex);
 const stepToward = (cur: number, target: number, rate: number, dt: number) => clamp(cur + Math.sign(target - cur) * Math.min(Math.abs(target - cur), dt * rate), 0, 1);
@@ -152,7 +153,7 @@ export class World {
   private zoneE: Zone | null = null; private zoneF: Zone | null = null;
   private hatId = '';
   private sea = new SeaEvents(this.scene);
-  private schoolCast = false;
+  private schoolCast = false; private digT = 0; private digSfx = 0; private digV = new THREE.Vector3();
   private autoReturn = false; private autoT = 0; private boatLookKey = '';
   private rodSkinId = '';
   private lookKey = '';
@@ -551,6 +552,10 @@ export class World {
       }
       if (!e && g.benches === 0 && near(SPOT.balikhane.x, SPOT.balikhane.z, 6)) e = { text: '[E] Tezgâh yok: ilk tezgâhı al', run: () => this.openPanel('yonetim', { tab: 'bicak' }) };
       if (near(SLOTS.pazar.x - 2.2, SLOTS.pazar.z, 3.4)) { e = { text: '[E] Pazar: sat, malzeme al', run: () => this.openPanel('pazar') }; }
+      if (!e) g.maps.forEach((si) => {
+        const [mx, mz] = DIG_SPOTS[si];
+        if (near(mx, mz, 2.8)) e = { text: `[E] basılı tut: hazine kaz ${this.digT > 0 ? `(%${Math.min(99, Math.floor((this.digT / DIG_TIME) * 100))})` : ''}`, run: () => {}, dig: si };
+      });
       if (near(SPOT.dolap.x, SPOT.dolap.z, 2.6)) e = { text: '[E] Gardırop: görünüm, şapka, olta kaplaması', run: () => this.openPanel('yonetim', { tab: 'gardirop' }) };
       if (near(SPOT.pano.x - 1, SPOT.pano.z, 2.4)) e = { text: g.build.lonca > 0 ? `[E] Sipariş panosu (${g.orders.length})` : '[E] Pano (Lonca kurulunca siparişler gelir)', run: () => this.openPanel('yonetim', { tab: 'pano' }) };
       const node = (list: Node3[], kind: 'wood' | 'stone') => {
@@ -1114,8 +1119,8 @@ export class World {
   // ====================================================================== tekne
   private takeFloatingChest() {
     this.sea.takeChest();
-    const res = A.openCrate('float', Math.floor(Math.random() * 2147483647)) as { id: string; dupe: boolean; coins: number } | false;
-    if (res) { const it = crateItem(res.id); toast(`🧰 Sandıktan: ${it?.name ?? '?'}${res.dupe ? ` (zaten vardı → ${fmt(res.coins)} sikke)` : res.coins ? ` (+${fmt(res.coins)} sikke)` : ''}`); audio.play('fanfare'); }
+    this.keys.clear(); this.held = false;
+    openCrateUi('float');
   }
   private enterBoat() {
     if (this.stormOn) { toast('⛈️ Fırtına var: tekne fırtına geçene kadar çıkamaz.'); audio.play('error'); return; }
@@ -1171,6 +1176,22 @@ export class World {
         setUi({ storm: true, stormWarn: 0 });
       }
     } else if (getUi().stormWarn !== 0) setUi({ stormWarn: 0 });
+  }
+  /** Hazine kazısı: haritanın noktasında E basılı tutulur. */
+  private updateDig(dt: number) {
+    const ui = getUi(), z = this.zoneE as Zone | null;
+    if (z?.dig !== undefined && ui.mode === 'walk' && !isPaused() && this.keys.has('KeyE')) {
+      this.digT += dt;
+      if ((this.digSfx -= dt) <= 0) {
+        this.digSfx = 0.32; audio.play('dig');
+        this.burst(2, this.digV.set(this.pos.x + Math.sin(this.facing) * 0.9, 0.15, this.pos.z + Math.cos(this.facing) * 0.9), 5, 1.6, 2.2);
+      }
+      if (this.digT >= DIG_TIME) {
+        const si = z.dig; this.digT = 0; this.keys.delete('KeyE');
+        if (A.digMap(si)) { audio.play('fanfare'); this.held = false; openCrateUi('treasure'); this.scanZones(); }
+      }
+    } else if (this.digT > 0 && !(z?.dig !== undefined)) this.digT = 0;
+    else if (this.digT > 0 && !this.keys.has('KeyE')) this.digT = Math.max(0, this.digT - dt * 2);
   }
   private updateSea(dt: number) {
     const boating = getUi().mode === 'boat' || this.boatMode;
@@ -1699,6 +1720,15 @@ export class World {
     c.fillStyle = '#ff5a3c'; c.strokeStyle = '#fff'; c.lineWidth = 1.4; c.lineJoin = 'round';
     c.beginPath(); c.moveTo(0, -7.5); c.lineTo(5.5, 6); c.lineTo(0, 3); c.lineTo(-5.5, 6); c.closePath(); c.fill(); c.stroke();
     c.restore();
+    if (!boat && g.maps.length) {
+      c.save(); c.beginPath(); c.arc(cx, cy, R, 0, 7); c.clip();
+      c.strokeStyle = '#ff3b30'; c.lineWidth = 2.6; c.lineCap = 'round';
+      for (const si of g.maps) {
+        const [mx, mz] = DIG_SPOTS[si], x = cx + mx * kq, y = cy + mz * kq, s = 4.5;
+        c.beginPath(); c.moveTo(x - s, y - s); c.lineTo(x + s, y + s); c.moveTo(x + s, y - s); c.lineTo(x - s, y + s); c.stroke();
+      }
+      c.restore();
+    }
     c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = 2; c.beginPath(); c.arc(cx, cy, R, 0, 7); c.stroke();
   }
 
@@ -1737,6 +1767,7 @@ export class World {
 
       this.updateBoat(dt);
       this.updateSea(dt);
+      this.updateDig(dt);
       this.updatePlayer(dt);
       if (isRemote()) (this.peers ??= new Peers(this.scene)).update(now, dt, this.pos, this.player.group.rotation.y);
       this.updateFishing(dt);

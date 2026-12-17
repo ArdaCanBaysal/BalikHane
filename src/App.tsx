@@ -13,6 +13,7 @@ import { saleFeedback } from './three/playerFeedback';
 import { World } from './three/World';
 import { FishIcon } from './ui/FishIcon';
 import { Icon } from './ui/Icon';
+import { CrateOpening } from './ui/CrateOpening';
 import { Aktarim, FlowBar, Pazar, Yonetim } from './ui/Panels';
 
 hooks.toast = toast;
@@ -89,8 +90,8 @@ export function App() {
   }, [objIdx, ui.started]);
 
   useLayoutEffect(() => {
-    setUi({ pauseOverlay: Boolean(guideOpen || controlsOpen || offlineReport || !ui.started || netBlocked) });
-  }, [guideOpen, controlsOpen, offlineReport, ui.started, netBlocked]);
+    setUi({ pauseOverlay: Boolean(guideOpen || controlsOpen || offlineReport || !ui.started || netBlocked || ui.crate) });
+  }, [guideOpen, controlsOpen, offlineReport, ui.started, netBlocked, ui.crate]);
 
   useEffect(() => {
     const canvasElement = canvas.current;
@@ -206,6 +207,7 @@ export function App() {
         <button className="eye" onClick={toggleTasks} title={hideTasks ? 'Görev alanını göster (G)' : 'Görev alanını gizle (G)'} aria-label="Görev alanını aç/kapat">{hideTasks ? '👁' : '✕'}</button>
       </div>
       {g.npc.fisher.n > 0 && !ui.panel && <div className="hud flowhud"><FlowBar g={g} /></div>}
+      {ui.crate && <CrateOpening crate={ui.crate} />}
       {ui.stormWarn > 0 && <div className="stormwarn">⛈️ Fırtına geliyor, iskeleye dön! <b>{ui.stormWarn}</b> sn</div>}
       {ui.mode === 'boat' && !ui.panel && (
         <div className="hud boathud">

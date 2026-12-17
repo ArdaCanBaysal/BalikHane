@@ -96,6 +96,8 @@ export interface Game {
   meta: Meta;
   settings: { master: number; sfx: number; music: number; gfx: number; hideTasks?: boolean };
   tutorialSeen: boolean;
+  /** hazine haritaları: kazılmamış nokta indisleri (data/crates.ts DIG_SPOTS), kişisel */
+  maps: number[];
   seen: number;
 }
 
@@ -143,7 +145,7 @@ export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sf
     acc: { fish: [0, 0, 0, 0, 0], port: 0, rail: [0, 0, 0, 0, 0], mrail: 0, sell: 0, wood: 0, stone: 0, iron: 0, brick: 0, surge: 0 },
     cl: [], flow: [0, 0, 0, 0],
     stats: { caught: 0, escaped: 0, cleaned: 0, sold: 0, playTime: 0 },
-    meta, settings, tutorialSeen: false, seen: Date.now(),
+    meta, settings, tutorialSeen: false, maps: [], seen: Date.now(),
   };
   if (starter) g.build.kulube = 1;
   return g;

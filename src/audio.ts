@@ -180,6 +180,11 @@ class GameAudio {
       case 'fanfare': this.arp([523, 659, 784, 1047, 1319], 0.09, 0.32, 'triangle', 0.16); break;
       case 'step': this.noise(0.05, 0.035, 380 + Math.random() * 200, 'lowpass'); break;
       case 'wood': this.tone(210 + Math.random() * 40, 0.05, 'triangle', 0.05, 120); break;
+      case 'crate-tick': this.tone(1250, 0.025, 'square', 0.045); break;
+      case 'crate-rare': this.arp([659, 880, 1175], 0.08, 0.22, 'triangle', 0.16); break;
+      case 'crate-epic': this.arp([523, 659, 784, 1047, 1319], 0.07, 0.3, 'triangle', 0.18); break;
+      case 'crate-legend': this.arp([523, 659, 784, 1047, 1319, 1568, 2093], 0.065, 0.4, 'triangle', 0.2); this.tone(196, 0.6, 'sawtooth', 0.08, 261.6); break;
+      case 'dig': this.noise(0.12, 0.18, 700, 'lowpass', 250); this.tone(120, 0.08, 'sine', 0.12, 70); break;
       case 'horn': this.tone(147, 0.7, 'sawtooth', 0.1); this.tone(110, 0.7, 'sawtooth', 0.08); break;
       case 'thunder': this.noise(1.8, 0.4, 160, 'lowpass', 50); break;
       case 'gull': this.tone(1500, 0.18, 'sine', 0.05, 1050); this.tone(1700, 0.22, 'sine', 0.05, 1000, 0.22); break;

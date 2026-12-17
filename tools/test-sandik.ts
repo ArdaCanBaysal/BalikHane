@@ -43,4 +43,15 @@ ok(rollCrateItem(seeded(42)).id === rollCrateItem(seeded(42)).id, 'aynı tohum a
   const q = parseSave(JSON.stringify(eski))!;
   ok(q.boat.paint === 'varsayilan' && q.boat.flag === 'duz' && q.meta.boatPaints.length === BOAT_PAINTS.filter((x) => x.source === 'start').length && q.meta.boatFlags.length === BOAT_FLAGS.filter((x) => x.source === 'start').length, 'eski kayıt (yakıt alanlı) varsayılanlarla yüklenir');
 }
+{
+  const g = freshGame();
+  for (let i = 0; i < 3000 && g.maps.length < 4; i++) act.weird(g);
+  ok(g.maps.length > 0 && g.maps.length <= 4 && new Set(g.maps).size === g.maps.length, 'şişe avı hazine haritası verebilir (tekrarsız, en çok 4): ' + g.maps.join());
+  const spot = g.maps[0];
+  ok(act.digMap(g, spot) === true && !g.maps.includes(spot), 'kazı haritayı tüketir');
+  ok(act.digMap(g, spot) === false, 'aynı harita ikinci kez kullanılamaz');
+  g.maps = [1, 2]; const p = parseSave(JSON.stringify(g))!; ok(p.maps.join() === '1,2', 'harita kayıt gidiş-dönüş');
+  const bad = JSON.parse(JSON.stringify(g)); bad.maps = [99, -1, 'x', 3, 3]; ok(parseSave(JSON.stringify(bad))!.maps.join() === '3', 'bozuk harita girdileri temizlenir');
+  const eski = JSON.parse(JSON.stringify(g)); delete eski.maps; ok(parseSave(JSON.stringify(eski))!.maps.length === 0, 'maps alanı olmayan eski kayıt yüklenir');
+}
 if (fail) { console.log(`\n${fail} test BAŞARISIZ`); process.exit(1); } else console.log('\ntüm sandık/tekne testleri geçti');

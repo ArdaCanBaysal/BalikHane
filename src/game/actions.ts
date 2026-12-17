@@ -1,6 +1,7 @@
 // Oyuncu komutları. Hepsi durumu yerinde değiştirir; ses ve bildirim için hooks kullanılır
 // (tarayıcı dışında, örn. denge botunda, hooks boş kalır).
 import { QUIRKS } from '../data/quirks';
+import { DIG_SPOTS, MAP_CHANCE, MAP_MAX } from '../data/crates';
 import { DUPE_COIN, rollCrateItem, seeded, type CrateSource } from '../data/crates';
 import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, HAIR_STYLES, ROD_SKINS, type Outfit } from '../data/cosmetics';
 import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MIGRATE_VLVL, hatBonusText, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
@@ -192,8 +193,14 @@ export const act = {
       grantHat(g, next.id, true);
       hooks.toast(`🎩 Oltaya bir şapka takıldı: ${next.name} (${hatBonusText(next)})`);
     } else if (r < 0.6) {
-      addRep(g, 6 + regionOfLevel(g.rod.lvl) * 2);
-      hooks.toast('🍾 Şişede mektup: köyde adın duyuldu (+itibar)');
+      const free = DIG_SPOTS.map((_, i) => i).filter((i) => !g.maps.includes(i));
+      if (Math.random() < MAP_CHANCE && free.length && g.maps.length < MAP_MAX) {
+        g.maps.push(free[Math.floor(Math.random() * free.length)]);
+        hooks.toast('🗺️ Şişeden hazine haritası çıktı! Mini haritada ✕ işaretini bul, [E] basılı tutarak kaz.');
+      } else {
+        addRep(g, 6 + regionOfLevel(g.rod.lvl) * 2);
+        hooks.toast('🍾 Şişede mektup: köyde adın duyuldu (+itibar)');
+      }
     } else {
       const c = Math.round(basePrice(g.rod.lvl) * 25);
       g.coins += c; g.earned += c;
@@ -668,6 +675,14 @@ export const act = {
     hooks.changed();
     void source;
     return { id: item.id, dupe, coins };
+  },
+  /** Hazine haritasının noktasında kazıyı bitirir (harita tek kullanımlık). Kasa açılışı ayrı: openCrate. */
+  digMap(g: Game, spot: number) {
+    const i = g.maps.indexOf(spot);
+    if (i < 0) return false;
+    g.maps.splice(i, 1);
+    hooks.changed();
+    return true;
   },
   setRodSkin(g: Game, id: string) { if (g.meta.rodSkins.includes(id)) { g.meta.rodSkin = id; hooks.changed(); } },
 };
