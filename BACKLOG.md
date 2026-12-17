@@ -12,3 +12,5 @@
 - Atış gücü ve nişan mekaniği (basılı tutup güç ayarla, gördüğün balığın önüne at) — oltayı en çok "benim yaptığım bir şey" hissine yaklaştıracak adım bu olabilir, ama temel oynanışı ve dengeyi değiştirir; önce T3-T8'i oynayıp hâlâ eksik gelirse denenmesini öneririm
 - Kupa duvarı (rekor ve patron balıkları kulübede 3D sergileme) — yakalanan balığa satıştan öte bir anlam ve uzun vadeli hedef verir, ama yeni büyük bir özelliktir
 - Nadir "efsane an" olayları (martının balığı kapmaya çalışması, kancadaki balığa büyük balığın saldırması) — her atışın aynı gelmesini kırar, ama yeni oynanış kuralları ve kayıp/kazanç dengesi gerektirir
+
+- [ ] T10 | tailscale ile funnela nasıl alırım dışa açmak istiyorum bunu | S | Coder | kabul: kullanıcının sohbetten yazdığı istek yerine getirildi: tailscale ile funnela nasıl alırım dışa açmak istiyorum bunu
