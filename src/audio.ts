@@ -153,7 +153,6 @@ class GameAudio {
       case 'bosscatch': this.arp([523, 659, 784, 1047, 1319, 1568], 0.07, 0.38, 'triangle', 0.2); this.tone(196, 0.65, 'sawtooth', 0.09, 261.6); break;
       case 'fail': this.arp([392, 330, 262], 0.11, 0.2, 'triangle', 0.12); break;
       case 'scrape': this.noise(0.06, 0.16, 2600 * pitch, 'highpass'); this.tone(300 * pitch, 0.04, 'triangle', 0.06); break;
-      case 'slice': this.noise(0.14, 0.2, 4200, 'bandpass', 900); break;
       case 'crit': this.arp([1568, 2093], 0.05, 0.16, 'square', 0.1); break;
       case 'done': this.arp([659, 988], 0.07, 0.16, 'triangle', 0.15); break;
       case 'tidydone': this.arp([659, 880, 1175], 0.06, 0.2, 'triangle', 0.17); break;

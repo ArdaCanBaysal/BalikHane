@@ -267,7 +267,7 @@ export class World {
       new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }),
     );
     this.line.frustumCulled = false; this.line.visible = false;
-    this.cleaning = new Cleaning(this.canvas, {
+    this.cleaning = new Cleaning({
       float: (text, color, scale) => this.float(text, color, scale),
       burst: (kind, at, count, spread, up) => this.burst(kind, at, count, spread, up),
     });
@@ -382,21 +382,16 @@ export class World {
       audio.start();
       if (e.button !== 0 || getUi().panel) return;
       this.dragging = true; this.held = true;
+      const ui = getUi();
+      if (ui.mode === 'cleaning') { this.cleaning.pointerDown(this.t); return; }
       const r = this.canvas.getBoundingClientRect();
       this.mouse.x = e.clientX - r.left; this.mouse.y = e.clientY - r.top;
-      const ui = getUi();
-      if (ui.mode === 'cleaning') { this.cleaning.pointerDown(this.mouse, this.t); return; }
       if (this.phase === 'reeling' && this.mg?.activeName === 'Hamle') { this.dir = this.mouse.x < r.width / 2 ? -1 : 1; return; }
       const busy = this.phase !== 'idle';
       if (this.locked || busy || this.zoneE?.click) this.action();
       else this.lock();
     });
-    on(window, 'pointerup', () => { this.dragging = false; this.held = false; this.cleaning.pointerUp(); });
-    on(this.canvas, 'pointermove', (e: PointerEvent) => {
-      const r = this.canvas.getBoundingClientRect();
-      this.mouse.x = e.clientX - r.left; this.mouse.y = e.clientY - r.top;
-      this.cleaning.pointerMove(this.mouse, this.t);
-    });
+    on(window, 'pointerup', () => { this.dragging = false; this.held = false; });
     on(document, 'mousemove', (e: MouseEvent) => {
       if (!(this.locked || this.dragging) || getUi().panel || getUi().mode === 'cleaning' || this.phase === 'reeling') return;
       if (e.movementX || e.movementY) this.aimAlignT = 0;
@@ -1274,7 +1269,7 @@ export class World {
       c.fillStyle = '#fff'; c.font = '700 14px system-ui';
       c.fillText(this.escapeMsg, W / 2, by + 47);
     }
-    this.cleaning.draw(c, W, H, this.t);
+    this.cleaning.draw(c, W, H);
     for (let i = this.floats.length - 1; i >= 0; i--) {
       const f = this.floats[i];
       f.life -= dt * 0.9; f.y -= dt * 46;
