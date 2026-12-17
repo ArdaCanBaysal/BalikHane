@@ -1,5 +1,6 @@
 // Oyuncu komutları. Hepsi durumu yerinde değiştirir; ses ve bildirim için hooks kullanılır
 // (tarayıcı dışında, örn. denge botunda, hooks boş kalır).
+import { QUIRKS } from '../data/quirks';
 import { HAIR_STYLES, ROD_SKINS, type Outfit } from '../data/cosmetics';
 import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MIGRATE_VLVL, hatBonusText, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
 import { REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
@@ -134,11 +135,13 @@ export function pickWorkerTask(g: Game): WorkerTask | null {
 export const act = {
   // ---------- av ----------
   /** Tutulan balığı kovaya (ya da teknedeyken ambara) koyar. */
-  catchFish(g: Game, c: { level: number; z: number; clean: boolean; off: number; toHold: boolean }) {
+  catchFish(g: Game, c: { level: number; z: number; clean: boolean; off: number; toHold: boolean; q?: number }) {
+    const q = c.q && c.q >= 1 && c.q <= QUIRKS.length ? c.q : 0;
     const target: StockName = c.toHold ? 'hold' : 'kova';
     const need = c.toHold && c.z === 2 ? Math.max(1, 4 - g.boat.winch) : 1;
     if (stockRoom(g, target) < need) return false;
-    stockAdd(stockOf(g, target), mk(c.level, c.z, 'r', c.clean ? 1 : 0), 1);
+    stockAdd(stockOf(g, target), mk(c.level, c.z, 'r', c.clean ? 1 : 0, q), 1);
+    if (q) g.meta.quirks[q] = (g.meta.quirks[q] ?? 0) + 1;
     const r = regionOfLevel(c.level), def = fishByLevel(c.level);
     const row = (g.meta.log[c.level] ??= [0, 0, 0, 0]);
     const firstSpecies = row.every((n) => n === 0);
@@ -151,7 +154,7 @@ export const act = {
     else if (row[c.z] === 0 && c.z > 0) addRep(g, 2);
     row[c.z]++;
     g.stats.caught++; g.meta.records.totalCaught++;
-    g.meta.records.bestFish = Math.max(g.meta.records.bestFish, rawValue(mk(c.level, c.z, 'r', c.clean ? 1 : 0)));
+    g.meta.records.bestFish = Math.max(g.meta.records.bestFish, rawValue(mk(c.level, c.z, 'r', c.clean ? 1 : 0, q)));
     award(g, 'ilk');
     if (g.meta.records.totalCaught >= 100) award(g, 'yuz');
     if (g.meta.records.totalCaught >= 1000) award(g, 'bin');
@@ -168,7 +171,7 @@ export const act = {
     progressContract(g, 'catch', 1, c.level, c.z);
     progressContract(g, 'catch_big', 1, c.level, c.z);
     hooks.changed();
-    return { firstSpecies, sizeRecord };
+    return { firstSpecies, sizeRecord, q };
   },
   escaped(g: Game) { g.stats.escaped++; hooks.changed(); },
   /** Oltaya gelen tuhaf av: sandık, şapka, şişe. Şapka: denizden gelebilen kalan şapkalardan rastgele; hepsi bitince başka ödül. */
@@ -197,7 +200,7 @@ export const act = {
     if (src === 'queue' && stockRoom(g, 'cleanOut') < 1) return false;
     const p = pk(key);
     stockAdd(s, key, -1);
-    stockAdd(src === 'kova' ? g.kova : g.cleanOut, mk(p.level, p.z, tidy ? 't' : 's', p.a), 1);
+    stockAdd(src === 'kova' ? g.kova : g.cleanOut, mk(p.level, p.z, tidy ? 't' : 's', p.a, p.q), 1);
     g.stats.cleaned++;
     if (hard && p.z === 2) award(g, 'devSoy');
     progressContract(g, 'clean', 1, p.level, p.z);

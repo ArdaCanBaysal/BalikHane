@@ -182,7 +182,7 @@ export class Cleaning {
       if (target) {
         const chance = goldSpotChance(g);
         this.goldPending = chance > 0 && Math.random() < chance;
-        const p = pk(target.key), fish = makeFish(p.level, p.z);
+        const p = pk(target.key), fish = makeFish(p.level, p.z, false, p.q);
         fish.rotation.x = -Math.PI / 2;
         fish.scale.setScalar(1.25 * sizeScale(p.z));
         fish.position.y = 0.12;

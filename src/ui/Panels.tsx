@@ -1,5 +1,6 @@
 // Yönetim paneli (sekmeli), pazar ve aktarım panelleri.
 import { useState, type ReactNode } from 'react';
+import { QUIRKS } from '../data/quirks';
 import { COLOR_PALETTE, HAIR_PALETTE, HAIR_STYLES, ROD_SKINS, SKIN_TONES, type Outfit } from '../data/cosmetics';
 import { hatBonusText, type HatDef } from '../data/balance';
 import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, FURNACE, GATHER, HATS, MARKET_DEMAND, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type Mats } from '../data/balance';
@@ -85,7 +86,7 @@ export function Stacks({ s, g, action, empty }: { s: Stock; g: Game; action?: (k
           <li key={key}>
             <FishIcon level={p.level} z={p.z} cleaned={p.k !== 'r'} w={44} />
             <div>
-              <b>{sizeLabel(p.level, p.z)}</b> <small>sv {p.level} · {STATE[p.k]}{p.a ? ' · ★ temiz av' : ''} ×{s[key]}</small>
+              <b>{sizeLabel(p.level, p.z)}</b> <small>sv {p.level} · {STATE[p.k]}{p.a ? ' · ★ temiz av' : ''}{p.q ? ` · ${QUIRKS[p.q - 1]?.emoji ?? ''} ${QUIRKS[p.q - 1]?.name ?? ''}` : ''} ×{s[key]}</small>
               <small className="block">tanesi {fmt(keyValue(g, key))} 🪙{p.level === g.day.fotd ? ' · günün balığı' : ''}{demandMatch && demandKind !== null && ` · talep ×${MARKET_DEMAND.multipliers[demandKind].toLocaleString('tr-TR')}`}</small>
             </div>
             {action?.(key)}
@@ -567,6 +568,10 @@ function Defter({ g }: { g: Game }) {
           </div>
         </div>
       ))}
+      <h2 style={{ marginTop: 14 }}>Garip balıklar · {QUIRKS.filter((_, i) => m.quirks[i + 1]).length}/{QUIRKS.length}</h2>
+      <div className="assign">{QUIRKS.map((qd, i) => m.quirks[i + 1]
+        ? <span key={qd.id} className="on" title={`+%${Math.round((qd.mult - 1) * 100)} değer`}>{qd.emoji} {qd.name} ×{m.quirks[i + 1]}</span>
+        : <span key={qd.id} className="off">??? <small className="block">çok nadir</small></span>)}</div>
       <p className="muted">Müze: {m.museum.length} tür bağışlandı → kalıcı +%{m.museum.length} gelir.{g.build.muze === 0 ? ' (Müze kurulunca yakaladığın türleri bağışlarsın; kovada yoksa değeri kadar sikke ödenir.)' : ''}</p>
       <h2 style={{ marginTop: 14 }}>Başarımlar · {Object.keys(m.ach).length}/{ACHIEVEMENTS.length} (her biri +%1 gelir)</h2>
       <div className="assign">{ACHIEVEMENTS.map((a) => <span key={a.id} className={m.ach[a.id] ? 'on' : 'off'} title={a.desc}>{m.ach[a.id] ? <Icon emoji="🏆" /> : '▫️'} {a.name}<small className="block">{a.desc}</small></span>)}</div>

@@ -648,7 +648,7 @@ export class World {
       this.clearFightFish();
       if (result.phase === 'reeling') audio.startReel();
       if (result.phase === 'reeling' && this.bite) {
-        this.fightFish = makeFish(this.bite.level, this.bite.z);
+        this.fightFish = makeFish(this.bite.level, this.bite.z, false, this.bite.q);
         this.fightFish.scale.setScalar(sizeScale(this.bite.z) * (this.bite.boss ? 1.4 : 1));
         this.scene.add(this.fightFish);
       }

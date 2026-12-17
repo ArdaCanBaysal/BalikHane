@@ -1,6 +1,7 @@
 // İstemciden gelebilecek komutların beyaz listesi ve argüman doğrulaması.
 // Listede olmayan hiçbir ad çalıştırılmaz; argümanlar act.*'a ancak buradan geçtikten sonra gider.
 import { BAITS, BUILDING_BY_ID, MAX_LEVEL, RODS, SIZES, TALENTS, type BuildingId } from '../src/data/balance';
+import { QUIRKS } from '../src/data/quirks';
 import { act } from '../src/game/actions';
 import { BUILD_IDS, WORKER_TASKS, pk, type Game, type NpcClass } from '../src/game/state';
 
@@ -12,7 +13,7 @@ const bool: Check = (v) => (typeof v === 'boolean' ? v : BAD);
 const oneOf = (...xs: readonly (string | number)[]): Check => (v) => (xs.includes(v as string) ? v : BAD);
 /** İsteğe bağlı argüman. JSON dizilerinde undefined null olarak gelir. */
 const opt = (c: Check): Check => (v) => (v === undefined || v === null ? undefined : c(v));
-const stockKey: Check = (v) => (typeof v === 'string' && /^\d{1,3}\|[0-3]\|[rst]\|[01]$/.test(v) && pk(v).level >= 1 && pk(v).level <= MAX_LEVEL ? v : BAD);
+const stockKey: Check = (v) => (typeof v === 'string' && /^\d{1,3}\|[0-3]\|[rst]\|(?:\d|1[0-5])$/.test(v) && pk(v).level >= 1 && pk(v).level <= MAX_LEVEL ? v : BAD);
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 const id = int(0, Number.MAX_SAFE_INTEGER);
@@ -24,7 +25,7 @@ const step = oneOf(-1, 1);
 
 const catchArg: Check = (v) => {
   if (!isRecord(v)) return BAD;
-  const c = { level: int(1, MAX_LEVEL)(v.level), z: int(0, SIZES.length - 1)(v.z), clean: bool(v.clean), off: num(-1e6, 1e6)(v.off), toHold: bool(v.toHold) };
+  const c = { level: int(1, MAX_LEVEL)(v.level), z: int(0, SIZES.length - 1)(v.z), clean: bool(v.clean), off: num(-1e6, 1e6)(v.off), toHold: bool(v.toHold), q: opt(int(0, QUIRKS.length))(v.q) };
   return Object.values(c).includes(BAD) ? BAD : c;
 };
 const ruleArg: Check = (v) => {

@@ -7,10 +7,11 @@ import { DEFAULT_OUTFIT, type Outfit } from '../data/cosmetics';
 /** Balık yığını: anahtar "seviye|boy|durum|temizAv". durum: r çiğ, s soyulmuş, t temiz soyulmuş. */
 export type Stock = Record<string, number>;
 export type CleanState = 'r' | 's' | 't';
-export const mk = (level: number, z: number, k: CleanState = 'r', a = 0) => `${level}|${z}|${k}|${a}`;
+/** a: bit0 temiz av; q: garip tür (1..7, 0 yok) → anahtarın 4. alanında (a | q<<1). */
+export const mk = (level: number, z: number, k: CleanState = 'r', a = 0, q = 0) => `${level}|${z}|${k}|${(a & 1) | (q << 1)}`;
 export function pk(key: string) {
   const [l, z, k, a] = key.split('|');
-  return { level: +l, z: +z, k: k as CleanState, a: +a };
+  return { level: +l, z: +z, k: k as CleanState, a: +a & 1, q: +a >> 1 };
 }
 export const stockCount = (s: Stock) => { let n = 0; for (const k in s) n += s[k]; return n; };
 export function stockAdd(s: Stock, key: string, n: number) {
@@ -44,6 +45,8 @@ export interface Meta {
   /** ansiklopedi: seviye -> boy başına tutulan sayı */
   log: Record<number, number[]>;
   records: { bestFish: number; bestCombo: number; totalCaught: number };
+  /** ansiklopedi: garip tür indisi (1..) -> yakalanma sayısı */
+  quirks: Record<number, number>;
 }
 
 export type NpcClass = 'fisher' | 'cleaner' | 'porter' | 'seller' | 'worker';
@@ -102,7 +105,7 @@ export const FURNACE_MAX = 5;
 export const BUILD_IDS: BuildingId[] = ['kulube', 'balikhane', 'oltaAtolyesi', 'bicakci', 'oduncuKampi', 'tasOcagi', 'pazar', 'lonca', 'rayAtolyesi', 'tersane', 'denizFeneri', 'muze'];
 
 export function freshMeta(): Meta {
-  return { pearls: 0, talents: {}, migrations: 0, trait: null, museum: [], hats: ['hasir'], hat: 'hasir', outfit: { ...DEFAULT_OUTFIT }, rodSkins: ['klasik'], rodSkin: 'klasik', ach: {}, log: {}, records: { bestFish: 0, bestCombo: 0, totalCaught: 0 } };
+  return { pearls: 0, talents: {}, migrations: 0, trait: null, museum: [], hats: ['hasir'], hat: 'hasir', outfit: { ...DEFAULT_OUTFIT }, rodSkins: ['klasik'], rodSkin: 'klasik', ach: {}, log: {}, records: { bestFish: 0, bestCombo: 0, totalCaught: 0 }, quirks: {} };
 }
 
 export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sfx: 0.9, music: 0.35, gfx: 1 }): Game {

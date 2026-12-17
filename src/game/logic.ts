@@ -3,6 +3,7 @@ import {
   ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, FISHING, FURNACE, GATHER, GOLD_SPOT, HATS, HIRE_REQ, HIRE_TUGLA, HIRE_TUGLA_GROWTH, LEVEL_ROLL, MARKET_DEMAND, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
   SUB_MAX, VILLAGE_REP, type BaitId, type BuildingId, type HatPassiveKind, type Mats,
 } from '../data/balance';
+import { quirkMult } from '../data/quirks';
 import { FISH, REGIONS, fishByLevel, regionOfLevel, type Behavior } from '../data/fish';
 import { FURNACE_MAX, pk, stockCount, type DemandKind, type Game, type NpcClass } from './state';
 
@@ -15,8 +16,8 @@ const trait = (g: Game, id: string) => g.meta.trait === id;
 export const basePrice = (level: number) => PRICE.base * Math.pow(PRICE.growth, level - 1);
 /** Yığın anahtarının çarpansız değeri (boy, soyma, temiz av dahil). */
 export function rawValue(key: string) {
-  const { level, z, k, a } = pk(key);
-  return basePrice(level) * SIZES[z].value * (k === 't' ? CLEAN.tidyMult : k === 's' ? CLEAN.mult : 1) * (a ? CLEAN.cleanCatch : 1);
+  const { level, z, k, a, q } = pk(key);
+  return basePrice(level) * SIZES[z].value * (k === 't' ? CLEAN.tidyMult : k === 's' ? CLEAN.mult : 1) * (a ? CLEAN.cleanCatch : 1) * quirkMult(q);
 }
 export function regionComplete(g: Game, r: number) {
   for (let l = REGIONS[r].min; l <= REGIONS[r].max; l++) if (!g.meta.log[l]) return false;

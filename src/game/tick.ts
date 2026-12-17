@@ -2,6 +2,7 @@
 // Çevrimdışı kazanç da aynı fonksiyonun büyük adımlarla çağrılmasıdır.
 import { DAY_LENGTH, FURNACE, MARKET_DEMAND, SIZES } from '../data/balance';
 import { REGIONS, fishByLevel, type Behavior } from '../data/fish';
+import { QUIRK_CHANCE_NPC, rollQuirk } from '../data/quirks';
 import {
   basePrice, brickRate, cleanOutCap, furnaceSlots, cleanerCps, clicksFor, machineCps, fisherInterval, keyValue, marketCap, marketPay, porterRate, queueCap, railRate,
   rawValue, regionUnlocked, rollSize, saleMult, sellerRate, shoreCap, workerRate, workerSlots,
@@ -129,7 +130,7 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
       g.acc.fish[r] -= 1;
       if (have >= cap) { g.acc.fish[r] = 0; break; }
       const size = rollSize(g, true);
-      stockAdd(g.shore[r], mk(lvl, size), 1);
+      stockAdd(g.shore[r], mk(lvl, size, 'r', 0, rollQuirk(QUIRK_CHANCE_NPC)), 1);
       have++; rep.caught++;
       progressContract(g, 'catch', 1, say, lvl, size);
       progressContract(g, 'catch_big', 1, say, lvl, size);
@@ -182,7 +183,7 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
       if (slot.left > 0.0001) break;
       if (outN >= coc) break; // çıkış dolu: bekle
       const p = pk(slot.key);
-      stockAdd(g.cleanOut, mk(p.level, p.z, 's', p.a), 1);
+      stockAdd(g.cleanOut, mk(p.level, p.z, 's', p.a, p.q), 1);
       slot.key = null; outN++; rep.cleaned++; g.stats.cleaned++;
       progressContract(g, 'clean', 1, say, p.level, p.z);
     }

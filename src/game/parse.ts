@@ -38,7 +38,7 @@ function isValidStockKey(key: string): boolean {
     Number.isInteger(level) && level >= 1 && level <= MAX_LEVEL &&
     Number.isInteger(z) && z >= 0 && z < SIZES.length &&
     (k === 'r' || k === 's' || k === 't') &&
-    Number.isInteger(a) && (a === 0 || a === 1)
+    Number.isInteger(a) && a >= 0 && a <= 15
   );
 }
 
@@ -329,6 +329,10 @@ function sanitizeGame(g: Game): Game {
   const col = (v: unknown, d: number) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 0xffffff ? v : d);
   const hs = typeof o.hairStyle === 'number' && Number.isInteger(o.hairStyle) && o.hairStyle >= 0 && o.hairStyle <= 3 ? o.hairStyle : DEFAULT_OUTFIT.hairStyle;
   m.outfit = { shirt: col(o.shirt, DEFAULT_OUTFIT.shirt), pants: col(o.pants, DEFAULT_OUTFIT.pants), hair: col(o.hair, DEFAULT_OUTFIT.hair), skin: col(o.skin, DEFAULT_OUTFIT.skin), hairStyle: hs };
+
+  const qs: Record<number, number> = {};
+  if (isRecord(m.quirks)) for (const [k, v] of Object.entries(m.quirks)) { const i = Number(k); if (Number.isInteger(i) && i >= 1 && i <= 7 && typeof v === 'number' && v > 0) qs[i] = Math.floor(v); }
+  m.quirks = qs;
 
   const ach: Record<string, true> = {};
   if (isRecord(m.ach)) {
