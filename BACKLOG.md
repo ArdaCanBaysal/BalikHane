@@ -16,3 +16,6 @@ ek-kontrol: denge, hamal, porter, kritik, soyma, AFK => npm run denge
 - Hedefin B6 maddesini yeniden gönder — metin "6. Basılı tutarak so" noktasında kesilmiş; bu madde ve varsa sonraki maddeler için görev yazılmadı, içeriği tahmin edilmedi
 - İşe başlamadan önce iki remote'un fetch/pull edildiğini, görev sonunda commit ve Forgejo + GitHub push'unun yapıldığını doğrula — ajanlar komut çalıştıramadığı için bu adımlar ardai veya kullanıcı tarafından yapılmalı
 - Ajanlara build ve denge çalıştırabilecekleri bir araç tanımla — 2026-12-16'da buna izin verildi ancak mevcut kurulumda ajanlar komut çalıştıramıyor; o zamana kadar doğrulama ardai'nin kontrol çıktısıyla yapılacak
+
+## Tur 3
+- [ ] T12 | Hedefin 6. maddesini (basılı tutarak soyma) `src/three/cleaning.ts` ve çağrı yollarında koda karşı denetle, yalnızca eksik ya da çelişen davranış varsa küçük yamayla düzelt | S | Coder | kabul: basılı tutma 6. maddedeki kurala birebir uyar, nokta isabeti, temiz soyma ya da altın nokta kritiği için istenmeyen bir kestirme yol açmaz; zaten uyuyorsa kod değişmez
