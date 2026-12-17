@@ -114,6 +114,7 @@ export class World {
   private envSkySun = new THREE.Color();
   private facing = Math.PI; private yaw = Math.PI; private pitch = -0.28;
   private smoothYaw = Math.PI; private smoothPitch = -0.28;
+  private clampPitchAfterViewTransition = false;
   private dist = 6.5; private targetDist = 6.5; private camDist = 6.5;
   private viewBlend = 0;
   private aimAlignT = 0; private aimFromYaw = 0; private aimFromPitch = 0;
@@ -396,7 +397,7 @@ export class World {
   togglePanel(panel: 'yonetim' | 'pazar' | 'aktarim') { if (getUi().panel === panel) setUi({ panel: null }); else this.openPanel(panel); }
   toggleView() {
     const view = getUi().view === 'tp' ? 'fp' : 'tp';
-    if (view === 'tp') this.pitch = clamp(this.pitch, -1.25, 0.35);
+    this.clampPitchAfterViewTransition = view === 'tp';
     setUi({ view });
   }
   private enterCleaning(i: number) {
@@ -913,6 +914,10 @@ export class World {
   }
   private updateCamera(dt: number) {
     this.playerCamera.update(this.getPlayerCameraContext(), dt);
+    if (this.clampPitchAfterViewTransition && this.viewBlend === 0) {
+      this.pitch = clamp(this.pitch, -1.25, 0.35);
+      this.clampPitchAfterViewTransition = false;
+    }
   }
 
   // ====================================================================== ortam

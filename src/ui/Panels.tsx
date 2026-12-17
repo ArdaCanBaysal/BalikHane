@@ -285,6 +285,7 @@ export function FlowBar({ g }: { g: Game }) {
 
 function Hat({ g }: { g: Game }) {
   const r = g.rail, lc = lineCost(g), ra = g.build.rayAtolyesi;
+  const lineCount = r.lines.filter(Boolean).length;
   const stocks: [string, number, number][] = [
     ['Kıyı kasaları', g.shore.reduce((a, s) => a + stockCount(s), 0), shoreCap(g) * 5], ['Tezgâh kuyruğu', stockCount(g.queue), queueCap(g)],
     ['Soyulmuş çıkış', stockCount(g.cleanOut), cleanOutCap(g)], ['Pazar stoğu', stockCount(g.market), marketCap(g)],
@@ -315,7 +316,8 @@ function Hat({ g }: { g: Game }) {
         <Row key={reg.id} icon="🛤️" name={`${reg.name} hattı`} desc="Bu kıyıdan balıkhaneye vagon işler; hamallar o hattan çekilir."
           note={r.lines[reg.id] ? 'Döşendi' : !regionUnlocked(g, reg.id) ? 'Bölge kilitli' : undefined}
           reason={!r.lines[reg.id] && regionUnlocked(g, reg.id) ? missingText(g, lc) : undefined}
-          btn={costText(lc)} disabled={!canPay(g, lc)} onClick={() => A.buyLine(reg.id)} />
+          btn={costText(lc)} disabled={!canPay(g, lc)} onClick={() => A.buyLine(reg.id)}
+          preview={`${lineCount} → ${lineCount + (r.lines[reg.id] ? 0 : 1)} hat · toplam ${(lineCount * railRate(g) * 60).toFixed(0)} → ${((lineCount + (r.lines[reg.id] ? 0 : 1)) * railRate(g) * 60).toFixed(0)} balık/dk`} />
       ))}
       {r.lines.some(Boolean) && <>
         <p className="muted">Hat başına dakikada {(railRate(g) * 60).toFixed(0)} balık.</p>
@@ -352,7 +354,8 @@ function Tekne({ g }: { g: Game }) {
       <p className="muted">Tekneyle kıyıdan uzaklaştıkça balık seviyesi artar: {BOAT.band4} m'den sonra Açık Deniz (31–40), {BOAT.band5} m'den sonra Derin Çukur (41–50, 3. kademe gövde). Dev balık ambarda {Math.max(1, 4 - b.winch)} yer tutar. İskelenin ucunda [F] ile binersin.</p>
       {g.build.tersane === 0 && <p className="muted">Tekne için önce Tersane kur (köy seviyesi 6).</p>}
       {next && <Row icon="⛵" name={`Gövde: ${BOAT.hulls[b.hull + 1].name}`} desc={`Ambar ${BOAT.hulls[b.hull + 1].hold} balık, daha uzun menzil.${b.hull + 1 === 3 ? ' Derin Çukur açılır.' : ''}`}
-        note={g.build.tersane < b.hull + 1 ? `Tersane ${b.hull + 1}` : undefined} btn={costText(next)} disabled={!canPay(g, next)} onClick={A.buyHull} />}
+        note={g.build.tersane < b.hull + 1 ? `Tersane ${b.hull + 1}` : undefined} btn={costText(next)} disabled={!canPay(g, next)} onClick={A.buyHull}
+        preview={`ambar ${holdCap(g)} → ${BOAT.hulls[b.hull + 1].hold} balık · menzil ${fmt(boatRange(g) * 3)} → ${fmt(BOAT.hulls[b.hull + 1].range * (1 + b.motor * 0.12) * 3)} m`} />}
       {b.hull > 0 && <>
         <Up g={g} icon="⚙️" name="Motor" lvl={b.motor} max={BOAT.motor.max} cost={pw(BOAT.motor, b.motor)} buy={() => A.boatUp('motor')} desc="Sefer hızı ve menzil artar."
           preview={`hız ${boatSpeed(g).toFixed(1)} → ${(9 * (1 + (b.motor + 1) * 0.1)).toFixed(1)}, menzil ${fmt(boatRange(g) * 3)} → ${fmt(BOAT.hulls[b.hull].range * (1 + (b.motor + 1) * 0.12) * 3)} m`} />

@@ -186,6 +186,7 @@ export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.
   };
   const setTier = (lvl: number, model: RodId = 'standart') => {
     const t = Math.min(4, Math.floor((lvl - 1) / 10));
+    rod.scale.set(1 + t * 0.025, 1 + t * 0.08, 1 + t * 0.025);
     stick.color.setHex(ROD_TIERS[t]);
     stick.metalness = t >= 3 ? 0.7 : 0.05;
     stick.roughness = t >= 2 ? ROUGHNESS.metalBrushed : ROUGHNESS.hull;
