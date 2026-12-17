@@ -25,6 +25,7 @@ import { hookFishing, updateBite } from './hooking';
 import { landFish, updateCatch } from './catching';
 import { fishFeelScale } from './fishFeel';
 import { FirstPersonView } from './firstPersonView';
+import { FishingCameraFeedback } from './fishingCameraFeedback';
 import { BENCHES, COVE, KULUBE_SLOTS, LAKE, PIERS, PIER_Y, SLOTS, SPOT, WATER_Y, groundH, islandR, pierAt, waterH } from './layout';
 import type { Minigame } from './minigames';
 import { drawMinigameResult } from './minigames/shared';
@@ -102,6 +103,7 @@ export class World {
   private vel = new THREE.Vector2();
   private camPos = new THREE.Vector3();
   private playerCamera = new PlayerCamera();
+  private fishingCameraFeedback = new FishingCameraFeedback();
   private cameraContext?: PlayerCameraContext;
   private input = new THREE.Vector2();
   private cameraOffset = new THREE.Vector3();
@@ -147,7 +149,6 @@ export class World {
   private castFrom = new THREE.Vector3(); private castTo = new THREE.Vector3();
   private bite: Bite | null = null;
   private biteDip = 0;
-  private biteKick = 0; private biteShake = 0;
   private castBait: BaitDef = BAITS[0];
   private mg: Minigame | null = null;
   private fightFish: THREE.Group | null = null;
@@ -677,8 +678,7 @@ export class World {
         this.waitingShadow.rotation.y = Math.PI / 2 - a;
         if (result.bite) {
           this.bite = result.bite; this.phase = 'bite';
-          this.biteKick = 1;
-          this.biteShake = 0.22 * fishFeelScale(result.bite.level, result.bite.z, result.bite.boss);
+          this.fishingCameraFeedback.triggerBite(result.bite);
           this.bobber.rotation.set(0, 0, 0);
         } else if (result.cancel) this.endFishing();
         break;
@@ -911,7 +911,8 @@ export class World {
   }
   private updatePlayer(dt: number) {
     const g = getG(), ui = getUi();
-    this.biteKick = Math.max(0, this.biteKick - dt * 5.5);
+    this.fishingCameraFeedback.updatePlayer(dt);
+    const biteKick = this.fishingCameraFeedback.kick;
     if (this.aimAlignT > 0) {
       this.aimAlignT = Math.max(0, this.aimAlignT - dt);
       const progress = 1 - this.aimAlignT / 0.18;
@@ -958,7 +959,7 @@ export class World {
       : lerp(-2.25 + rodTier * 0.12, -0.75 + rodTier * 0.08, (this.aimT - 0.28) / 0.72);
     const leftArm = lerp(-sw * 0.55, -0.9, this.fishingBlend);
     const fishingArm = this.phase === 'casting' ? castArm : this.phase === 'aim' ? aim :
-      -1.1 + (this.phase === 'reeling' ? Math.sin(this.t * 24) * 0.06 - 0.25 : 0) - this.swing * 0.9 - this.biteKick * 0.45;
+      -1.1 + (this.phase === 'reeling' ? Math.sin(this.t * 24) * 0.06 - 0.25 : 0) - this.swing * 0.9 - biteKick * 0.45;
     const rightArm = lerp(sw - Math.sin(this.swing * Math.PI) * (1.9 + rodTier * 0.14), fishingArm, this.fishingBlend);
     p.armL.rotation.x = leftArm;
     p.armR.rotation.x = rightArm;
@@ -969,7 +970,7 @@ export class World {
     const castFlex = this.phase === 'casting' ? Math.sin(Math.max(0, this.aimT - 0.28) / 0.72 * Math.PI) * 0.55 : 0;
     const fight = this.phase === 'reeling' ? this.mg?.fight : null;
     const fishForce = this.bite?.boss ? 1.65 : 1;
-    const tension = this.phase === 'bite' ? 0.9 + this.biteKick * 0.9 : this.phase === 'reeling'
+    const tension = this.phase === 'bite' ? 0.9 + biteKick * 0.9 : this.phase === 'reeling'
       ? 0.28 + clamp((fight?.tension ?? 0) * fishForce, 0, 1) * 1.25
       : this.phase === 'escaped' ? -Math.max(0, 1 - this.escapeElapsed / 0.22) * 1.4 : castFlex;
     const rodFlex = 0.24 - rodTier * 0.025;
@@ -978,13 +979,13 @@ export class World {
     const castRod = this.phase !== 'casting' ? 0 : this.aimT < 0.28
       ? lerp(-0.15 - rodTier * 0.04, -0.55 - rodTier * 0.08, this.aimT / 0.28)
       : lerp(-0.55 - rodTier * 0.08, 0.2 + rodTier * 0.06, (this.aimT - 0.28) / 0.72);
-    this.rod.rod.rotation.x = 1.9 + castRod + (this.phase === 'reeling' ? 0.1 + tension * 0.1 : 0) + this.biteKick * 0.18;
+    this.rod.rod.rotation.x = 1.9 + castRod + (this.phase === 'reeling' ? 0.1 + tension * 0.1 : 0) + biteKick * 0.18;
     this.rod.rod.rotation.z = this.phase === 'reeling' ? rodTurn : 0;
     this.firstPersonView.update({
       fishing, firstPerson: fp, phase: this.phase, rodLevel: g.rod.lvl, rodId: g.rod.selected,
       aimValue: this.phase === 'aim' ? this.aimValue() : 0, time: this.t,
       walkT: this.walkT, moveBlend: this.moveBlend,
-      biteKick: this.biteKick, tension, rodTurn, castRod,
+      biteKick, tension, rodTurn, castRod,
     });
 
     // ipuçları
@@ -1028,12 +1029,7 @@ export class World {
   }
   private updateCamera(dt: number) {
     this.playerCamera.update(this.getPlayerCameraContext(), dt);
-    if (this.biteShake > 0) {
-      const strength = this.biteShake / 0.22;
-      this.camera.position.x += Math.sin(this.t * 74) * 0.045 * strength;
-      this.camera.position.y += Math.cos(this.t * 91) * 0.035 * strength;
-      this.biteShake = Math.max(0, this.biteShake - dt);
-    }
+    this.fishingCameraFeedback.updateCamera(this.camera, this.t, dt);
     if (this.clampPitchAfterViewTransition && this.viewBlend === 0) {
       this.pitch = clamp(this.pitch, -1.25, 0.35);
       this.clampPitchAfterViewTransition = false;
