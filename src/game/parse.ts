@@ -343,6 +343,7 @@ function sanitizeGame(g: Game): Game {
   g.settings.sfx = Math.max(0, Math.min(1, nonNeg(g.settings.sfx, 0.9)));
   g.settings.music = Math.max(0, Math.min(1, nonNeg(g.settings.music, 0.35)));
   g.settings.gfx = intRange(g.settings.gfx, 0, 2, 1);
+  g.settings.hideTasks = g.settings.hideTasks === true; // eski kayıtlarda yok = görev alanı açık
 
   g.seen = Math.min(Date.now(), typeof g.seen === 'number' && Number.isFinite(g.seen) && g.seen > 0 ? g.seen : Date.now());
   return g;

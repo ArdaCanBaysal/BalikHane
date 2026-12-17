@@ -91,7 +91,9 @@ textarea { width: 100%; margin-top: 8px; background: #0b2433; color: var(--text)
 .modal.start { background: rgba(5, 18, 26, 0.6); cursor: pointer; }
 .side { top: 60px; }
 .hud.top { max-width: calc(100vw - 210px); }
-.hud.objective { top: 88px; left: 12px; max-width: calc(100vw - 260px); padding: 8px 12px; border: 1px solid var(--accent); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.hud.objrow { top: 88px; left: 12px; max-width: calc(100vw - 260px); flex-wrap: nowrap; align-items: stretch; }
+.hud.objrow .eye { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; cursor: pointer; }
+.hud.objrow .objective { padding: 8px 12px; border: 1px solid var(--accent); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
 .guide h2 { margin-top: 16px; }
 .fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 50; overflow: hidden; }
 .fx-pop { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); text-align: center; animation: fx-rise 1.35s cubic-bezier(0.18, 0.85, 0.3, 1) forwards; }

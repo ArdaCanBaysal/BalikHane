@@ -85,7 +85,7 @@ export interface Game {
   flow: number[];
   stats: { caught: number; escaped: number; cleaned: number; sold: number; playTime: number };
   meta: Meta;
-  settings: { master: number; sfx: number; music: number; gfx: number };
+  settings: { master: number; sfx: number; music: number; gfx: number; hideTasks?: boolean };
   tutorialSeen: boolean;
   seen: number;
 }

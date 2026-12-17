@@ -8,7 +8,7 @@ import { pk, stockCount, type Game } from './game/state';
 import { bump, clearOffline, getG, offlineReport, save, useGame } from './game/store';
 import { useNetBlocked } from './net/session';
 import { NetOverlay, StartScreen } from './net/ui';
-import { emitUpgradeFeedback, pushFx, setUi, toast, useUi } from './game/ui';
+import { emitUpgradeFeedback, isPaused, pushFx, setUi, toast, useUi } from './game/ui';
 import { saleFeedback } from './three/playerFeedback';
 import { World } from './three/World';
 import { FishIcon } from './ui/FishIcon';
@@ -59,6 +59,26 @@ export function App() {
     let on = false;
     try { on = localStorage.getItem('balikhane-dev') === '1'; } catch { /* depo yok */ }
     if (on) import('./ui/DevPanel').then((m) => setDevPanel(() => m.default)).catch(() => {});
+  }, []);
+
+  const hideTasks = g.settings.hideTasks === true;
+  const toggleTasks = () => {
+    const cur = getG();
+    cur.settings.hideTasks = !cur.settings.hideTasks;
+    bump();
+    save();
+  };
+  const toggleTasksRef = useRef(toggleTasks);
+  toggleTasksRef.current = toggleTasks;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyG' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || isPaused()) return;
+      toggleTasksRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   const objIdx = objectiveIndex(g);
@@ -156,7 +176,7 @@ export function App() {
       <div className="hud top">
         <span className="chip coin" title="Sikke: Balık satışı, sipariş, kontrat ve sandıklardan kazanılır; olta, bıçak, yem, bina, köylü, tekne, ray ve malzemelere harcanır"><Icon emoji="🪙" /> {fmt(g.coins)}</span>
         <span className="chip pearl" title="Deniz İncisi: Kontratlar ve göçten kazanılır; Göç sekmesinde kalıcı yeteneklere harcanır"><Icon emoji="🦪" /> {fmt(g.meta.pearls)}</span>
-        {g.contract && (
+        {g.contract && !hideTasks && (
           <span className={'chip' + (g.contract.progress >= g.contract.target ? ' ready' : '')} title={`${g.contract.title}: ${g.contract.desc}`}>
             <Icon emoji="📋" /> {g.contract.progress}/{g.contract.target}
           </span>
@@ -177,9 +197,14 @@ export function App() {
         <button onClick={() => setControlsOpen(true)}><Icon emoji="⌨" /> Kontroller</button>
         <button onClick={toggleSound}><Icon emoji={g.settings.master > 0 ? '🔊' : '🔇'} /> {g.settings.master > 0 ? 'Sesi kapat' : 'Sesi aç'}</button>
       </div>
-      <button className="hud objective" onClick={() => { setGuideStep(g.stats.sold > 0 ? 3 : g.stats.caught > 0 ? 2 : 0); setGuideOpen(true); }}>
-        <Icon emoji="🎯" /> Sıradaki hedef: {objective} · Rehberi aç
-      </button>
+      <div className="hud objrow">
+        {!hideTasks && (
+          <button className="objective" onClick={() => { setGuideStep(g.stats.sold > 0 ? 3 : g.stats.caught > 0 ? 2 : 0); setGuideOpen(true); }}>
+            <Icon emoji="🎯" /> Sıradaki hedef: {objective} · Rehberi aç
+          </button>
+        )}
+        <button className="eye" onClick={toggleTasks} title={hideTasks ? 'Görev alanını göster (G)' : 'Görev alanını gizle (G)'} aria-label="Görev alanını aç/kapat">{hideTasks ? '👁' : '✕'}</button>
+      </div>
       {g.npc.fisher.n > 0 && !ui.panel && <div className="hud flowhud"><FlowBar g={g} /></div>}
       {ui.mode === 'boat' && !ui.panel && (
         <div className="hud boathud">
@@ -188,7 +213,7 @@ export function App() {
         </div>
       )}
       <div className="hud help">
-        <kbd>WASD</kbd> {ui.mode === 'boat' ? 'tekne' : 'yürü'} · <kbd>Shift</kbd> koş · fare: bak{ui.locked ? ' (Esc: bırak)' : ' (tıkla ya da sürükle)'} · <kbd>E</kbd> / <kbd>F</kbd> etkileşim · <kbd>Tab</kbd> yönetim
+        <kbd>WASD</kbd> {ui.mode === 'boat' ? 'tekne' : 'yürü'} · <kbd>Shift</kbd> koş · fare: bak{ui.locked ? ' (Esc: bırak)' : ' (tıkla ya da sürükle)'} · <kbd>E</kbd> / <kbd>F</kbd> etkileşim · <kbd>Tab</kbd> yönetim · <kbd>G</kbd> görevler
       </div>
       <div className="toasts">{ui.toasts.map((t) => <div key={t.id} className="toast">{t.text}</div>)}</div>
       {!ui.panel && (ui.prompt || ui.prompt2) && (
@@ -272,7 +297,7 @@ export function App() {
             <h1>Kontroller</h1>
             <p><kbd>WASD</kbd> yürü / tekne kullan · <kbd>Shift</kbd> koş · fare ile bak</p>
             <p><kbd>E</kbd> etkileşim · <kbd>F</kbd> ikinci eylem · <kbd>Tab</kbd> yönetim paneli</p>
-            <p><kbd>V</kbd> kamera değiştir · tekerlek yakınlaş · <kbd>Esc</kbd> fare kilidini bırak</p>
+            <p><kbd>V</kbd> kamera değiştir · <kbd>G</kbd> görev alanını aç/kapat · tekerlek yakınlaş · <kbd>Esc</kbd> fare kilidini bırak</p>
             <p><kbd>Boşluk</kbd> / tıkla mini oyun · hamle oyununda <kbd>A</kbd>/<kbd>D</kbd> yön</p>
             <button className="btn" onClick={() => setControlsOpen(false)}>Kapat</button>
           </div>
