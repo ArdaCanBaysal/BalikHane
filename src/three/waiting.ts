@@ -68,8 +68,8 @@ export function updateWaiting(ctx: WaitingContext): { timer: number; bite: Bite 
     const big = bite.boss || bite.off >= 2 || bite.z >= 2;
     ctx.bobTop.color.setHex(big ? 0xff1a1a : 0xe94f37);
     ctx.bobTop.emissiveIntensity = big ? 2.5 : 0;
-    ctx.burst(0, ctx.bobber.position, big ? 16 : 9, big ? 3.2 : 2.2, big ? 4 : 2.8);
-    audio.play(big ? 'bigbite' : 'bite');
+    ctx.burst(0, ctx.bobber.position, big ? 22 : 16, big ? 4.2 : 3.4, big ? 5.2 : 4.4);
+    audio.play('strike', big ? 0.85 : 1);
     return { timer: FISHING.biteWindow * ctx.castBait.biteWindowMult, bite, cancel: false, teaseCount, teaseIndex };
   }
   return { timer, bite: null, cancel: ctx.moving && !ctx.boatMode, teaseCount, teaseIndex };

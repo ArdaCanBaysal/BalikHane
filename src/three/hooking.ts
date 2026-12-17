@@ -69,11 +69,11 @@ export function updateBite(ctx: {
   t: number;
   storm: number;
 }): { biteDip: number; timer: number } {
-  const biteDip = Math.min(1, ctx.biteDip + ctx.dt * 6);
+  const biteDip = Math.min(1, ctx.biteDip + ctx.dt * 12);
   const b = ctx.bobber.position;
   b.copy(ctx.castTo);
   b.y = waterH(b.x, b.z, ctx.t, ctx.storm) - 0.18
-    - THREE.MathUtils.smoothstep(biteDip, 0, 1) * 0.52
+    - biteDip * 0.78
     + Math.sin(ctx.t * 30) * 0.035;
   return { biteDip, timer: ctx.timer - ctx.dt };
 }

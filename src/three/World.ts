@@ -143,6 +143,7 @@ export class World {
   private castFrom = new THREE.Vector3(); private castTo = new THREE.Vector3();
   private bite: Bite | null = null;
   private biteDip = 0;
+  private biteKick = 0; private biteShake = 0;
   private castBait: BaitDef = BAITS[0];
   private mg: Minigame | null = null;
   private lastMinigameBehavior: Behavior | null = null;
@@ -631,8 +632,10 @@ export class World {
           this.castTo.z + Math.sin(a) * 0.8,
         );
         this.waitingShadow.rotation.y = Math.PI / 2 - a;
-        if (result.bite) { this.bite = result.bite; this.phase = 'bite'; }
-        else if (result.cancel) this.endFishing();
+        if (result.bite) {
+          this.bite = result.bite; this.phase = 'bite';
+          this.biteKick = 1; this.biteShake = 0.22;
+        } else if (result.cancel) this.endFishing();
         break;
       }
       case 'bite': {
@@ -806,6 +809,7 @@ export class World {
   }
   private updatePlayer(dt: number) {
     const g = getG(), ui = getUi();
+    this.biteKick = Math.max(0, this.biteKick - dt * 5.5);
     if (this.aimAlignT > 0) {
       this.aimAlignT = Math.max(0, this.aimAlignT - dt);
       const progress = 1 - this.aimAlignT / 0.18;
@@ -852,7 +856,7 @@ export class World {
       : lerp(-2.25 + rodTier * 0.12, -0.75 + rodTier * 0.08, (this.aimT - 0.28) / 0.72);
     const leftArm = lerp(-sw * 0.55, -0.9, this.fishingBlend);
     const fishingArm = this.phase === 'casting' ? castArm : this.phase === 'aim' ? aim :
-      -1.1 + (this.phase === 'reeling' ? Math.sin(this.t * 24) * 0.06 - 0.25 : 0) - this.swing * 0.9;
+      -1.1 + (this.phase === 'reeling' ? Math.sin(this.t * 24) * 0.06 - 0.25 : 0) - this.swing * 0.9 - this.biteKick * 0.45;
     const rightArm = lerp(sw - Math.sin(this.swing * Math.PI) * (1.9 + rodTier * 0.14), fishingArm, this.fishingBlend);
     p.armL.rotation.x = leftArm;
     p.armR.rotation.x = rightArm;
@@ -862,15 +866,15 @@ export class World {
     this.rod.rod.visible = fishing;
     this.fpRod.rod.visible = fishing && fp;
     const castFlex = this.phase === 'casting' ? Math.sin(Math.max(0, this.aimT - 0.28) / 0.72 * Math.PI) * 0.55 : 0;
-    const tension = this.phase === 'bite' ? 0.9 : this.phase === 'reeling' ? 0.35 + (1 - (this.mg?.progress ?? 0)) * 0.35 + Math.sin(this.t * 13) * 0.14 : castFlex;
+    const tension = this.phase === 'bite' ? 0.9 + this.biteKick * 0.9 : this.phase === 'reeling' ? 0.35 + (1 - (this.mg?.progress ?? 0)) * 0.35 + Math.sin(this.t * 13) * 0.14 : castFlex;
     const rodFlex = 0.24 - rodTier * 0.025;
     this.rod.bend.rotation.z = -tension * rodFlex;
     this.fpRod.bend.rotation.z = -tension * rodFlex;
     const castRod = this.phase !== 'casting' ? 0 : this.aimT < 0.28
       ? lerp(-0.15 - rodTier * 0.04, -0.55 - rodTier * 0.08, this.aimT / 0.28)
       : lerp(-0.55 - rodTier * 0.08, 0.2 + rodTier * 0.06, (this.aimT - 0.28) / 0.72);
-    this.rod.rod.rotation.x = 1.9 + castRod;
-    this.fpRod.rod.rotation.x = -0.95 + (this.phase === 'reeling' ? 0.25 + Math.sin(this.t * 24) * 0.03 : this.phase === 'aim' ? -this.aimValue() * 0.5 : this.phase === 'casting' ? castRod : 0);
+    this.rod.rod.rotation.x = 1.9 + castRod + this.biteKick * 0.18;
+    this.fpRod.rod.rotation.x = -0.95 + (this.phase === 'reeling' ? 0.25 + Math.sin(this.t * 24) * 0.03 : this.phase === 'aim' ? -this.aimValue() * 0.5 : this.phase === 'casting' ? castRod : 0) + this.biteKick * 0.18;
 
     // ipuçları
     if (ui.mode === 'walk' || ui.mode === 'boat') {
@@ -913,6 +917,12 @@ export class World {
   }
   private updateCamera(dt: number) {
     this.playerCamera.update(this.getPlayerCameraContext(), dt);
+    if (this.biteShake > 0) {
+      const strength = this.biteShake / 0.22;
+      this.camera.position.x += Math.sin(this.t * 74) * 0.045 * strength;
+      this.camera.position.y += Math.cos(this.t * 91) * 0.035 * strength;
+      this.biteShake = Math.max(0, this.biteShake - dt);
+    }
     if (this.clampPitchAfterViewTransition && this.viewBlend === 0) {
       this.pitch = clamp(this.pitch, -1.25, 0.35);
       this.clampPitchAfterViewTransition = false;
