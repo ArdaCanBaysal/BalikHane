@@ -6,11 +6,11 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { audio } from '../audio';
-import { BAITS, BOAT, BUILDINGS, DAY_LENGTH, FISHING, SIZES, type BaitDef } from '../data/balance';
+import { BAITS, BOAT, BUILDINGS, DAY_LENGTH, FISHING, GATHER, SIZES, type BaitDef } from '../data/balance';
 import { REGIONS, type Behavior } from '../data/fish';
 import { type StockName } from '../game/actions';
 import {
-  boatRange, boatSpeed, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, regionUnlocked, villageLevel,
+  boatRange, boatSpeed, crackLife, crackRadius, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, regionUnlocked, swingPower, villageLevel, weakSpotOn,
 } from '../game/logic';
 import { stockCount } from '../game/state';
 import { A, bump, getG, setOffline, simulateAway } from '../game/store';
@@ -39,7 +39,7 @@ import { Village } from './village';
 import { WaterEffects } from './waterEffects';
 
 type Phase = 'idle' | 'aim' | 'casting' | 'waiting' | 'bite' | 'reeling' | 'caught' | 'escaped';
-interface Zone { text: string; run: () => void; click?: boolean }
+interface Zone { text: string; run: () => void; click?: boolean; gather?: { node: Node3; kind: 'wood' | 'stone' } }
 const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, sstep = THREE.MathUtils.smoothstep;
 const C = (hex: number) => new THREE.Color(hex);
 const stepToward = (cur: number, target: number, rate: number, dt: number) => clamp(cur + Math.sign(target - cur) * Math.min(Math.abs(target - cur), dt * rate), 0, 1);
@@ -132,6 +132,15 @@ export class World {
   private held = false; private tap = false; private dir = 0;
   private dragging = false; private locked = false;
   private mouse = { x: 0, y: 0 };
+  /** imlecin tuvaldeki son yeri (kilitsizken) */
+  private hover = { x: 0, y: 0 };
+  /** sürmekte olan balta darbesi: fare basılıyken biriken aşağı çekiş */
+  private chop: { node: Node3; dy: number; samples: { t: number; y: number }[] } | null = null;
+  /** kayada çatlak açıkken, fare kilitliyse kamerayı değil bu sanal imleci oynatırız (ekran merkezine göre px) */
+  private gCursor = { x: 0, y: 0 };
+  private gatherHintT = 0;
+  /** son toplama süreleri (sn), ölçüm ve analiz için */
+  gatherTimes: { kind: 'wood' | 'stone'; sec: number; hits: number }[] = [];
   private zoneE: Zone | null = null; private zoneF: Zone | null = null;
   private hatId = '';
 
@@ -356,7 +365,7 @@ export class World {
       this.cleanups.push(() => target.removeEventListener(type, fn as EventListener, opts));
     };
     on(window, 'resize', () => this.resize());
-    on(window, 'blur', () => { this.keys.clear(); this.held = false; this.dragging = false; });
+    on(window, 'blur', () => { this.keys.clear(); this.held = false; this.dragging = false; this.chop = null; });
     this.cleanups.push(watchVisibilityAway((seconds) => {
       setOffline(simulateAway(seconds, true));
       this.last = performance.now();
@@ -395,13 +404,36 @@ export class World {
       }
       const r = this.canvas.getBoundingClientRect();
       this.mouse.x = e.clientX - r.left; this.mouse.y = e.clientY - r.top;
+      this.hover.x = this.mouse.x; this.hover.y = this.mouse.y;
       if (this.phase === 'reeling' && this.mg?.activeName === 'Hamle') { this.dir = this.mouse.x < r.width / 2 ? -1 : 1; return; }
+      // toplama: ağaçta basılı tutup aşağı çekmek balta darbesidir, kayada tık çatlak açar/çatlağa vurur
+      const gz = this.zoneE?.gather;
+      if (gz && this.phase === 'idle' && ui.mode === 'walk') {
+        if (gz.kind === 'wood') this.startChop(gz.node);
+        else this.mineClick(gz.node);
+        return;
+      }
       const busy = this.phase !== 'idle';
       if (this.locked || busy || this.zoneE?.click) this.action();
       else this.lock();
     });
-    on(window, 'pointerup', () => { this.dragging = false; this.held = false; });
+    on(window, 'pointerup', (e: PointerEvent) => {
+      if (this.chop && e.button === 0) this.releaseChop();
+      this.dragging = false; this.held = false;
+    });
     on(document, 'mousemove', (e: MouseEvent) => {
+      if (!this.locked) {
+        const r = this.canvas.getBoundingClientRect();
+        this.hover.x = e.clientX - r.left; this.hover.y = e.clientY - r.top;
+      }
+      // balta darbesi sürerken ve çatlağa nişan alınırken kamera dönmez
+      if (this.chop) { this.chopMove(e.movementY); return; }
+      if (this.locked && this.crackNode() && !isPaused()) {
+        const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
+        this.gCursor.x = clamp(this.gCursor.x + e.movementX, -W / 2 + 6, W / 2 - 6);
+        this.gCursor.y = clamp(this.gCursor.y + e.movementY, -H / 2 + 6, H / 2 - 6);
+        return;
+      }
       if (!(this.locked || this.dragging) || isPaused() || getUi().mode === 'cleaning' || this.phase === 'reeling') return;
       if (e.movementX || e.movementY) this.aimAlignT = 0;
       this.yaw -= e.movementX * 0.0032;
@@ -420,7 +452,7 @@ export class World {
   openPanel(panel: 'yonetim' | 'pazar' | 'aktarim', opts: { tab?: Tab; xfer?: StockName } = {}) {
     this.unlock();
     this.keys.clear();
-    this.held = false; this.dragging = false; this.tap = false; this.dir = 0;
+    this.held = false; this.dragging = false; this.tap = false; this.dir = 0; this.chop = null;
     audio.play('click');
     setUi({ panel, ...(opts.tab ? { tab: opts.tab } : {}), ...(opts.xfer ? { xfer: opts.xfer } : {}) });
   }
@@ -500,8 +532,14 @@ export class World {
       if (near(SPOT.pano.x - 1, SPOT.pano.z, 2.4)) e = { text: g.build.lonca > 0 ? `[E] Sipariş panosu (${g.orders.length})` : '[E] Pano (Lonca kurulunca siparişler gelir)', run: () => this.openPanel('yonetim', { tab: 'pano' }) };
       const node = (list: Node3[], kind: 'wood' | 'stone') => {
         let best: Node3 | null = null, bd = kind === 'wood' ? 2.3 : 2.9;
-        for (const n of list) { const d = Math.hypot(p.x - n.x, p.z - n.z); if (d < bd) { bd = d; best = n; } }
-        if (best) { const n = best; e = { text: `[E] / tık: ${kind === 'wood' ? 'Odun kes' : 'Taş kır'} (${n.hits}/${gatherClicks(g, kind)})`, click: true, run: () => this.gather(n, kind) }; }
+        for (const n of list) { if (n.fall > 0) continue; const d = Math.hypot(p.x - n.x, p.z - n.z); if (d < bd) { bd = d; best = n; } }
+        if (best) {
+          const n = best, pct = Math.min(99, Math.floor((n.hp / gatherClicks(g, kind)) * 100));
+          const text = kind === 'wood'
+            ? `🪓 Fareyi basılı tut, hızla aşağı çek, bırak: odun kes (%${pct})${n.weak > 0 ? ' · ✦ ZAYIF NOKTA: şimdi vur!' : ''}`
+            : n.crack ? `⛏️ Çatlağa tıkla: büyük parça kopar (%${pct})` : `⛏️ Tıkla: kayada çatlak açılır, sonra çatlağa tıkla (%${pct})`;
+          e = { text, click: true, gather: { node: n, kind }, run: () => (kind === 'wood' ? this.hitTree(n, GATHER.wood.tap) : this.mineClick(n)) };
+        }
       };
       if (!e) node(this.scenery.trees, 'wood');
       if (!e) node(this.scenery.stones, 'stone');
@@ -844,17 +882,182 @@ export class World {
   }
 
   // ====================================================================== toplama
-  private gather(n: Node3, kind: 'wood' | 'stone') {
-    const g = getG();
+  // Odun: fare basılı → aşağı çek → bırak = balta darbesi (startChop/chopMove/releaseChop).
+  // Taş: ilk tık çatlak açar, çatlağa ikinci tık büyük parça koparır (mineClick).
+  // Yalnızca fare olaylarıyla tetiklenir; basılı tutarak soyma (knife.auto) burada işlemez.
+  private hintOnce(text: string) {
+    if (this.t < this.gatherHintT) return;
+    this.gatherHintT = this.t + 3;
+    this.float(text, '#cfe8ff', 0.8);
+  }
+  private startChop(n: Node3) {
+    if (n.fall > 0 || n.cd > 0.15) return;
+    this.chop = { node: n, dy: 0, samples: [{ t: performance.now(), y: 0 }] };
+    this.facing = Math.atan2(n.x - this.pos.x, n.z - this.pos.z);
+  }
+  private chopMove(dy: number) {
+    const c = this.chop!;
+    c.dy += dy;
+    const now = performance.now();
+    c.samples.push({ t: now, y: c.dy });
+    while (c.samples.length > 2 && now - c.samples[0].t > 220) c.samples.shift();
+  }
+  private releaseChop() {
+    const c = this.chop!;
+    this.chop = null;
+    const now = performance.now();
+    // hız: son ~140 ms'deki aşağı çekiş (sona doğru yavaşlayıp bekleyen darbe yarım güç kalır)
+    const s0 = c.samples.find((s) => now - s.t <= 140) ?? c.samples[c.samples.length - 1];
+    const speed = Math.max(0, (c.dy - s0.y) / Math.max(0.03, (now - s0.t) / 1000));
+    this.hitTree(c.node, swingPower(Math.max(0, c.dy), speed));
+  }
+  private hitTree(n: Node3, power: number) {
+    const g = getG(), w = GATHER.wood;
+    if (n.fall > 0 || n.cd > 0.15) return;
+    n.cd = w.cooldown;
+    const tap = power <= w.tap;
+    const weak = !tap && n.weak > 0;
+    if (weak) n.weak = -(w.weakOff[0] + Math.random() * (w.weakOff[1] - w.weakOff[0]));
+    if (n.t0 < 0) n.t0 = this.t;
+    n.hp += power * (weak ? w.weakMult : 1); n.hits++;
+    n.shake = tap ? 0.4 : 1; this.swing = 1;
+    this.facing = Math.atan2(n.x - this.pos.x, n.z - this.pos.z);
+    audio.play(tap ? 'chop-weak' : weak ? 'chop-weakspot' : 'chop');
+    this.burst(1, new THREE.Vector3(lerp(this.pos.x, n.x, 0.7), 1.2, lerp(this.pos.z, n.z, 0.7)), tap ? 2 : weak ? 10 : 6, 3, 3);
+    if (weak) this.float('✦ Zayıf nokta!', '#ffd34d', 0.9);
+    else if (tap) this.hintOnce('Fareyi basılı tut, hızla aşağı çek, bırak');
+    else if (power < 0.75) this.hintOnce('Yarım güç: daha hızlı ve uzun çek');
+    if (n.hp >= gatherClicks(g, 'wood') - 1e-6) this.finishNode(n, 'wood');
+  }
+  /** Fare kilitliyse sanal imleç, değilse gerçek imleç. */
+  private aimPoint() {
+    const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
+    return this.locked ? { x: W / 2 + this.gCursor.x, y: H / 2 + this.gCursor.y } : { x: this.hover.x, y: this.hover.y };
+  }
+  private crackNode(): Node3 | null {
+    const gz = this.zoneE?.gather;
+    return gz && gz.kind === 'stone' && gz.node.crack ? gz.node : null;
+  }
+  private mineClick(n: Node3) {
+    const g = getG(), s = GATHER.stone;
+    if (n.fall > 0 || n.cd > 0.05) return;
+    n.cd = s.cooldown;
+    if (n.t0 < 0) n.t0 = this.t;
     n.hits++; n.shake = 1; this.swing = 1;
     this.facing = Math.atan2(n.x - this.pos.x, n.z - this.pos.z);
-    audio.play(kind === 'wood' ? 'chop' : 'mine');
-    this.burst(kind === 'wood' ? 1 : 2, new THREE.Vector3(lerp(this.pos.x, n.x, 0.7), 1.2, lerp(this.pos.z, n.z, 0.7)), 6, 3, 3);
-    if (n.hits >= gatherClicks(g, kind)) {
-      n.hits = 0;
-      A.gather(kind, 1);
-      this.float(kind === 'wood' ? '+1 odun 🪵' : '+1 taş 🪨', '#ffe9a8');
-      audio.play('pop');
+    const at = new THREE.Vector3(lerp(this.pos.x, n.x, 0.7), 1.0, lerp(this.pos.z, n.z, 0.7));
+    if (!n.crack) {
+      // çatlak, nişan noktasından biraz uzakta belirir: ona ulaşmak için fareyi oynatmak gerekir
+      const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
+      if (this.locked) { this.gCursor.x = 0; this.gCursor.y = 0; }
+      const aim = this.aimPoint(), a = Math.random() * Math.PI * 2, d = 70 + Math.random() * 70;
+      n.crack = { x: clamp((aim.x + Math.cos(a) * d) / W, 0.1, 0.9), y: clamp((aim.y + Math.sin(a) * d * 0.8) / H, 0.15, 0.85), left: crackLife(g) };
+      n.hp += s.first;
+      audio.play('mine'); audio.play('crack-open');
+      this.burst(2, at, 4, 2.5, 2.5);
+    } else {
+      const W = this.canvas.clientWidth, H = this.canvas.clientHeight, aim = this.aimPoint();
+      const hit = Math.hypot(aim.x - n.crack.x * W, aim.y - n.crack.y * H) <= crackRadius(g);
+      n.crack = null;
+      if (this.locked) { this.gCursor.x = 0; this.gCursor.y = 0; }
+      n.hp += hit ? s.crackHit : s.crackMiss;
+      audio.play(hit ? 'rock-break' : 'mine');
+      this.burst(2, at, hit ? 12 : 3, hit ? 4 : 2, hit ? 4 : 2);
+      if (hit) this.float('💥 Büyük parça!', '#ffe9a8', 0.85);
+      else this.hintOnce('Iska: imleci çatlağın üstüne getir');
+    }
+    if (n.hp >= gatherClicks(g, 'stone') - 1e-6) this.finishNode(n, 'stone');
+  }
+  private finishNode(n: Node3, kind: 'wood' | 'stone') {
+    const sec = n.t0 >= 0 ? this.t - n.t0 : 0;
+    this.gatherTimes.push({ kind, sec, hits: n.hits });
+    if (this.gatherTimes.length > 50) this.gatherTimes.shift();
+    n.hp = 0; n.hits = 0; n.t0 = -1; n.crack = null; n.cd = 0;
+    n.fall = 0.001;
+    if (this.chop?.node === n) this.chop = null;
+    A.gather(kind, 1);
+    this.float(kind === 'wood' ? '+1 odun 🪵' : '+1 taş 🪨', '#ffe9a8');
+    audio.play(kind === 'wood' ? 'fell' : 'rock-break');
+    audio.play('pop');
+    if (kind === 'stone') this.burst(2, new THREE.Vector3(n.x, 0.8, n.z), 14, 5, 4);
+  }
+  /** Ağaç/kaya zamanlayıcıları ve devrilme/yeniden belirme animasyonu. */
+  private updateNodes(dt: number) {
+    const g = getG(), sc = this.scenery;
+    for (const n of sc.trees) {
+      n.cd = Math.max(0, n.cd - dt);
+      if (n.weak > 0) { n.weak -= dt; if (n.weak <= 0) n.weak = -(GATHER.wood.weakOff[0] + Math.random() * (GATHER.wood.weakOff[1] - GATHER.wood.weakOff[0])); }
+      else { n.weak += dt; if (n.weak >= 0) n.weak = weakSpotOn(g); }
+      if (n.fall > 0) {
+        // 0–1 devrilir, 1–1.6 yok, 1.6–2.4 yeniden boy verir
+        n.fall += dt / 0.7;
+        const o = n.obj;
+        if (n.fall < 1) { o.rotation.z = -Math.pow(n.fall, 2.2) * 1.45; }
+        else if (n.fall < 1.6) { o.visible = false; o.rotation.z = 0; }
+        else if (n.fall < 2.4) { o.visible = true; o.scale.setScalar(n.base * (0.2 + 0.8 * (n.fall - 1.6) / 0.8)); }
+        else { n.fall = 0; o.visible = true; o.scale.setScalar(n.base); o.rotation.z = 0; }
+        if (n.fall >= 1 && n.fall - dt / 0.7 < 1) this.burst(1, new THREE.Vector3(n.x, 0.4, n.z), 10, 5, 2);
+        continue;
+      }
+      if (n.shake <= 0) continue;
+      n.shake = Math.max(0, n.shake - dt * 4);
+      n.obj.rotation.z = Math.sin(n.shake * 22) * 0.05 * n.shake;
+    }
+    for (const n of sc.stones) {
+      n.cd = Math.max(0, n.cd - dt);
+      if (n.crack) { n.crack.left -= dt; if (n.crack.left <= 0) { n.crack = null; this.gCursor.x = 0; this.gCursor.y = 0; } }
+      if (n.fall > 0) {
+        n.fall += dt / 0.9;
+        const k = n.fall < 0.35 ? 1 - 0.45 * (n.fall / 0.35) : n.fall < 1 ? 0.55 + 0.45 * ((n.fall - 0.35) / 0.65) : 1;
+        n.obj.scale.setScalar(n.base * k);
+        if (n.fall >= 1) { n.fall = 0; n.obj.scale.setScalar(n.base); }
+      }
+      if (n.shake <= 0) continue;
+      n.shake = Math.max(0, n.shake - dt * 4);
+      n.obj.rotation.z = Math.sin(n.shake * 22) * 0.05 * n.shake;
+    }
+  }
+  private drawGather(c: CanvasRenderingContext2D, W: number, H: number) {
+    const gz = this.zoneE?.gather, ui = getUi();
+    if (!gz || ui.mode !== 'walk' || ui.panel || this.phase !== 'idle') return;
+    const g = getG(), n = gz.node;
+    const p = this.scratchA.set(n.x, gz.kind === 'wood' ? 1.1 * n.base : 0.9, n.z).project(this.camera);
+    const onScreen = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
+    const sx = (p.x * 0.5 + 0.5) * W, sy = (-p.y * 0.5 + 0.5) * H;
+    // ilerleme çubuğu
+    const need = gatherClicks(g, gz.kind), k = clamp(n.hp / need, 0, 1);
+    const bx = onScreen ? sx - 34 : W / 2 - 34, by = onScreen ? sy - 64 : H * 0.6;
+    c.fillStyle = 'rgba(8,30,44,0.75)'; fillRoundRect(c, bx - 2, by - 2, 72, 10, 5);
+    c.fillStyle = gz.kind === 'wood' ? '#c98a4b' : '#b9c2c9'; fillRoundRect(c, bx, by, 68 * k, 6, 3);
+    if (gz.kind === 'wood') {
+      if (n.weak > 0 && onScreen) {
+        const pulse = 1 + Math.sin(this.t * 18) * 0.15;
+        c.strokeStyle = '#ffd34d'; c.lineWidth = 3;
+        c.beginPath(); c.arc(sx, sy, 15 * pulse, 0, Math.PI * 2); c.stroke();
+        c.fillStyle = '#ffd34d'; c.font = '800 18px system-ui'; c.textAlign = 'center'; c.fillText('✦', sx, sy + 6);
+      }
+      if (this.chop) {
+        // darbe göstergesi: çekilen mesafe
+        const q = clamp(this.chop.dy / GATHER.wood.fullDist, 0, 1);
+        const x = W / 2 + 70, y = H / 2 - 50;
+        c.fillStyle = 'rgba(8,30,44,0.75)'; fillRoundRect(c, x - 3, y - 3, 14, 106, 6);
+        c.fillStyle = q >= 1 ? '#7ed957' : '#f2d16b'; fillRoundRect(c, x, y, 8, 100 * q, 4);
+        c.fillStyle = '#fff'; c.font = '700 12px system-ui'; c.textAlign = 'left'; c.fillText('↓', x + 14, y + 100);
+      }
+    } else if (n.crack) {
+      const cx = n.crack.x * W, cy = n.crack.y * H, r = crackRadius(g), life = clamp(n.crack.left / crackLife(g), 0, 1);
+      c.fillStyle = 'rgba(255,233,168,0.12)'; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#ffe9a8'; c.lineWidth = 2; c.beginPath(); c.arc(cx, cy, r * (0.4 + 0.6 * life), 0, Math.PI * 2); c.stroke();
+      c.strokeStyle = '#2b2b2b'; c.lineWidth = 3; c.beginPath();
+      c.moveTo(cx - r * 0.6, cy - r * 0.3); c.lineTo(cx - r * 0.1, cy + r * 0.1); c.lineTo(cx + r * 0.15, cy - r * 0.25); c.lineTo(cx + r * 0.6, cy + r * 0.35);
+      c.moveTo(cx - r * 0.1, cy + r * 0.1); c.lineTo(cx - r * 0.05, cy + r * 0.55);
+      c.stroke();
+      if (this.locked) {
+        const a = this.aimPoint();
+        c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath();
+        c.arc(a.x, a.y, 7, 0, Math.PI * 2); c.moveTo(a.x - 12, a.y); c.lineTo(a.x - 4, a.y); c.moveTo(a.x + 4, a.y); c.lineTo(a.x + 12, a.y);
+        c.moveTo(a.x, a.y - 12); c.lineTo(a.x, a.y - 4); c.moveTo(a.x, a.y + 4); c.lineTo(a.x, a.y + 12); c.stroke();
+      }
     }
   }
 
@@ -1211,16 +1414,7 @@ export class World {
       s.m.position.set(s.cx + Math.cos(a) * s.r, WATER_Y - 0.25, s.cz + Math.sin(a) * s.r * 0.7);
       s.m.rotation.y = -a + (s.sp > 0 ? -Math.PI / 2 : Math.PI / 2);
     }
-    for (const n of sc.trees) {
-      if (n.shake <= 0) continue;
-      n.shake = Math.max(0, n.shake - dt * 4);
-      n.obj.rotation.z = Math.sin(n.shake * 22) * 0.05 * n.shake;
-    }
-    for (const n of sc.stones) {
-      if (n.shake <= 0) continue;
-      n.shake = Math.max(0, n.shake - dt * 4);
-      n.obj.rotation.z = Math.sin(n.shake * 22) * 0.05 * n.shake;
-    }
+    this.updateNodes(dt);
     for (const pool of this.parts) for (const p of pool) {
       if (p.life <= 0) continue;
       p.life -= dt; p.v.y -= 9 * dt;
@@ -1286,6 +1480,7 @@ export class World {
       c.fillText(this.escapeMsg, W / 2, by + 47);
     }
     this.cleaning.draw(c, W, H, this.camera);
+    this.drawGather(c, W, H);
     for (let i = this.floats.length - 1; i >= 0; i--) {
       const f = this.floats[i];
       f.life -= dt * 0.9; f.y -= dt * 46;
@@ -1363,7 +1558,7 @@ export class World {
       if (g !== this.gameState) this.resetForGame(g);
 
       if (isPaused()) {
-        this.keys.clear(); this.held = false; this.dragging = false; this.tap = false; this.dir = 0;
+        this.keys.clear(); this.held = false; this.dragging = false; this.tap = false; this.dir = 0; this.chop = null;
       }
       tick(g, economyDt, undefined, getUi().mode === 'cleaning');
       this.syncT -= dt; this.bumpT -= dt;
@@ -1408,5 +1603,6 @@ export class World {
     weather: (w: Weather) => { this.weather = w; this.stormOn = w === 'storm'; this.weatherT = 60; setUi({ weather: w, storm: this.stormOn }); },
     boat: (x: number, z: number) => { this.boatPos.x = x; this.boatPos.z = z; },
     sizes: () => SIZES.length,
+    gatherTimes: () => this.gatherTimes,
   };
 }

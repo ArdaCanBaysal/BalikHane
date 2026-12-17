@@ -8,7 +8,17 @@ import { blocked, makeGrass } from './grass';
 import { makeHeightMap, makeWater } from './water';
 
 export interface Obstacle { x: number; z: number; r: number }
-export interface Node3 { x: number; z: number; obj: THREE.Object3D; hits: number; shake: number }
+/**
+ * Toplanabilir ağaç/kaya. Toplama durumu kaydedilmez (sayfa yenilenince sıfırlanır).
+ * hp: birikmiş güç · cd: sonraki vuruşa kalan sn · weak: >0 zayıf nokta görünür (kalan sn), ≤0 görünmesine kalan sn
+ * crack: kayadaki çatlak (ekran oranı, kalan sn) · fall: devrilme/yeniden belirme animasyonu (0 = yok)
+ * base: özgün ölçek · t0: bu düğümdeki ilk vuruşun zamanı (süre ölçümü) · hits: vuruş sayısı
+ */
+export interface Node3 {
+  x: number; z: number; obj: THREE.Object3D; hits: number; shake: number;
+  hp: number; cd: number; weak: number; crack: { x: number; y: number; left: number } | null; fall: number; base: number; t0: number;
+}
+const node3 = (x: number, z: number, obj: THREE.Object3D): Node3 => ({ x, z, obj, hits: 0, shake: 0, hp: 0, cd: 0, weak: -1.5, crack: null, fall: 0, base: obj.scale.x, t0: -1 });
 
 const sstep = THREE.MathUtils.smoothstep;
 
@@ -197,7 +207,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     const t = i % 3 === 0 ? makePine(rnd) : makeLeafy(rnd, PALETTE.terrain.koruLow, PALETTE.terrain.bushHigh);
     t.scale.setScalar(1 + rnd() * 0.5); t.position.set(x, 0, z);
     world.add(t);
-    trees.push({ x, z, obj: t, hits: 0, shake: 0 });
+    trees.push(node3(x, z, t));
     obstacles.push({ x, z, r: 0.55 });
   }
   const l3 = makeLabel('KORU', 2.4); l3.position.set(SPOT.koru.x, 7.5, SPOT.koru.z); scene.add(l3);
@@ -208,7 +218,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     const k = makeRock(s, rnd, PALETTE.stone.rockMid, PALETTE.stone.light);
     k.position.set(x, s * 0.35, z);
     world.add(k);
-    stones.push({ x, z, obj: k, hits: 0, shake: 0 });
+    stones.push(node3(x, z, k));
     obstacles.push({ x, z, r: s * 0.85 });
   }
   const l4 = makeLabel('TAŞLIK', 2.4); l4.position.set(SPOT.taslik.x, 4.5, SPOT.taslik.z); scene.add(l4);

@@ -42,6 +42,18 @@ export const MARKET_DEMAND = {
   firstIn: 60, duration: 300, cooldown: 60, satRelief: 0.5, quotaBase: 8, quotaStep: 2, rodStep: 4, quotaMax: 20,
   multipliers: { big: 1.4, clean_catch: 1.45, cleaned: 1.35, behavior: 1.35 },
 };
+/**
+ * Elle odun/taş toplama (toplam güç modeli). Bir ağaç/kaya `need` güç ister; Alet seviyesi ihtiyacı
+ * (1 + tool × toolStep) ile böler (Alet 15'te ~%47 kısa). Ölçü: tam güçte bir balta darbesi = 1.
+ * Odun: fareyi basılı tutup aşağı çekip bırakmak = darbe. Güç = half + (1 − half) × min(mesafe/fullDist, hız/fullSpeed),
+ *   düz tık/E = tap; zayıf noktaya denk gelen darbe × weakMult.
+ * Taş: ilk vuruş `first` güç verir ve çatlak açar; çatlağa isabet `crackHit`, kaçırma `crackMiss`.
+ */
+export const GATHER = {
+  wood: { need: 11, half: 0.5, tap: 0.15, fullDist: 90, fullSpeed: 900, minDist: 12, cooldown: 0.5, weakMult: 1.8, weakOn: 0.55, weakOnTool: 0.03, weakOff: [1.4, 2.4] as [number, number] },
+  stone: { need: 40, first: 1, crackHit: 3.5, crackMiss: 0.4, cooldown: 0.4, crackLife: 1.3, crackLifeTool: 0.08, crackR: 22, crackRTool: 1.5 },
+  toolStep: 0.06,
+};
 /** Balık seviyesi − bıçak seviyesi → Normal boy için tık sayısı. */
 export const CLICK_TABLE: Record<number, number> = { [-3]: 1, [-2]: 2, [-1]: 3, 0: 4, 1: 6, 2: 9, 3: 14 };
 

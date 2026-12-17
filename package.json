@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "denge": "tsx tools/denge-botu.ts"
+    "denge": "tsx tools/denge-botu.ts",
+    "toplama": "tsx tools/toplama-olcum.ts"
   },
   "dependencies": {
     "@types/three": "^0.187.0",

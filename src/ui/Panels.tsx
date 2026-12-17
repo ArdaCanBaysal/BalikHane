@@ -1,10 +1,10 @@
 // Yönetim paneli (sekmeli), pazar ve aktarım panelleri.
 import { useState, type ReactNode } from 'react';
-import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, HATS, MARKET_DEMAND, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type Mats } from '../data/balance';
+import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, GATHER, HATS, MARKET_DEMAND, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type Mats } from '../data/balance';
 import { FISH, REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import { sizeLabel, stockOf, stockRoom, type StockName } from '../game/actions';
 import {
-  autoRate, baitExtraIncome, baitTargets, basePrice, benchCost, benchSlots, boatRange, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, effLuck, fisherInterval, gatherClicks, goldSpotChance, goldSpotDuration,
+  autoRate, baitExtraIncome, baitTargets, basePrice, benchCost, benchSlots, boatRange, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, crackLife, crackRadius, effLuck, fisherInterval, gatherClicks, goldSpotChance, goldSpotDuration, weakSpotOn,
   fmt, fotdMult, hireCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost, kovaCap, lineCost, luckCap, marketBudget, marketCap, matPrice, npcCap,
   npcCount, offlineEff, offlineLimit, pearlsForMigrate, porterCap, porterRate, pw, queueCap, railRate, rawValue, regionComplete, regionUnlocked,
   rodCap, rodCost, rodDef, sellerRate, shoreCap, villageLevel, workerRate, workerSlots, matchesMarketDemand, boatSpeed,
@@ -31,6 +31,7 @@ const STATE = { r: 'çiğ', s: 'soyulmuş', t: 'temiz soyulmuş' };
 const DEMAND_LABELS: Record<DemandKind, string> = { big: 'İri balık', clean_catch: 'Temiz av', cleaned: 'Soyulmuş balık', behavior: 'Davranış talebi' };
 const BEHAVIOR_LABELS = { titrek: 'Titrek', agir: 'Ağır', duzenli: 'Düzenli', hamle: 'Hamle', direncli: 'Dirençli' } as const;
 const tier = (lvl: number) => Math.min(4, Math.floor((lvl - 1) / 10));
+const fmtPow = (n: number) => n.toLocaleString('tr-TR', { maximumFractionDigits: 1 });
 
 function Row(p: { icon: string; name: string; sub?: string; desc: ReactNode; btn?: string; disabled?: boolean; onClick?: () => void; note?: string; reason?: string; preview?: ReactNode }) {
   return (
@@ -179,8 +180,9 @@ function Bicak({ g }: { g: Game }) {
         desc={g.knife.auto ? `Basılı tutunca saniyede ${autoRate(g).toFixed(1)} tık. Kombo yine elle tıklayanı ödüllendirir.` : 'Tıklamak yormasın: basılı tutunca kendisi tıklar.'}
         preview={`${autoRate(g).toFixed(1)} → ${(3 + (g.knife.auto + 1) * 0.5).toFixed(1)} tık / sn`} />
       <Up g={g} icon="🪓" name="Alet (balta ve kazma)" lvl={g.knife.tool} max={COST.tool.max} cost={pw(COST.tool, g.knife.tool)} buy={() => A.buyKnife('tool')}
-        desc="Odun ve taşı daha az tıkla toplarsın; soyma hedefi büyür ve daha uzun kalır."
-        preview={`odun ${gatherClicks(g, 'wood')} → ${gatherClicks(nextTool, 'wood')}, taş ${gatherClicks(g, 'stone')} → ${gatherClicks(nextTool, 'stone')} tık`} />
+        desc={`Ağaç ve kaya daha az güçle biter; ağaçtaki zayıf nokta ${weakSpotOn(g).toFixed(2)} sn, kayadaki çatlak ${crackLife(g).toFixed(1)} sn kalır (isabet alanı ${Math.round(crackRadius(g))} px). Soyma hedefi de büyür ve daha uzun kalır.`}
+        preview={`ağaç ${fmtPow(gatherClicks(g, 'wood'))} → ${fmtPow(gatherClicks(nextTool, 'wood'))} güç, kaya ${fmtPow(gatherClicks(g, 'stone'))} → ${fmtPow(gatherClicks(nextTool, 'stone'))} güç · çatlak ${Math.round(crackRadius(g))} → ${Math.round(crackRadius(nextTool))} px`} />
+      <p className="muted">Odun: koruda ağaca yaklaş, fareyi basılı tut, hızla aşağı çekip bırak (tam darbe = 1 güç; yavaş/kısa çekiş yarım güç, düz tık çok zayıf; ✦ zayıf noktaya denk gelen darbe ×{GATHER.wood.weakMult.toLocaleString('tr-TR')}). Taş: kayaya tıkla, beliren çatlağa ikinci kez tıkla (isabet {GATHER.stone.crackHit.toLocaleString('tr-TR')}, ıska {GATHER.stone.crackMiss.toLocaleString('tr-TR')} güç).</p>
       <h2 style={{ marginTop: 14 }}>Tezgâhlar</h2>
       <Row icon="🧰" name="Soyma tezgâhı" sub={`${g.benches} / ${benchSlots(g)} yer`} desc="Her tezgâhta bir kişi çalışır: sen ya da bir soyucu. Soyulmuş balık 2,5 kat, temiz soyma 3 kat eder."
         preview={g.benches < benchSlots(g) ? `tezgâh ${g.benches} → ${g.benches + 1}, çıkış kapasitesi ${cleanOutCap(g)} → ${cleanOutCap(g) + 10}` : undefined}
@@ -508,7 +510,7 @@ function Ayarlar({ g }: { g: Game }) {
         <span className="off">Değişince sayfa yenilenir. Kasıyorsa Orta ya da Düşük seç.</span>
       </div>
       <h2 style={{ marginTop: 14 }}>Kontroller</h2>
-      <p className="muted">WASD yürü · Shift koş · fare bak (tıkla: kilitle, Esc: bırak) · tekerlek yakınlaş · E etkileşim · F ikinci eylem · V 1./3. şahıs · Tab yönetim · Boşluk tık/basılı tut · A/D hamle oyununda yön</p>
+      <p className="muted">WASD yürü · Shift koş · fare bak (tıkla: kilitle, Esc: bırak) · tekerlek yakınlaş · E etkileşim · F ikinci eylem · V 1./3. şahıs · Tab yönetim · Boşluk tık/basılı tut · A/D hamle oyununda yön · Koruda: fareyi basılı tutup hızla aşağı çek (balta) · Taşlıkta: tıkla, çatlağa tekrar tıkla (kazma)</p>
       <h2 style={{ marginTop: 14 }}>Kayıt</h2>
       <p className="muted">Oyun 15 saniyede bir bu tarayıcıya kaydedilir. Kapalıyken hat %{Math.round(offlineEff(g) * 100)} verimle en fazla {offlineLimit(g) / 3600} saat çalışır. Yedek için kodu kopyala.</p>
       <div className="row">

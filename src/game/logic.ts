@@ -1,6 +1,6 @@
 // Saf oyun kuralları: fiyat, zar, tavanlar, maliyetler. React ve Three'den habersizdir; denge botu da bunu kullanır.
 import {
-  ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, FISHING, GOLD_SPOT, HATS, LEVEL_ROLL, MARKET_DEMAND, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
+  ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, FISHING, GATHER, GOLD_SPOT, HATS, LEVEL_ROLL, MARKET_DEMAND, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
   SUB_MAX, VILLAGE_REP, type BaitId, type BuildingId, type Mats,
 } from '../data/balance';
 import { FISH, REGIONS, fishByLevel, regionOfLevel, type Behavior } from '../data/fish';
@@ -145,8 +145,20 @@ const critLevel = (g: Game) => clamp(g.knife.crit, 0, COST.crit.max);
 export const goldSpotChance = (g: Game) => critLevel(g) === 0 ? 0 : Math.min(GOLD_SPOT.chanceMax, GOLD_SPOT.chanceBase + critLevel(g) * GOLD_SPOT.chanceStep);
 export const goldSpotDuration = (g: Game) => critLevel(g) === 0 ? 0 : Math.min(GOLD_SPOT.durationMax, GOLD_SPOT.durationBase + critLevel(g) * GOLD_SPOT.durationStep);
 export const autoRate = (g: Game) => (g.knife.auto > 0 ? 3 + g.knife.auto * 0.5 : 0);
+/** Bir ağacı/kayayı bitirmek için gereken toplam güç (eski adıyla korunur; artık tık değil güç). */
 export const gatherClicks = (g: Game, kind: 'wood' | 'stone') =>
-  Math.max(1, Math.ceil((kind === 'wood' ? 6 : 8) / (1 + g.knife.tool * 0.25) * (kind === 'wood' && trait(g, 'tasli') ? 2 : 1) / (kind === 'stone' && trait(g, 'tasli') ? 2 : 1)));
+  Math.max(1, Math.round(GATHER[kind].need / (1 + clamp(g.knife.tool, 0, COST.tool.max) * GATHER.toolStep) * (kind === 'wood' && trait(g, 'tasli') ? 2 : 1) / (kind === 'stone' && trait(g, 'tasli') ? 2 : 1) * 10) / 10);
+/** Ağaçtaki zayıf noktanın görünür kaldığı süre (sn). */
+export const weakSpotOn = (g: Game) => GATHER.wood.weakOn + clamp(g.knife.tool, 0, COST.tool.max) * GATHER.wood.weakOnTool;
+/** Kayadaki çatlak noktası: ömür (sn) ve isabet yarıçapı (px). */
+export const crackLife = (g: Game) => GATHER.stone.crackLife + clamp(g.knife.tool, 0, COST.tool.max) * GATHER.stone.crackLifeTool;
+export const crackRadius = (g: Game) => GATHER.stone.crackR + clamp(g.knife.tool, 0, COST.tool.max) * GATHER.stone.crackRTool;
+/** Balta darbesinin gücü: sürükleme mesafesi (px, aşağı) ve son anlardaki hız (px/sn). */
+export function swingPower(dist: number, speed: number) {
+  const w = GATHER.wood;
+  if (dist < w.minDist) return w.tap;
+  return w.half + (1 - w.half) * clamp(Math.min(dist / w.fullDist, speed / w.fullSpeed), 0, 1);
+}
 
 // ---------- tavanlar ----------
 export const rodCap = (g: Game) => Math.min(MAX_LEVEL, 10 + g.build.oltaAtolyesi * 10);
