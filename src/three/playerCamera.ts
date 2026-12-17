@@ -164,6 +164,7 @@ export class PlayerCamera {
 
     const boat = ui.mode === 'boat' || world.boatMode;
     const fpEye = this.fpEye.copy(world.player.group.position).add(world.cameraOffset.set(0, boat ? 2.1 : 1.7, 0));
+    fpEye.y += Math.sin(world.walkT * 1.4) * 0.028 * clamp(world.vel.length() / RUN, 0, 1);
     const fpLook = this.fpLook.copy(fpEye).add(fpFwd);
 
     const target = this.cameraTarget.copy(world.camPos).add(world.cameraOffset.set(0, boat ? 2.4 : 1.7, 0));
@@ -192,11 +193,19 @@ export class PlayerCamera {
       eye.lerp(this.scratchA.set(b.x, 2.55, b.z + 1.5), k);
       look.lerp(this.scratchB.set(b.x, 1.06, b.z), k);
     }
+    let projectionChanged = false;
+    const targetFov = 60 + 4 * world.sprintBlend * vk;
+    const fov = smoothCameraValue(world.camera.fov, targetFov, dt, 8);
+    if (Math.abs(world.camera.fov - fov) > 0.001) {
+      world.camera.fov = fov;
+      projectionChanged = true;
+    }
     const near = world.viewBlend > 0 ? 0.05 : 0.1;
     if (world.camera.near !== near) {
       world.camera.near = near;
-      world.camera.updateProjectionMatrix();
+      projectionChanged = true;
     }
+    if (projectionChanged) world.camera.updateProjectionMatrix();
     world.camera.position.copy(eye);
     world.camera.lookAt(look);
   }
