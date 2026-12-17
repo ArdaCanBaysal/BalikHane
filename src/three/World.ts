@@ -8,24 +8,26 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { audio } from '../audio';
 import { BAITS, BOAT, BUILDINGS, DAY_LENGTH, FISHING, SIZES, type BaitDef } from '../data/balance';
 import { REGIONS, type Behavior } from '../data/fish';
-import { sizeLabel, type StockName } from '../game/actions';
+import { type StockName } from '../game/actions';
 import {
-  boatRange, boatSpeed, fmt, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, rawValue, regionUnlocked,
-  rodDef, villageLevel,
+  boatRange, boatSpeed, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, regionUnlocked, villageLevel,
 } from '../game/logic';
-import { mk, stockCount } from '../game/state';
+import { stockCount } from '../game/state';
 import { A, bump, getG, setOffline, simulateAway } from '../game/store';
 import { tick } from '../game/tick';
 import { getUi, onUpgradeFeedback, setUi, toast, type Tab, type Weather } from '../game/ui';
-import { disposeFish, fishThumb, makeFish, sizeScale } from './fishMesh';
+import { disposeFish } from './fishMesh';
 import { Cleaning } from './cleaning';
-import { rollBite, type Bite } from './fishing';
+import type { Bite } from './fishing';
+import { castFishing, updateCasting } from './casting';
+import { updateWaiting } from './waiting';
+import { hookFishing, updateBite } from './hooking';
+import { landFish, updateCatch } from './catching';
 import { BENCHES, COVE, KULUBE_SLOTS, LAKE, PIERS, PIER_Y, SLOTS, SPOT, WATER_Y, groundH, islandR, pierAt, waterH } from './layout';
-import { makeMinigame, type Minigame } from './minigames';
+import type { Minigame } from './minigames';
 import { drawMinigameResult } from './minigames/shared';
 import { glowMats, isSharedGeometry, isSharedMaterial, makeBoat, makeCharacter, makeRod, type Character } from './models';
 import { PALETTE } from './palette';
-import { castFeedback, catchFeedback, catchMilestoneFeedback } from './playerFeedback';
 import { PlayerCamera, RUN, WALK, type PlayerCameraContext } from './playerCamera';
 import { buildScenery, makeSky, type Node3, type Scenery } from './scenery';
 import { Village } from './village';
@@ -521,43 +523,35 @@ export class World {
   }
   private aimValue() { const k = (this.aimT * 1.35) % 2; return k < 1 ? k : 2 - k; }
   private cast() {
-    const g = getG();
-    this.castBait = A.consumeBait();
-    const rod = rodDef(g);
-    const v = this.aimValue();
-    const perfect = v >= FISHING.sweet[0] && v <= FISHING.sweet[1];
-    const base = this.boatMode ? this.boatPos : this.pos;
-    this.castFrom.copy(base).add(new THREE.Vector3(0, 2.6, 0)).addScaledVector(this.fishDir, 0.8);
-    this.castTo.copy(base).addScaledVector(this.fishDir, 5 + v * 6.5);
-    this.castTo.x += (Math.random() - 0.5) * 1.5; this.castTo.y = waterH(this.castTo.x, this.castTo.z, this.t, this.storm);
-    const windy = g.meta.trait === 'ruzgarli' ? 0.7 : 1;
-    this.timer = (FISHING.waitMin + Math.random() * (FISHING.waitMax - FISHING.waitMin)) * (perfect ? 0.5 : 1 + Math.abs(v - 0.77) * 0.6) * windy * rod.waitMult * this.castBait.waitMult;
-    castFeedback(perfect);
-    if (perfect) this.float('İsabetli atış!', '#7ed957');
+    const result = castFishing({
+      aim: this.aimValue(), boatMode: this.boatMode, boatPos: this.boatPos, pos: this.pos,
+      fishDir: this.fishDir, castFrom: this.castFrom, castTo: this.castTo, t: this.t,
+      storm: this.storm, bobber: this.bobber, line: this.line, bobTop: this.bobTop,
+      float: (text, color) => this.float(text, color),
+    });
+    this.castBait = result.bait;
+    this.timer = result.timer;
     this.aimT = 0; this.phase = 'casting';
     this.biteDip = 0;
-    this.bobber.visible = true; this.line.visible = true;
-    this.bobTop.color.setHex(0xe94f37); this.bobTop.emissiveIntensity = 0;
     this.swing = 1;
-    audio.play('cast');
   }
   private hook() {
-    const g = getG(), b = this.bite!;
-    this.burst(0, this.bobber.position, 14, 3, 4);
-    audio.play('splash');
-    if (b.weird) { A.weird(); this.phase = 'escaped'; this.timer = 0.4; return; }
-    this.thumb = new Image();
-    this.thumb.src = fishThumb(b.level, b.z);
-    if (b.off < 0 && !b.boss && b.z < 2) { this.mg = null; this.land(false); return; }
-    const lamp = 1 - (g.boat.lamp / 5) * 0.7;
-    const behaviors: Behavior[] = ['titrek', 'agir', 'duzenli', 'hamle', 'direncli'];
-    const behavior = !b.boss && b.def.behavior === this.lastMinigameBehavior
-      ? behaviors.filter((candidate) => candidate !== b.def.behavior)[Math.floor(Math.random() * (behaviors.length - 1))]
-      : b.def.behavior;
-    this.lastMinigameBehavior = behavior;
-    this.mg = makeMinigame(behavior, { diff: Math.max(0, b.off), z: b.z, reel: g.rod.reel + rodDef(g).reelBonus, line: g.rod.line, easy: g.meta.trait === 'sakin' ? 1.15 : 1, storm: this.storm * lamp, boss: b.boss, pull: this.castBait.pullMult });
-    this.tap = false;
-    this.phase = 'reeling';
+    const result = hookFishing({
+      bite: this.bite!, lastBehavior: this.lastMinigameBehavior, storm: this.storm,
+      castBait: this.castBait, bobber: this.bobber,
+      setThumb: (thumb) => { this.thumb = thumb; },
+      burst: (kind, at, n, spread, up) => this.burst(kind, at, n, spread, up),
+      land: (clean) => this.land(clean),
+    });
+    if (result.phase) {
+      this.phase = result.phase;
+      this.timer = result.timer;
+      this.mg = result.minigame;
+      this.lastMinigameBehavior = result.behavior;
+    } else {
+      this.mg = null;
+    }
+    if (result.phase === 'reeling') this.tap = false;
   }
   private escapeFish(msg: string, sound: 'miss' | 'fail', floatTxt: string) {
     this.phase = 'escaped';
@@ -569,34 +563,18 @@ export class World {
     audio.play(sound);
   }
   private land(clean: boolean) {
-    const b = this.bite!;
-    const caught = A.catchFish({ level: b.level, z: b.z, clean, off: b.off, toHold: this.boatMode });
-    if (!caught) { toast(this.boatMode ? 'Ambar dolu, balık geri atıldı.' : 'Kova dolu, balık geri atıldı.'); this.phase = 'escaped'; this.timer = 0.6; return; }
-    const rare = b.z >= 2, boss = b.boss;
-    const val = rawValue(mk(b.level, b.z, 'r', clean ? 1 : 0));
-    const caughtTitle = `${sizeLabel(b.level, b.z)} (sv ${b.level})${b.baitTargeted ? ` · ${this.castBait.name} çekti` : ''}`;
-    toast(`${caughtTitle}${clean ? ' · temiz av +%20' : ''}`);
-    catchFeedback({ title: caughtTitle, value: val, boss, rare, clean });
-    catchMilestoneFeedback({ species: b.def.name, firstSpecies: caught.firstSpecies, sizeRecord: caught.sizeRecord, size: sizeLabel(b.level, b.z) });
-    if (caught.sizeRecord) toast(`🏆 Yeni kişisel boy rekoru: ${b.def.name} · ${sizeLabel(b.level, b.z)}!`);
-    if (caught.firstSpecies) audio.play('firstcatch');
-    if (caught.sizeRecord) audio.play('recordcatch');
-    audio.play(boss ? 'bosscatch' : rare ? 'goldcatch' : 'catch');
-    this.trophy = makeFish(b.level, b.z);
-    this.catchOrigin.copy(this.bobber.position);
-    this.catchOrigin.y = waterH(this.bobber.position.x, this.bobber.position.z, this.t, this.storm) - 0.35;
-    this.catchT = 0;
-    this.trophy.position.copy(this.catchOrigin);
-    this.scene.add(this.trophy);
-    this.burst(0, this.bobber.position, 18, 3.2, 4.4);
-    this.burst(0, this.bobber.position, boss ? 42 : rare ? 34 : 24, boss ? 6 : 4.5, boss ? 6.5 : 5.5);
-    if (rare || boss) this.burst(3, this.bobber.position, boss ? 36 : 22, boss ? 5.5 : 4, boss ? 6.5 : 5);
-    if (boss) this.float(`👑 PATRON! +${fmt(val)} 🪙`, '#ffd700', 1.45);
-    else if (b.z === 3) this.float(`✨ ALTIN! +${fmt(val)} 🪙`, '#ffc93c', 1.3);
-    else if (b.z === 2) this.float(`🐋 DEV! +${fmt(val)} 🪙`, '#d896ff', 1.25);
-    else this.float(`+${fmt(val)} 🪙`, clean ? '#7ed957' : '#fff', 1.05);
-    this.phase = 'caught'; this.timer = boss ? 3.2 : rare ? 2.6 : 2.2;
-    this.bobber.visible = false; this.line.visible = false;
+    const result = landFish({
+      bite: this.bite!, castBait: this.castBait, clean, boatMode: this.boatMode,
+      bobber: this.bobber, line: this.line, scene: this.scene, t: this.t, storm: this.storm,
+      catchOrigin: this.catchOrigin,
+      burst: (kind, at, n, spread, up) => this.burst(kind, at, n, spread, up),
+      float: (text, color, scale) => this.float(text, color, scale),
+    });
+    this.trophy = result.trophy;
+    this.catchOrigin.copy(result.origin);
+    if (result.phase === 'caught') this.catchT = 0;
+    this.phase = result.phase;
+    this.timer = result.timer;
   }
   private endFishing() {
     this.phase = 'idle'; this.mg = null; this.escapeMsg = ''; this.castBait = BAITS[0];
@@ -616,37 +594,39 @@ export class World {
         if (this.moveInput().lengthSq() > 0 && !this.boatMode) this.endFishing();
         break;
       case 'casting': {
-        this.aimT += dt / 0.65;
-        const k = Math.min(1, this.aimT);
-        const wy = waterH(this.castTo.x, this.castTo.z, this.t, this.storm);
-        b.x = lerp(this.castFrom.x, this.castTo.x, k);
-        b.z = lerp(this.castFrom.z, this.castTo.z, k);
-        b.y = lerp(this.castFrom.y, wy, k) + Math.sin(k * Math.PI) * 3;
-        if (k >= 1) {
-          b.copy(this.castTo); b.y = wy;
+        const result = updateCasting({
+          aimT: this.aimT, dt, castFrom: this.castFrom, castTo: this.castTo,
+          bobber: this.bobber, t: this.t, storm: this.storm,
+        });
+        this.aimT = result.aimT;
+        if (result.landed) {
           this.burst(0, b, 13, 2.8, 3.6);
           this.phase = 'waiting'; audio.play('plop');
         }
         break;
       }
-      case 'waiting':
-        b.copy(this.castTo); b.y = waterH(b.x, b.z, this.t, this.storm) + Math.sin(this.t * 2.4) * 0.03;
-        this.timer -= dt;
-        if (this.timer <= 0) {
-          this.bite = rollBite(getG(), this.region, this.day, this.storm, this.castBait);
-          const big = this.bite.boss || this.bite.off >= 2 || this.bite.z >= 2;
-          this.bobTop.color.setHex(big ? 0xff1a1a : 0xe94f37); this.bobTop.emissiveIntensity = big ? 2.5 : 0;
-          this.burst(0, this.bobber.position, big ? 16 : 9, big ? 3.2 : 2.2, big ? 4 : 2.8);
-          audio.play(big ? 'bigbite' : 'bite');
-          this.phase = 'bite'; this.timer = FISHING.biteWindow * this.castBait.biteWindowMult;
-        } else if (this.moveInput().lengthSq() > 0 && !this.boatMode) this.endFishing();
+      case 'waiting': {
+        const result = updateWaiting({
+          dt, timer: this.timer, t: this.t, storm: this.storm, region: this.region, day: this.day,
+          castBait: this.castBait, castTo: this.castTo, bobber: this.bobber, bobTop: this.bobTop,
+          moving: this.moveInput().lengthSq() > 0, boatMode: this.boatMode,
+          burst: (kind, at, n, spread, up) => this.burst(kind, at, n, spread, up),
+        });
+        this.timer = result.timer;
+        if (result.bite) { this.bite = result.bite; this.phase = 'bite'; }
+        else if (result.cancel) this.endFishing();
         break;
-      case 'bite':
-        this.biteDip = Math.min(1, this.biteDip + dt * 6);
-        b.copy(this.castTo); b.y = waterH(b.x, b.z, this.t, this.storm) - 0.18 - sstep(this.biteDip, 0, 1) * 0.52 + Math.sin(this.t * 30) * 0.035;
-        this.timer -= dt;
+      }
+      case 'bite': {
+        const biteResult = updateBite({
+          biteDip: this.biteDip, timer: this.timer, dt, castTo: this.castTo,
+          bobber: this.bobber, t: this.t, storm: this.storm,
+        });
+        this.biteDip = biteResult.biteDip;
+        this.timer = biteResult.timer;
         if (this.timer <= 0) { A.escaped(); this.escapeFish('Geç kaldın, yemi alıp gitti.', 'miss', 'Kaçtı!'); }
         break;
+      }
       case 'reeling': {
         const mg = this.mg!;
         mg.update(dt, { held: this.held, tap: this.tap, dir: this.dir }, (n) => audio.play(n));
@@ -661,21 +641,13 @@ export class World {
         break;
       }
       case 'caught': {
-        const tr = this.trophy, fp = getUi().view === 'fp';
-        if (tr && this.bite) {
-          this.catchT += dt;
-          const fwd = this.fishForward.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
-          const target = this.fishTarget.copy(base).addScaledVector(fwd, fp ? 1.6 : 0).add(this.cameraOffset.set(0, fp ? 1.6 : 3.3, fp ? 0 : 0.2));
-          const rise = sstep(this.catchT, 0, 0.48);
-          tr.position.set(
-            lerp(this.catchOrigin.x, target.x, rise),
-            lerp(this.catchOrigin.y, target.y, rise) + Math.sin(rise * Math.PI) * 1.45,
-            lerp(this.catchOrigin.z, target.z, rise),
-          );
-          tr.rotation.y += dt * 2.2;
-          tr.scale.setScalar((fp ? 1.1 : 2.4) * sizeScale(this.bite.z) + Math.sin(this.t * 6) * 0.03);
-          if ((this.bite.boss || this.bite.z >= 2) && Math.random() < dt * 14) this.burst(3, tr.position, 2, 1.8, 2.2);
-        }
+        this.catchT = updateCatch({
+          trophy: this.trophy, bite: this.bite, catchT: this.catchT, dt,
+          fp: getUi().view === 'fp', base, yaw: this.yaw, t: this.t,
+          catchOrigin: this.catchOrigin, fishForward: this.fishForward,
+          fishTarget: this.fishTarget, cameraOffset: this.cameraOffset,
+          burst: (kind, at, n, spread, up) => this.burst(kind, at, n, spread, up),
+        });
         this.timer -= dt;
         if (this.timer <= 0 || (this.moveInput().lengthSq() > 0 && !this.boatMode)) this.endFishing();
         break;
