@@ -98,6 +98,7 @@ export class World {
   private camPos = new THREE.Vector3();
   private input = new THREE.Vector2();
   private cameraForward = new THREE.Vector3();
+  private fpForward = new THREE.Vector3();
   private cameraOffset = new THREE.Vector3();
   private fpEye = new THREE.Vector3();
   private fpLook = new THREE.Vector3();
@@ -916,6 +917,7 @@ export class World {
   private updatePlayer(dt: number) {
     const g = getG(), ui = getUi();
     const inp = this.moveInput();
+    const startVx = this.vel.x, startVz = this.vel.y;
     const canMove = ui.mode === 'walk' && !ui.panel && this.phase === 'idle';
     const maxSp = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? RUN : WALK;
     let targetVx = 0, targetVz = 0;
@@ -927,22 +929,27 @@ export class World {
     }
     const dx = targetVx - this.vel.x, dz = targetVz - this.vel.y;
     const delta = Math.hypot(dx, dz);
+    let accelTime = 0;
     if (delta > 0) {
       const targetSpeed = Math.hypot(targetVx, targetVz), speed = this.vel.length();
       const dot = targetSpeed > 0 && speed > 0
         ? (targetVx * this.vel.x + targetVz * this.vel.y) / (targetSpeed * speed)
         : 1;
       const accel = targetSpeed === 0 ? 34 : dot < 0.2 ? 48 : 28;
-      const step = Math.min(delta, accel * dt) / delta;
+      accelTime = Math.min(dt, delta / accel);
+      const step = accel * accelTime / delta;
       this.vel.x += dx * step;
       this.vel.y += dz * step;
     }
-    if (!canMove && (ui.mode === 'boat' || ui.mode === 'cleaning')) this.vel.set(0, 0);
+    const stationaryMode = !canMove && (ui.mode === 'boat' || ui.mode === 'cleaning');
+    if (stationaryMode) this.vel.set(0, 0);
 
     const speed = this.vel.length();
     const moving = speed > 0.2;
-    if (speed > 0.05) {
-      const dx = this.vel.x * dt, dz = this.vel.y * dt;
+    if (!stationaryMode && (speed > 0 || accelTime > 0)) {
+      const coastTime = dt - accelTime;
+      const dx = (startVx + this.vel.x) * 0.5 * accelTime + this.vel.x * coastTime;
+      const dz = (startVz + this.vel.y) * 0.5 * accelTime + this.vel.y * coastTime;
       let nx = this.pos.x + dx, nz = this.pos.z + dz;
       for (const o of this.scenery.obstacles) {
         const d = Math.hypot(nx - o.x, nz - o.z), min = o.r + 0.35;
@@ -964,8 +971,6 @@ export class World {
         this.walkT += moved * lerp(2.8, 2.2, this.sprintBlend);
         if (Math.floor(this.walkT / Math.PI) !== before) audio.play(pierAt(this.pos.x, this.pos.z) ? 'wood' : 'step');
       }
-    } else if (targetVx === 0 && targetVz === 0) {
-      this.vel.set(0, 0);
     }
     if (ui.mode !== 'boat' && !this.boatMode) this.pos.y = lerp(this.pos.y, pierAt(this.pos.x, this.pos.z, 0.2) ? PIER_Y : 0, 1 - Math.exp(-12 * dt));
 
@@ -1080,11 +1085,13 @@ export class World {
 
     const cp = Math.cos(this.smoothPitch);
     const fwd = this.cameraForward.set(Math.sin(this.smoothYaw) * cp, Math.sin(this.smoothPitch), Math.cos(this.smoothYaw) * cp);
+    const fpCp = Math.cos(this.pitch);
+    const fpFwd = this.fpForward.set(Math.sin(this.yaw) * fpCp, Math.sin(this.pitch), Math.cos(this.yaw) * fpCp);
     smoothCameraVector(this.camPos, this.pos, dt, 7.6);
 
     const boat = ui.mode === 'boat' || this.boatMode;
-    const fpEye = this.fpEye.copy(this.pos).add(this.cameraOffset.set(0, boat ? 2.1 : 1.7, 0));
-    const fpLook = this.fpLook.copy(fpEye).add(fwd);
+    const fpEye = this.fpEye.copy(this.player.group.position).add(this.cameraOffset.set(0, boat ? 2.1 : 1.7, 0));
+    const fpLook = this.fpLook.copy(fpEye).add(fpFwd);
 
     const target = this.cameraTarget.copy(this.camPos).add(this.cameraOffset.set(0, boat ? 2.4 : 1.7, 0));
     const desiredEye = this.desiredEye.copy(target).addScaledVector(fwd, -this.dist);
@@ -1111,6 +1118,11 @@ export class World {
       const b = BENCHES[this.bench], k = this.camBlend * this.camBlend * (3 - 2 * this.camBlend);
       eye.lerp(this.scratchA.set(b.x, 2.55, b.z + 1.5), k);
       look.lerp(this.scratchB.set(b.x, 1.06, b.z), k);
+    }
+    const near = this.viewBlend > 0 ? 0.05 : 0.1;
+    if (this.camera.near !== near) {
+      this.camera.near = near;
+      this.camera.updateProjectionMatrix();
     }
     this.camera.position.copy(eye);
     this.camera.lookAt(look);
