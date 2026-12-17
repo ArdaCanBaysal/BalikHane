@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { audio } from '../audio';
+import { CLEAN_TARGET, COST, MAX_LEVEL } from '../data/balance';
 import { fishByLevel } from '../data/fish';
 import { stockRoom } from '../game/actions';
 import { autoRate, clickPower, clicksFor, critChance, rawValue } from '../game/logic';
@@ -32,6 +33,12 @@ export class Cleaning {
   private autoAcc = 0;
   private shake = 0;
   private slash = 0;
+  private targetTimer = 0;
+  private targetLocal = new THREE.Vector3();
+  private targetHits = 0;
+  private emptyClicks = 0;
+  private raycaster = new THREE.Raycaster();
+  private pointer = new THREE.Vector2();
 
   constructor(private effects: Effects) {}
 
@@ -42,6 +49,9 @@ export class Cleaning {
     this.bench = i;
     this.benchKey = '';
     this.work = 0;
+    this.targetTimer = 0;
+    this.targetHits = 0;
+    this.emptyClicks = 0;
     this.holder.position.set(BENCHES[i].x, 1.06, BENCHES[i].z);
     audio.play('click');
   }
@@ -53,6 +63,9 @@ export class Cleaning {
     this.benchKey = '';
     this.bench = -1;
     this.current = null;
+    this.targetTimer = 0;
+    this.targetHits = 0;
+    this.emptyClicks = 0;
   }
 
   reset() {
@@ -64,11 +77,26 @@ export class Cleaning {
     this.current = null;
     this.work = 0;
     this.combo = 0;
+    this.targetTimer = 0;
+    this.targetHits = 0;
+    this.emptyClicks = 0;
   }
 
-  pointerDown(time: number) {
+  pointerDown(time: number, x: number, y: number, width: number, height: number, camera: THREE.Camera) {
     if (!this.current || !this.fish) return;
-    this.strike(1, true, 0.75, time);
+    this.pointer.set((x / width) * 2 - 1, -(y / height) * 2 + 1);
+    this.raycaster.setFromCamera(this.pointer, camera);
+    const onFish = this.raycaster.intersectObject(this.fish, true).length > 0;
+    const target = this.targetScreen(camera, width, height);
+    const radius = this.targetRadius();
+    if (onFish && this.targetTimer > 0 && target && Math.hypot(x - target.x, y - target.y) <= radius * CLEAN_TARGET.hitScale) {
+      this.targetHits++;
+      this.targetTimer = 0;
+      this.strike(2, true, 0.75, time);
+    } else {
+      this.emptyClicks++;
+      if (onFish) this.strike(1, true, 0.75, time);
+    }
   }
 
   update(dt: number, time: number, held: boolean) {
@@ -94,6 +122,9 @@ export class Cleaning {
       this.benchKey = key;
       this.work = 0;
       this.tidyBroken = false;
+      this.targetTimer = 0;
+      this.targetHits = 0;
+      this.emptyClicks = 0;
       this.current = target;
       if (target) {
         const p = pk(target.key), fish = makeFish(p.level, p.z);
@@ -103,6 +134,10 @@ export class Cleaning {
         this.holder.add(fish);
         this.fish = fish;
       }
+    }
+    if (this.current && this.fish) {
+      this.targetTimer -= dt;
+      if (this.targetTimer <= 0) this.moveTarget();
     }
     if (this.combo > 0 && time - this.lastClick > 0.95) {
       this.combo = 0;
@@ -124,16 +159,25 @@ export class Cleaning {
     setUi({ combo: this.combo });
     if (target) {
       const need = this.cleanNeed();
-      setUi({ prompt: `${autoRate(g) > 0 ? 'Tıkla ya da basılı tut' : 'Tempolu tıkla: kombo birikir'} · ${Math.min(need, Math.floor(this.work))}/${need}${need > 40 ? ' · bıçak küçük!' : ''} · [E] çık` });
+      setUi({ prompt: `${autoRate(g) > 0 ? 'Hedefe tıkla ya da basılı tut' : 'Hedefe tempolu tıkla'} · ${Math.min(need, Math.floor(this.work))}/${need} · Hedef ${this.targetHits} · Boş ${this.emptyClicks}${need > 40 ? ' · bıçak küçük!' : ''} · [E] çık` });
     } else {
       const hasQueuedRaw = Object.keys(g.queue).some((k) => pk(k).k === 'r');
       setUi({ prompt: hasQueuedRaw && stockRoom(g, 'cleanOut') < 1 ? 'Soyulmuş çıkış dolu (pazara taşı) · [E] çık' : 'Soyulacak balık yok · [E] çık' });
     }
   }
 
-  draw(c: CanvasRenderingContext2D, width: number, height: number) {
+  draw(c: CanvasRenderingContext2D, width: number, height: number, camera: THREE.Camera) {
     if (getUi().mode !== 'cleaning') return;
     if (!this.current) return;
+    const target = this.targetScreen(camera, width, height);
+    if (target && this.targetTimer > 0) {
+      const radius = this.targetRadius(), left = this.targetTimer / this.targetDuration();
+      c.beginPath(); c.arc(target.x, target.y, radius, 0, Math.PI * 2);
+      c.fillStyle = 'rgba(255,214,58,0.28)'; c.fill();
+      c.lineWidth = 3; c.strokeStyle = '#ffe45c'; c.stroke();
+      c.beginPath(); c.arc(target.x, target.y, radius + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left);
+      c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke();
+    }
     const need = this.cleanNeed(), progress = THREE.MathUtils.clamp(this.work / need, 0, 1), w = 320;
     const x = width / 2 - w / 2 - 150, y = height - 150;
     c.fillStyle = 'rgba(8,30,44,0.8)'; this.fillRoundRect(c, x, y, w, 22, 11);
@@ -151,6 +195,40 @@ export class Cleaning {
     this.holder.remove(this.fish);
     disposeFish(this.fish);
     this.fish = null;
+  }
+
+  private targetDuration() {
+    const g = getG(), p = pk(this.current!.key), boss = fishByLevel(p.level).boss;
+    const base = Math.min(
+      CLEAN_TARGET.durationMax,
+      CLEAN_TARGET.durationBase
+        + Math.min(g.knife.lvl, MAX_LEVEL) * CLEAN_TARGET.durationKnifeStep
+        + Math.min(g.knife.tool, COST.tool.max) * CLEAN_TARGET.durationToolStep,
+    );
+    return base * (p.z >= 2 ? CLEAN_TARGET.bigFishDuration : 1) * (boss ? CLEAN_TARGET.bossDuration : 1);
+  }
+
+  private targetRadius() {
+    const g = getG(), p = pk(this.current!.key), boss = fishByLevel(p.level).boss;
+    const base = Math.min(
+      CLEAN_TARGET.radiusMax,
+      CLEAN_TARGET.radiusBase
+        + Math.min(g.knife.lvl, MAX_LEVEL) * CLEAN_TARGET.radiusKnifeStep
+        + Math.min(g.knife.tool, COST.tool.max) * CLEAN_TARGET.radiusToolStep,
+    );
+    return base * (p.z === 0 ? CLEAN_TARGET.smallFishScale : p.z >= 2 ? CLEAN_TARGET.bigFishScale : 1) * (boss ? CLEAN_TARGET.bossScale : 1);
+  }
+
+  private moveTarget() {
+    this.targetLocal.set((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.07, 0);
+    this.targetTimer = this.targetDuration();
+  }
+
+  private targetScreen(camera: THREE.Camera, width: number, height: number) {
+    if (!this.fish) return null;
+    const point = this.fish.localToWorld(this.targetLocal.clone()).project(camera);
+    if (point.z < -1 || point.z > 1) return null;
+    return { x: (point.x * 0.5 + 0.5) * width, y: (-point.y * 0.5 + 0.5) * height };
   }
 
   private removeKnife() {
@@ -226,6 +304,7 @@ export class Cleaning {
       boss ? 1.3 : rare || tidy ? 1.15 : 1,
     );
     this.work = 0; this.tidyBroken = false; this.benchKey = 'yenile';
+    this.targetTimer = 0; this.targetHits = 0; this.emptyClicks = 0;
   }
 
   private fillRoundRect(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {

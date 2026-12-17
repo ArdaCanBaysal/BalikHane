@@ -165,7 +165,7 @@ function Bicak({ g }: { g: Game }) {
     <>
       <h2>{KNIFE_NAMES[tier(g.knife.lvl)]} · seviye {g.knife.lvl}</h2>
       <Up g={g} icon="🔪" name="Bıçak seviyesi" lvl={g.knife.lvl} max={knifeCap(g)} cost={knifeCost(g)} buy={() => A.buyKnife('lvl')} capNote={g.knife.lvl >= 50 ? 'Son seviye' : 'Tavan: Bıçakçı kur'}
-        desc={`Aynı seviye balık ${same} tık. Büyük balık küçük bıçakla zor.`}
+        desc={`Aynı seviye balık ${same} tık. Bıçak seviyesi hedef noktasını büyütüp daha uzun tutar.`}
         preview={`sv ${g.rod.lvl} balık: ${up} → ${nextUp} tık`} />
       <Up g={g} icon="💥" name="Kritik tık" lvl={g.knife.crit} max={COST.crit.max} cost={pw(COST.crit, g.knife.crit)} buy={() => A.buyKnife('crit')}
         desc={`%${Math.round(critChance(g) * 100)} ihtimalle balığı tek darbede bitirir.`}
@@ -174,7 +174,7 @@ function Bicak({ g }: { g: Game }) {
         desc={g.knife.auto ? `Basılı tutunca saniyede ${autoRate(g).toFixed(1)} tık. Kombo yine elle tıklayanı ödüllendirir.` : 'Tıklamak yormasın: basılı tutunca kendisi tıklar.'}
         preview={`${autoRate(g).toFixed(1)} → ${(3 + (g.knife.auto + 1) * 0.5).toFixed(1)} tık / sn`} />
       <Up g={g} icon="🪓" name="Alet (balta ve kazma)" lvl={g.knife.tool} max={COST.tool.max} cost={pw(COST.tool, g.knife.tool)} buy={() => A.buyKnife('tool')}
-        desc="Odun ve taşı daha az tıkla toplarsın."
+        desc="Odun ve taşı daha az tıkla toplarsın; soyma hedefi büyür ve daha uzun kalır."
         preview={`odun ${gatherClicks(g, 'wood')} → ${gatherClicks(nextTool, 'wood')}, taş ${gatherClicks(g, 'stone')} → ${gatherClicks(nextTool, 'stone')} tık`} />
       <h2 style={{ marginTop: 14 }}>Tezgâhlar</h2>
       <Row icon="🧰" name="Soyma tezgâhı" sub={`${g.benches} / ${benchSlots(g)} yer`} desc="Her tezgâhta bir kişi çalışır: sen ya da bir soyucu. Soyulmuş balık 2,5 kat, temiz soyma 3 kat eder."

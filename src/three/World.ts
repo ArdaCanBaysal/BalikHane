@@ -383,7 +383,11 @@ export class World {
       if (e.button !== 0 || getUi().panel) return;
       this.dragging = true; this.held = true;
       const ui = getUi();
-      if (ui.mode === 'cleaning') { this.cleaning.pointerDown(this.t); return; }
+      if (ui.mode === 'cleaning') {
+        const r = this.overlay.getBoundingClientRect();
+        this.cleaning.pointerDown(this.t, e.clientX - r.left, e.clientY - r.top, this.overlay.clientWidth, this.overlay.clientHeight, this.camera);
+        return;
+      }
       const r = this.canvas.getBoundingClientRect();
       this.mouse.x = e.clientX - r.left; this.mouse.y = e.clientY - r.top;
       if (this.phase === 'reeling' && this.mg?.activeName === 'Hamle') { this.dir = this.mouse.x < r.width / 2 ? -1 : 1; return; }
@@ -1269,7 +1273,7 @@ export class World {
       c.fillStyle = '#fff'; c.font = '700 14px system-ui';
       c.fillText(this.escapeMsg, W / 2, by + 47);
     }
-    this.cleaning.draw(c, W, H);
+    this.cleaning.draw(c, W, H, this.camera);
     for (let i = this.floats.length - 1; i >= 0; i--) {
       const f = this.floats[i];
       f.life -= dt * 0.9; f.y -= dt * 46;

@@ -25,6 +25,12 @@ export const LEVEL_ROLL = [
 
 export const PRICE = { base: 3, growth: 1.4 };
 export const CLEAN = { mult: 2.5, tidyMult: 3, cleanCatch: 1.2 };
+export const CLEAN_TARGET = {
+  durationBase: 1.2, durationKnifeStep: 0.014, durationToolStep: 0.018, durationMax: 2.1,
+  radiusBase: 12, radiusKnifeStep: 0.18, radiusToolStep: 0.28, radiusMax: 24,
+  smallFishScale: 1.25, bigFishScale: 0.7, bossScale: 0.75, hitScale: 1.4,
+  bigFishDuration: 0.72, bossDuration: 0.7,
+};
 export const MARKET_DEMAND = {
   firstIn: 60, duration: 300, cooldown: 60, satRelief: 0.5, quotaBase: 8, quotaStep: 2, rodStep: 4, quotaMax: 20,
   multipliers: { big: 1.4, clean_catch: 1.45, cleaned: 1.35, behavior: 1.35 },
