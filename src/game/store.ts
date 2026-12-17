@@ -464,8 +464,16 @@ if (typeof window !== 'undefined') {
 
 // ---------- komutlar ----------
 type Bound = { [K in keyof typeof act]: (typeof act)[K] extends (g: Game, ...a: infer P) => infer R ? (...a: P) => R : never };
+/** Komut gözlemcileri (analitik kaydı). Komuttan önce/sonra sikke ve malzeme görür; hata oyunu etkilemez. */
+export interface ActInfo { name: string; args: unknown[]; result: unknown; g: Game; before: { coins: number; mats: Game['mats'] } }
+export const actListeners = new Set<(info: ActInfo) => void>();
 export const A = new Proxy({}, {
-  get: (_t, name: string) => (...args: unknown[]) => (act as unknown as Record<string, (...a: unknown[]) => unknown>)[name](G, ...args),
+  get: (_t, name: string) => (...args: unknown[]) => {
+    const before = actListeners.size ? { coins: G.coins, mats: { ...G.mats } } : null;
+    const result = (act as unknown as Record<string, (...a: unknown[]) => unknown>)[name](G, ...args);
+    if (before) for (const l of actListeners) { try { l({ name, args, result, g: G, before }); } catch { /* analitik hatası oyunu etkilemez */ } }
+    return result;
+  },
 }) as Bound;
 
 export function doMigrate() {
