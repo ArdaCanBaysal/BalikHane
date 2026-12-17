@@ -1329,8 +1329,8 @@ export class World {
     c.strokeStyle = 'rgba(120,200,225,0.55)'; c.lineWidth = Math.max(4, 7 * k); coast(); c.stroke();
     c.fillStyle = '#86c46f'; coast(); c.fill();
     // göl ve koy: açık mavi kıyı + koyu iç
-    for (const [w, ri] of [[LAKE, 1], [COVE, 2]] as const) {
-      if (!open[ri]) continue;
+    // su her zaman görünür (dünyada da hep var); iskeleler bölge açılınca çizilir
+    for (const w of [LAKE, COVE]) {
       c.fillStyle = '#7ccbe0'; c.beginPath(); c.arc(X(w.x), Y(w.z), (w.r + 1.4) * k, 0, 7); c.fill();
       c.fillStyle = '#2f9ec9'; c.beginPath(); c.arc(X(w.x), Y(w.z), w.r * k, 0, 7); c.fill();
     }
