@@ -429,10 +429,10 @@ hooks.persist = save;
 
 // ---------- çevrimdışı ----------
 export interface OfflineReport extends TickReport { seconds: number }
-export function simulateAway(seconds: number): OfflineReport | null {
-  if (!Number.isFinite(seconds) || seconds < 60) return null;
-  const clamped = Math.min(seconds, offlineLimit(G));
-  const used = clamped * offlineEff(G);
+export function simulateAway(seconds: number, full = false): OfflineReport | null {
+  if (!Number.isFinite(seconds) || seconds < (full ? 10 : 60)) return null;
+  const clamped = Math.min(seconds, full ? 2 * 3600 : offlineLimit(G));
+  const used = clamped * (full ? 1 : offlineEff(G));
   const rep = emptyReport();
   const step = used > 3600 ? 4 : 2;
   for (let t = 0; t < used; t += step) tick(G, Math.min(step, used - t), rep);

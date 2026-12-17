@@ -15,6 +15,7 @@ import {
 import { stockCount } from '../game/state';
 import { A, bump, getG, setOffline, simulateAway } from '../game/store';
 import { tick } from '../game/tick';
+import { watchVisibilityAway } from './visibilityAway';
 import { getUi, onUpgradeFeedback, setUi, toast, type Tab, type Weather } from '../game/ui';
 import { disposeFish, makeFish, sizeScale } from './fishMesh';
 import { Cleaning } from './cleaning';
@@ -96,7 +97,6 @@ export class World {
   private storm = 0; private stormOn = false; private stormT = 200;
   private weather: Weather = 'clear'; private weatherT = 75;
   private fogAmt = 0; private rainAmt = 0;
-  private hiddenAt = 0;
 
   // oyuncu
   private player: Character;
@@ -357,10 +357,10 @@ export class World {
     };
     on(window, 'resize', () => this.resize());
     on(window, 'blur', () => { this.keys.clear(); this.held = false; this.dragging = false; });
-    on(document, 'visibilitychange', () => {
-      if (document.hidden) this.hiddenAt = Date.now();
-      else if (this.hiddenAt) { setOffline(simulateAway((Date.now() - this.hiddenAt) / 1000)); this.hiddenAt = 0; this.last = performance.now(); }
-    });
+    this.cleanups.push(watchVisibilityAway((seconds) => {
+      setOffline(simulateAway(seconds, true));
+      this.last = performance.now();
+    }));
     on(window, 'keydown', (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
