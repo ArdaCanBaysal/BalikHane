@@ -15,3 +15,10 @@ ek-kontrol: vuruş, çekiş, yakalama, kaçırma, soyma, satış => npm run deng
 - Atış gücü ve nişan mekaniği (basılı tutup güç ayarla, gördüğün balığın önüne at) — oltayı en çok "benim yaptığım bir şey" hissine yaklaştıracak adım bu olabilir, ama temel oynanışı ve dengeyi değiştirir; önce T3-T8'i oynayıp hâlâ eksik gelirse denenmesini öneririm
 - Kupa duvarı (rekor ve patron balıkları kulübede 3D sergileme) — yakalanan balığa satıştan öte bir anlam ve uzun vadeli hedef verir, ama yeni büyük bir özelliktir
 - Nadir "efsane an" olayları (martının balığı kapmaya çalışması, kancadaki balığa büyük balığın saldırması) — her atışın aynı gelmesini kırar, ama yeni oynanış kuralları ve kayıp/kazanç dengesi gerektirir
+
+## Tur 2
+- [ ] T11 | World.ts'ten birinci şahıs el/olta görünümü ve kare başı güncellemesini ayrı modüle böl | M | Coder | kabul: mantık yeni modülde, World.ts yalnızca çağırır, davranış değişmez
+- [ ] T12 | 1. şahısta elleri ve oltayı canlandır: nefes/yürüme salınımı, atışta geri çekip savurma, çekişte balığın yönüne ve gerilime göre bükülme | M | Coder | kabul: bekleme, atış, çekiş ve kaçırmada olta pozu gözle ayırt edilir, 3. şahıs bozulmaz
+- [ ] T13 | Misina ve şamandıraya fizik hissi ver: boştayken sarkma, çekişte gerilme ve titreme, yoklamada şamandıra dalması ve su halkası | M | Coder | kabul: misina eğriliği gerilime bağlı, her yoklamada şamandıra tepkisi ve halka görünür
+- [ ] T14 | Olta akışına katmanlı ses ekle: savurma vınlaması, suya düşüş, yoklama tıkı, gerilime bağlı makara sesi, kopma | S | Coder | kabul: her olay audio.ts'te kodla üretilen ayrı ses çalar, makara sesi çekiş bitince veya iptalde susar
+- [ ] T15 | Balık boyu ve nadirliğine göre his ölçekle: sarsıntı, sıçrama, su patlaması ve yakalama anı süresi | S | Coder | kabul: küçük sıradan balık kısa ve hafif, büyük/nadir balık belirgin biçimde ağır hissedilir, denge sayıları değişmez
