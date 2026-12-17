@@ -1341,7 +1341,9 @@ export class World {
 
   private loop = (now: number) => {
     try {
-      const dt = Math.min(0.05, (now - this.last) / 1000) * this.speedup;
+      const elapsed = Math.max(0, (now - this.last) / 1000);
+      const dt = Math.min(0.05, elapsed) * this.speedup;
+      const economyDt = Math.min(1, elapsed) * this.speedup;
       this.last = now;
       this.t += dt;
       const p0 = performance.now();
@@ -1349,7 +1351,7 @@ export class World {
       const g = getG();
       if (g !== this.gameState) this.resetForGame(g);
 
-      tick(g, dt, undefined, getUi().mode === 'cleaning');
+      tick(g, economyDt, undefined, getUi().mode === 'cleaning');
       this.syncT -= dt; this.bumpT -= dt;
       if (this.syncT <= 0) { this.syncT = 0.4; this.village.sync(g); }
       if (this.bumpT <= 0) { this.bumpT = 0.33; bump(); }
