@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties } from 'react';
 import { audio } from './audio';
 import { BOAT, DAY_LENGTH } from './data/balance';
 import { REGIONS, fishByLevel } from './data/fish';
@@ -36,6 +36,13 @@ export function App() {
   const [controlsOpen, setControlsOpen] = useState(false);
   const [startupError, setStartupError] = useState<Error | null>(null);
   const lastVolume = useRef(g.settings.master || 0.8);
+  // Gizli geliştirici paneli: yalnızca localStorage 'balikhane-dev' = '1' ise modül yüklenir ve çalışır.
+  const [DevPanel, setDevPanel] = useState<ComponentType | null>(null);
+  useEffect(() => {
+    let on = false;
+    try { on = localStorage.getItem('balikhane-dev') === '1'; } catch { /* depo yok */ }
+    if (on) import('./ui/DevPanel').then((m) => setDevPanel(() => m.default)).catch(() => {});
+  }, []);
 
   useLayoutEffect(() => {
     setUi({ pauseOverlay: Boolean(guideOpen || controlsOpen || offlineReport || !ui.started) });
@@ -123,6 +130,7 @@ export function App() {
     <div className="game">
       <canvas ref={canvas} className="view" />
       <canvas ref={overlay} className="view overlay" />
+      {DevPanel && <DevPanel />}
 
       <div className="hud top">
         <span className="chip coin" title="Sikke: Balık satışı, sipariş, kontrat ve sandıklardan kazanılır; olta, bıçak, yem, bina, köylü, tekne, ray ve malzemelere harcanır"><Icon emoji="🪙" /> {fmt(g.coins)}</span>
