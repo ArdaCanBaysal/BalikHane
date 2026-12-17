@@ -24,6 +24,7 @@ hooks.upgrade = (info) => {
   emitUpgradeFeedback();
 };
 hooks.sell = saleFeedback;
+hooks.boss = (title, sub) => pushFx(title, 'boss', sub);
 
 /** Hedef zinciri: her adım mevcut oyun durumundan hesaplanır, ayrı kayıt alanı gerekmez. */
 const OBJECTIVES: { done: (g: Game) => boolean; text: (g: Game) => string; toast: string }[] = [

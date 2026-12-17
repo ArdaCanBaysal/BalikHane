@@ -1,6 +1,7 @@
 // Gardırop: kayıt göçü, şapka pasifleri, çevrimdışı etkisizlik, tuhaf av şapka seçimi. Çalıştır: npx tsx tools/test-gardirop.ts
 import { HATS } from '../src/data/balance';
-import { DEFAULT_OUTFIT } from '../src/data/cosmetics';
+import { BOAT_FLAGS, BOAT_PAINTS, DEFAULT_OUTFIT, ROD_SKINS } from '../src/data/cosmetics';
+import { BOSS_REWARDS } from '../src/data/bossRewards';
 import { act, hooks } from '../src/game/actions';
 import { advanceAway } from '../src/game/away';
 import { hatPassive, holdCap, kovaCap, saleMult, sim } from '../src/game/logic';
@@ -60,5 +61,18 @@ const ok = (c: boolean, m: string) => { console.log((c ? 'OK   ' : 'HATA ') + m)
   ok(!HATS.filter((h) => h.source !== 'sea' && h.source !== 'start').some((h) => g.meta.hats.includes(h.id)), 'boss/hazine/olay şapkaları denizden gelmez');
   const orders: string[] = []; for (let t = 0; t < 5; t++) { const x = freshGame(); for (let i = 0; i < 40; i++) act.weird(x); orders.push(x.meta.hats.join()); seen.add(x.meta.hats.join()); }
   ok(seen.size > 1, 'şapka sırası rastgele');
+}
+{ // boss ödülleri
+  const g = freshGame();
+  act.catchFish(g, { level: 10, z: 0, clean: false, off: 0, toHold: false });
+  ok(g.boss[0] && g.meta.hats.includes('tac') && g.rep >= 15, 'ilk patron: Balıkçı Tacı + itibar');
+  const hats = g.meta.hats.length; act.catchFish(g, { level: 10, z: 0, clean: false, off: 0, toHold: false });
+  ok(g.meta.hats.length === hats, 'ödül tek seferlik');
+  const h = freshGame(); h.boss = [true, true, true, true, false];
+  act.catchFish(h, { level: 50, z: 0, clean: false, off: 0, toHold: false });
+  ok(h.meta.rodSkins.includes('kor') && h.meta.boatPaints.includes('altin') && h.meta.boatFlags.includes('tac'), 'son patron: kaplama + boya + bayrak');
+  const all = new Set(BOSS_REWARDS.flatMap((b) => b.items.map((i) => i.kind + ':' + i.ref)));
+  const need = [...HATS.filter((x) => x.source === 'boss').map((x) => 'hat:' + x.id), ...ROD_SKINS.filter((x) => x.source === 'boss').map((x) => 'skin:' + x.id), ...BOAT_PAINTS.filter((x) => x.source === 'boss').map((x) => 'paint:' + x.id), ...BOAT_FLAGS.filter((x) => x.source === 'boss').map((x) => 'flag:' + x.id)];
+  ok(need.every((x) => all.has(x)), 'kaynağı boss olan her kozmetik bir patrondan geliyor');
 }
 if (fail) { console.log(`\n${fail} test BAŞARISIZ`); process.exit(1); } else console.log('\ntüm gardırop testleri geçti');

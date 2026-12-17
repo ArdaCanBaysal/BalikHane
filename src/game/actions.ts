@@ -2,6 +2,7 @@
 // (tarayıcı dışında, örn. denge botunda, hooks boş kalır).
 import { QUIRKS } from '../data/quirks';
 import { eventReward } from './events';
+import { BOSS_REWARDS } from '../data/bossRewards';
 import { DIG_SPOTS, MAP_CHANCE, MAP_MAX } from '../data/crates';
 import { DUPE_COIN, rollCrateItem, seeded, type CrateSource } from '../data/crates';
 import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, HAIR_STYLES, ROD_SKINS, type Outfit } from '../data/cosmetics';
@@ -19,6 +20,7 @@ export const hooks = {
   toast: (_text: string) => {},
   sfx: (_name: string) => {},
   upgrade: (_info?: { title: string; sub?: string }) => {},
+  boss: (_title: string, _sub?: string) => {},
   sell: (_info: { coins: number; count: number; rare: boolean; boss: boolean }) => {},
   changed: () => {},
   persist: () => {},
@@ -177,6 +179,16 @@ export const act = {
       addRep(g, 40 * (r + 1));
       award(g, (['patron1', 'patron2', 'patron3', 'patron4', 'patron5'] as const)[r]);
       hooks.toast(`👑 Bölge patronu yakalandı: ${def.name}!`);
+      const br = BOSS_REWARDS[r];
+      if (br) {
+        const got: string[] = [];
+        for (const it of br.items) {
+          const ok = it.kind === 'hat' ? grantHat(g, it.ref) : it.kind === 'skin' ? grantRodSkin(g, it.ref) : it.kind === 'paint' ? grantBoatPaint(g, it.ref) : grantBoatFlag(g, it.ref);
+          if (ok) got.push(it.label);
+        }
+        addRep(g, br.rep);
+        if (got.length) { hooks.toast(`🏅 Patron ödülü: ${got.join(', ')} (+${br.rep} itibar). Gardırop'ta!`); hooks.boss(`👑 Patron ödülü!`, got.join(' · ')); }
+      }
     }
     if (Object.keys(g.meta.log).length >= 50) award(g, 'elli');
     progressContract(g, 'catch', 1, c.level, c.z);

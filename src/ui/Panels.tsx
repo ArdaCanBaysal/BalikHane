@@ -1,5 +1,6 @@
 // Yönetim paneli (sekmeli), pazar ve aktarım panelleri.
 import { useState, type ReactNode } from 'react';
+import { BOSS_REWARDS } from '../data/bossRewards';
 import { QUIRKS } from '../data/quirks';
 import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, COLOR_PALETTE, HAIR_PALETTE, HAIR_STYLES, ROD_SKINS, SKIN_TONES, type Outfit } from '../data/cosmetics';
 import { hatBonusText, type HatDef } from '../data/balance';
@@ -473,10 +474,10 @@ function BoatLook({ g }: { g: Game }) {
       <div className="wardrow"><b>Ad</b><input className="nameinput" key={b.name} defaultValue={b.name} maxLength={BOAT_NAME_MAX} placeholder="Tekne adı (en çok 20)" onBlur={(e) => commit(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /></div>
       <div className="wardrow"><b>Boya</b><span className="swatches">{BOAT_PAINTS.map((p) => m.boatPaints.includes(p.id)
         ? <button key={p.id} className={'sw' + (b.paint === p.id ? ' on' : '')} style={{ background: p.color ? hex(p.color) : 'linear-gradient(135deg,#8a5a35 50%,#c8a45b 50%)' }} title={p.name} onClick={() => A.setBoatLook({ paint: p.id })} />
-        : <span key={p.id} className="sw off" title={`Kilitli: ${p.source === 'boss' ? 'bölge patronu' : p.source === 'event' ? 'köy olayı' : 'hazine/kasa'}`}>?</span>)}</span></div>
+        : <span key={p.id} className="sw off" title={`Kilitli: ${p.source === 'boss' ? bossHint('paint', p.id) : p.source === 'event' ? 'köy olayı' : 'hazine/kasa'}`}>?</span>)}</span></div>
       <div className="wardrow"><b>Bayrak</b><span className="assign">{BOAT_FLAGS.map((f) => m.boatFlags.includes(f.id)
         ? <button key={f.id} className={b.flag === f.id ? 'on' : ''} onClick={() => A.setBoatLook({ flag: f.id })}>🚩 {f.name}</button>
-        : <span key={f.id} className="off">??? <small className="block">{f.source === 'boss' ? 'Bölge patronundan' : f.source === 'event' ? 'Köy olayından' : 'Hazine/kasadan'}</small></span>)}</span></div>
+        : <span key={f.id} className="off">??? <small className="block">{f.source === 'boss' ? bossHint('flag', f.id) : f.source === 'event' ? 'Köy olayından' : 'Hazine/kasadan'}</small></span>)}</span></div>
     </>
   );
 }
@@ -662,6 +663,10 @@ function Ayarlar({ g }: { g: Game }) {
   );
 }
 
+const bossHint = (kind: string, ref: string) => {
+  const r = BOSS_REWARDS.findIndex((b) => b.items.some((i) => i.kind === kind && i.ref === ref));
+  return r >= 0 ? `${REGIONS[r].name} patronundan` : 'Bölge patronundan';
+};
 const HAT_SOURCE_TEXT: Record<string, string> = { start: 'Başlangıç', sea: 'Denizden (tuhaf av)', boss: 'Bölge patronundan', treasure: 'Hazine/kasadan', event: 'Köy olayından' };
 const RARITY_TEXT: Record<string, string> = { common: 'sıradan', rare: 'nadir', epic: 'destansı', legend: 'efsanevi' };
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
@@ -708,11 +713,11 @@ function Gardirop({ g }: { g: Game }) {
       <h2 style={{ marginTop: 14 }}>Şapkalar · {m.hats.length}/{HATS.length}</h2>
       <div className="assign">{HATS.map((h) => m.hats.includes(h.id)
         ? <button key={h.id} className={m.hat === h.id ? 'on' : ''} onClick={() => A.setHat(h.id)} title={hatBonusText(h)}><Icon emoji="🎩" /> {h.name}<small className="block">{hatBonusText(h)}</small></button>
-        : <span key={h.id} className="off" title="Henüz bulunmadı">??? <small className="block">{HAT_SOURCE_TEXT[h.source]}</small></span>)}</div>
+        : <span key={h.id} className="off" title="Henüz bulunmadı">??? <small className="block">{h.source === 'boss' ? bossHint('hat', h.id) : HAT_SOURCE_TEXT[h.source]}</small></span>)}</div>
       <h2 style={{ marginTop: 14 }}>Olta kaplamaları · {m.rodSkins.length}/{ROD_SKINS.length}</h2>
       <div className="assign">{ROD_SKINS.map((s) => m.rodSkins.includes(s.id)
         ? <button key={s.id} className={m.rodSkin === s.id ? 'on' : ''} onClick={() => A.setRodSkin(s.id)}><span className="sw mini" style={{ background: s.color ? hex(s.color) : '#c8a45b' }} /> {s.name}<small className="block">{RARITY_TEXT[s.rarity]}</small></button>
-        : <span key={s.id} className="off">??? <small className="block">{s.source === 'boss' ? 'Bölge patronundan' : 'Hazine/kasadan'}</small></span>)}</div>
+        : <span key={s.id} className="off">??? <small className="block">{s.source === 'boss' ? bossHint('skin', s.id) : 'Hazine/kasadan'}</small></span>)}</div>
     </>
   );
 }
