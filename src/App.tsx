@@ -13,6 +13,7 @@ import { saleFeedback } from './three/playerFeedback';
 import { World } from './three/World';
 import { FishIcon } from './ui/FishIcon';
 import { Icon } from './ui/Icon';
+import { FeedbackModal } from './ui/FeedbackModal';
 import { CrateOpening } from './ui/CrateOpening';
 import { eventDef } from './data/events';
 import { Aktarim, FlowBar, Pazar, Yonetim } from './ui/Panels';
@@ -92,8 +93,8 @@ export function App() {
   }, [objIdx, ui.started]);
 
   useLayoutEffect(() => {
-    setUi({ pauseOverlay: Boolean(guideOpen || controlsOpen || offlineReport || !ui.started || netBlocked || ui.crate) });
-  }, [guideOpen, controlsOpen, offlineReport, ui.started, netBlocked, ui.crate]);
+    setUi({ pauseOverlay: Boolean(guideOpen || controlsOpen || offlineReport || !ui.started || netBlocked || ui.crate || ui.feedbackOpen) });
+  }, [guideOpen, controlsOpen, offlineReport, ui.started, netBlocked, ui.crate, ui.feedbackOpen]);
 
   useEffect(() => {
     const canvasElement = canvas.current;
@@ -199,6 +200,7 @@ export function App() {
         <button onClick={() => world.current?.toggleView()}><Icon emoji="🎥" /> {ui.view === 'tp' ? '3. şahıs' : '1. şahıs'} <kbd>V</kbd></button>
         <button onClick={toggleGraphicsQuality}><Icon emoji="🎨" /> Grafik: {g.settings.gfx === 0 ? 'Düşük' : 'Yüksek'}</button>
         <button onClick={() => setControlsOpen(true)}><Icon emoji="⌨" /> Kontroller</button>
+        <button onClick={() => setUi({ feedbackOpen: true })}><Icon emoji="🐞" /> Bildir <kbd>B</kbd></button>
         <button onClick={toggleSound}><Icon emoji={g.settings.master > 0 ? '🔊' : '🔇'} /> {g.settings.master > 0 ? 'Sesi kapat' : 'Sesi aç'}</button>
       </div>
       <div className="hud objrow">
@@ -211,6 +213,7 @@ export function App() {
       </div>
       {g.npc.fisher.n > 0 && !ui.panel && <div className="hud flowhud"><FlowBar g={g} /></div>}
       {ui.crate && <CrateOpening crate={ui.crate} />}
+      {ui.feedbackOpen && <FeedbackModal onClose={() => setUi({ feedbackOpen: false })} />}
       {ui.stormWarn > 0 && <div className="stormwarn">⛈️ Fırtına geliyor, iskeleye dön! <b>{ui.stormWarn}</b> sn</div>}
       {ui.mode === 'boat' && !ui.panel && (
         <div className="hud boathud">
@@ -219,7 +222,7 @@ export function App() {
         </div>
       )}
       <div className="hud help">
-        <kbd>WASD</kbd> {ui.mode === 'boat' ? 'tekne' : 'yürü'} · <kbd>Shift</kbd> koş · fare: bak{ui.locked ? ' (Esc: bırak)' : ' (tıkla ya da sürükle)'} · <kbd>E</kbd> / <kbd>F</kbd> etkileşim · <kbd>Tab</kbd> yönetim · <kbd>G</kbd> görevler
+        <kbd>WASD</kbd> {ui.mode === 'boat' ? 'tekne' : 'yürü'} · <kbd>Shift</kbd> koş · fare: bak{ui.locked ? ' (Esc: bırak)' : ' (tıkla ya da sürükle)'} · <kbd>E</kbd> / <kbd>F</kbd> etkileşim · <kbd>Tab</kbd> yönetim · <kbd>G</kbd> görevler · <kbd>B</kbd> bildir
       </div>
       <div className="toasts">{ui.toasts.map((t) => <div key={t.id} className="toast">{t.text}</div>)}</div>
       {!ui.panel && (ui.prompt || ui.prompt2) && (
@@ -303,7 +306,7 @@ export function App() {
             <h1>Kontroller</h1>
             <p><kbd>WASD</kbd> yürü / tekne kullan · <kbd>Shift</kbd> koş · fare ile bak</p>
             <p><kbd>E</kbd> etkileşim · <kbd>F</kbd> ikinci eylem · <kbd>Tab</kbd> yönetim paneli</p>
-            <p><kbd>V</kbd> kamera değiştir · <kbd>G</kbd> görev alanını aç/kapat · tekerlek yakınlaş · <kbd>Esc</kbd> fare kilidini bırak</p>
+            <p><kbd>V</kbd> kamera değiştir · <kbd>G</kbd> görev alanını aç/kapat · <kbd>B</kbd> hata/öneri bildir · tekerlek yakınlaş · <kbd>Esc</kbd> fare kilidini bırak</p>
             <p><kbd>Boşluk</kbd> / tıkla mini oyun · hamle oyununda <kbd>A</kbd>/<kbd>D</kbd> yön</p>
             <button className="btn" onClick={() => setControlsOpen(false)}>Kapat</button>
           </div>

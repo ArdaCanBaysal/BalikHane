@@ -30,11 +30,12 @@ export interface UiState {
   /** fırtına başlamadan kalan saniye (0 = uyarı yok) */
   stormWarn: number;
   /** açık kasa animasyonu: sonuç animasyondan önce belirlenir */
+  feedbackOpen: boolean;
   crate: { source: string; seed: number; id: string; dupe: boolean; coins: number } | null;
   started: boolean;
 }
 
-let ui: UiState = { mode: 'walk', prompt: '', prompt2: '', panel: null, pauseOverlay: true, tab: 'olta', xfer: null, view: 'fp', toasts: [], fx: [], pick: null, locked: false, region: 0, combo: 0, storm: false, weather: 'clear', stormWarn: 0, crate: null, started: false };
+let ui: UiState = { mode: 'walk', prompt: '', prompt2: '', panel: null, pauseOverlay: true, tab: 'olta', xfer: null, view: 'fp', toasts: [], fx: [], pick: null, locked: false, region: 0, combo: 0, storm: false, weather: 'clear', stormWarn: 0, feedbackOpen: false, crate: null, started: false };
 const subs = new Set<() => void>();
 const upgradeSubs = new Set<() => void>();
 let toastId = 1;
@@ -49,7 +50,10 @@ export function setUi(patch: Partial<UiState>) {
   ui = { ...ui, ...patch };
   subs.forEach((s) => s());
 }
+/** Son bildirimler (Bildir penceresi teknik bilgisi için) */
+export const toastLog: string[] = [];
 export function toast(text: string) {
+  toastLog.push(text); if (toastLog.length > 30) toastLog.shift();
   const id = toastId++;
   setUi({ toasts: [...ui.toasts.slice(-3), { id, text }] });
   setTimeout(() => setUi({ toasts: ui.toasts.filter((t) => t.id !== id) }), 4200);

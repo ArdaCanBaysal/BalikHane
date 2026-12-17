@@ -7,10 +7,11 @@ import { pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { HttpError, makeAuth, type User } from './auth';
 import { openDb } from './db';
+import { handleFeedback } from './feedback';
 import { makeSim } from './sim';
 import { makeWorlds } from './worlds';
 
-export interface ServerOptions { port?: number; host?: string; dbPath?: string; staticDir?: string; corsOrigin?: string }
+export interface ServerOptions { port?: number; host?: string; dbPath?: string; staticDir?: string; corsOrigin?: string; feedbackDir?: string }
 
 const MAX_BODY = 8 * 1024;
 const MAX_WS_MESSAGE = 4 * 1024;
@@ -58,6 +59,9 @@ export function startServer(opts: ServerOptions = {}) {
     const m = req.method;
     if (m === 'POST' && path === '/api/register') return json(res, 201, await auth.register(await readJson(req), ip));
     if (m === 'POST' && path === '/api/login') return json(res, 200, await auth.login(await readJson(req), ip));
+
+    // Geri bildirim: oturumsuz, yalnız bu yol (ekleme-yalnız JSONL, hız sınırlı)
+    if (m === 'POST' && path === '/api/feedback') return json(res, 201, handleFeedback(req, await readJson(req), opts.feedbackDir));
 
     const user: User | null = auth.userFor(/^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]);
     if (!user) throw new HttpError(401, 'Oturum gerekli');

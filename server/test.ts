@@ -2,13 +2,14 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import WebSocket from 'ws';
 import { startServer } from './index';
 
 const dir = mkdtempSync(join(tmpdir(), 'balikhane-test-'));
 const dbPath = join(dir, 'test.db');
-let srv = await startServer({ port: 0, dbPath });
+let srv = await startServer({ port: 0, dbPath, feedbackDir: join(dir, 'fb') });
 let failures = 0;
 function check(name: string, ok: boolean, detail: unknown = '') {
   console.log(`${ok ? '  ✓' : '  ✗'} ${name}${ok || detail === '' ? '' : ` -> ${JSON.stringify(detail)}`}`);
@@ -143,7 +144,7 @@ try {
   cmd(ca, 'buyBucket');
   check('kapanış öncesi durum', !!(await until(ca, (m) => m.t === 'snap' && m.shared.bucket === 2)));
   await srv.close();
-  srv = await startServer({ port: 0, dbPath });
+  srv = await startServer({ port: 0, dbPath, feedbackDir: join(dir, 'fb') });
   ca = await enter(W, A);
   const back = await until(ca, (m) => m.t === 'snap' && m.personal);
   check('yeniden başlayınca ortak durum korunur', back?.shared.bucket === 2 && back?.shared.rail.rawBelow === 3, back?.shared.bucket);
@@ -154,10 +155,23 @@ try {
   await leaveWs(ca);
   await srv.close();
   sql((db) => { db.prepare('UPDATE worlds SET last_active = ? WHERE id = ?').run(Date.now() - 3600_000, W); });
-  srv = await startServer({ port: 0, dbPath });
+  srv = await startServer({ port: 0, dbPath, feedbackDir: join(dir, 'fb') });
   ca = await enter(W, A);
   const woke = await until(ca, (m) => m.t === 'snap' && m.personal);
   check('uyanışta geçen süre simüle edilir', woke && (woke.shared.day.t !== back.shared.day.t || woke.shared.day.n > back.shared.day.n), [back?.shared.day, woke?.shared.day]);
+
+  console.log('geri bildirim');
+  const fb = await api('POST', '/feedback', { kind: 'hata', text: 'deneme\u0000 mesajı', info: { v: 1, coins: 5, deep: { a: { b: { c: 1 } } } } });
+  check('oturumsuz gönderilir', fb.status === 201, fb);
+  const line = JSON.parse(readFileSync(join(dir, 'fb', 'oneriler.jsonl'), 'utf8').trim().split('\n')[0]);
+  check('JSONL satırı yazıldı, kontrol karakteri temizlendi', line.kind === 'hata' && line.text === 'deneme mesajı' && line.info.coins === 5, line);
+  check('geçersiz tür reddedilir', (await api('POST', '/feedback', { kind: 'x', text: 'a' })).status === 400);
+  check('boş metin reddedilir', (await api('POST', '/feedback', { kind: 'oneri', text: '   ' })).status === 400);
+  check('1000+ karakter kırpılır', (await api('POST', '/feedback', { kind: 'oneri', text: 'a'.repeat(3000) })).status === 201 && JSON.parse(readFileSync(join(dir, 'fb', 'oneriler.jsonl'), 'utf8').trim().split('\n')[1]).text.length === 1000);
+  check('8 KB üstü reddedilir', (await api('POST', '/feedback', { kind: 'hata', text: 'x', info: { s: 'y'.repeat(9000) } })).status === 413);
+  check('üçüncü kabul edilir', (await api('POST', '/feedback', { kind: 'hata', text: 'üçüncü' })).status === 201);
+  check('dakikada 3 istek sınırı (dördüncü 429)', (await api('POST', '/feedback', { kind: 'hata', text: 'dördüncü' })).status === 429);
+  check('başka uç yolları kapalı kalır (kimlik gerekir)', (await api('GET', '/worlds')).status === 401);
 
   console.log('ayrılma');
   cb = await enter(W, B);

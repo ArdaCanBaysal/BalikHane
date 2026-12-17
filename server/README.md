@@ -46,6 +46,9 @@ WebSocket `/ws?world=ID&token=T` (401: oturum yok, 403: üye değil ya da sahip 
 - sunucu → `{t:'reject', name, reason}`; reason: `gecersiz`, `yetki`, `yalniz-sahip`, `uygulanamadi`, `hata`.
 - kapanış kodları: `4001` üyelik bitti, `4003` sahip yok, `4004` dünya dolu (8 oyuncu), `1001` sunucu kapanıyor.
 
+`POST /api/feedback` (oturumsuz, yalnız bu yol): `{kind:'hata'|'oneri', text ≤1000, info}` → `feedback/oneriler.jsonl` (`FEEDBACK_DIR` ile değişir, 600 izinli, git'e girmez). Gövde ≤8 KB, IP başına dakikada 3 kabul. Raporları okumak: `npm run geribildirim` (son 20).
+Port 4174 şu an `vite preview` ile statik sunuluyor; Bildir düğmesinin sunucuya ulaşması için o portta `HOST=127.0.0.1 PORT=4174 STATIC_DIR=dist npm run server` çalıştırılmalı (statik önizleme yerine). Ulaşılamazsa oyun metni yerelde saklar ve "Kopyala" düğmesi sunar.
+
 Ortak/kişisel alan ayrımı `server/split.ts` başında belgelidir.
 
 ## Notlar

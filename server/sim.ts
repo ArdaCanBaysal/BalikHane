@@ -14,7 +14,7 @@ import type { Worlds } from './worlds';
 
 // Sunucuda ses, bildirim ve tarayıcı kaydı yok.
 Object.assign(hooks, {
-  toast: () => {}, sfx: () => {}, upgrade: () => {}, sell: () => {}, changed: () => {}, persist: () => {},
+  toast: () => {}, sfx: () => {}, upgrade: () => {}, boss: () => {}, sell: () => {}, changed: () => {}, persist: () => {},
 } satisfies typeof hooks);
 
 interface Room {

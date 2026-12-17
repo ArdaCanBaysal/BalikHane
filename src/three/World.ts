@@ -37,6 +37,7 @@ import { routeTarget, steerYaw } from './boatRoute';
 import { SeaEvents } from './seaEvents';
 import { EventVisuals } from './eventVisuals';
 import { Gull } from './gull';
+import { feedbackCtx } from '../game/feedback';
 import { GULL } from '../data/gull';
 import { eventDef } from '../data/events';
 import { DIG_SPOTS, DIG_TIME } from '../data/crates';
@@ -414,6 +415,7 @@ export class World {
       this.keys.add(e.code);
       if (e.code === 'Escape') this.escape();
       else if (e.code === 'KeyV') this.toggleView();
+      else if (e.code === 'KeyB') { this.keys.clear(); this.held = false; if (document.pointerLockElement) document.exitPointerLock(); setUi({ feedbackOpen: true }); }
       else if (e.code === 'KeyE') { if (getUi().mode === 'cleaning') this.cleaning.leave(); else this.action(); }
       else if (e.code === 'KeyF') this.zoneF?.run();
       else if (e.code === 'Space') { e.preventDefault(); this.held = true; this.action(); }
@@ -1836,6 +1838,7 @@ export class World {
       if (this.syncT <= 0) { this.syncT = 0.4; this.village.sync(g); }
       if (this.bumpT <= 0) { this.bumpT = 0.33; bump(); }
 
+      feedbackCtx.x = this.pos.x; feedbackCtx.z = this.pos.z; feedbackCtx.phase = this.phase;
       this.updateBoat(dt);
       this.updateSea(dt);
       this.eventVis.sync(g, this.t);
