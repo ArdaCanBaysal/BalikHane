@@ -20,17 +20,17 @@ import { getUi, onUpgradeFeedback, setUi, toast, type Tab, type Weather } from '
 import { disposeFish, fishThumb, makeFish, sizeScale } from './fishMesh';
 import { Cleaning } from './cleaning';
 import { rollBite, type Bite } from './fishing';
-import { BENCHES, COVE, KULUBE_SLOTS, LAKE, PIERS, PIER_Y, SLOTS, SPOT, WATER_Y, groundH, isLand, islandR, pierAt, waterH } from './layout';
+import { BENCHES, COVE, KULUBE_SLOTS, LAKE, PIERS, PIER_Y, SLOTS, SPOT, WATER_Y, groundH, islandR, pierAt, waterH } from './layout';
 import { makeMinigame, type Minigame } from './minigames';
 import { glowMats, isSharedGeometry, isSharedMaterial, makeBoat, makeCharacter, makeRod, type Character } from './models';
 import { PALETTE } from './palette';
-import { cameraEase, castFeedback, catchFeedback, smoothCameraValue, smoothCameraVector } from './playerFeedback';
+import { castFeedback, catchFeedback } from './playerFeedback';
+import { PlayerCamera, RUN, WALK, type PlayerCameraContext } from './playerCamera';
 import { buildScenery, makeSky, type Node3, type Scenery } from './scenery';
 import { Village } from './village';
 
 type Phase = 'idle' | 'aim' | 'casting' | 'waiting' | 'bite' | 'reeling' | 'caught' | 'escaped';
 interface Zone { text: string; run: () => void; click?: boolean }
-const WALK = 4.4, RUN = 7.4;
 const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, sstep = THREE.MathUtils.smoothstep;
 const C = (hex: number) => new THREE.Color(hex);
 const stepToward = (cur: number, target: number, rate: number, dt: number) => clamp(cur + Math.sign(target - cur) * Math.min(Math.abs(target - cur), dt * rate), 0, 1);
@@ -95,22 +95,14 @@ export class World {
   private pos = new THREE.Vector3(SPOT.spawn.x, 0, SPOT.spawn.z);
   private vel = new THREE.Vector2();
   private camPos = new THREE.Vector3();
+  private playerCamera = new PlayerCamera();
+  private cameraContext?: PlayerCameraContext;
   private input = new THREE.Vector2();
-  private cameraForward = new THREE.Vector3();
-  private fpForward = new THREE.Vector3();
   private cameraOffset = new THREE.Vector3();
-  private fpEye = new THREE.Vector3();
-  private fpLook = new THREE.Vector3();
   private fishForward = new THREE.Vector3();
   private fishTarget = new THREE.Vector3();
   private lineTip = new THREE.Vector3();
-  private cameraTarget = new THREE.Vector3();
-  private desiredEye = new THREE.Vector3();
-  private tpEye = new THREE.Vector3();
-  private cameraEye = new THREE.Vector3();
-  private cameraLook = new THREE.Vector3();
   private scratchA = new THREE.Vector3();
-  private scratchB = new THREE.Vector3();
   private projectedBobber = new THREE.Vector3();
   private sunDirection = new THREE.Vector3();
   private lightDirection = new THREE.Vector3();
@@ -803,66 +795,12 @@ export class World {
       (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0),
     );
   }
-  private walkable(x: number, z: number) { return !!pierAt(x, z) || isLand(x, z); }
   private updatePlayer(dt: number) {
     const g = getG(), ui = getUi();
     const inp = this.moveInput();
-    const startVx = this.vel.x, startVz = this.vel.y;
-    const canMove = ui.mode === 'walk' && !ui.panel && this.phase === 'idle';
-    const maxSp = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? RUN : WALK;
-    let targetVx = 0, targetVz = 0;
-    if (canMove && inp.lengthSq() > 0) {
-      inp.normalize();
-      const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
-      targetVx = (fx * inp.y - fz * inp.x) * maxSp;
-      targetVz = (fz * inp.y + fx * inp.x) * maxSp;
-    }
-    const dx = targetVx - this.vel.x, dz = targetVz - this.vel.y;
-    const delta = Math.hypot(dx, dz);
-    let accelTime = 0;
-    if (delta > 0) {
-      const targetSpeed = Math.hypot(targetVx, targetVz), speed = this.vel.length();
-      const dot = targetSpeed > 0 && speed > 0
-        ? (targetVx * this.vel.x + targetVz * this.vel.y) / (targetSpeed * speed)
-        : 1;
-      const accel = targetSpeed === 0 ? 34 : dot < 0.2 ? 48 : 28;
-      accelTime = Math.min(dt, delta / accel);
-      const step = accel * accelTime / delta;
-      this.vel.x += dx * step;
-      this.vel.y += dz * step;
-    }
-    const stationaryMode = !canMove && (ui.mode === 'boat' || ui.mode === 'cleaning');
-    if (stationaryMode) this.vel.set(0, 0);
-
-    const speed = this.vel.length();
-    const moving = speed > 0.2;
-    if (!stationaryMode && (speed > 0 || accelTime > 0)) {
-      const coastTime = dt - accelTime;
-      const dx = (startVx + this.vel.x) * 0.5 * accelTime + this.vel.x * coastTime;
-      const dz = (startVz + this.vel.y) * 0.5 * accelTime + this.vel.y * coastTime;
-      let nx = this.pos.x + dx, nz = this.pos.z + dz;
-      for (const o of this.scenery.obstacles) {
-        const d = Math.hypot(nx - o.x, nz - o.z), min = o.r + 0.35;
-        if (d < min && d > 0.0001) { nx = o.x + ((nx - o.x) / d) * min; nz = o.z + ((nz - o.z) / d) * min; }
-      }
-      for (const o of this.village.obstacles) {
-        const d = Math.hypot(nx - o.x, nz - o.z), min = o.r + 0.35;
-        if (d < min && d > 0.0001) { nx = o.x + ((nx - o.x) / d) * min; nz = o.z + ((nz - o.z) / d) * min; }
-      }
-      const prevX = this.pos.x, prevZ = this.pos.z;
-      if (this.walkable(nx, nz)) { this.pos.x = nx; this.pos.z = nz; }
-      else if (this.walkable(nx, this.pos.z)) { this.pos.x = nx; this.vel.y = 0; }
-      else if (this.walkable(this.pos.x, nz)) { this.pos.z = nz; this.vel.x = 0; }
-      else { this.vel.set(0, 0); }
-      const moved = Math.hypot(this.pos.x - prevX, this.pos.z - prevZ);
-      if (canMove && inp.lengthSq() > 0) this.facing = Math.atan2(targetVx, targetVz);
-      if (moving && moved > 0.0001) {
-        const before = Math.floor(this.walkT / Math.PI);
-        this.walkT += moved * lerp(2.8, 2.2, this.sprintBlend);
-        if (Math.floor(this.walkT / Math.PI) !== before) audio.play(pierAt(this.pos.x, this.pos.z) ? 'wood' : 'step');
-      }
-    }
-    if (ui.mode !== 'boat' && !this.boatMode) this.pos.y = lerp(this.pos.y, pierAt(this.pos.x, this.pos.z, 0.2) ? PIER_Y : 0, 1 - Math.exp(-12 * dt));
+    const { canMove, maxSp, speed } = this.playerCamera.updateMovement(
+      this.getPlayerCameraContext(), dt, inp, ui, this.phase === 'idle',
+    );
 
     const p = this.player, fp = this.viewBlend >= 0.75;
     if (g.meta.hat !== this.hatId) { this.hatId = g.meta.hat; const h = hatDef(g.meta.hat); p.hat.color.setHex(h.color); p.band.color.setHex(h.band); }
@@ -930,105 +868,32 @@ export class World {
       if (ui.prompt !== prompt || ui.prompt2 !== '') setUi({ prompt2: '', prompt });
     }
   }
-  /** Kamera ışınının engel silindirlerine çarptığı en yakın mesafe oranını döndürür (0–1). */
-  private cameraClipDist(target: THREE.Vector3, eye: THREE.Vector3): number {
-    const dx = eye.x - target.x, dz = eye.z - target.z;
-    const lenSq = dx * dx + dz * dz;
-    if (lenSq < 1e-6) return 1;
-    const totalLen = Math.hypot(dx, eye.y - target.y, dz);
-    const minT = Math.min(1, 0.65 / Math.max(0.001, totalLen));
-    let bestT = 1;
-    for (const o of this.scenery.obstacles) {
-      const r = o.r + 0.32;
-      const maxH = o.r >= 2.2 ? 9.5 : 5.5;
-      const ox = target.x - o.x, oz = target.z - o.z;
-      const c = ox * ox + oz * oz - r * r;
-      const b = ox * dx + oz * dz;
-      if (c > 0 && b < 0) {
-        const disc = b * b - lenSq * c;
-        if (disc >= 0) {
-          const tHit = (-b - Math.sqrt(disc)) / lenSq;
-          if (tHit >= 0 && tHit < bestT) {
-            const yHit = lerp(target.y, eye.y, tHit);
-            if (yHit < maxH) bestT = Math.max(minT, tHit);
-          }
-        }
-      } else if (c <= 0 && Math.hypot(eye.x - o.x, eye.z - o.z) < r && eye.y < maxH) {
-        bestT = Math.min(bestT, minT);
-      }
+  private getPlayerCameraContext(): PlayerCameraContext {
+    if (!this.cameraContext) {
+      const world = this;
+      this.cameraContext = {
+        camera: this.camera, scenery: this.scenery, village: this.village, player: this.player,
+        pos: this.pos, vel: this.vel, camPos: this.camPos, cameraOffset: this.cameraOffset, keys: this.keys,
+        get yaw() { return world.yaw; }, set yaw(value) { world.yaw = value; },
+        get pitch() { return world.pitch; }, set pitch(value) { world.pitch = value; },
+        get facing() { return world.facing; }, set facing(value) { world.facing = value; },
+        get walkT() { return world.walkT; }, set walkT(value) { world.walkT = value; },
+        get sprintBlend() { return world.sprintBlend; }, set sprintBlend(value) { world.sprintBlend = value; },
+        get smoothYaw() { return world.smoothYaw; }, set smoothYaw(value) { world.smoothYaw = value; },
+        get smoothPitch() { return world.smoothPitch; }, set smoothPitch(value) { world.smoothPitch = value; },
+        get dist() { return world.dist; }, set dist(value) { world.dist = value; },
+        get targetDist() { return world.targetDist; }, set targetDist(value) { world.targetDist = value; },
+        get camDist() { return world.camDist; }, set camDist(value) { world.camDist = value; },
+        get viewBlend() { return world.viewBlend; }, set viewBlend(value) { world.viewBlend = value; },
+        get camBlend() { return world.camBlend; }, set camBlend(value) { world.camBlend = value; },
+        get boatMode() { return world.boatMode; }, set boatMode(value) { world.boatMode = value; },
+        cleaning: this.cleaning,
+      };
     }
-    for (const o of this.village.obstacles) {
-      const r = o.r + 0.32;
-      const maxH = o.r >= 2.2 ? 9.5 : 5.5;
-      const ox = target.x - o.x, oz = target.z - o.z;
-      const c = ox * ox + oz * oz - r * r;
-      const b = ox * dx + oz * dz;
-      if (c > 0 && b < 0) {
-        const disc = b * b - lenSq * c;
-        if (disc >= 0) {
-          const tHit = (-b - Math.sqrt(disc)) / lenSq;
-          if (tHit >= 0 && tHit < bestT) {
-            const yHit = lerp(target.y, eye.y, tHit);
-            if (yHit < maxH) bestT = Math.max(minT, tHit);
-          }
-        }
-      } else if (c <= 0 && Math.hypot(eye.x - o.x, eye.z - o.z) < r && eye.y < maxH) {
-        bestT = Math.min(bestT, minT);
-      }
-    }
-    return bestT;
+    return this.cameraContext;
   }
   private updateCamera(dt: number) {
-    const ui = getUi();
-    const angK = cameraEase(dt, 24);
-    const dy = Math.atan2(Math.sin(this.yaw - this.smoothYaw), Math.cos(this.yaw - this.smoothYaw));
-    this.smoothYaw += dy * angK;
-    this.smoothPitch = smoothCameraValue(this.smoothPitch, this.pitch, dt, 24);
-    this.dist = smoothCameraValue(this.dist, this.targetDist, dt, 12);
-
-    const cp = Math.cos(this.smoothPitch);
-    const fwd = this.cameraForward.set(Math.sin(this.smoothYaw) * cp, Math.sin(this.smoothPitch), Math.cos(this.smoothYaw) * cp);
-    const fpCp = Math.cos(this.pitch);
-    const fpFwd = this.fpForward.set(Math.sin(this.yaw) * fpCp, Math.sin(this.pitch), Math.cos(this.yaw) * fpCp);
-    smoothCameraVector(this.camPos, this.pos, dt, 7.6);
-
-    const boat = ui.mode === 'boat' || this.boatMode;
-    const fpEye = this.fpEye.copy(this.player.group.position).add(this.cameraOffset.set(0, boat ? 2.1 : 1.7, 0));
-    const fpLook = this.fpLook.copy(fpEye).add(fpFwd);
-
-    const target = this.cameraTarget.copy(this.camPos).add(this.cameraOffset.set(0, boat ? 2.4 : 1.7, 0));
-    const desiredEye = this.desiredEye.copy(target).addScaledVector(fwd, -this.dist);
-    const clippedDist = this.dist * this.cameraClipDist(target, desiredEye);
-    if (clippedDist < this.camDist) this.camDist = clippedDist;
-    else this.camDist = smoothCameraValue(this.camDist, clippedDist, dt, 7);
-
-    const tpEye = this.tpEye.copy(target).addScaledVector(fwd, -this.camDist);
-    const tpFloor = pierAt(tpEye.x, tpEye.z, 0.2) ? PIER_Y : Math.max(groundH(tpEye.x, tpEye.z), WATER_Y);
-    tpEye.y = Math.max(tpEye.y, tpFloor + 0.5);
-    const tpLook = target;
-
-    this.viewBlend = clamp(this.viewBlend + (ui.view === 'fp' ? dt : -dt) * 3.5, 0, 1);
-    const vk = this.viewBlend * this.viewBlend * (3 - 2 * this.viewBlend);
-    const eye = this.cameraEye.copy(tpEye).lerp(fpEye, vk);
-    const look = this.cameraLook.copy(tpLook).lerp(fpLook, vk);
-    if (vk > 0 && vk < 1) {
-      const eyeFloor = pierAt(eye.x, eye.z, 0.2) ? PIER_Y : Math.max(groundH(eye.x, eye.z), WATER_Y);
-      eye.y = Math.max(eye.y, eyeFloor + 0.5);
-    }
-
-    this.camBlend = clamp(this.camBlend + (ui.mode === 'cleaning' ? dt : -dt) * 2.5, 0, 1);
-    if (this.camBlend > 0 && this.cleaning.benchIndex >= 0) {
-      const b = BENCHES[this.cleaning.benchIndex], k = this.camBlend * this.camBlend * (3 - 2 * this.camBlend);
-      eye.lerp(this.scratchA.set(b.x, 2.55, b.z + 1.5), k);
-      look.lerp(this.scratchB.set(b.x, 1.06, b.z), k);
-    }
-    const near = this.viewBlend > 0 ? 0.05 : 0.1;
-    if (this.camera.near !== near) {
-      this.camera.near = near;
-      this.camera.updateProjectionMatrix();
-    }
-    this.camera.position.copy(eye);
-    this.camera.lookAt(look);
+    this.playerCamera.update(this.getPlayerCameraContext(), dt);
   }
 
   // ====================================================================== ortam
