@@ -965,6 +965,7 @@ export class World {
     this.firstPersonView.update({
       fishing, firstPerson: fp, phase: this.phase, rodLevel: g.rod.lvl, rodId: g.rod.selected,
       aimValue: this.phase === 'aim' ? this.aimValue() : 0, time: this.t,
+      walkT: this.walkT, moveBlend: this.moveBlend,
       biteKick: this.biteKick, tension, rodTurn, castRod,
     });
 
