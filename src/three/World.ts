@@ -23,6 +23,7 @@ import { castFishing, updateCasting } from './casting';
 import { makeWaitingShadow, scheduleWaitingTeases, updateWaiting } from './waiting';
 import { hookFishing, updateBite } from './hooking';
 import { landFish, updateCatch } from './catching';
+import { FirstPersonView } from './firstPersonView';
 import { BENCHES, COVE, KULUBE_SLOTS, LAKE, PIERS, PIER_Y, SLOTS, SPOT, WATER_Y, groundH, islandR, pierAt, waterH } from './layout';
 import type { Minigame } from './minigames';
 import { drawMinigameResult } from './minigames/shared';
@@ -131,7 +132,8 @@ export class World {
   private hatId = '';
 
   // olta
-  private rod = makeRod(); private fpRod = makeRod();
+  private rod = makeRod();
+  private firstPersonView: FirstPersonView;
   private bobber: THREE.Group; private bobTop: THREE.MeshStandardMaterial;
   private line: THREE.Line;
   private ripples: THREE.Mesh[] = [];
@@ -239,8 +241,7 @@ export class World {
     this.rod.rod.rotation.x = 1.9; this.rod.rod.visible = false;
     this.player.hand.add(this.rod.rod);
     s.add(this.camera);
-    this.fpRod.rod.position.set(0.38, -0.5, -0.5); this.fpRod.rod.rotation.set(-0.95, 0, -0.12); this.fpRod.rod.visible = false;
-    this.camera.add(this.fpRod.rod);
+    this.firstPersonView = new FirstPersonView(this.camera);
 
     this.bobber = new THREE.Group();
     this.bobTop = new THREE.MeshStandardMaterial({ color: 0xe94f37, roughness: 0.25, emissive: 0xff2200, emissiveIntensity: 0 });
@@ -759,7 +760,7 @@ export class World {
       }
     }
     if (this.line.visible) {
-      const tip = (getUi().view === 'fp' ? this.fpRod.tip : this.rod.tip).getWorldPosition(this.lineTip);
+      const tip = (getUi().view === 'fp' ? this.firstPersonView.tip : this.rod.tip).getWorldPosition(this.lineTip);
       const attr = this.line.geometry.attributes.position as THREE.BufferAttribute;
       const lineTension = this.phase === 'reeling'
         ? clamp((this.mg?.fight.tension ?? 0) * (this.bite?.boss ? 1.65 : 1), 0, 1)
@@ -945,9 +946,8 @@ export class World {
     p.armR.rotation.x = rightArm;
     p.elbowL.rotation.x = lerp(0.24 + kneeR * 0.2, 0.48, this.fishingBlend);
     p.elbowR.rotation.x = lerp(0.24 + kneeL * 0.2, 0.56, this.fishingBlend);
-    this.rod.setTier(g.rod.lvl, g.rod.selected); this.fpRod.setTier(g.rod.lvl, g.rod.selected);
+    this.rod.setTier(g.rod.lvl, g.rod.selected);
     this.rod.rod.visible = fishing;
-    this.fpRod.rod.visible = fishing && fp;
     const castFlex = this.phase === 'casting' ? Math.sin(Math.max(0, this.aimT - 0.28) / 0.72 * Math.PI) * 0.55 : 0;
     const fight = this.phase === 'reeling' ? this.mg?.fight : null;
     const fishForce = this.bite?.boss ? 1.65 : 1;
@@ -956,15 +956,17 @@ export class World {
       : this.phase === 'escaped' ? -Math.max(0, 1 - this.escapeElapsed / 0.22) * 1.4 : castFlex;
     const rodFlex = 0.24 - rodTier * 0.025;
     this.rod.bend.rotation.z = -tension * rodFlex;
-    this.fpRod.bend.rotation.z = -tension * rodFlex;
     const rodTurn = (fight?.direction ?? 0) * 0.16 * fishForce;
     const castRod = this.phase !== 'casting' ? 0 : this.aimT < 0.28
       ? lerp(-0.15 - rodTier * 0.04, -0.55 - rodTier * 0.08, this.aimT / 0.28)
       : lerp(-0.55 - rodTier * 0.08, 0.2 + rodTier * 0.06, (this.aimT - 0.28) / 0.72);
     this.rod.rod.rotation.x = 1.9 + castRod + (this.phase === 'reeling' ? 0.1 + tension * 0.1 : 0) + this.biteKick * 0.18;
-    this.fpRod.rod.rotation.x = -0.95 + (this.phase === 'reeling' ? 0.25 + Math.sin(this.t * 24) * 0.03 + tension * 0.1 : this.phase === 'aim' ? -this.aimValue() * 0.5 : this.phase === 'casting' ? castRod : 0) + this.biteKick * 0.18;
     this.rod.rod.rotation.z = this.phase === 'reeling' ? rodTurn : 0;
-    this.fpRod.rod.rotation.z = -0.12 + (this.phase === 'reeling' ? rodTurn : 0);
+    this.firstPersonView.update({
+      fishing, firstPerson: fp, phase: this.phase, rodLevel: g.rod.lvl, rodId: g.rod.selected,
+      aimValue: this.phase === 'aim' ? this.aimValue() : 0, time: this.t,
+      biteKick: this.biteKick, tension, rodTurn, castRod,
+    });
 
     // ipuçları
     if (ui.mode === 'walk' || ui.mode === 'boat') {
