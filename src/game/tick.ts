@@ -1,7 +1,7 @@
 // Ekonomi simülasyonu: NPC hattı (tut → taşı → soy → sat), işçiler, gün, siparişler.
 // Çevrimdışı kazanç da aynı fonksiyonun büyük adımlarla çağrılmasıdır.
 import { DAY_LENGTH, FURNACE, MARKET_DEMAND, SIZES } from '../data/balance';
-import { REGIONS, type Behavior } from '../data/fish';
+import { REGIONS, fishByLevel, type Behavior } from '../data/fish';
 import {
   basePrice, brickRate, cleanOutCap, furnaceSlots, cleanerCps, clicksFor, machineCps, fisherInterval, keyValue, marketCap, marketPay, porterRate, queueCap, railRate,
   rawValue, regionUnlocked, rollSize, saleMult, sellerRate, shoreCap, workerRate, workerSlots,
@@ -119,10 +119,13 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
     g.acc.fish[r] = Math.min(g.acc.fish[r] + (n * dt) / interval, 50);
     const cap = shoreCap(g);
     let have = stockCount(g.shore[r]);
+    // Patron türü oyuncuda kalır: oyuncu bölge patronunu yakalayana kadar NPC bir alt seviyeyi tutar.
+    let lvl = Math.min(f.mastery, REGIONS[r].max);
+    if (fishByLevel(lvl).boss && !g.boss[r]) lvl = Math.max(REGIONS[r].min, lvl - 1);
     while (g.acc.fish[r] >= 1) {
       g.acc.fish[r] -= 1;
       if (have >= cap) { g.acc.fish[r] = 0; break; }
-      stockAdd(g.shore[r], mk(Math.min(f.mastery, REGIONS[r].max), rollSize(g, true)), 1);
+      stockAdd(g.shore[r], mk(lvl, rollSize(g, true)), 1);
       have++; rep.caught++;
     }
   }
