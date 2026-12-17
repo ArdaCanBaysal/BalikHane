@@ -1,12 +1,13 @@
 // Oyuncu komutları. Hepsi durumu yerinde değiştirir; ses ve bildirim için hooks kullanılır
 // (tarayıcı dışında, örn. denge botunda, hooks boş kalır).
-import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MARKET_DEMAND, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
+import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
 import { REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import {
   baitDef, basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, furnaceSlots, hireBlocks, hireMats, hireTugla, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
   kovaCap, lineCost, luckCap, marketCap, marketPay, matPrice, pay, pearlsForMigrate, pw, queueCap, rawValue, regionUnlocked,
-  rodCap, rodCost, shoreCap, villageLevel, workerSlots, machineSpeedFloor, fmt, marketDemandMultiplier, matchesMarketDemand,
+  rodCap, rodCost, shoreCap, villageLevel, workerSlots, machineSpeedFloor, fmt,
 } from './logic';
+import { addRep as addRepShared, demandExtra, progressContract as progressContractShared, settleDemand } from './progress';
 import { WORKER_TASKS, freshGame, mk, pk, stockAdd, stockCount, type Contract, type ContractKind, type Game, type NpcClass, type Stock, type WorkerPolicy, type WorkerTask } from './state';
 
 export const hooks = {
@@ -31,12 +32,7 @@ export function award(g: Game, id: AchId) {
   hooks.toast(`🏆 Başarım: ${ACHIEVEMENTS.find((a) => a.id === id)!.name}`);
   hooks.sfx('fanfare');
 }
-function addRep(g: Game, n: number) {
-  const before = villageLevel(g);
-  g.rep += n;
-  const after = villageLevel(g);
-  if (after > before) { hooks.toast(`🏘️ Köy seviyesi ${after}! Yeni binalar açıldı.`); hooks.sfx('fanfare'); }
-}
+function addRep(g: Game, n: number) { addRepShared(g, n, (t) => hooks.toast(t), (s) => hooks.sfx(s)); }
 
 function makeContract(g: Game, kind: ContractKind): Contract {
   const id = g.contractId++;
@@ -91,16 +87,7 @@ export function ensureContractOffers(g: Game) {
 }
 
 function progressContract(g: Game, kind: ContractKind, amount: number, level = 0, size = 0) {
-  const c = g.contract;
-  if (!c || c.claimed || c.progress >= c.target || amount <= 0) return;
-  if (c.kind !== kind) return;
-  if (kind === 'catch' && c.minLevel > 0 && level < c.minLevel) return;
-  if (kind === 'catch_big' && size < 1) return;
-  const prev = c.progress;
-  c.progress = Math.min(c.target, c.progress + amount);
-  if (prev < c.target && c.progress >= c.target) {
-    hooks.toast(`📋 Kontrat tamamlandı: ${c.title}! Pano'dan teslim et.`);
-  }
+  progressContractShared(g, kind, amount, (t) => hooks.toast(t), level, size);
 }
 
 export type StockName = 'kova' | 'hold' | 'queue' | 'cleanOut' | 'market' | 'shore0' | 'shore1' | 'shore2' | 'shore3' | 'shore4';
@@ -209,7 +196,7 @@ export const act = {
   // ---------- satış ve aktarım ----------
   sell(g: Game, from: 'kova' | 'market', key?: string, onlyCleaned = false) {
     const s = from === 'kova' ? g.kova : g.market;
-    let total = 0, demandExtra = 0, n = 0, rare = false, boss = false;
+    let total = 0, demandExtra_ = 0, n = 0, rare = false, boss = false;
     const demand = g.marketDemand;
     const wasIncomplete = demand.kind !== null && demand.progress < demand.target;
     for (const k of Object.keys(s).sort((a, b) => rawValue(b) - rawValue(a))) {
@@ -220,29 +207,15 @@ export const act = {
       if (fishByLevel(p.level).boss) boss = true;
       const value = keyValue(g, k);
       total += value * s[k]; n += s[k];
-      if (demand.kind && demand.progress < demand.target && matchesMarketDemand(demand.kind, k, demand.behavior)) {
-        const eligible = Math.min(s[k], demand.target - demand.progress);
-        demandExtra += value * eligible * (marketDemandMultiplier(demand.kind) - 1);
-        demand.progress += eligible;
-      }
+      demandExtra_ += demandExtra(g, k, s[k], value);
       delete s[k];
     }
     if (n === 0) return false;
-    const demandCompleted = wasIncomplete && demand.progress >= demand.target;
-    const paid = marketPay(g, total + demandExtra);
+    const paid = marketPay(g, total + demandExtra_);
     g.coins += paid; g.earned += paid; g.stats.sold += n;
     progressContract(g, 'sell', n);
     if (paid < total * 0.99) hooks.toast('Pazar doydu: bir kısmı yarı fiyata gitti. Pazarı büyüt.');
-    if (demandCompleted) {
-      addRep(g, 3 + regionOfLevel(g.rod.lvl) * 2);
-      g.mUsed *= MARKET_DEMAND.satRelief;
-      demand.kind = null;
-      demand.behavior = null;
-      demand.target = 0;
-      demand.progress = 0;
-      demand.remaining = MARKET_DEMAND.cooldown;
-      hooks.toast('Pazar talebi tamamlandı! İtibar kazandın ve doygunluk azaldı.');
-    }
+    settleDemand(g, wasIncomplete, (t) => hooks.toast(t), (n2) => hooks.sfx(n2));
     hooks.sell({ coins: paid, count: n, rare, boss });
     return done(boss ? 'bosssell' : rare ? 'raresell' : 'coin');
   },

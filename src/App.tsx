@@ -3,8 +3,8 @@ import { audio } from './audio';
 import { BOAT, DAY_LENGTH } from './data/balance';
 import { REGIONS, fishByLevel } from './data/fish';
 import { hooks, sizeLabel } from './game/actions';
-import { activeBait, clicksFor, fmt, fotdMult, holdCap, holdUsed, kovaCap, rawValue, villageLevel } from './game/logic';
-import { pk, stockCount } from './game/state';
+import { activeBait, clicksFor, fmt, fotdMult, holdCap, holdUsed, kovaCap, rawValue, regionUnlocked, villageLevel } from './game/logic';
+import { pk, stockCount, type Game } from './game/state';
 import { bump, clearOffline, getG, offlineReport, save, useGame } from './game/store';
 import { useNetBlocked } from './net/session';
 import { NetOverlay, StartScreen } from './net/ui';
@@ -22,6 +22,20 @@ hooks.upgrade = (info) => {
   emitUpgradeFeedback();
 };
 hooks.sell = saleFeedback;
+
+/** Hedef zinciri: her adım mevcut oyun durumundan hesaplanır, ayrı kayıt alanı gerekmez. */
+const OBJECTIVES: { done: (g: Game) => boolean; text: (g: Game) => string; toast: string }[] = [
+  { done: (g) => g.stats.caught > 0, text: () => 'Güney iskelesine git ve E ile balık tut', toast: '🎣 İlk balığını tuttun!' },
+  { done: (g) => g.stats.sold > 0, text: () => 'Balığı pazarda sat · İstersen önce tezgahta soy', toast: '🪙 İlk satış tamamlandı!' },
+  { done: (g) => g.stats.cleaned > 0, text: (g) => (g.benches > 0 ? 'Tezgahta bir balık soy: soyulmuş balık çok daha değerli' : 'Balıkhane kur, sonra tezgahta bir balık soy'), toast: '🔪 İlk balığını soydun!' },
+  { done: (g) => g.rod.lvl > 1, text: () => 'Yönetim panelinden (Tab) oltanı geliştir', toast: '🎣 Olta geliştirildi!' },
+  { done: (g) => g.build.lonca > 0, text: () => 'Lonca binasını kur: sipariş panosu ve kontratlar açılır', toast: '📜 Lonca kuruldu: sipariş panosu açıldı!' },
+  { done: (g) => g.npc.fisher.n > 0, text: () => 'İlk balıkçı köylüyü işe al: sen yokken de balık tutsun', toast: '🧑‍🌾 İlk balıkçın işe başladı!' },
+  { done: (g) => g.npc.cleaner.n > 0, text: () => 'İlk soyucuyu işe al (tezgâh gerekir)', toast: '🔪 İlk soyucun işe başladı!' },
+  { done: (g) => g.rail.lines.some(Boolean), text: () => 'Ray Atölyesi kur ve ilk rayını döşe', toast: '🛤️ İlk ray hattı hazır!' },
+  { done: (g) => regionUnlocked(g, 1), text: () => 'Olta seviyeni yükselt ve yeni bölgenin iskelesine git', toast: '🗺️ Yeni bölge açıldı!' },
+];
+const objectiveIndex = (g: Game) => { const i = OBJECTIVES.findIndex((o) => !o.done(g)); return i < 0 ? OBJECTIVES.length : i; };
 
 function asError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
@@ -46,6 +60,13 @@ export function App() {
     try { on = localStorage.getItem('balikhane-dev') === '1'; } catch { /* depo yok */ }
     if (on) import('./ui/DevPanel').then((m) => setDevPanel(() => m.default)).catch(() => {});
   }, []);
+
+  const objIdx = objectiveIndex(g);
+  const prevObj = useRef(objIdx);
+  useEffect(() => {
+    if (objIdx > prevObj.current && ui.started) toast(OBJECTIVES[objIdx - 1].toast);
+    prevObj.current = objIdx;
+  }, [objIdx, ui.started]);
 
   useLayoutEffect(() => {
     setUi({ pauseOverlay: Boolean(guideOpen || controlsOpen || offlineReport || !ui.started || netBlocked) });
@@ -86,11 +107,7 @@ export function App() {
   const cleanList = ui.mode === 'cleaning' ? [...raw(g.kova, 'kova'), ...raw(g.queue, 'queue')] : [];
   const hasMats = g.mats.wood + g.mats.stone + g.mats.iron > 0;
   const bait = activeBait(g);
-  const objective = g.stats.sold > 0
-    ? 'İlk satış tamamlandı · Yönetim panelinde olta veya köyünü geliştir'
-    : g.stats.caught > 0
-      ? 'Balığı pazarda sat · İstersen önce tezgahta soy'
-      : 'Güney iskelesine git ve E ile balık tut';
+  const objective = objIdx < OBJECTIVES.length ? OBJECTIVES[objIdx].text(g) : 'Tüm hedefler tamam · Balıkhaneni büyüt, yeni bölgeleri keşfet, göçle yeniden başla';
   const guideSteps = [
     { title: '1 · Hareket', text: 'WASD ile yürü, Shift ile koş. İskele başlangıç yerinin güneyindedir; ucuna kadar ilerle.' },
     { title: '2 · Balık tut', text: 'İskele ucunda E ile oltayı at. Isırınca mini oyunu Boşluk ya da fare tıklamasıyla tamamla; balık kovana gelir.' },

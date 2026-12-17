@@ -12,7 +12,7 @@ export function advanceAway(g: Game, seconds: number, full = false): OfflineRepo
   const used = clamped * (full ? 1 : offlineEff(g));
   const rep = emptyReport();
   const step = used > 3600 ? 4 : 2;
-  for (let t = 0; t < used; t += step) tick(g, Math.min(step, used - t), rep);
+  for (let t = 0; t < used; t += step) tick(g, Math.min(step, used - t), rep, false, true);
   g.seen = Math.max(g.seen, Date.now());
   return { ...rep, seconds: clamped };
 }
