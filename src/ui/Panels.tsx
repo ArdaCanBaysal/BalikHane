@@ -4,7 +4,7 @@ import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, HATS, MIGRATE_VLVL, RAIL, R
 import { FISH, REGIONS, fishByLevel } from '../data/fish';
 import { sizeLabel, stockOf, stockRoom, type StockName } from '../game/actions';
 import {
-  autoRate, baitExtraIncome, basePrice, benchCost, benchSlots, boatRange, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, critChance, fisherInterval,
+  autoRate, baitExtraIncome, baitTargets, basePrice, benchCost, benchSlots, boatRange, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, critChance, fisherInterval,
   fmt, fotdMult, hireCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost, kovaCap, lineCost, luckCap, marketBudget, marketCap, matPrice, npcCap,
   npcCount, offlineEff, offlineLimit, pearlsForMigrate, porterCap, porterRate, pw, queueCap, railRate, rawValue, regionComplete, regionUnlocked,
   rodCap, rodCost, rodDef, sellerRate, shoreCap, villageLevel, workerRate, workerSlots,
@@ -114,7 +114,7 @@ function Olta({ g }: { g: Game }) {
               <b>{b.name}</b> <small>{b.id === 'yemsiz' ? 'Sınırsız' : `elde ${count} adet`}{sel ? ' · Seçili' : ''}</small>
               <small className="block">{b.desc}</small>
               {b.targets.length > 0 && <small className="block muted">Çektiği türler: {b.targets.map((id) => FISH.find((f) => f.id === id)?.name ?? id).join(', ')}</small>}
-              {b.pack > 0 && <small className="block muted">Birim fiyat: {fmt(b.cost / b.pack)} 🪙 · Tahmini ek gelir: {fmt(baitExtraIncome(g, b.id))} 🪙 / yem (sv {g.rod.lvl})</small>}
+              {b.pack > 0 && <small className="block muted">Birim fiyat: {fmt(b.cost / b.pack)} 🪙 · Tahmini ek gelir / yem: {REGIONS.filter((r) => baitTargets(b.id, r.id).length > 0).map((r) => `${r.name} ${fmt(baitExtraIncome(g, b.id, r.id))} 🪙`).join(' · ')}</small>}
             </div>
             <div className="row">
               {sel ? <span className="note">Kullanımda</span>

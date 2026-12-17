@@ -1,9 +1,9 @@
 // Saf oyun kuralları: fiyat, zar, tavanlar, maliyetler. React ve Three'den habersizdir; denge botu da bunu kullanır.
 import {
-  ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, HATS, LEVEL_ROLL, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
+  ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, FISHING, HATS, LEVEL_ROLL, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
   SUB_MAX, VILLAGE_REP, type BaitId, type BuildingId, type Mats,
 } from '../data/balance';
-import { REGIONS, regionOfLevel } from '../data/fish';
+import { FISH, REGIONS, regionOfLevel } from '../data/fish';
 import { pk, stockCount, type Game } from './state';
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -53,6 +53,10 @@ export const rodDef = (g: Game) => RODS.find((r) => r.id === g.rod.selected) ?? 
 export const baitDef = (id: BaitId) => BAITS.find((b) => b.id === id) ?? BAITS[0];
 export const activeBait = (g: Game) => (g.bait.selected !== 'yemsiz' && (g.bait.counts[g.bait.selected] ?? 0) > 0 ? baitDef(g.bait.selected) : BAITS[0]);
 export const effLuck = (g: Game, extraLuck = 0) => clamp(g.rod.luck + tal(g, 'luck') + rodDef(g).luckBonus + extraLuck, 0, SUB_MAX + 5) / SUB_MAX;
+export const baitTargets = (bait: BaitId, region: number) => {
+  const targets = baitDef(bait).targets;
+  return FISH.filter((fish) => targets.includes(fish.id) && regionOfLevel(fish.level) === region);
+};
 export function regionUnlocked(g: Game, r: number) {
   if (r === 0) return true;
   if (r === 1) return g.rod.lvl >= 9 && g.boss[0];
@@ -60,46 +64,59 @@ export function regionUnlocked(g: Game, r: number) {
   if (r === 3) return g.boat.hull >= 1;
   return g.boat.hull >= 3;
 }
+function levelDistribution(g: Game, region: number, extraLuck = 0) {
+  const R = REGIONS[region];
+  const S = clamp(g.rod.lvl, R.min, R.max);
+  const luck = effLuck(g, extraLuck);
+  return LEVEL_ROLL.map((o) => ({
+    level: clamp(S + o.off, R.min, R.max),
+    chance: o.base + (o.lucky - o.base) * Math.min(1, luck),
+  }));
+}
 /** Oyuncunun bu bölgede tutacağı balık: seviye ve oltaya göre sapma. */
 export function rollLevel(g: Game, region: number, rnd: () => number = Math.random, extraLuck = 0) {
   const R = REGIONS[region];
   const S = clamp(g.rod.lvl, R.min, R.max);
-  const luck = effLuck(g, extraLuck);
   let r = rnd();
   let off = 0;
-  for (const o of LEVEL_ROLL) {
-    r -= o.base + (o.lucky - o.base) * Math.min(1, luck);
-    if (r <= 0) { off = o.off; break; }
+  for (const outcome of levelDistribution(g, region, extraLuck)) {
+    r -= outcome.chance;
+    if (r <= 0) { off = outcome.level - S; break; }
   }
   const level = clamp(S + off, R.min, R.max);
   return { level, off: level - S, weak: g.rod.lvl < R.min };
 }
+function sizeDistribution(g: Game, boost: number, extraLuck: number) {
+  const m = (1 + effLuck(g, extraLuck)) * boost;
+  const iri = SIZES[1].chance * m * (trait(g, 'bereketli') ? 2 : 1);
+  const dev = SIZES[2].chance * m, altin = SIZES[3].chance * m;
+  const altinChance = Math.min(1, altin);
+  const devChance = Math.min(dev, Math.max(0, 1 - altin));
+  const iriChance = Math.min(iri, Math.max(0, 1 - altin - dev));
+  return [Math.max(0, 1 - altin - dev - iri), iriChance, devChance, altinChance];
+}
 export function rollSize(g: Game, npc = false, rnd: () => number = Math.random, boost = 1, extraLuck = 0) {
   if (npc) return rnd() < 0.17 ? 1 : 0;
-  const m = (1 + effLuck(g, extraLuck)) * boost;
-  const iri = SIZES[1].chance * m * (trait(g, 'bereketli') ? 2 : 1), dev = SIZES[2].chance * m, altin = SIZES[3].chance * m;
+  const [, iriChance, devChance, altinChance] = sizeDistribution(g, boost, extraLuck);
   const r = rnd();
-  return r < altin ? 3 : r < altin + dev ? 2 : r < altin + dev + iri ? 1 : 0;
+  return r < altinChance ? 3 : r < altinChance + devChance ? 2 : r < altinChance + devChance + iriChance ? 1 : 0;
 }
-export function baitExtraIncome(g: Game, bait: BaitId) {
+export function baitExtraIncome(g: Game, bait: BaitId, region: number) {
   const def = baitDef(bait);
-  if (def.pack <= 0) return 0;
-  const expectedSizeValue = (boost: number, extraLuck: number) => {
-    const m = (1 + effLuck(g, extraLuck)) * boost;
-    const iri = SIZES[1].chance * m * (trait(g, 'bereketli') ? 2 : 1);
-    const dev = SIZES[2].chance * m, altin = SIZES[3].chance * m;
-    const goldChance = Math.min(1, altin);
-    const devChance = Math.min(dev, Math.max(0, 1 - altin));
-    const iriChance = Math.min(iri, Math.max(0, 1 - altin - dev));
-    const normalChance = Math.max(0, 1 - altin - dev - iri);
-    return normalChance * SIZES[0].value + iriChance * SIZES[1].value
-      + devChance * SIZES[2].value + goldChance * SIZES[3].value;
-  };
-  const level = g.rod.lvl;
-  const fishValue = basePrice(level) * saleMult(g, level);
-  const plainValue = fishValue * expectedSizeValue(1, 0);
-  const baitValue = fishValue * expectedSizeValue(def.sizeBoost, def.luckBonus);
-  return baitValue / def.waitMult - plainValue;
+  const targets = baitTargets(bait, region);
+  if (def.pack <= 0 || !targets.length) return 0;
+  const sizeValue = (boost: number, extraLuck: number) =>
+    sizeDistribution(g, boost, extraLuck).reduce((sum, chance, size) => sum + chance * SIZES[size].value, 0);
+  const catchValue = (levels: { level: number; chance: number }[], size: number) =>
+    levels.reduce((sum, outcome) => sum + outcome.chance * basePrice(outcome.level) * saleMult(g, outcome.level) * size, 0);
+  const plainValue = catchValue(levelDistribution(g, region), sizeValue(1, 0));
+  const baitLevels = levelDistribution(g, region, def.luckBonus).map((outcome) => ({
+    ...outcome,
+    chance: outcome.chance * (1 - def.targetChance),
+  }));
+  for (const target of targets) baitLevels.push({ level: target.level, chance: def.targetChance / targets.length });
+  const baitValue = catchValue(baitLevels, sizeValue(def.sizeBoost, def.luckBonus));
+  return (1 - FISHING.weirdChance) * (baitValue / def.waitMult - plainValue);
 }
 
 // ---------- soyma ----------

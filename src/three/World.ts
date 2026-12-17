@@ -7,10 +7,10 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { audio } from '../audio';
 import { BAITS, BOAT, BUILDINGS, DAY_LENGTH, FISHING, SIZES, type BaitDef } from '../data/balance';
-import { FISH, REGIONS, fishByLevel, regionOfLevel, type FishDef } from '../data/fish';
+import { REGIONS, fishByLevel, regionOfLevel, type FishDef } from '../data/fish';
 import { sizeLabel, stockRoom, type StockName } from '../game/actions';
 import {
-  autoRate, boatRange, boatSpeed, clickPower, clicksFor, critChance, fmt, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, rawValue, regionUnlocked,
+  autoRate, baitTargets, boatRange, boatSpeed, clickPower, clicksFor, critChance, fmt, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, rawValue, regionUnlocked,
   rodDef, rollLevel, rollSize, villageLevel,
 } from '../game/logic';
 import { mk, pk, stockCount } from '../game/state';
@@ -539,7 +539,7 @@ export class World {
     const g = getG();
     if (Math.random() < FISHING.weirdChance) return { level: 1, z: 0, off: 0, boss: false, weird: true, baitTargeted: false, def: fishByLevel(1) };
     const rolled = rollLevel(g, this.region, Math.random, this.castBait.luckBonus);
-    const targets = FISH.filter((f) => this.castBait.targets.includes(f.id) && regionOfLevel(f.level) === this.region);
+    const targets = baitTargets(this.castBait.id, this.region);
     const baitTargeted = targets.length > 0 && Math.random() < this.castBait.targetChance;
     const level = baitTargeted ? targets[Math.floor(Math.random() * targets.length)].level : rolled.level;
     const off = baitTargeted ? level - Math.min(REGIONS[this.region].max, Math.max(REGIONS[this.region].min, g.rod.lvl)) : rolled.off;
