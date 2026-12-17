@@ -148,6 +148,10 @@ export class World {
   private mg: Minigame | null = null;
   private lastMinigameBehavior: Behavior | null = null;
   private escapeMsg = '';
+  private escapeFloat = '';
+  private escapeElapsed = 0;
+  private escapeOrigin = new THREE.Vector3();
+  private escapeDirection = new THREE.Vector3();
   private trophy: THREE.Group | null = null;
   private catchOrigin = new THREE.Vector3();
   private catchT = 0;
@@ -554,6 +558,7 @@ export class World {
       this.timer = result.timer;
       this.mg = result.minigame;
       this.lastMinigameBehavior = result.behavior;
+      if (result.phase === 'escaped') this.escapeFish('Balık ürküp kaçtı.', 'miss', 'Kaçtı!');
     } else {
       this.mg = null;
     }
@@ -562,7 +567,14 @@ export class World {
   private escapeFish(msg: string, sound: 'miss' | 'fail', floatTxt: string) {
     this.phase = 'escaped';
     this.escapeMsg = msg;
-    this.timer = this.mg?.done === 'lose' ? 1.35 : 0.95;
+    this.escapeFloat = floatTxt;
+    this.escapeElapsed = 0;
+    this.escapeOrigin.copy(this.bobber.position);
+    this.escapeDirection.subVectors(this.castTo, this.boatMode ? this.boatPos : this.pos);
+    if (this.escapeDirection.lengthSq() > 0) this.escapeDirection.normalize();
+    this.waitingShadow.position.copy(this.escapeOrigin);
+    this.waitingShadow.visible = true;
+    this.timer = 1.05;
     this.burst(0, this.bobber.position, 12, 3.4, 2.8);
     this.float(floatTxt, '#ff7b6b', 1.1);
     toast(msg);
@@ -584,6 +596,8 @@ export class World {
   }
   private endFishing() {
     this.phase = 'idle'; this.mg = null; this.escapeMsg = ''; this.castBait = BAITS[0];
+    if (this.escapeFloat) this.floats = this.floats.filter((f) => f.text !== this.escapeFloat);
+    this.escapeFloat = '';
     this.bobber.visible = false; this.line.visible = false; this.waitingShadow.visible = false;
     this.clearTrophy();
     if (getUi().mode === 'fishing') setUi({ mode: this.boatMode ? 'boat' : 'walk' });
@@ -673,10 +687,16 @@ export class World {
         if (this.timer <= 0 || (this.moveInput().lengthSq() > 0 && !this.boatMode)) this.endFishing();
         break;
       }
-      case 'escaped':
+      case 'escaped': {
+        this.escapeElapsed += dt;
+        const x = this.escapeOrigin.x + this.escapeDirection.x * this.escapeElapsed * 12;
+        const z = this.escapeOrigin.z + this.escapeDirection.z * this.escapeElapsed * 12;
+        this.waitingShadow.position.set(x, waterH(x, z, this.t, this.storm) - 0.25, z);
+        this.waitingShadow.rotation.y = Math.atan2(this.escapeDirection.x, this.escapeDirection.z);
         this.timer -= dt;
         if (this.timer <= 0) this.endFishing();
         break;
+      }
     }
     if (this.line.visible) {
       const tip = (getUi().view === 'fp' ? this.fpRod.tip : this.rod.tip).getWorldPosition(this.lineTip);
@@ -688,7 +708,7 @@ export class World {
       }
       attr.needsUpdate = true;
     }
-    this.waitingShadow.visible = this.phase === 'waiting';
+    this.waitingShadow.visible = this.phase === 'waiting' || this.phase === 'escaped';
     if (this.phase !== 'waiting') this.waitRipple = -1;
     else if (this.waitRipple >= 0) {
       this.waitRipple += dt;
@@ -866,7 +886,7 @@ export class World {
     this.rod.rod.visible = fishing;
     this.fpRod.rod.visible = fishing && fp;
     const castFlex = this.phase === 'casting' ? Math.sin(Math.max(0, this.aimT - 0.28) / 0.72 * Math.PI) * 0.55 : 0;
-    const tension = this.phase === 'bite' ? 0.9 + this.biteKick * 0.9 : this.phase === 'reeling' ? 0.35 + (1 - (this.mg?.progress ?? 0)) * 0.35 + Math.sin(this.t * 13) * 0.14 : castFlex;
+    const tension = this.phase === 'bite' ? 0.9 + this.biteKick * 0.9 : this.phase === 'reeling' ? 0.35 + (1 - (this.mg?.progress ?? 0)) * 0.35 + Math.sin(this.t * 13) * 0.14 : this.phase === 'escaped' ? -Math.max(0, 1 - this.escapeElapsed / 0.22) * 1.4 : castFlex;
     const rodFlex = 0.24 - rodTier * 0.025;
     this.rod.bend.rotation.z = -tension * rodFlex;
     this.fpRod.bend.rotation.z = -tension * rodFlex;
