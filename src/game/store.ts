@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, HATS, MARKET_DEMAND, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
 import type { Behavior } from '../data/fish';
 import { act, ensureContractOffers, hooks } from './actions';
-import { offlineEff, offlineLimit } from './logic';
+import { machineSpeedFloor, offlineEff, offlineLimit } from './logic';
 import { BUILD_IDS, freshGame, freshMeta, mk, type Contract, type ContractKind, type DemandKind, type Game, type Order, type Stock } from './state';
 import { emptyReport, tick, type TickReport } from './tick';
 
@@ -136,6 +136,7 @@ function sanitizeGame(g: Game): Game {
   g.benches = intRange(g.benches, 0, 10, 0);
   g.queueLvl = intRange(g.queueLvl, 0, COST.queue.max, 0);
 
+  g.npc.idle = Math.floor(nonNeg(g.npc.idle, 0));
   g.npc.fisher.n = Math.floor(nonNeg(g.npc.fisher.n, 0));
   g.npc.fisher.assign = fixNumArr(g.npc.fisher.assign, 5, 0).map(Math.floor);
   g.npc.fisher.mastery = intRange(g.npc.fisher.mastery, 1, MAX_LEVEL, 1);
@@ -169,12 +170,17 @@ function sanitizeGame(g: Game): Game {
   g.rail.rawBelow = intRange(g.rail.rawBelow, 1, MAX_LEVEL, 1);
   g.rail.machines = intRange(g.rail.machines, 0, RAIL.machine.max, 0);
   g.rail.machineLvl = intRange(g.rail.machineLvl, 1, MAX_LEVEL, 1);
+  g.rail.machineSpeed = intRange(g.rail.machineSpeed, 0, COST.machineSpeed.max, 0);
+  if (g.rail.machines > 0) g.rail.machineSpeed = Math.max(g.rail.machineSpeed, machineSpeedFloor(g));
+  if (g.rail.peelMode !== 'npc' && g.rail.peelMode !== 'machine') g.rail.peelMode = 'both';
 
   g.boat.hull = intRange(g.boat.hull, 0, BOAT.hulls.length - 1, 0);
   g.boat.motor = intRange(g.boat.motor, 0, BOAT.motor.max, 0);
   g.boat.lamp = intRange(g.boat.lamp, 0, BOAT.lamp.max, 0);
   g.boat.winch = intRange(g.boat.winch, 0, BOAT.winch.max, 0);
   g.boat.npcBoats = Math.floor(nonNeg(g.boat.npcBoats, 0));
+  const a = g.npc.fisher.assign;
+  for (let r = 4; r >= 3; r--) { const ex = Math.min(a[r], Math.max(0, a[3] + a[4] - g.boat.npcBoats)); a[r] -= ex; a[0] += ex; }
 
   g.mats.wood = nonNeg(g.mats.wood, 0);
   g.mats.stone = nonNeg(g.mats.stone, 0);

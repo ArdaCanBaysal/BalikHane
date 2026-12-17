@@ -155,7 +155,6 @@ export function App() {
       {ui.mode === 'boat' && !ui.panel && (
         <div className="hud boathud">
           <span className="chip">{REGIONS[ui.region].name}{ui.storm && <> · <Icon emoji="⛈️" /> fırtına</>}</span>
-          <span className="chip"><Icon emoji="⛽" /> <span className="meter small"><i style={{ width: `${ui.fuel * 100}%`, background: ui.fuel < 0.2 ? 'var(--bad)' : 'var(--good)' }} /></span></span>
           <span className="chip">Açık Deniz {BOAT.band4} m · Derin Çukur {BOAT.band5} m</span>
         </div>
       )}
