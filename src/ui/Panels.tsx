@@ -4,7 +4,7 @@ import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, HATS, MARKET_DEMAND, MIGRAT
 import { FISH, REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import { sizeLabel, stockOf, stockRoom, type StockName } from '../game/actions';
 import {
-  autoRate, baitExtraIncome, baitTargets, basePrice, benchCost, benchSlots, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, effLuck, fisherInterval, gatherClicks, goldSpotChance, goldSpotDuration,
+  autoRate, baitExtraIncome, baitTargets, basePrice, benchCost, benchSlots, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, machineCps, effLuck, fisherInterval, gatherClicks, goldSpotChance, goldSpotDuration,
   fmt, fotdMult, hireCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost, kovaCap, lineCost, luckCap, marketBudget, marketCap, matPrice, npcCap,
   npcCount, offlineEff, offlineLimit, pearlsForMigrate, porterCap, porterRate, pw, queueCap, railRate, rawValue, regionComplete, regionUnlocked,
   rodCap, rodCost, rodDef, sellerRate, shoreCap, villageLevel, workerRate, workerSlots, matchesMarketDemand, boatSpeed,
@@ -361,11 +361,15 @@ function Hat({ g }: { g: Game }) {
         {r.machines > 0 && <Up g={g} icon="⭐" name="Makine seviyesi" lvl={r.machineLvl} max={g.knife.lvl} cost={pw(COST.machineLevel, r.machineLvl - 1)} buy={A.machineUp} desc="Soyabildiği en yüksek balık seviyesinin bir üstü."
           preview={`sv ${r.machineLvl - 1} → sv ${r.machineLvl} balık soyar`} capNote="Tavan: kendi bıçağın" />}
         {r.machines > 0 && <>
-          <Up g={g} icon="💨" name="Makine hızı" lvl={r.machineSpeed} max={COST.machineSpeed.max} cost={pw(COST.machineSpeed, r.machineSpeed)} buy={A.machineSpeedUp} desc={`Makine başına saniyede ${(3 * Math.pow(1.149, r.machineSpeed)).toFixed(1)} tık.`}
-            preview={`${(3 * Math.pow(1.149, r.machineSpeed)).toFixed(1)} → ${(3 * Math.pow(1.149, r.machineSpeed + 1)).toFixed(1)} tık / sn`} />
+          <Up g={g} icon="💨" name="Makine hızı" lvl={r.machineSpeed} max={COST.machineSpeed.max} cost={pw(COST.machineSpeed, r.machineSpeed)} buy={A.machineSpeedUp} desc={`Makine başına saniyede ${machineCps(g).toFixed(1)} tık.`}
+            preview={`${machineCps(g).toFixed(1)} → ${(3 * Math.pow(1.149, r.machineSpeed + 1)).toFixed(1)} tık / sn`} />
           <div className="assign">
             {([['npc', 'Soyucular'], ['machine', 'Makineler'], ['both', 'İkisi']] as const).map(([m, label]) => <button key={m} className={r.peelMode === m ? 'on' : ''} onClick={() => A.setPeelMode(m)}>{label}</button>)}
           </div>
+          <div className="muted">{(() => {
+            const f = (x: number) => (x < 10 ? x.toFixed(1) : fmt(x));
+            return `Soyucular: ${f(Math.min(g.npc.cleaner.n, g.benches) * cleanerCps(g))} tık/sn (${Math.min(g.npc.cleaner.n, g.benches)} kişi, tezgâh sınırı ile) · Makineler: ${f(r.machines * machineCps(g))} tık/sn (${r.machines} makine)`;
+          })()}</div>
           {r.peelMode === 'machine' && <p className="muted">Yalnız makineler soyar; soyucular boşta, Köylüler sekmesinden başka işe aktarılabilir.</p>}
         </>}
       </>}
@@ -470,7 +474,7 @@ function Defter({ g }: { g: Game }) {
                   <b>{e ? f.name : '???'}{f.boss ? ' 👑' : ''}</b>
                   <small>sv {f.level}</small>
                   <div className="dots">{SIZES.map((z, i) => <span key={z.id} title={`${z.name}: ${e?.[i] ?? 0}`} className={'dot ' + z.id + (e?.[i] ? ' got' : '')} />)}</div>
-                  {g.build.muze > 0 && e && (don ? <small><Icon emoji="🏛️" /> müzede</small> : <button className="btn small" disabled={!inKova && g.coins < price} onClick={() => A.donate(f.level)}>{inKova ? 'Bağışla' : <>Bağışla · {fmt(price)} <Icon emoji="🪙" /></>}</button>)}
+                  {g.build.muze > 0 && e && (don ? <small><Icon emoji="🏛️" /> müzede</small> : <button className="btn small don" title={inKova ? 'Kovadaki balığı müzeye bağışla' : `Müzeye bağışla: ${fmt(price)} sikke`} disabled={!inKova && g.coins < price} onClick={() => A.donate(f.level)}>{inKova ? 'Bağışla' : <><Icon emoji="🏛️" /> {fmt(price)} <Icon emoji="🪙" /></>}</button>)}
                 </div>
               );
             })}

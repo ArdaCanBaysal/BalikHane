@@ -177,6 +177,13 @@ export const repForNext = (g: Game) => VILLAGE_REP[villageLevel(g)] ?? null;
 // ---------- NPC hızları ----------
 export const fisherInterval = (g: Game) => 10 * Math.pow(0.94, g.npc.fisher.speed);
 export const cleanerCps = (g: Game) => 0.5 * Math.pow(1.149, g.npc.cleaner.speed);
+export const machineCps = (g: Game) => 3 * Math.pow(1.149, g.rail.machineSpeed);
+export function machineSpeedFloor(g: Game) {
+  const need = cleanerCps(g);
+  let s = 0;
+  while (3 * Math.pow(1.149, s) < need) s++;
+  return s;
+}
 export const porterCap = (g: Game) => (2 + g.npc.porter.cap) * (g.npc.porter.cart ? 3 : 1);
 // T3 ölçümü: 33/53 taşıma oranı → 36 × 33/53 ≈ 22.4 sn temel süre.
 export const porterRate = (g: Game) => (g.npc.porter.n * porterCap(g)) / (22.4 * Math.pow(0.95, g.npc.porter.speed));

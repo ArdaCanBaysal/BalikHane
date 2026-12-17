@@ -5,7 +5,7 @@ import { REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import {
   baitDef, basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, hireCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
   kovaCap, lineCost, luckCap, marketCap, marketPay, matPrice, npcCap, npcCount, pay, pearlsForMigrate, pw, queueCap, rawValue, regionUnlocked,
-  rodCap, rodCost, shoreCap, villageLevel, workerSlots, fmt, marketDemandMultiplier, matchesMarketDemand,
+  rodCap, rodCost, shoreCap, villageLevel, workerSlots, machineSpeedFloor, fmt, marketDemandMultiplier, matchesMarketDemand,
 } from './logic';
 import { freshGame, mk, pk, stockAdd, stockCount, type Contract, type ContractKind, type Game, type NpcClass, type Stock } from './state';
 
@@ -514,7 +514,10 @@ export const act = {
   },
   buyMachine(g: Game) {
     if (g.build.rayAtolyesi < 3 || g.rail.machines >= RAIL.machine.max || !coinsOnly(g, pw(RAIL.machine, g.rail.machines))) return false;
-    if (g.rail.machines++ === 0) g.rail.machineLvl = Math.max(g.rail.machineLvl, g.npc.cleaner.mastery);
+    if (g.rail.machines++ === 0) {
+      g.rail.machineLvl = Math.max(g.rail.machineLvl, g.npc.cleaner.mastery);
+      g.rail.machineSpeed = Math.max(g.rail.machineSpeed, machineSpeedFloor(g));
+    }
     return done('build', { title: `Soyma makinesi ${g.rail.machines}` });
   },
   machineUp(g: Game) {

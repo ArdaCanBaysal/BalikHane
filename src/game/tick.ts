@@ -3,7 +3,7 @@
 import { DAY_LENGTH, MARKET_DEMAND, SIZES } from '../data/balance';
 import { REGIONS, type Behavior } from '../data/fish';
 import {
-  basePrice, cleanOutCap, cleanerCps, clicksFor, fisherInterval, keyValue, marketCap, marketPay, porterRate, queueCap, railRate,
+  basePrice, cleanOutCap, cleanerCps, clicksFor, machineCps, fisherInterval, keyValue, marketCap, marketPay, porterRate, queueCap, railRate,
   rawValue, regionUnlocked, rollSize, saleMult, sellerRate, shoreCap, workerRate, workerSlots,
 } from './logic';
 import { mk, pk, stockAdd, stockCount, type DemandKind, type Game, type Stock } from './state';
@@ -156,7 +156,7 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
   let outN = stockCount(g.cleanOut);
   for (let i = 0; i < total; i++) {
     const slot = g.cl[i], machine = i >= workers;
-    let budget = (machine ? 3 * Math.pow(1.149, g.rail.machineSpeed) : cps) * dt;
+    let budget = (machine ? machineCps(g) : cps) * dt;
     for (let guard = 0; guard < 40 && budget > 0; guard++) {
       if (!slot.key) {
         const key = bestKey(g.queue, (k) => {

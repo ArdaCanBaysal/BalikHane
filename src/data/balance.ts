@@ -88,7 +88,7 @@ export const COST = {
   classUp: { base: 300, growth: 1.6, max: 30 },
   haggle: { base: 400, growth: 1.7, max: 15 },
   fisherMastery: { base: 60, growth: 1.5 }, cleanerMastery: { base: 80, growth: 1.5 }, machineLevel: { base: 400, growth: 1.5 },
-  machineSpeed: { base: 200000, growth: 2, max: 20 },
+  machineSpeed: { base: 200000, growth: 2, max: 30 },
 };
 
 export type Mats = { coins: number; wood?: number; stone?: number; iron?: number };

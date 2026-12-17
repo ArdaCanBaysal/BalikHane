@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, HATS, MARKET_DEMAND, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
 import type { Behavior } from '../data/fish';
 import { act, ensureContractOffers, hooks } from './actions';
-import { offlineEff, offlineLimit } from './logic';
+import { machineSpeedFloor, offlineEff, offlineLimit } from './logic';
 import { BUILD_IDS, freshGame, freshMeta, mk, type Contract, type ContractKind, type DemandKind, type Game, type Order, type Stock } from './state';
 import { emptyReport, tick, type TickReport } from './tick';
 
@@ -171,6 +171,7 @@ function sanitizeGame(g: Game): Game {
   g.rail.machines = intRange(g.rail.machines, 0, RAIL.machine.max, 0);
   g.rail.machineLvl = intRange(g.rail.machineLvl, 1, MAX_LEVEL, 1);
   g.rail.machineSpeed = intRange(g.rail.machineSpeed, 0, COST.machineSpeed.max, 0);
+  if (g.rail.machines > 0) g.rail.machineSpeed = Math.max(g.rail.machineSpeed, machineSpeedFloor(g));
   if (g.rail.peelMode !== 'npc' && g.rail.peelMode !== 'machine') g.rail.peelMode = 'both';
 
   g.boat.hull = intRange(g.boat.hull, 0, BOAT.hulls.length - 1, 0);
