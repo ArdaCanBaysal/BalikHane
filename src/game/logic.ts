@@ -81,6 +81,26 @@ export function rollSize(g: Game, npc = false, rnd: () => number = Math.random, 
   const r = rnd();
   return r < altin ? 3 : r < altin + dev ? 2 : r < altin + dev + iri ? 1 : 0;
 }
+export function baitExtraIncome(g: Game, bait: BaitId) {
+  const def = baitDef(bait);
+  if (def.pack <= 0) return 0;
+  const expectedSizeValue = (boost: number, extraLuck: number) => {
+    const m = (1 + effLuck(g, extraLuck)) * boost;
+    const iri = SIZES[1].chance * m * (trait(g, 'bereketli') ? 2 : 1);
+    const dev = SIZES[2].chance * m, altin = SIZES[3].chance * m;
+    const goldChance = Math.min(1, altin);
+    const devChance = Math.min(dev, Math.max(0, 1 - altin));
+    const iriChance = Math.min(iri, Math.max(0, 1 - altin - dev));
+    const normalChance = Math.max(0, 1 - altin - dev - iri);
+    return normalChance * SIZES[0].value + iriChance * SIZES[1].value
+      + devChance * SIZES[2].value + goldChance * SIZES[3].value;
+  };
+  const level = g.rod.lvl;
+  const fishValue = basePrice(level) * saleMult(g, level);
+  const plainValue = fishValue * expectedSizeValue(1, 0);
+  const baitValue = fishValue * expectedSizeValue(def.sizeBoost, def.luckBonus);
+  return baitValue / def.waitMult - plainValue;
+}
 
 // ---------- soyma ----------
 export function clicksFor(level: number, z: number, knife: number) {
