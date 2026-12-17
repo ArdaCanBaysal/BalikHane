@@ -19,3 +19,6 @@ ek-kontrol: denge, hamal, porter, kritik, soyma, AFK => npm run denge
 
 ## Tur 3
 - [ ] T12 | Hedefin 6. maddesini (basılı tutarak soyma) `src/three/cleaning.ts` ve çağrı yollarında koda karşı denetle, yalnızca eksik ya da çelişen davranış varsa küçük yamayla düzelt | S | Coder | kabul: basılı tutma 6. maddedeki kurala birebir uyar, nokta isabeti, temiz soyma ya da altın nokta kritiği için istenmeyen bir kestirme yol açmaz; zaten uyuyorsa kod değişmez
+
+- [ ] T13 | Hedef ve halka vuruşlarında sesi geri getir | S | Coder | kabul: Hedef isabeti (mult=2) ile erken/geç ve kaçan halka vuruşlarında uygun soyma sesi çalar; tam kritik mevcut crit sesini korur, ses çift çalmaz.
+- [ ] T14 | Panel ve modal açıkken soymayı duraklat | S | Coder | kabul: ui.panel, rehber veya kontroller modalı açıkken hedef noktalar dönmez ve soyma girişi işlenmez; kapanınca soyma sayaçlar bozulmadan devam eder.
