@@ -39,6 +39,10 @@ ok(err(cut).startsWith('Kod eksik'), 'kesik kod sebebiyle reddedilir');
 const saved = decodeSave(repair(cut) ?? '').game;
 ok(saved?.coins === 1483396445.7415378 && saved.rod.lvl === 50 && saved.build.pazar === 9 && saved.meta.talents.start === 2, 'kurtarılan kod doğru durumu yükler');
 
+// aynı kaydın tamamı (5296 karakter)
+const full = decodeSave(readFileSync('tools/fixtures/tam-kayit-kodu.txt', 'utf8')).game;
+ok(full?.coins === 1483396445.7415378 && full.rod.lvl === 50 && full.meta.hat === 'bere' && Object.keys(full.meta.log).length === 33, 'tam kod doğru durumu yükler');
+
 // store üzerinden
 ok(importSave(exportSave()) === null, 'oyunun kendi kodu yüklenir');
 enterRemote({ run: () => null, persist: () => {} }, getG());
