@@ -44,20 +44,19 @@ export const MARKET_DEMAND = {
 };
 export const MASTER_ORDER = { coinMultiplier: 2.5 };
 /**
- * Elle odun/taş toplama (4 nokta tıklamalı). Bir ağaç/kaya `need` nokta tıkı ister; Alet seviyesi ihtiyacı
- * (1 + tool × toolStep) ile böler (Alet 15'te ~%47 kısa), nokta ömrünü/yarıçapını ve yieldTiers'a göre ödülü artırır.
+ * Elle odun/taş toplama (4 nokta tıklamalı). Alet seviyesi nokta ömrünü/yarıçapını
+ * ve yieldTiers'a göre ödülü artırır; her düğüm dört isabette tamamlanır.
  */
 export const GATHER = {
-  wood: { need: 12, spotLife: 2.2, spotLifeTool: 0.08, spotR: 24, spotRTool: 1.2 },
-  stone: { need: 16, spotLife: 1.9, spotLifeTool: 0.08, spotR: 22, spotRTool: 1.2 },
+  wood: { need: 4, spotLife: 2.2, spotLifeTool: 0.08, spotR: 24, spotRTool: 1.2 },
+  stone: { need: 4, spotLife: 1.9, spotLifeTool: 0.08, spotR: 22, spotRTool: 1.2 },
   spotCount: 4,
-  toolStep: 0.06,
   yieldTiers: [
-    { level: 3, amount: 2 },
-    { level: 6, amount: 4 },
-    { level: 9, amount: 8 },
-    { level: 12, amount: 16 },
-    { level: 15, amount: 32 },
+    { level: 3, amount: 4 },
+    { level: 6, amount: 8 },
+    { level: 9, amount: 16 },
+    { level: 12, amount: 32 },
+    { level: 15, amount: 64 },
   ],
   goldChance: 0.025,
   goldMultiplier: 4,
@@ -185,7 +184,7 @@ export const TALENTS = [
   { id: 'starter', name: 'Eski Dostlar', desc: 'Kulübe, tezgâh, bir balıkçı ve bir soyucuyla başla', max: 1, cost: 6 },
   { id: 'rail', name: 'Hurda Demir', desc: 'Ray maliyeti −%15', max: 4, cost: 3 },
   { id: 'harvest', name: 'Bereketli Ağ', desc: 'Balık satış geliri +%5', max: 10, cost: 5 },
-  { id: 'gather', name: 'Usta Toplayıcı', desc: 'Odun ve taş toplarken gereken güç −%8', max: 5, cost: 3 },
+  { id: 'gather', name: 'Usta Toplayıcı', desc: 'Odun ve taş noktaları %8 daha uzun kalır', max: 5, cost: 3 },
 ] as const;
 export type TalentId = (typeof TALENTS)[number]['id'];
 
@@ -214,7 +213,7 @@ export const HAT_PASSIVE_TEXT: Record<HatPassiveKind, (v: number) => string> = {
   weird: (v) => `Nadir tuhaf av şansı +%${Math.round(v * 100)}`,
   boss: (v) => `Boss mücadelesi +%${Math.round(v * 100)} kolay`,
   size: (v) => `İri balık şansı +%${Math.round(v * 100)}`,
-  gather: (v) => `Odun/taş toplama gücü −%${Math.round(v * 100)} iş`,
+  gather: (v) => `Odun/taş noktaları %${Math.round(v * 100)} daha uzun kalır`,
 };
 export interface HatDef { id: string; name: string; color: number; band: number; style: HatStyleId; source: HatSource; passive: { kind: HatPassiveKind; value: number } }
 /** Yeni şapka eklemek: yalnız bu listeye satır ekle. Şekil humans.ts'te style ile seçilir. */

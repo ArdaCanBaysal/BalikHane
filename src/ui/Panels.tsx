@@ -216,7 +216,7 @@ function Bicak({ g }: { g: Game }) {
         desc={g.knife.auto ? `Basılı tutunca saniyede ${autoRate(g).toFixed(1)} tık. Kombo yine elle tıklayanı ödüllendirir.` : 'Tıklamak yormasın: basılı tutunca kendisi tıklar.'}
         preview={`${autoRate(g).toFixed(1)} → ${(3 + (g.knife.auto + 1) * 0.5).toFixed(1)} tık / sn`} />
       <Up g={g} icon="🪓" name="Alet (balta ve kazma)" lvl={g.knife.tool} max={COST.tool.max} cost={pw(COST.tool, g.knife.tool)} buy={() => A.buyKnife('tool')}
-        desc={`Ağaç ve kaya daha az tıkla biter ve her birinden ${gatherYield(g.knife.tool)} kaynak alırsın; noktalar ağaçta ${spotLife(g, 'wood').toFixed(1)} sn, kayada ${spotLife(g, 'stone').toFixed(1)} sn kalır (isabet alanı ${Math.round(spotRadius(g, 'wood'))} / ${Math.round(spotRadius(g, 'stone'))} px). Soyma hedefi de büyür ve daha uzun kalır.`}
+        desc={`Ağaç ve kaya dört isabette biter; her birinden ${gatherYield(g.knife.tool)} kaynak alırsın. Noktalar ağaçta ${spotLife(g, 'wood').toFixed(1)} sn, kayada ${spotLife(g, 'stone').toFixed(1)} sn kalır (isabet alanı ${Math.round(spotRadius(g, 'wood'))} / ${Math.round(spotRadius(g, 'stone'))} px). Soyma hedefi de büyür ve daha uzun kalır.`}
         preview={`ağaç ${fmtPow(gatherClicks(g, 'wood'))} → ${fmtPow(gatherClicks(nextTool, 'wood'))} tık, kaya ${fmtPow(gatherClicks(g, 'stone'))} → ${fmtPow(gatherClicks(nextTool, 'stone'))} tık · alan ${Math.round(spotRadius(g, 'wood'))} → ${Math.round(spotRadius(nextTool, 'wood'))} px · ödül ×${gatherYield(g.knife.tool)}${nextGather ? ` → ×${nextGather.amount} (alet ${nextGather.level})` : ' · son kademe'}`} />
       <p className="muted">Odun ve taş: koruda ağaca ya da taşlıkta kayaya yaklaş; üstünde çıkan 4 noktaya tıkla veya dokun (basılı tutma saymaz). Süresi dolan noktanın yerine yenisi gelir, ceza yoktur.</p>
       <h2 style={{ marginTop: 14 }}>Tezgâhlar</h2>
@@ -407,7 +407,7 @@ function Koyluler({ g }: { g: Game }) {
         {up('seller', 'speed', 'Satış hızı', `Dakikada ${(sellerRate(g) * 60).toFixed(1)} balık.`, `${(sellerRate(g) * 60).toFixed(1)} → ${(sellerRate(g) * 60 * 1.2).toFixed(1)} balık / dk`)}
         {up('seller', 'haggle', 'Pazarlık', `Satıcının sattığı balık +%${n.seller.haggle * 2} eder.`, `+%${n.seller.haggle * 2} → +%${(n.seller.haggle + 1) * 2} satış değeri`)}
       </>}
-      {hire('worker', '🪓', `Odun, taş, demir üretir ya da ocakçı olarak tuğla pişirir: kişi başı dakikada ${(workerRate(g) * 60).toFixed(1)} malzeme (ocakçı ${(brickRate(g) * 60).toFixed(2)} tuğla).`)}
+      {hire('worker', '🪓', `Odun ve taş üretimi Alet seviyenle ölçeklenir: işçi başına dakikada ${(workerRate(g) * 60 * gatherYield(g.knife.tool)).toFixed(1)}; demir veya ocakçı üretimi bundan etkilenmez (ocakçı ${(brickRate(g) * 60).toFixed(2)} tuğla/dk).`)}
       {n.worker.n > 0 && <>
         {up('worker', 'speed', 'İşçi hızı', 'Üretim hızlanır.', `${(workerRate(g) * 60).toFixed(1)} → ${(workerRate(g) * 60 * 1.12).toFixed(1)} malzeme / dk`)}
         <div className="assign">

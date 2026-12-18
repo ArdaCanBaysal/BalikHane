@@ -6,10 +6,17 @@
   `docs/GECE-GOREVI.md` dosyasına özetlenmeden aktarıldı; rapor oluşturuldu.
   Mevcut yol haritası, sanat kuralları, kullanıcı kararları ve çalışma
   kuralları okundu. Bu rapor dosyaları oluşturulmadan önce `hedef.md` okundu.
-- G1, G2, G3, G4, G5, G6, G7, G8: Yapılmadı. Bu T1 hazırlık görevinde oyun
-  koduna dokunulmadı; görevler ayrı ayrı denenmedi:
-  - G1: Toplama mini oyunu uygulanmadı; tıklama/dokunma ve oyun içi görsel
-    doğrulaması yapılmadı.
+- G1: Kodlandı; doğrulama eksik. Ağaç/kaya için E ile sabit kamera ve serbest
+  imleçli toplama kipi, dört nokta, 80 ms tıklama aralığı, dört isabet, E/Esc
+  ile ilerlemeyi koruyan çıkış ve tamamlanınca otomatik çıkış eklendi.
+  Nokta zamanlayıcıları panel açıkken durur; her isabette ses, parçacık,
+  düğüm sarsıntısı ve +1 geri bildirimi mevcut. Alet ödülleri 2/4/8/16/32/64
+  oldu; odun/taş işçisi üretimi aynı Alet ölçeğini kullanıyor, demir değişmedi.
+  Build, server:test ve denge botu komut çalıştırmama sınırı nedeniyle
+  **denenmedi**. Masaüstü ve telefon görsel denemeleri **denenmedi**; bu yüzden
+  kabul ölçütleri doğrulanmış sayılmıyor.
+- G2, G3, G4, G5, G6, G7, G8: Yapılmadı; bu görevlerde oyun koduna
+  dokunulmadı ve ayrı ayrı denenmedi:
   - G2: Göç/yükseltme değişiklikleri uygulanmadı; denge botu çalıştırılmadı.
   - G3: Ustabaşı uygulanmadı; istasyon hızları ve çok oyunculu davranış
     doğrulanmadı.
@@ -36,8 +43,8 @@
   komut çalıştırılmamasını istedi. Git durumu, remote adları, aktif dal,
   yerel commit'ler ve veritabanı dosyasının varlığı kontrol edilmedi.
 - `npm run build`, `npm run server:test`, `npm run denge` çalıştırılmadı.
-- G1–G8'in hiçbiri uygulanmadı. Oyun, masaüstü/telefon tarayıcıları, iki
-  tarayıcı oturumu, görsel karşılaştırma, FPS veya denge ölçümleri denenmedi.
+- G2–G8 uygulanmadı. Oyun, masaüstü/telefon tarayıcıları, iki tarayıcı
+  oturumu, görsel karşılaştırma, FPS veya denge ölçümleri denenmedi.
 - Hata alınmadı; bu nedenle alternatif yöntem denemesi gerekmedi.
 
 ## Kararlar
@@ -81,3 +88,19 @@
 - Görev bitiminde `npm run build`, `npm run server:test`, `npm run denge`
   çalıştır; yalnız gece dalını iki remote'a push et. `otopilot` veya `main`'e
   push etme; push başarılarını remote ve commit hash'i ile güncelle.
+
+## T3 G1 güncellemesi
+
+- Bu bölüm güncel görev durumudur; yukarıdaki T1 kapsamı ve önceki deneme
+  notları T1'i anlatır, G1 kod değişikliği ve doğrulama durumu için geçerli
+  değildir.
+- G1 için `src/three/World.ts`, `src/three/playerCamera.ts`,
+  `src/three/gather.ts`, `src/game/logic.ts`, `src/game/tick.ts`,
+  `src/game/gatherYield.ts`, `src/data/balance.ts`, `src/ui/Panels.tsx`,
+  `src/App.tsx` ve sürüm notları güncellendi. Yukarıdaki T1 kapsamı/deneme
+  notlarında G1’in yapılmadığına dair eski kayıtlar bu güncelleme ile geçersizdir.
+- Toplama akışı, 4 isabet, E/Esc çıkışı, panelde süre durması, ödül kademeleri,
+  işçi ölçeği ve efektler kodlandı. Build, `server:test`, denge botu ve önceki
+  World.ts derleme hatasının giderildiği **denenmedi/doğrulanmadı**.
+- Masaüstü ve telefon görsel denemeleri **denenmedi**. Bu nedenle G1 kabulü
+  tamamlanmış/doğrulanmış sayılmıyor.

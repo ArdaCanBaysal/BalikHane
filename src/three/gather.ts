@@ -23,7 +23,7 @@ function makeSpot(n: Node3, kind: 'wood' | 'stone', g: Game, excludeIdx = -1): G
   const s = n.base;
   let best = { dx: 0, dy: kind === 'wood' ? 1.1 * s : 0.2 * s, dz: 0 };
   let bestDist = -1;
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 32; i++) {
     const a = Math.random() * Math.PI * 2;
     const r = (0.22 + Math.random() * 0.35) * s;
     const dx = Math.cos(a) * r;
@@ -41,7 +41,7 @@ function makeSpot(n: Node3, kind: 'wood' | 'stone', g: Game, excludeIdx = -1): G
     if (minD > bestDist) {
       bestDist = minD;
       best = { dx, dy, dz };
-      if (minD >= 0.42 * s) break;
+      if (minD >= 0.7 * s) break;
     }
   }
   return { ...best, left: life, life };

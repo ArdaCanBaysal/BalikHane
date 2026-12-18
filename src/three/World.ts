@@ -164,6 +164,8 @@ export class World {
   private touchActionPending = false;
   private touchPointer = new THREE.Vector2();
   private mouse = { x: 0, y: 0 };
+  private lastGatherClickAt = -Infinity;
+  private gatherTarget = new THREE.Vector3();
   /** son toplama süreleri (sn), ölçüm ve analiz için */
   gatherTimes: GatherTime[] = [];
   private zoneE: Zone | null = null; private zoneF: Zone | null = null;
@@ -439,7 +441,12 @@ export class World {
       else if (e.code === 'KeyT') { if (getUi().mode === 'walk') { this.keys.delete('KeyT'); emoteHook.play = (x) => this.playEmote(x as EmoteId); if (!getUi().emoteMenu && document.pointerLockElement) document.exitPointerLock(); setUi({ emoteMenu: !getUi().emoteMenu }); } }
       else if (getUi().emoteMenu && /^Digit[1-8]$/.test(e.code)) { this.playEmote(EMOTES[+e.code.slice(5) - 1].id); }
       else if (e.code === 'KeyB') { this.keys.clear(); this.held = false; if (document.pointerLockElement) document.exitPointerLock(); setUi({ feedbackOpen: true }); }
-      else if (e.code === 'KeyE') { if (getUi().mode === 'cleaning') this.cleaning.leave(); else this.action(); }
+      else if (e.code === 'KeyE') {
+        if (getUi().mode === 'cleaning') this.cleaning.leave();
+        else if (getUi().mode === 'gather') this.leaveGather();
+        else if (getUi().mode === 'walk' && this.zoneE?.gather) this.enterGather();
+        else this.action();
+      }
       else if (e.code === 'KeyF') this.zoneF?.run();
       else if (e.code === 'Space') { e.preventDefault(); this.held = true; this.action(); }
       else if (e.code === 'KeyA' || e.code === 'ArrowLeft') this.dir = -1;
@@ -467,7 +474,10 @@ export class World {
       if (this.phase === 'reeling' && this.mg?.activeName === 'Hamle') { this.dir = this.mouse.x < r.width / 2 ? -1 : 1; return; }
       // toplama: ağaç ve kayada çıkan 4 noktadan birine tıkla/dokun (basılı tutma saymaz)
       const gz = this.zoneE?.gather;
-      if (gz && this.phase === 'idle' && ui.mode === 'walk') {
+      if (gz && this.phase === 'idle' && ui.mode === 'gather') {
+        const now = performance.now();
+        if (now - this.lastGatherClickAt < 80) return;
+        this.lastGatherClickAt = now;
         const clickX = this.locked ? this.canvas.clientWidth / 2 : this.mouse.x;
         const clickY = this.locked ? this.canvas.clientHeight / 2 : this.mouse.y;
         const res = clickGatherNode(gz.node, gz.kind, clickX, clickY, this.canvas.clientWidth, this.canvas.clientHeight, this.camera, this.t, {
@@ -481,8 +491,10 @@ export class World {
           burst: (kind, at, count, spread, up) => this.burst(kind, at, count, spread, up),
           float: (text, color, scale) => this.float(text, color, scale),
         });
+        if (res === 'finished') this.leaveGather();
         return;
       }
+      if (ui.mode === 'gather') return;
       const busy = this.phase !== 'idle';
       if (e.pointerType === 'touch') {
         this.touchActionPending = this.locked || busy || Boolean(this.zoneE?.click);
@@ -492,7 +504,7 @@ export class World {
       else this.lock();
     });
     on(this.canvas, 'pointermove', (e: PointerEvent) => {
-      if (e.pointerType !== 'touch' || e.pointerId !== this.touchPointerId || isPaused() || getUi().mode === 'cleaning' || this.phase === 'reeling') return;
+      if (e.pointerType !== 'touch' || e.pointerId !== this.touchPointerId || isPaused() || getUi().mode === 'cleaning' || getUi().mode === 'gather' || this.phase === 'reeling') return;
       const dx = e.clientX - this.touchPointer.x, dy = e.clientY - this.touchPointer.y;
       this.touchPointer.set(e.clientX, e.clientY);
       if (Math.abs(dx) + Math.abs(dy) > 2) {
@@ -517,7 +529,7 @@ export class World {
     on(window, 'pointerup', releasePointer);
     on(window, 'pointercancel', (e: PointerEvent) => releasePointer(e, true));
     on(document, 'mousemove', (e: MouseEvent) => {
-      if (!(this.locked || this.dragging) || isPaused() || getUi().mode === 'cleaning' || this.phase === 'reeling') return;
+      if (!(this.locked || this.dragging) || isPaused() || getUi().mode === 'cleaning' || getUi().mode === 'gather' || this.phase === 'reeling') return;
       if (e.movementX || e.movementY) this.aimAlignT = 0;
       this.yaw -= e.movementX * 0.0032;
       const fp = getUi().view === 'fp';
@@ -538,6 +550,8 @@ export class World {
     if (!pressed) { this.keys.delete('KeyE'); return; }
     if (isPaused()) return;
     if (getUi().mode === 'cleaning') { this.cleaning.leave(); return; }
+    if (getUi().mode === 'gather') { this.leaveGather(); return; }
+    if (getUi().mode === 'walk' && this.zoneE?.gather) { this.enterGather(); return; }
     this.keys.add('KeyE');
     this.action();
   }
@@ -566,6 +580,7 @@ export class World {
     } else this.openPanel(panel);
   }
   toggleView() {
+    if (getUi().mode === 'gather') return;
     const view = getUi().view === 'tp' ? 'fp' : 'tp';
     this.clampPitchAfterViewTransition = view === 'tp';
     setUi({ view });
@@ -577,8 +592,29 @@ export class World {
   private escape() {
     if (getUi().panel) setUi({ panel: null });
     else if (getUi().mode === 'cleaning') this.cleaning.leave();
+    else if (getUi().mode === 'gather') this.leaveGather();
     else if (this.phase === 'reeling') { this.endFishing(); toast('Av iptal edildi.'); audio.play('click'); }
     else if (this.phase === 'aim' || this.phase === 'waiting' || this.phase === 'caught') this.endFishing();
+  }
+
+  private enterGather() {
+    const target = this.zoneE?.gather;
+    if (!target || getUi().mode !== 'walk') return;
+    this.unlock();
+    this.keys.clear();
+    this.held = false; this.dragging = false; this.touchInput.set(0, 0);
+    this.gatherTarget.set(
+      target.node.obj.position.x,
+      target.node.obj.position.y + (target.kind === 'wood' ? 1.1 : 0.7) * target.node.base,
+      target.node.obj.position.z,
+    );
+    setUi({ mode: 'gather', locked: false, prompt: 'Dört noktaya tıkla · E / Esc: çık', prompt2: '' });
+  }
+  private leaveGather() {
+    if (getUi().mode !== 'gather') return;
+    this.keys.clear();
+    this.held = false; this.dragging = false; this.touchInput.set(0, 0);
+    setUi({ mode: 'walk', prompt: '', prompt2: '' });
   }
 
   private action() {
@@ -1026,11 +1062,13 @@ export class World {
   /** Ağaç/kaya zamanlayıcıları ve devrilme/yeniden belirme animasyonu (panel açıkken nokta süreleri işlemez). */
   private updateNodes(dt: number) {
     updateGatherNodes(this.scenery, dt, isPaused(), (kind, at, count, spread, up) => this.burst(kind, at, count, spread, up));
+    const target = this.zoneE?.gather;
+    if (getUi().mode === 'gather' && (!target || target.node.fall > 0)) this.leaveGather();
   }
   private drawGather(c: CanvasRenderingContext2D, W: number, H: number) {
     const gz = this.zoneE?.gather, ui = getUi();
-    if (!gz || ui.mode !== 'walk' || ui.panel || this.phase !== 'idle') return;
-    drawGatherOverlay(c, W, H, this.camera, gz.node, gz.kind, getG(), this.locked);
+    if (!gz || ui.mode !== 'gather' || ui.panel || this.phase !== 'idle') return;
+    drawGatherOverlay(c, W, H, this.camera, gz.node, gz.kind, getG(), false);
   }
 
   // ====================================================================== tekne
@@ -1400,6 +1438,7 @@ export class World {
         get camBlend() { return world.camBlend; }, set camBlend(value) { world.camBlend = value; },
         get boatMode() { return world.boatMode; }, set boatMode(value) { world.boatMode = value; },
         cleaning: this.cleaning,
+        get gatherTarget() { return getUi().mode === 'gather' ? world.gatherTarget : null; },
       };
     }
     return this.cameraContext;

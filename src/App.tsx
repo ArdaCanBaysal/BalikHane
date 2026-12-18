@@ -240,9 +240,9 @@ export function App() {
           <span className="chip">Açık Deniz {BOAT.band4} m · Derin Çukur {BOAT.band5} m</span>
         </div>
       )}
-      <div className="hud help">
+      {ui.mode !== 'gather' && <div className="hud help">
         <kbd>WASD</kbd> {ui.mode === 'boat' ? 'tekne' : 'yürü'} · <kbd>Shift</kbd> koş · fare: bak{ui.locked ? ' (Esc: bırak)' : ' (tıkla ya da sürükle)'} · <kbd>E</kbd> / <kbd>F</kbd> etkileşim · <kbd>Tab</kbd> yönetim · <kbd>G</kbd> görevler · <kbd>B</kbd> bildir · <kbd>T</kbd> emote
-      </div>
+      </div>}
       <div className="toasts">{ui.toasts.map((t) => <div key={t.id} className="toast">{t.text}</div>)}</div>
       {!ui.panel && (ui.prompt || ui.prompt2) && (
         <div className="prompts">

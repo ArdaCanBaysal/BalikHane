@@ -176,12 +176,14 @@ export const goldSpotChance = (g: Game) => critLevel(g) === 0 ? 0 : Math.min(GOL
 export const goldSpotDuration = (g: Game) => critLevel(g) === 0 ? 0 : Math.min(GOLD_SPOT.durationMax, GOLD_SPOT.durationBase + critLevel(g) * GOLD_SPOT.durationStep);
 export const autoRate = (g: Game) => (g.knife.auto > 0 ? 3 + g.knife.auto * 0.5 : 0);
 /** Bir ağacı/kayayı bitirmek için gereken nokta tıkı sayısı. */
-export const gatherClicks = (g: Game, kind: 'wood' | 'stone') =>
-  Math.max(1, Math.round(GATHER[kind].need * (1 - hatPassive(g, 'gather')) * (1 - Math.min(5, tal(g, 'gather')) * 0.08) / (1 + clamp(g.knife.tool, 0, COST.tool.max) * GATHER.toolStep) * (kind === 'wood' && trait(g, 'tasli') ? 2 : 1) / (kind === 'stone' && trait(g, 'tasli') ? 2 : 1) * 10) / 10);
+export const gatherClicks = (_g: Game, kind: 'wood' | 'stone') =>
+  GATHER[kind].need;
 /** Ağaçtaki/kayadaki bir noktanın ekranda kalma süresi (sn). */
-export const spotLife = (g: Game, kind: 'wood' | 'stone') => GATHER[kind].spotLife + clamp(g.knife.tool, 0, COST.tool.max) * GATHER[kind].spotLifeTool;
+export const spotLife = (g: Game, kind: 'wood' | 'stone') =>
+  (GATHER[kind].spotLife + clamp(g.knife.tool, 0, COST.tool.max) * GATHER[kind].spotLifeTool) *
+  (1 + hatPassive(g, 'gather') + Math.min(5, tal(g, 'gather')) * 0.08);
 /** Ağaçtaki/kayadaki bir noktanın isabet yarıçapı (px). */
-export const spotRadius = (g: Game, kind: 'wood' | 'stone') => GATHER[kind].spotR + clamp(g.knife.tool, 0, COST.tool.max) * GATHER[kind].spotRTool;
+export const spotRadius = (g: Game, kind: 'wood' | 'stone') => Math.min(28, GATHER[kind].spotR + clamp(g.knife.tool, 0, COST.tool.max) * GATHER[kind].spotRTool);
 export const weakSpotOn = (g: Game) => spotLife(g, 'wood');
 export const crackLife = (g: Game) => spotLife(g, 'stone');
 export const crackRadius = (g: Game) => spotRadius(g, 'stone');

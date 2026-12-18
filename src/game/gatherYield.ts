@@ -1,7 +1,7 @@
 import { GATHER } from '../data/balance';
 
 export function gatherYield(toolLevel: number, gold = false) {
-  let amount = 1;
+  let amount = 2;
   for (const tier of GATHER.yieldTiers) {
     if (toolLevel < tier.level) break;
     amount = tier.amount;

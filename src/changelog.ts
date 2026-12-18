@@ -15,6 +15,11 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.17.0', date: '2026-12-19', title: 'Odun ve taş toplama', changes: [
+    e('Ağaca ya da kayaya yaklaş, E ile sabit toplama kipine gir; dört noktaya tıklayarak veya dokunarak dört isabette bitir'),
+    d('Toplama kipinde imleç serbest, kamera ve karakter sabit; E veya Esc ile ilerlemeni kaybetmeden çık'),
+    g('Alet ödülleri 0/3/6/9/12/15 seviyelerinde 2/4/8/16/32/64 odun veya taş oldu; işçi üretimi de aynı ölçeğe göre artıyor'),
+  ] },
   { version: '1.16.0', date: '2026-12-18', title: 'Kombo ve telefon kontrolleri', changes: [
     d('Soyma kombosu artık 50’ye ulaşabiliyor; soyma gücü bonusu 20 kombo tavanını aşmıyor'),
     e('Telefonda dokunmatik yön çubuğuyla yürü, kaydırarak bak, ekrandaki düğmelerle etkileş, avlan, soy ve panelleri kullan'),

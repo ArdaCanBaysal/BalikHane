@@ -10,6 +10,7 @@ import {
 } from './logic';
 import { hooks } from './actions';
 import { FOREMAN_MULTIPLIER } from './foreman';
+import { gatherYield } from './gatherYield';
 import { demandExtra, progressContract, quietSay, settleDemand } from './progress';
 import { mk, pk, stockAdd, stockCount, type DemandKind, type Game, type Stock } from './state';
 
@@ -213,7 +214,7 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
   for (const kind of ['wood', 'stone', 'iron'] as const) {
     const assisted = kind === g.workerAssist.kind && w[kind] > 0 ? Math.min(dt, g.workerAssist.left) : 0;
     const workTime = dt + assisted * (FOREMAN_MULTIPLIER - 1);
-    g.acc[kind] += Math.min(w[kind], slots[kind]) * wr * (kind === 'iron' ? 0.5 : 1) * workTime;
+    g.acc[kind] += Math.min(w[kind], slots[kind]) * wr * (kind === 'iron' ? 0.5 : gatherYield(g.knife.tool)) * workTime;
     const n = Math.floor(g.acc[kind]);
     if (n > 0) { g.acc[kind] -= n; g.mats[kind] += n; }
   }
