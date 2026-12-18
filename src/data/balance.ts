@@ -157,7 +157,7 @@ export const BOAT = {
   hullCost: [null, { coins: 120000, wood: 40, iron: 15 }, { coins: 1200000, wood: 100, iron: 40 }, { coins: 15000000, wood: 220, iron: 90 }, { coins: 200000000, wood: 450, iron: 180 }] as (Mats | null)[],
   motor: { base: 50000, growth: 3, max: 10 }, lamp: { base: 80000, growth: 4, max: 5 }, winch: { base: 200000, growth: 6, max: 3 },
   npcBoat: { base: 300000, growth: 3 },
-  band4: 95, band5: 190, // kıyıdan uzaklık: 4. ve 5. bölgenin başladığı mesafe
+  band4: 118, band5: 213, // kıyıdan uzaklık (ada büyüdü, iskele ucu 82 -> 106: +24): 4. ve 5. bölgenin başladığı mesafe
 };
 
 export const RAIL = {
@@ -209,7 +209,7 @@ export const HAT_PASSIVE_TEXT: Record<HatPassiveKind, (v: number) => string> = {
 export interface HatDef { id: string; name: string; color: number; band: number; style: HatStyleId; source: HatSource; passive: { kind: HatPassiveKind; value: number } }
 /** Yeni şapka eklemek: yalnız bu listeye satır ekle. Şekil humans.ts'te style ile seçilir. */
 export const HATS: readonly HatDef[] = [
-  { id: 'hasir', name: 'Hasır Şapka', color: 0xe2b85a, band: 0xd9483b, style: 'brim', source: 'start', passive: { kind: 'sell', value: 0.01 } },
+  { id: 'hasir', name: 'Hasır Şapka', color: 0xe2b85a, band: 0x2f6fb0, style: 'brim', source: 'start', passive: { kind: 'sell', value: 0.01 } },
   { id: 'kaptan', name: 'Kaptan Kasketi', color: 0x2b3a67, band: 0xf2d16b, style: 'cap', source: 'sea', passive: { kind: 'hold', value: 2 } },
   { id: 'bere', name: 'Yün Bere', color: 0xc0392b, band: 0xf5efe0, style: 'beanie', source: 'sea', passive: { kind: 'bite', value: 0.04 } },
   { id: 'yagmurluk', name: 'Sarı Yağmurluk Şapkası', color: 0xf4c430, band: 0x2f3438, style: 'brim', source: 'sea', passive: { kind: 'tension', value: 0.03 } },

@@ -5,7 +5,7 @@ import { routeTarget, steerYaw } from '../src/three/boatRoute';
 const blocked = (x: number, z: number) => groundH(x, z) > -1.5 || !!pierAt(x, z, 1.6) || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 3;
 let fail = 0, n = 0, maxT = 0;
 const bad: string[] = [];
-for (let a = 0; a < 360; a += 6) for (const d of [78, 86, 96, 120, 160, 220, 300]) {
+for (let a = 0; a < 360; a += 6) for (const d of [100, 110, 125, 150, 190, 250, 320]) {
   let x = Math.sin((a * Math.PI) / 180) * d, z = Math.cos((a * Math.PI) / 180) * d, yaw = Math.random() * 6.28, hit = false, arrived = false, t = 0;
   if (blocked(x, z)) continue;
   n++;

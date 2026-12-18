@@ -7,13 +7,12 @@ import { makeFish } from '../three/fishMesh';
 import { Gull } from '../three/gull';
 import { PIERS } from '../three/layout';
 import {
-  gradientColors, lampPost, leafMat, makeBench, makeBoat, makeBuilding, makeCart, makeCharacter, makeCrate, makeKnife, makeLeafy, makeMachine,
-  makePine, makePlot, makeRock, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, mesh, rng, roofMat, shadows, cyl, ball, std, type Character,
+  lampPost, makeBench, makeBoat, makeBush, makeBuilding, makeCart, makeCharacter, makeCrate, makeKnife, makeLeafy, makeMachine,
+  makePine, makePlot, makeRock, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, mesh, rng, shadows, ball, std, type Character,
 } from '../three/models';
-import { PALETTE, ROUGHNESS } from '../three/palette';
+import { PALETTE } from '../three/palette';
 import { getNpcLook, type NpcKind } from '../three/npcVisuals';
-import { makePier, makeSky } from '../three/scenery';
-import { getTexture } from '../three/textures';
+import { makePier, makeSky, makeWell } from '../three/scenery';
 import type { BuildingId } from '../data/balance';
 
 type Item = { group: string; label: string; make: () => THREE.Object3D; rotY?: number };
@@ -30,6 +29,7 @@ const B: [BuildingId, number[]][] = [
 for (const [id, lvls] of B) for (const l of lvls) add('buildings', `${id} L${l}`, () => makeBuilding(id, l));
 for (const v of [1, 2, 3, 4]) add('buildings', `kulube L3 renk${v}`, () => makeBuilding('kulube', 3, v));
 add('buildings', 'makePlot (arsa)', () => makePlot('Arsa'));
+add('buildings', 'pazar L1 + satici (dev)', () => { const g = new THREE.Group(); g.add(makeBuilding('pazar', 1)); const c = makeCharacter(getNpcLook('seller', 2)); c.group.position.set(0, 0, -0.8); g.add(c.group); return g; });
 
 // --- tekneler, aletler, dekor ---
 for (let t = 0; t <= 4; t++) add('boats-props', `makeBoat tier ${t}${t === 0 ? ' (L=0, bozuk)' : ''}`, () => makeBoat(t));
@@ -42,6 +42,20 @@ add('boats-props', 'NPC teknesi (makeBoat 2 + balıkçı)', () => {
 });
 add('boats-props', 'makeTrack (ray)', () => makeTrack([[0, -4], [0, 2], [4, 6], [8, 6]]));
 add('boats-props', 'makeCart (vagon)', () => makeCart().group);
+for (const [nm, full] of [['boş', false], ['dolu', true]] as const) add('carts', `vagon: ${nm}`, () => { const c = makeCart(); c.load.visible = full; const g = new THREE.Group(); g.add(makeTrack([[0, -3], [0, 3]]), c.group); c.group.position.y = 0.12; return g; });
+add('carts', 'ray: düz (makeTrack)', () => makeTrack([[-3, -1], [0, 0], [3, 1]]));
+// Konsept için: gardırop (scenery.ts) ve gezgin tüccar (eventVisuals.ts) kopyaları
+const bx = (w: number, h: number, d: number, c: number, x: number, y: number, z: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), std(c)); m.position.set(x, y, z); return m; };
+add('misc', 'gardırop (dolap)', () => { const g = new THREE.Group(); g.add(bx(1.5, 2.1, 0.7, PALETTE.wood.oak, 0, 1.05, 0), bx(0.68, 1.9, 0.05, PALETTE.wood.walnut, -0.36, 1.05, 0.37), bx(0.68, 1.9, 0.05, PALETTE.wood.walnut, 0.36, 1.05, 0.37), bx(0.06, 0.2, 0.06, PALETTE.metal.goldWarm, -0.06, 1.05, 0.42), bx(0.06, 0.2, 0.06, PALETTE.metal.goldWarm, 0.06, 1.05, 0.42), bx(1.64, 0.1, 0.8, PALETTE.wood.dark, 0, 2.15, 0)); return g; });
+add('misc', 'gezgin tüccar (karakter)', () => makeCharacter(getNpcLook('seller', 2)).group);
+add('misc', 'gezgin tüccar (tezgâh + satıcı)', () => {
+  const g = new THREE.Group(); const c = makeCharacter(getNpcLook('seller', 2)); c.group.position.set(0, 0, 0.9); g.add(c.group);
+  g.add(bx(2.0, 0.9, 0.9, 0x7a4a22, 0, 0.45, 0)); const awn = bx(2.3, 0.1, 1.3, 0x6a3ea1, 0, 2.1, 0); awn.rotation.x = 0.18; g.add(awn);
+  for (const sx of [-1, 1]) g.add(bx(0.08, 2.1, 0.08, 0x7a4a22, sx * 1.05, 1.05, 0.45));
+  const cols = [0xe74c3c, 0xf1c40f, 0x2ecc71, 0x3498db, 0x9b59b6];
+  for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), new THREE.MeshStandardMaterial({ color: cols[i], emissive: cols[i], emissiveIntensity: 0.35 })); m.position.set(-0.7 + i * 0.35, 1.0, 0.1); g.add(m); }
+  return g;
+}, Math.PI);
 add('boats-props', 'makeWheelbarrow', () => makeWheelbarrow());
 add('boats-props', 'makeSorter', () => makeSorter());
 for (const l of [1, 11, 21, 31, 41]) add('boats-props', `makeMachine lvl ${l}`, () => makeMachine(l));
@@ -49,13 +63,7 @@ add('boats-props', 'makeBench', () => makeBench());
 add('boats-props', 'makeCrate dolu', () => { const c = makeCrate(1.3); c.setFill(1); return c.group; });
 add('boats-props', 'makeCrate yarım', () => { const c = makeCrate(1.3); c.setFill(0.5); return c.group; });
 add('boats-props', 'lampPost', () => lampPost(0, 0));
-add('boats-props', 'kuyu (scenery.ts içinde inline: replika)', () => {
-  const well = new THREE.Group();
-  well.add(cyl(0.9, 1, 0.8, PALETTE.stone.mid, 0, 0.4, 0, 14, { roughness: ROUGHNESS.matte, map: getTexture('stone', 4, 1) }), cyl(0.7, 0.7, 0.05, PALETTE.roof.blueLow, 0, 0.7, 0, 14), cyl(0.07, 0.07, 2, PALETTE.wood.dark, -0.8, 1.4, 0, 6, { map: getTexture('pier', 1, 2) }), cyl(0.07, 0.07, 2, PALETTE.wood.dark, 0.8, 1.4, 0, 6, { map: getTexture('pier', 1, 2) }));
-  const wr = mesh(gradientColors(new THREE.ConeGeometry(1.4, 0.8, 4), PALETTE.roof.redLow, PALETTE.roof.redHigh), roofMat, 0, 2.8, 0); wr.rotation.y = Math.PI / 4;
-  well.add(wr);
-  return shadows(well);
-});
+add('boats-props', 'kuyu (makeWell)', () => shadows(makeWell()));
 add('boats-props', `makePier (iskele ${PIERS[1].name})`, () => { const p = makePier(PIERS[1], rnd()); p.position.set(0, 0, 0); p.rotation.y = Math.PI / 2; return p; });
 add('boats-props', `makePier (iskele ${PIERS[0].name}, uzun)`, () => { const p = makePier(PIERS[0], rnd()); p.position.set(0, 0, 0); p.rotation.y = Math.PI / 2; return p; });
 for (const l of [1, 11, 21, 31, 41]) add('boats-props', `makeRod tier ${l}`, () => { const r = makeRod(); r.setTier(l); return r.rod; });
@@ -74,8 +82,8 @@ add('nature', 'makeRock s=1.2 (kıyı)', () => makeRock(1.2, rnd()));
 add('nature', 'makeRock s=2 (koy)', () => makeRock(2, rnd()));
 add('nature', 'düğüm: taş (taşlık)', () => makeRock(1.4, rnd(), PALETTE.stone.rockMid, PALETTE.stone.light));
 add('nature', 'çalı (scenery.ts inline: replika)', () => {
-  const b = mesh(gradientColors(new THREE.IcosahedronGeometry(0.5, 1), PALETTE.terrain.leafLow, PALETTE.terrain.bushHigh), leafMat, 0, 0.3, 0);
-  b.scale.y = 0.8; return shadows(b);
+  const b = makeBush(0.5, 1);
+  b.position.y = 0.3; return shadows(b);
 });
 add('nature', 'çimen tutamı (grass.ts instanced: replika)', () => {
   const g = new THREE.Group();
@@ -95,15 +103,31 @@ add('nature', 'saz (göl kenarı: replika)', () => {
 });
 
 // --- karakterler ---
-const PLAYER = { shirt: 0x2f7fb0, pants: 0x3a4a5a, skin: 0xf4c9a0, hat: 0xe2b85a, band: 0xd9483b };
-add('characters', 'oyuncu (varsayılan, hat+bant)', () => makeCharacter(PLAYER).group);
+const PLAYER = { shirt: 0x2f7fb0, pants: 0x2d4f7c, skin: 0xf4c9a0, hat: 0xe2b85a, band: 0x2f6fb0 };
+/** Şapka test hücreleri: sade görünüm (sırt çantası yok, kahverengi ayakkabı, mavi gömlek, kot). */
+const PLAIN = { ...PLAYER, pack: 'none' as const, boots: PALETTE.wood.boot };
+/** Oyundaki village.ts ile aynı duruş + elde tutulan aletler (galeri statik poz). */
+const heldPose = (c: Character, x: number, y: number, ex: number, ey: number) => { c.armR.rotation.x = x; c.armL.rotation.x = y; c.elbowR.rotation.x = ex; c.elbowL.rotation.x = ey; };
+const withRod = (c: Character, tier = 1) => { const r = makeRod(); r.setTier(tier); r.rod.rotation.x = 1.9; r.rod.scale.setScalar(0.85); c.hand.add(r.rod); heldPose(c, -1.05, -0.82, 0.48, 0.4); return c; };
+add('characters', 'oyuncu (varsayılan, hat+bant)', () => withRod(makeCharacter(PLAYER)).group);
 add('characters', 'oyuncu (saç stili 2, şapkasız)', () => { const c = makeCharacter({ ...PLAYER, hairStyle: 2, hair: 0x4a2f1b, hatStyle: 'cap' }); c.hatGroup.visible = false; return c.group; });
 for (const k of ['fisher', 'cleaner', 'porter', 'seller', 'worker'] as NpcKind[]) {
-  add('characters', `NPC ${k} tier 0`, () => makeCharacter(getNpcLook(k, 0)).group);
-  add('characters', `NPC ${k} tier 3`, () => makeCharacter(getNpcLook(k, 3)).group);
+  for (const tier of [0, 3]) {
+    add('characters', `NPC ${k} tier ${tier}`, () => {
+      const c = makeCharacter(getNpcLook(k, tier));
+      if (k === 'fisher') withRod(c, tier + 1);
+      else if (k === 'cleaner') { const kn = makeKnife(tier); kn.rotation.x = Math.PI / 2; c.hand.add(kn); heldPose(c, -0.8, -0.7, 0.5, 0.4); }
+      else if (k === 'porter') {
+        heldPose(c, -0.92, -0.92, 0.42, 0.42);
+        if (tier >= 3) { const wb = makeWheelbarrow(); c.group.add(wb); }
+        else { const cr = makeCrate(0.55); cr.setFill(1); cr.group.position.set(0, 0.85, 0.42); c.group.add(cr.group); }
+      } else if (k === 'worker') { const ax = makeWorkTool('axe'); ax.rotation.x = Math.PI / 2; c.hand.add(ax); heldPose(c, -1.05, -1.0, 0.35, 0.3); }
+      return c.group;
+    });
+  }
 }
-add('characters', 'NPC worker (miner)', () => makeCharacter(getNpcLook('worker', 1, 'miner')).group);
-for (const h of HATS) add('characters', `şapka ${h.id} (${h.style})`, () => { const c: Character = makeCharacter({ ...PLAYER, hat: h.color, band: h.band, hatStyle: h.style }); return c.group; });
+add('characters', 'NPC worker (miner)', () => { const c = makeCharacter(getNpcLook('worker', 1, 'miner')); const pk = makeWorkTool('pick'); pk.rotation.x = Math.PI / 2; c.hand.add(pk); heldPose(c, -1.05, -1.0, 0.35, 0.3); return c.group; });
+for (const h of HATS) add('characters', `şapka ${h.id} (${h.style})`, () => { const c: Character = makeCharacter({ ...PLAIN, hat: h.color, band: h.band, hatStyle: h.style }); return c.group; });
 
 // --- balıklar ---
 const bossOf = (r: number) => (r + 1) * 10;
@@ -164,7 +188,7 @@ ground.receiveShadow = true;
 scene.add(ground);
 const clearCol = new THREE.Color(PALETTE.sky.horizon);
 const SUN_DIR = new THREE.Vector3(0.5, 0.75, 0.35).normalize();
-const VIEW_DIR = new THREE.Vector3(1, 0.85, 1.1).normalize();
+const VIEW_DIR = (() => { const e = Number(q.get("elev") ?? 0.85), a = Number(q.get("yaw") ?? 0.83); return new THREE.Vector3(Math.sin(a), e, Math.cos(a) * 1.1).normalize(); })();
 
 const errors: string[] = [];
 (window as unknown as { __galleryErrors: string[]; __galleryCells: number }).__galleryErrors = errors;

@@ -127,7 +127,7 @@ export function App() {
 
   const count = stockCount(g.kova), cap = kovaCap(g);
   const f = g.day.t / DAY_LENGTH;
-  const clock = f < 0.6 ? '☀️' : f < 0.7 ? '🌇' : f < 0.94 ? '🌙' : '🌅';
+  const clock = f < 0.61 ? '☀️' : f < 0.675 ? '🌇' : f < 0.985 ? '🌙' : f < 1 || f < 0.05 ? '🌅' : '☀️';
   const weatherIcon = ui.weather === 'storm' ? '⛈️' : ui.weather === 'rain' ? '🌧️' : ui.weather === 'fog' ? '🌫️' : '☀️';
   const raw = (s: Record<string, number>, src: 'kova' | 'queue') => Object.keys(s).filter((k) => pk(k).k === 'r').sort((a, b) => rawValue(b) - rawValue(a)).map((key) => ({ src, key, n: s[key], ...pk(key) }));
   const cleanList = ui.mode === 'cleaning' ? [...raw(g.kova, 'kova'), ...raw(g.queue, 'queue')] : [];
@@ -194,7 +194,7 @@ export function App() {
         <span className="chip"><Icon emoji="🔪" /> {g.knife.lvl}</span>
         {hasMats && <span className="chip"><Icon emoji="🪵" /> {fmt(g.mats.wood)} · <Icon emoji="🪨" /> {fmt(g.mats.stone)} · <Icon emoji="⛓️" /> {fmt(g.mats.iron)}{g.build.tasOcagi > 0 || g.mats.tugla > 0 ? <> · <Icon emoji="🧱" /> {fmt(g.mats.tugla)}{g.furnace.done.some((d) => d > 0) ? ' ✅' : ''}</> : null}</span>}
         <span className="chip"><Icon emoji="🏘️" /> {villageLevel(g)}</span>
-        {g.event && <span className="chip" title={eventDef(g.event.id)?.desc}>{eventDef(g.event.id)?.icon} {eventDef(g.event.id)?.name} {Math.floor(g.event.left / 60)}:{String(Math.floor(g.event.left % 60)).padStart(2, '0')}</span>}
+        {g.event && <span className="chip" title={eventDef(g.event.id)?.desc}><Icon emoji={eventDef(g.event.id)?.icon ?? ""} /> {eventDef(g.event.id)?.name} {Math.floor(g.event.left / 60)}:{String(Math.floor(g.event.left % 60)).padStart(2, '0')}</span>}
         <span className="chip" title="Günün balığı"><Icon emoji={clock} /> <Icon emoji={weatherIcon} /> {fishByLevel(g.day.fotd).name} ×{fotdMult(g)}</span>
       </div>
       <div className="hud right">

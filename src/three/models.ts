@@ -3,7 +3,7 @@ import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
 import type { RodId } from '../data/balance';
 import { boatFlagDef, boatPaintDef, rodSkinDef, type BoatFlag } from '../data/cosmetics';
-import { hash, roadCrossings } from './layout';
+import { groundH, hash, roadCrossings } from './layout';
 import {
   PALETTE,
   ROUGHNESS,
@@ -16,6 +16,7 @@ import {
   type MatOpts,
 } from './palette';
 import { getTexture } from './textures';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ball, box, cyl, mesh, shadows, sharedGeometry } from './primitives';
 
 export { ball, box, cyl, isSharedGeometry, mesh, shadows } from './primitives';
@@ -46,6 +47,7 @@ export function makeLabel(text: string, scale = 3, color = '#fff'): THREE.Sprite
   const material = new THREE.SpriteMaterial({ map: tex, depthWrite: false, toneMapped: false, fog: false });
   material.userData.disposeOnRemoval = true;
   const s = new THREE.Sprite(material);
+  s.userData.label = true; // World.fadeLabels: sis/fırtınada solar
   s.scale.set(scale, scale / 4, 1);
   return s;
 }
@@ -64,63 +66,152 @@ export function gradientColors(geo: THREE.BufferGeometry, low: number, high: num
   return geo;
 }
 export const leafMat = registerSeasonMat('leaf', registerSharedMaterial(vertexStd({ roughness: ROUGHNESS.foliage })));
-const rockMat = registerSharedMaterial(vertexStd({ roughness: ROUGHNESS.matte, map: getTexture('stone', 2, 2) }));
+const ROCK_MOSS = 0x6f8c4a, ROCK_SAND = 0xcdbb8e;
+const rockMat = registerSharedMaterial(vertexStd({ roughness: 1 }));
 export const roofMat = registerSharedMaterial(vertexStd({ roughness: ROUGHNESS.foliage, map: getTexture('roof', 4, 2) }));
-const barkMat = registerSharedMaterial(std(PALETTE.wood.bark, { roughness: ROUGHNESS.matte }));
+const dim = (c: number, k: number) => new THREE.Color(c).multiplyScalar(k).getHex();
+const trunkMat = registerSharedMaterial(vertexStd({ roughness: ROUGHNESS.matte }));
+const berryMat = registerSharedMaterial(vertexStd({ roughness: ROUGHNESS.matte }));
+const reedMat = registerSharedMaterial(vertexStd({ roughness: ROUGHNESS.foliage, side: THREE.DoubleSide }));
+const trunkGeo = (key: string, rt: number, rb: number, h: number, seg: number) =>
+  sharedGeometry(key, () => gradientColors(new THREE.CylinderGeometry(rt, rb, h, seg), dim(PALETTE.wood.bark, 0.5), PALETTE.wood.bark));
+const warm = (c: number, k: number) => new THREE.Color(c).multiplyScalar(k).lerp(new THREE.Color(0x7a6a58), 0.22).getHex();
+const fract = (x: number) => x - Math.floor(x);
 
 export function makePine(rnd: () => number) {
   const t = new THREE.Group();
-  t.add(mesh(sharedGeometry('pine-trunk', () => new THREE.CylinderGeometry(0.12, 0.24, 1.6, 9)), barkMat, 0, 0.8, 0));
-  for (let i = 0; i < 4; i++) {
-    const radius = 1.35 - i * 0.28;
-    const geo = sharedGeometry(`pine-leaf:${radius}`, () => gradientColors(new THREE.ConeGeometry(radius, 1.5, 11), PALETTE.terrain.pineLow, PALETTE.terrain.pineHigh));
-    const m = mesh(geo, leafMat, 0, 1.6 + i * 0.82, 0);
-    m.rotation.y = rnd() * 3;
+  t.add(mesh(trunkGeo('pine-trunk2', 0.12, 0.26, 1.7, 8), trunkMat, 0, 0.85, 0));
+  let r = 0;
+  for (let i = 0; i < 5; i++) {
+    r = i < 4 ? rnd() : fract(r * 7.31);
+    const radius = 1.4 - i * 0.27, h = 1.35 - i * 0.05, v = Math.floor(r * 3) % 3;
+    const geo = sharedGeometry(`pine-tier:${i}:${v}`, () => {
+      const g = new THREE.ConeGeometry(radius, h, 10, 1);
+      const p = g.attributes.position as THREE.BufferAttribute;
+      for (let k = 0; k < p.count; k++) {
+        if (p.getY(k) > 0) continue;
+        const x = p.getX(k), z = p.getZ(k), n = hash(Math.round(x * 40) + v * 11, Math.round(z * 40) + i * 5);
+        const s = 1 + (n - 0.5) * 0.3;
+        p.setXYZ(k, x * s, -h / 2 + (n > 0.5 ? -0.12 : 0), z * s);
+      }
+      return gradientColors(g, dim(PALETTE.terrain.pineLow, 0.85 + v * 0.1), dim(PALETTE.terrain.pineHigh, 0.9 + v * 0.07));
+    });
+    const m = mesh(geo, leafMat, 0, 1.5 + i * 0.72, 0);
+    m.rotation.set((fract(r * 13) - 0.5) * 0.1, r * 3, (fract(r * 29) - 0.5) * 0.1);
     t.add(m);
   }
   return t;
 }
+const LEAFY_BLOBS: [number, number, number, number][] = [[0, 2.9, 0, 1.3], [0.85, 2.35, 0.3, 0.9], [-0.75, 2.5, -0.3, 0.95], [0.1, 3.65, -0.2, 0.85], [-0.2, 2.35, 0.85, 0.8], [0.45, 3.35, 0.55, 0.55]];
 export function makeLeafy(rnd: () => number, low: number = PALETTE.terrain.leafLow, high: number = PALETTE.terrain.leafHigh) {
   const t = new THREE.Group();
-  t.add(mesh(sharedGeometry('leafy-trunk', () => new THREE.CylinderGeometry(0.16, 0.28, 2, 9)), barkMat, 0, 1, 0));
-  const blobs: [number, number, number, number][] = [[0, 2.9, 0, 1.3], [0.8, 2.5, 0.3, 0.9], [-0.7, 2.6, -0.3, 0.95], [0.1, 3.6, -0.2, 0.9], [-0.2, 2.4, 0.8, 0.8]];
-  for (const [x, y, z, r] of blobs) {
-    const geo = sharedGeometry(`leafy:${r}:${low}:${high}`, () => {
+  t.add(mesh(trunkGeo('leafy-trunk2', 0.16, 0.3, 2, 8), trunkMat, 0, 1, 0));
+  for (const [x, y, z] of LEAFY_BLOBS.slice(1, 3)) {
+    const len = Math.hypot(x, y - 1.6, z), br = mesh(trunkGeo(`branch:${len.toFixed(2)}`, 0.05, 0.1, len, 6), trunkMat, x / 2, 1.6 + (y - 1.6) / 2, z / 2);
+    br.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(x, y - 1.6, z).normalize());
+    t.add(br);
+  }
+  LEAFY_BLOBS.forEach(([x, y, z, r], bi) => {
+    const tint = 0.9 + (bi % 3) * 0.07;
+    const geo = sharedGeometry(`leafy2:${r}:${low}:${high}:${bi % 3}`, () => {
       const g = new THREE.IcosahedronGeometry(r, 1);
       const p = g.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * (1 + (hash(p.getX(i) * 9, p.getY(i) * 7) - 0.5) * 0.25), p.getY(i) * 0.85, p.getZ(i) * (1 + (hash(p.getZ(i) * 5, p.getY(i) * 3) - 0.5) * 0.25));
-      return gradientColors(g, low, high);
+      return gradientColors(g, dim(low, tint), dim(high, tint + 0.03));
     });
     const m = mesh(geo, leafMat, x, y, z);
-    m.rotation.y = rnd() * 3;
+    m.rotation.y = bi < 5 ? rnd() * 3 : bi;
     t.add(m);
-  }
+  });
   return t;
 }
+function rockGeo(v: number, low: number, high: number) {
+  return sharedGeometry(`rock2:${v}:${low}:${high}`, () => {
+    const base = [new THREE.IcosahedronGeometry(1, 1), new THREE.DodecahedronGeometry(1, 0), new THREE.OctahedronGeometry(1, 1), new THREE.IcosahedronGeometry(1, 1)][v];
+    const sx = [1, 1.15, 1.25, 0.9][v], sy = [0.72, 0.8, 0.62, 0.85][v], sz = [1, 0.95, 0.8, 1.2][v];
+    const g = base.index ? base.toNonIndexed() : base;
+    g.deleteAttribute('uv');
+    const p = g.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + (hash(Math.round(x * 20) + v * 7, Math.round(y * 20 + z * 33)) - 0.5) * 0.4;
+      p.setXYZ(i, x * k * sx, Math.max(y * k * sy, -0.4), z * k * sz);
+    }
+    g.computeVertexNormals();
+    const n = g.attributes.normal as THREE.BufferAttribute;
+    const col = new Float32Array(p.count * 3), c = new THREE.Color(), a = new THREE.Color(low), b = new THREE.Color(high), top = new THREE.Color(v === 3 ? ROCK_SAND : ROCK_MOSS);
+    for (let f = 0; f < p.count; f += 3) {
+      const cy = (p.getY(f) + p.getY(f + 1) + p.getY(f + 2)) / 3;
+      const t = Math.min(1, Math.max(0, (cy + 0.4) / 1.1 + (hash(f, v + 3) - 0.5) * 0.7));
+      c.copy(a).lerp(b, t);
+      if (n.getY(f) > 0.55 && (v === 1 || v === 3 || (v === 0 && hash(f, 9) > 0.3))) c.lerp(top, v === 3 ? 0.4 : 0.55);
+      for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], (f + k) * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
+  });
+}
 export function makeRock(s: number, rnd: () => number, low: number = PALETTE.stone.base, high: number = PALETTE.stone.rockHigh) {
-  const g = new THREE.IcosahedronGeometry(s, 1);
-  const p = g.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < p.count; i++) {
-    const k = 1 + (hash(Math.round(p.getX(i) * 20), Math.round(p.getY(i) * 20 + p.getZ(i) * 33)) - 0.5) * 0.35;
-    p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.7, p.getZ(i) * k);
-  }
-  const m = mesh(gradientColors(g, low, high), rockMat);
-  m.rotation.y = rnd() * 6;
+  const r = rnd();
+  const m = mesh(rockGeo(Math.floor(r * 1000 + s * 13) % 4, warm(low, 0.3), warm(high, 0.4)), rockMat);
+  m.scale.setScalar(s);
+  m.rotation.y = r * 6;
   return m;
+}
+/** Çalı: ana top + küçük top + (bazı varyantlarda) meyve/çiçek. variant: tam sayı. */
+export function makeBush(s: number, variant: number): THREE.Group {
+  const g = new THREE.Group();
+  const v = ((Math.floor(variant) % 3) + 3) % 3;
+  g.add(mesh(sharedGeometry(`bush:${v}`, () => {
+    const a = new THREE.IcosahedronGeometry(1, 1), b = new THREE.IcosahedronGeometry(0.6, 0);
+    const p = a.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) { const k = 1 + (hash(Math.round(p.getX(i) * 20) + v, Math.round(p.getY(i) * 20 + p.getZ(i) * 33)) - 0.5) * 0.3; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.8, p.getZ(i) * k); }
+    b.translate(0.7 * (v - 1 || 1), -0.15, 0.35 - v * 0.3);
+    return mergeGeometries([gradientColors(a, PALETTE.terrain.leafLow, PALETTE.terrain.bushHigh), gradientColors(b, dim(PALETTE.terrain.leafLow, 1.05), dim(PALETTE.terrain.bushHigh, 0.95))])!;
+  }), leafMat));
+  if (v > 0) {
+    g.add(mesh(sharedGeometry(`bush-berry:${v}`, () => {
+      const col = v === 1 ? 0xd9473f : 0xf3e27a;
+      const parts = [[0.35, 0.64, 0.5], [-0.4, 0.58, 0.55], [0.1, 0.74, -0.45]].map(([x, y, z]) => gradientColors(new THREE.OctahedronGeometry(0.13, 0).translate(x, y, z), col, col));
+      return mergeGeometries(parts)!;
+    }), berryMat));
+  }
+  g.scale.setScalar(s);
+  return g;
+}
+/** Sazlık: 4-5 yaprak + (bazılarında) kamış başı; tek geometri, 3 varyant. */
+export function makeReedClump(variant: number): THREE.Mesh {
+  const v = ((Math.floor(variant) % 3) + 3) % 3;
+  return mesh(sharedGeometry(`reeds:${v}`, () => {
+    const parts: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 5; i++) {
+      const a = i * 2.4 + v, d = 0.08 + (i % 2) * 0.1, hgt = 0.8 + ((i * 37 + v * 11) % 10) / 10 * 0.9;
+      const g = gradientColors(new THREE.ConeGeometry(0.045, hgt, 4).translate(0, hgt / 2, 0), dim(PALETTE.terrain.reed, 0.7), dim(PALETTE.terrain.reed, 1.2));
+      g.rotateZ(Math.cos(a) * 0.15).rotateX(Math.sin(a) * 0.15).translate(Math.cos(a) * d, 0, Math.sin(a) * d);
+      parts.push(g);
+      if (i === 1 + v % 2) parts.push(gradientColors(new THREE.CapsuleGeometry(0.05, 0.22, 2, 5).translate(0, hgt * 0.85, 0).rotateZ(Math.cos(a) * 0.15).rotateX(Math.sin(a) * 0.15).translate(Math.cos(a) * d, 0, Math.sin(a) * d), PALETTE.terrain.reedTip, PALETTE.terrain.reedTip));
+    }
+    return mergeGeometries(parts.map((g) => g.index ? g.toNonIndexed() : g))!;
+  }), reedMat);
 }
 
 const lampGlass = glowMat(PALETTE.glow.lamp, PALETTE.glow.lampEmissive);
 export const windowGlass = glowMat(PALETTE.glow.window, PALETTE.glow.windowEmissive);
 export function lantern(x: number, y: number, z: number) {
   const g = new THREE.Group();
-  g.add(box(0.26, 0.05, 0.26, PALETTE.metal.ironDark, 0, 0.2, 0), box(0.26, 0.05, 0.26, PALETTE.metal.ironDark, 0, -0.2, 0), mesh(new THREE.BoxGeometry(0.2, 0.36, 0.2), lampGlass));
+  const roof = mesh(sharedGeometry('lantern-roof', () => new THREE.ConeGeometry(0.2, 0.14, 4).rotateY(Math.PI / 4)), std(PALETTE.metal.ironDark), 0, 0.32, 0);
+  g.add(box(0.26, 0.05, 0.26, PALETTE.metal.ironDark, 0, -0.2, 0), box(0.28, 0.04, 0.28, PALETTE.metal.ironDark, 0, 0.23, 0), roof, mesh(sharedGeometry('lantern-glass', () => new THREE.BoxGeometry(0.2, 0.36, 0.2)), lampGlass));
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(box(0.025, 0.4, 0.025, PALETTE.metal.ironDark, sx * 0.115, 0.02, sz * 0.115));
+  g.add(cyl(0.012, 0.012, 0.1, PALETTE.metal.ironDark, 0, 0.44, 0, 4));
   g.position.set(x, y, z);
   return g;
 }
-export function lampPost(x: number, z: number, h = 2.8) {
+export function lampPost(x: number, z: number, h = 3.2) {
   const g = new THREE.Group();
-  g.add(cyl(0.06, 0.08, h, PALETTE.wood.lampPost, 0, h / 2, 0, 8), box(0.5, 0.06, 0.06, PALETTE.wood.lampPost, 0.22, h, 0), lantern(0.42, h - 0.28, 0));
-  g.position.set(x, 0, z);
+  const wood = PALETTE.wood.timber;
+  g.add(cbox(0.34, 0.4, 0.34, PALETTE.stone.mid, 0, 0.2, 0, { roughness: ROUGHNESS.matte }), cbox(0.4, 0.06, 0.4, PALETTE.stone.rockHigh, 0, 0.43, 0, { roughness: ROUGHNESS.matte }), cyl(0.07, 0.09, h - 0.4, wood, 0, 0.4 + (h - 0.4) / 2, 0, 8), box(0.5, 0.08, 0.08, wood, 0.22, h, 0), lantern(0.42, h - 0.28, 0));
+  const brace = box(0.34, 0.06, 0.06, wood, 0.15, h - 0.17, 0); brace.rotation.z = Math.PI / 4;
+  g.add(brace, box(0.09, 0.1, 0.12, PALETTE.metal.ironDark, 0, h - 0.4, 0), cyl(0.012, 0.012, 0.08, PALETTE.metal.ironDark, 0.42, h - 0.06, 0, 4));
+  g.position.set(x, groundH(x, z), z);
   return g;
 }
 
@@ -129,26 +220,41 @@ export function makeKnife(tier = 0): THREE.Group {
   const bladeWidth = [0.07, 0.08, 0.14, 0.1, 0.13][t];
   const bladeLength = [0.3, 0.36, 0.33, 0.42, 0.4][t];
   const g = new THREE.Group();
+  const blade = mesh(sharedGeometry(`knife-blade:${t}`, () => {
+    const s = new THREE.Shape(), w = bladeWidth / 2;
+    s.moveTo(-w, 0); s.lineTo(w, 0); s.lineTo(w, bladeLength * 0.8); s.lineTo(-w * 0.1, bladeLength); s.lineTo(-w, bladeLength * 0.9); s.closePath();
+    return new THREE.ExtrudeGeometry(s, { depth: 0.02, bevelEnabled: false }).translate(0, 0, -0.01).rotateY(-Math.PI / 2);
+  }), cmat(PALETTE.metal.blade, { metalness: 0.85, roughness: ROUGHNESS.metalPolished }), 0, 0.14, 0.01);
   g.add(
     box(0.04, 0.14, 0.04, PALETTE.wood.charred, 0, 0.06, 0),
-    box(0.02, bladeLength, bladeWidth, PALETTE.metal.blade, 0, 0.14 + bladeLength / 2, 0.01, { metalness: 0.85, roughness: ROUGHNESS.metalPolished }),
+    box(0.05, 0.03, 0.05, PALETTE.metal.steel, 0, -0.015, 0, { metalness: 0.8, roughness: ROUGHNESS.metalBrushed }),
+    box(0.045, 0.02, 0.045, PALETTE.metal.steel, 0, 0.1, 0, { metalness: 0.8, roughness: ROUGHNESS.metalBrushed }),
+    blade,
   );
+  if (t === 0) g.add(box(0.1, 0.1, 0.08, PALETTE.wood.timber, 0, 0.19, 0.01), box(0.11, 0.02, 0.09, PALETTE.wood.dark, 0, 0.25, 0.01));
   if (t >= 2) g.add(box(0.16, 0.035, 0.055, PALETTE.metal.steel, 0, 0.13, 0.01, { metalness: 0.8, roughness: ROUGHNESS.metalBrushed }));
   if (t === 4) {
-    for (let i = 0; i < 5; i++) g.add(mesh(new THREE.ConeGeometry(0.018, 0.055, 4), std(PALETTE.metal.steel), 0.025, 0.22 + i * 0.065, -0.065));
+    for (let i = 0; i < 5; i++) g.add(mesh(sharedGeometry('knife-spike', () => new THREE.ConeGeometry(0.018, 0.055, 4)), cmat(PALETTE.metal.steel), 0.025, 0.22 + i * 0.065, -0.065));
   }
   return shadows(g, true, false) as THREE.Group;
 }
 
 export function makeWorkTool(kind: 'axe' | 'pick'): THREE.Group {
   const g = new THREE.Group();
-  g.add(cyl(0.026, 0.03, 0.82, PALETTE.wood.dark, 0, 0.36, 0, 8));
+  g.add(cyl(0.026, 0.03, 0.82, PALETTE.wood.dark, 0, 0.36, 0, 8), cyl(0.034, 0.034, 0.1, PALETTE.wood.charred, 0, -0.03, 0, 8));
   if (kind === 'axe') {
-    g.add(box(0.05, 0.2, 0.26, PALETTE.metal.ironLight, 0, 0.72, 0.1, { metalness: 0.75, roughness: ROUGHNESS.metalBrushed }));
+    g.add(mesh(sharedGeometry('axe-head', () => {
+      const s = new THREE.Shape();
+      s.moveTo(-0.04, -0.07); s.lineTo(-0.04, 0.07); s.lineTo(0.08, 0.07); s.lineTo(0.24, 0.13); s.lineTo(0.24, -0.13); s.lineTo(0.08, -0.07); s.closePath();
+      return new THREE.ExtrudeGeometry(s, { depth: 0.05, bevelEnabled: false }).translate(0, 0, -0.025).rotateY(-Math.PI / 2);
+    }), cmat(PALETTE.metal.ironLight, { metalness: 0.75, roughness: ROUGHNESS.metalBrushed }), 0, 0.72, 0));
   } else {
-    const head = mesh(new THREE.ConeGeometry(0.045, 0.44, 6), std(PALETTE.metal.iron, { metalness: 0.75, roughness: ROUGHNESS.metalBrushed }), 0, 0.74, 0);
-    head.rotation.x = Math.PI / 2;
-    g.add(head);
+    g.add(box(0.06, 0.08, 0.1, PALETTE.metal.iron, 0, 0.74, 0, { metalness: 0.75, roughness: ROUGHNESS.metalBrushed }));
+    for (const s of [-1, 1]) {
+      const head = mesh(sharedGeometry('pick-tine', () => new THREE.ConeGeometry(0.04, 0.26, 6)), cmat(PALETTE.metal.iron, { metalness: 0.75, roughness: ROUGHNESS.metalBrushed }), 0, 0.74 - 0.03, s * 0.17);
+      head.rotation.x = s * (Math.PI / 2 + 0.25);
+      g.add(head);
+    }
   }
   return shadows(g, true, false) as THREE.Group;
 }
@@ -171,6 +277,9 @@ export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.
   tierReel.rotation.z = Math.PI / 2;
   rod.add(tierReel);
   rod.add(mesh(new THREE.TorusGeometry(0.022, 0.005, 5, 10), std(PALETTE.metal.steel, { metalness: 0.8, roughness: ROUGHNESS.metalPolished }), 0.025, 0.9, 0));
+  const nodes = new THREE.Group();
+  for (let i = 0; i < 4; i++) nodes.add(mesh(new THREE.TorusGeometry(0.026 - i * 0.002, 0.007, 4, 8).rotateX(Math.PI / 2), cmat(0x6e5a2e), 0, 0.5 + i * 0.28, 0));
+  rod.add(nodes);
   const bend = new THREE.Group();
   bend.position.y = 1.5;
   bend.add(mesh(new THREE.CylinderGeometry(0.01, 0.02, 0.9, 8), stick, 0, 0.45, 0));
@@ -210,6 +319,7 @@ export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.
     stick.color.setHex(skinColor || ROD_TIERS[t]);
     stick.metalness = t >= 3 ? 0.7 : 0.05;
     stick.roughness = t >= 2 ? ROUGHNESS.metalBrushed : ROUGHNESS.hull;
+    nodes.visible = t < 2;
     tierRing.visible = t >= 1;
     tierReel.visible = t >= 2;
     bend.scale.y = 1 + t * 0.035;
@@ -237,25 +347,125 @@ function flagTexture(f: BoatFlag): THREE.CanvasTexture {
   return t;
 }
 export interface BoatLook { name?: string; paint?: string; flag?: string }
+// Gövde: birim ölçekli (genişlik ±1, boy ±1) kesit dizisi; mesh.scale.set(W, 1, L) ile ölçeklenir.
+const HULL_N = 12, HULL_M = 9, HULL_D = 0.72;
+const hullW = (t: number) => (t >= 0 ? Math.pow(Math.max(0, 1 - Math.pow(t, 2)), 0.65) : 1 - 0.35 * t * t);
+const hullTop = (t: number) => (t >= 0 ? 0.16 * t * t : 0.05 * t * t);
+const hullDepth = (t: number) => HULL_D * (1 - 0.3 * Math.max(0, t) ** 2 - 0.1 * Math.min(0, t) ** 2);
+/** t istasyonunda, y yüksekliğinde gövde yarı genişliği (birim). */
+const hullHalfAt = (t: number, y: number) => {
+  const k = 1 - (hullTop(t) - y) / hullDepth(t);
+  return k <= 0 ? 0 : hullW(t) * Math.pow(k, 1 / 1.7);
+};
+function buildHull() {
+  const pos: number[] = [], col: number[] = [];
+  const P = (t: number, u: number) => new THREE.Vector3(u * hullW(t), hullTop(t) - hullDepth(t) * (1 - Math.pow(Math.abs(u), 1.7)), t);
+  const tri = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, out: THREE.Vector3, shade: number) => {
+    const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
+    if (n.dot(out) < 0) [b, c] = [c, b];
+    for (const v of [a, b, c]) { pos.push(v.x, v.y, v.z); col.push(shade, shade, shade); }
+  };
+  const axis = new THREE.Vector3();
+  for (let i = 0; i < HULL_N - 1; i++) {
+    const t0 = -1 + (2 * i) / (HULL_N - 1), t1 = -1 + (2 * (i + 1)) / (HULL_N - 1);
+    for (let j = 0; j < HULL_M - 1; j++) {
+      const u0 = -1 + (2 * j) / (HULL_M - 1), u1 = -1 + (2 * (j + 1)) / (HULL_M - 1);
+      const a = P(t0, u0), b = P(t0, u1), c = P(t1, u1), d = P(t1, u0);
+      const mid = a.clone().add(c).multiplyScalar(0.5), out = mid.clone().sub(axis.set(0, -0.25, mid.z));
+      const shade = mid.y < -0.34 ? 0.6 : 1;
+      tri(a, b, c, out, shade); tri(a, c, d, out, shade);
+    }
+  }
+  // kıç aynalığı
+  const c0 = new THREE.Vector3(0, hullTop(-1) - hullDepth(-1) * 0.5, -1), out = new THREE.Vector3(0, 0, -1);
+  for (let j = 0; j < HULL_M - 1; j++) tri(c0, P(-1, -1 + (2 * j) / (HULL_M - 1)), P(-1, -1 + (2 * (j + 1)) / (HULL_M - 1)), out, 0.85);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+function buildRim() {
+  const pos: number[] = [];
+  const quad = (a: number[], b: number[], c: number[], d: number[]) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < HULL_N - 1; i++) {
+      const t0 = -1 + (2 * i) / (HULL_N - 1), t1 = -1 + (2 * (i + 1)) / (HULL_N - 1);
+      const o0 = hullW(t0), o1 = hullW(t1), in0 = Math.max(0, o0 - 0.07), in1 = Math.max(0, o1 - 0.07);
+      quad([s * o0, hullTop(t0) + 0.02, t0], [s * o1, hullTop(t1) + 0.02, t1], [s * in1, hullTop(t1) + 0.02, t1], [s * in0, hullTop(t0) + 0.02, t0]);
+      quad([s * o0, hullTop(t0) + 0.02, t0], [s * o0, hullTop(t0) - 0.06, t0], [s * o1, hullTop(t1) - 0.06, t1], [s * o1, hullTop(t1) + 0.02, t1]);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+function buildDeck() {
+  const pos: number[] = [], uv: number[] = [];
+  const Y = -0.2;
+  for (let i = 0; i < HULL_N - 1; i++) {
+    const t0 = -1 + (2 * i) / (HULL_N - 1), t1 = -1 + (2 * (i + 1)) / (HULL_N - 1);
+    const h0 = hullHalfAt(t0, Y) * 0.98, h1 = hullHalfAt(t1, Y) * 0.98;
+    const v = [[-h0, t0], [h0, t0], [h1, t1], [-h0, t0], [h1, t1], [-h1, t1]];
+    for (const [x, z] of v) { pos.push(x, Y, z); uv.push(x * 0.9 + 0.5, z * 1.2 + 0.5); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  // normaller yukarı bakmalı
+  if ((g.attributes.normal as THREE.BufferAttribute).getY(0) < 0) { g.scale(1, 1, 1); const idx = []; for (let i = 0; i < pos.length / 3; i += 3) idx.push(i, i + 2, i + 1); g.setIndex(idx); g.computeVertexNormals(); }
+  return g;
+}
+const hullInnerMat = std(0x6a3f22, { side: THREE.BackSide });
 export function makeBoat(tier: number, look: BoatLook = {}): THREE.Group {
   const g = new THREE.Group();
-  const L = [0, 1.9, 2.4, 3.2, 4.2][tier] ?? 1.9, W = [0, 0.78, 0.95, 1.25, 1.6][tier] ?? 0.78;
+  const L = [1.8, 1.95, 2.5, 3.3, 4.6][tier] ?? 1.95, W = [0.8, 0.82, 0.95, 1.25, 1.6][tier] ?? 0.82;
   const paint = boatPaintDef(look.paint ?? 'varsayilan').color;
-  const hullColor = paint || (PALETTE.accent.boatHulls[tier] ?? PALETTE.accent.boatHulls[1]);
-  const hg = sharedGeometry('boat-hull', () => new THREE.SphereGeometry(1, 22, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2));
-  const hull = mesh(hg, std(hullColor, { side: THREE.DoubleSide, roughness: ROUGHNESS.hull }));
-  hull.scale.set(W, 0.72, L);
-  const inner = mesh(hg, std(0x6a3f22, { side: THREE.BackSide }));
-  inner.scale.set(W * 0.93, 0.66, L * 0.97);
-  const rim = mesh(new THREE.TorusGeometry(1, 0.05, 8, 30).rotateX(Math.PI / 2), std(tier >= 3 ? PALETTE.accent.red : 0xf2ead8));
+  const hullColor = paint || (tier === 0 ? 0x9a6a3a : PALETTE.accent.boatHulls[Math.max(1, tier)] ?? PALETTE.accent.boatHulls[1]);
+  const hg = sharedGeometry('boat-hull2', buildHull);
+  const hull = mesh(hg, std(hullColor, { vertexColors: true, roughness: ROUGHNESS.hull }));
+  hull.scale.set(W, 1, L);
+  const inner = mesh(hg, hullInnerMat);
+  inner.scale.set(W * 0.97, 1, L * 0.98);
+  inner.position.y = 0.01;
+  const rim = mesh(sharedGeometry('boat-rim2', buildRim), std(tier >= 3 ? PALETTE.accent.red : 0xf2ead8, { side: THREE.DoubleSide }));
   rim.scale.set(W, 1, L);
-  const deck = mesh(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), std(PALETTE.wood.plank, { map: getTexture('pier', 2, 2) }), 0, -0.2, 0);
-  deck.scale.set(W * 0.9, 1, L * 0.94);
-  g.add(hull, inner, rim, deck, box(W * 1.7, 0.06, 0.32, PALETTE.wood.plank, 0, -0.1, -L * 0.45, { map: getTexture('pier', 2, 1) }));
+  const deck = mesh(sharedGeometry('boat-deck2', buildDeck), std(PALETTE.wood.plank, { map: getTexture('pier', 2, 2) }));
+  deck.scale.set(W, 1, L);
+  const dark = PALETTE.wood.dark;
+  g.add(hull, inner, rim, deck, box(W * 1.7 * 0.62, 0.06, 0.32, PALETTE.wood.plank, 0, -0.1, -L * 0.9, { map: getTexture('pier', 2, 1) }));
+  // omurga ve baş bodoslama
+  g.add(box(0.07, 0.09, L * 1.6, dark, 0, -HULL_D, 0.05 * L));
+  const stem = box(0.08, 0.55, 0.12, dark, 0, 0.0, L * 0.97); stem.rotation.x = 0.5;
+  g.add(stem);
+  // oturaklar (tahta) ve kaburga dizisi
+  const thwarts = tier >= 3 ? [-0.2, 0.35, 0.62] : [-0.25, 0.4];
+  for (const t of thwarts) { const hw = hullHalfAt(t, -0.05) * W * 0.97; g.add(box(hw * 2, 0.05, 0.2, PALETTE.wood.oak, 0, -0.05, t * L, { map: getTexture('pier', 2, 1) })); }
+  for (let k = 0; k < 4 + tier; k++) {
+    const t = -0.8 + (1.5 * k) / (3 + tier), hw = hullHalfAt(t, -0.19) * W * 0.9;
+    g.add(box(hw * 2, 0.03, 0.04, dark, 0, -0.185, t * L));
+  }
+  if (tier === 0) {
+    const sail = mesh(sharedGeometry('boat-sail', () => { const sg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.3, 0), new THREE.Vector3(0, 1.9, 0), new THREE.Vector3(0, 0.3, -1.1)]); sg.computeVertexNormals(); return sg; }), cmat(0xefe4c6, { side: THREE.DoubleSide }), 0.04, 0.2, L * 0.15);
+    const mast0 = [cyl(0.04, 0.05, 2.3, PALETTE.wood.dark, 0, 1.0, L * 0.15, 8), sail];
+    mast0.forEach((m) => { m.userData.mast = true; });
+    g.add(...mast0);
+  }
+  if (tier >= 3) for (const sx of [-1, 1]) for (const t of [-0.15, 0.2]) g.add(mesh(sharedGeometry('boat-tire', () => new THREE.TorusGeometry(0.11, 0.06, 6, 10).rotateY(Math.PI / 2)), cmat(0x23262a, { roughness: 0.9 }), sx * W * hullW(t) * 1.0, 0.0, t * L));
+  if (tier >= 2 && tier < 4) for (const sx of [-1, 1]) g.add(box(0.34, 0.26, 0.34, PALETTE.wood.cedar, sx * W * 0.35, -0.07, L * 0.55, { map: getTexture('pier', 1, 1) }));
   if (tier >= 2) {
     const mast = [cyl(0.05, 0.06, 2.6, PALETTE.wood.dark, 0, 1.1, L * 0.15, 8), lantern(0, 2.3, L * 0.15)];
     mast.forEach((m) => { m.userData.mast = true; });
     g.add(...mast);
+  }
+  if (tier === 2) {
+    // küçük dümen kulübesi: kıçta, alçak (binilince soluklaşır)
+    const hz = -L * 0.72;
+    const hs = [box(W * 0.8, 0.62, 0.55, PALETTE.wall.cream, 0, 0.12, hz), box(W * 0.92, 0.07, 0.65, PALETTE.wood.timber, 0, 0.47, hz), mesh(new THREE.BoxGeometry(W * 0.62, 0.22, 0.04), windowGlass, 0, 0.2, hz + 0.28)];
+    hs.forEach((m) => { m.userData.cabin = true; });
+    g.add(...hs);
   }
   if (tier >= 3) {
     // kıç kamara: oyuncunun (yaklaşık z=-0.48) arkasında, alçak; binilince World.updateBoat soluklaştırır
@@ -264,9 +474,8 @@ export function makeBoat(tier: number, look: BoatLook = {}): THREE.Group {
     g.add(...cabin);
   }
   if (tier >= 4) {
-    const rig = [cyl(0.07, 0.08, 3.4, PALETTE.metal.ironDark, 0, 1.6, L * 0.45, 8), box(0.08, 0.08, 2.2, PALETTE.metal.ironDark, 0, 3.0, L * 0.45 + 0.9), cyl(0.3, 0.3, 0.5, PALETTE.metal.iron, 0, 0.1, L * 0.6, 12, { metalness: 0.6, roughness: ROUGHNESS.metalBrushed })];
-    rig.forEach((m) => { m.userData.mast = true; });
-    g.add(...rig);
+    // ırgat tamburu (direk, bom ve ağ kullanıcı isteğiyle kaldırıldı: görüşü kapatıyordu)
+    g.add(cyl(0.3, 0.3, 0.5, PALETTE.metal.iron, 0, 0.1, L * 0.6, 12, { metalness: 0.6, roughness: ROUGHNESS.metalBrushed }));
   }
   // bayrak direği (kıçta) ve tekne adı
   const fd = boatFlagDef(look.flag ?? 'duz');
@@ -282,44 +491,96 @@ export function makeBoat(tier: number, look: BoatLook = {}): THREE.Group {
 }
 
 // ---------- tezgâh, kasa, ray ----------
+const matCache = new Map<string, THREE.MeshStandardMaterial>();
+/** Paylaşılan (önbellekli) malzeme: ürün ağaçlarında döngüde yeni malzeme üretmemek için. */
+function cmat(color: number, o: MatOpts = {}) {
+  const k = `${color}:${JSON.stringify(o, (_, v) => (v && v.isTexture ? v.uuid : v))}`;
+  let m = matCache.get(k);
+  if (!m) matCache.set(k, (m = registerSharedMaterial(std(color, o))));
+  return m;
+}
+const cbox = (w: number, h: number, d: number, color: number, x = 0, y = 0, z = 0, o: MatOpts = {}) => mesh(sharedGeometry(`box:${w}:${h}:${d}`, () => new THREE.BoxGeometry(w, h, d)), cmat(color, o), x, y, z);
+const METAL = { metalness: 0.6, roughness: ROUGHNESS.metalBrushed };
+/** Dişli: yıldız profilli ekstrüzyon, ön yüzü +z. */
+function gearMesh(r: number, teeth: number, color: number, x: number, y: number, z: number, depth = 0.05) {
+  const geo = sharedGeometry(`gear:${r}:${teeth}:${depth}`, () => {
+    const s = new THREE.Shape(), n = teeth * 2;
+    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, rr = i % 2 ? r * 0.8 : r; (i ? s.lineTo : s.moveTo).call(s, Math.cos(a) * rr, Math.sin(a) * rr); }
+    s.closePath();
+    const h = new THREE.Path(); h.absarc(0, 0, r * 0.25, 0, Math.PI * 2, true); s.holes.push(h);
+    return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false });
+  });
+  return mesh(geo, cmat(color, METAL), x, y, z);
+}
+/** Tekerlek: eksen x boyunca; jant + göbek + 4 kol. */
+function makeWheel(r: number, x: number, y: number, z: number, color: number = PALETTE.metal.ironDark) {
+  const w = new THREE.Group();
+  const rim = mesh(sharedGeometry(`wheel-rim:${r}`, () => new THREE.TorusGeometry(r * 0.88, r * 0.16, 5, 12).rotateY(Math.PI / 2)), cmat(color));
+  const hub = mesh(sharedGeometry(`wheel-hub:${r}`, () => new THREE.CylinderGeometry(r * 0.22, r * 0.22, r * 0.5, 8).rotateZ(Math.PI / 2)), cmat(PALETTE.metal.iron, METAL));
+  w.add(rim, hub, cbox(0.025, r * 1.7, 0.03, color), cbox(0.025, 0.03, r * 1.7, color));
+  w.position.set(x, y, z);
+  return w;
+}
 export function makeBench(): THREE.Group {
   const b = new THREE.Group();
   const wood = getTexture('pier', 2, 1);
   const legWood = getTexture('pier', 1, 2);
-  b.add(box(2.4, 0.12, 1.2, PALETTE.wood.warm, 0, 0.96, 0, { map: wood }), box(1.5, 0.04, 0.85, 0xb8935f, 0, 1.04, 0, { map: wood }));
-  for (const [x, z] of [[-1.05, -0.5], [1.05, -0.5], [-1.05, 0.5], [1.05, 0.5]]) b.add(box(0.12, 0.9, 0.12, PALETTE.wood.oakDark, x, 0.45, z, { map: legWood }));
-  b.add(box(2.1, 0.08, 0.08, PALETTE.wood.oakDark, 0, 0.3, -0.5, { map: wood }), cyl(0.26, 0.22, 0.45, PALETTE.metal.iron, 1.5, 0.23, 0.1, 14, { metalness: 0.5, roughness: ROUGHNESS.metalBrushed }));
-  b.add(box(0.34, 0.02, 0.05, PALETTE.metal.steelLight, -0.95, 1.07, 0.3, { metalness: 0.9, roughness: ROUGHNESS.metalPolished }), box(0.18, 0.04, 0.06, PALETTE.wood.charred, -0.7, 1.07, 0.3));
+  const tones = [PALETTE.wood.warm, 0xb8935f, PALETTE.wood.warm, 0xa98556];
+  for (let i = 0; i < 4; i++) b.add(box(2.4, 0.12, 0.29, tones[i], 0, 0.96, -0.45 + i * 0.3, { map: wood }));
+  b.add(box(2.3, 0.1, 0.06, PALETTE.wood.oakDark, 0, 0.85, -0.5), box(2.3, 0.1, 0.06, PALETTE.wood.oakDark, 0, 0.85, 0.5), box(0.06, 0.1, 1.0, PALETTE.wood.oakDark, -1.1, 0.85, 0), box(0.06, 0.1, 1.0, PALETTE.wood.oakDark, 1.1, 0.85, 0));
+  for (const [x, z] of [[-1.05, -0.5], [1.05, -0.5], [-1.05, 0.5], [1.05, 0.5]]) b.add(box(0.12, 0.9, 0.12, PALETTE.wood.oakDark, x, 0.45, z, { map: legWood }), box(0.16, 0.05, 0.16, PALETTE.wood.charred, x, 0.025, z));
+  b.add(box(2.1, 0.08, 0.08, PALETTE.wood.oakDark, 0, 0.3, -0.5, { map: wood }), box(2.1, 0.08, 0.08, PALETTE.wood.oakDark, 0, 0.3, 0.5, { map: wood }), box(1.9, 0.04, 0.84, PALETTE.wood.warm, 0, 0.34, 0, { map: wood }), cyl(0.26, 0.22, 0.45, PALETTE.metal.iron, 1.5, 0.23, 0.1, 14, { metalness: 0.5, roughness: ROUGHNESS.metalBrushed }));
+  b.add(box(0.34, 0.02, 0.05, PALETTE.metal.steelLight, -0.95, 1.03, 0.3, { metalness: 0.9, roughness: ROUGHNESS.metalPolished }), box(0.18, 0.04, 0.06, PALETTE.wood.charred, -0.7, 1.04, 0.3), box(0.16, 0.14, 0.2, PALETTE.metal.ironDark, 0.9, 1.09, -0.3, METAL), box(0.04, 0.14, 0.05, PALETTE.metal.steel, 0.9, 1.2, -0.2, METAL), box(0.3, 0.03, 0.03, PALETTE.wood.dark, 0.2, 1.045, -0.3), box(0.07, 0.07, 0.05, PALETTE.metal.steel, 0.07, 1.06, -0.3, METAL), cyl(0.1, 0.1, 0.16, PALETTE.wood.timber, -1.0, 0.08, 0.7, 10));
   return shadows(b) as THREE.Group;
 }
 const CRATE_FISH = PALETTE.accent.crateFish;
+const fishGeo = () => sharedGeometry('fish-lo', () => new THREE.SphereGeometry(1, 8, 6));
+const fishPiece = (r: number, color: number, x: number, y: number, z: number) => {
+  const f = mesh(fishGeo(), cmat(color, { roughness: ROUGHNESS.fish }), x, y, z);
+  f.scale.set(r * 1.9, r * 0.6, r * 0.8);
+  return f;
+};
 /** İçindeki balık miktarı fill (0–1) ile görünen kasa. */
 export function makeCrate(scale = 1): { group: THREE.Group; setFill: (f: number) => void } {
   const g = new THREE.Group();
   const wood = getTexture('pier', 1, 1);
   g.add(box(0.9, 0.08, 0.65, PALETTE.wood.cedar, 0, 0.04, 0, { map: wood }));
-  for (const s of [-1, 1]) g.add(box(0.9, 0.42, 0.05, PALETTE.wood.oak, 0, 0.25, s * 0.325, { map: wood }), box(0.05, 0.42, 0.65, PALETTE.wood.oak, s * 0.45, 0.25, 0, { map: wood }));
+  const tones = [PALETTE.wood.oak, PALETTE.wood.oakDark, PALETTE.wood.oak];
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
+    const y = 0.14 + i * 0.13;
+    g.add(box(0.9, 0.115, 0.05, tones[(i + (s > 0 ? 1 : 0)) % 3], 0, y, s * 0.325, { map: wood }), box(0.05, 0.115, 0.6, tones[(i + (s > 0 ? 0 : 1)) % 3], s * 0.45, y, 0, { map: wood }));
+  }
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(box(0.075, 0.46, 0.075, PALETTE.wood.oakDark, x * 0.435, 0.25, z * 0.31, { map: wood }));
+  g.add(box(0.04, 0.04, 0.2, PALETTE.wood.charred, 0.47, 0.34, 0), box(0.04, 0.04, 0.2, PALETTE.wood.charred, -0.47, 0.34, 0));
   const fish: THREE.Mesh[] = [];
   for (let i = 0; i < 9; i++) {
-    const f = ball(0.11, CRATE_FISH[i % 4], -0.26 + (i % 3) * 0.26, 0.14 + Math.floor(i / 3) * 0.13, (i % 2 ? 0.1 : -0.1), { roughness: ROUGHNESS.fish });
-    f.scale.set(1.9, 0.6, 0.8); f.rotation.y = 0.5 - i * 0.4;
+    const f = fishPiece(0.11, CRATE_FISH[i % 4], -0.26 + (i % 3) * 0.26, 0.14 + Math.floor(i / 3) * 0.13, (i % 2 ? 0.1 : -0.1));
+    f.rotation.y = 0.5 - i * 0.4;
     fish.push(f); g.add(f);
   }
-  g.scale.setScalar(scale);
+  g.scale.set(scale, scale * 1.2, scale);
   shadows(g);
   return { group: g, setFill: (f) => fish.forEach((m, i) => { m.visible = i < Math.ceil(f * 9); }) };
 }
+const trackSleeperMat = registerSharedMaterial(vertexStd({ roughness: ROUGHNESS.matte }));
 export function makeTrack(route: [number, number][]): THREE.Group {
   const g = new THREE.Group();
-  const rail = std(PALETTE.metal.iron, { metalness: 0.45, roughness: 0.55 }), sleeper = std(PALETTE.wood.dark, { map: getTexture('pier', 1, 1) });
+  const rail = cmat(PALETTE.metal.iron, { metalness: 0.45, roughness: 0.55 }), sleeper = trackSleeperMat, ballast = cmat(0xa4926f, { roughness: ROUGHNESS.matte });
   const railGeo = sharedGeometry('track-rail', () => new THREE.BoxGeometry(0.07, 0.08, 1));
-  const sleeperGeo = sharedGeometry('track-sleeper', () => new THREE.BoxGeometry(0.95, 0.07, 0.18));
+  const sleeperGeo = sharedGeometry('track-sleeper2', () => {
+    const wood = gradientColors(new THREE.BoxGeometry(0.95, 0.07, 0.18), dim(PALETTE.wood.dark, 0.7), dim(PALETTE.wood.dark, 0.9)).toNonIndexed();
+    const plate = (x: number) => gradientColors(new THREE.BoxGeometry(0.15, 0.02, 0.14).translate(x, 0.045, 0), PALETTE.metal.ironDark, PALETTE.metal.ironDark).toNonIndexed();
+    return mergeGeometries([wood, plate(-0.32), plate(0.32)])!;
+  });
+  const ballastGeo = sharedGeometry('track-ballast', () => new THREE.BoxGeometry(1.3, 0.05, 1));
   for (let i = 0; i < route.length - 1; i++) {
     const [ax, az] = route[i], [bx, bz] = route[i + 1];
     const len = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az);
     const seg = new THREE.Group();
-    seg.position.set((ax + bx) / 2, 0.02, (az + bz) / 2);
-    seg.rotation.y = ang;
+    const ya = groundH(ax, az), yb = groundH(bx, bz);
+    seg.position.set((ax + bx) / 2, (ya + yb) / 2 + 0.02, (az + bz) / 2);
+    seg.rotation.order = 'YXZ'; seg.rotation.y = ang; seg.rotation.x = -Math.atan2(yb - ya, len || 1);
+    const bl = mesh(ballastGeo, ballast, 0, 0.0, 0); bl.scale.z = len + 0.1; bl.receiveShadow = true; seg.add(bl);
     for (const s of [-0.32, 0.32]) {
       const r = mesh(railGeo, rail, s, 0.1, 0);
       r.scale.z = len + (i === 0 || i === route.length - 2 ? 0.1 : 0.02);
@@ -328,7 +589,7 @@ export function makeTrack(route: [number, number][]): THREE.Group {
     const n = Math.floor(len / 0.7);
     const inst = new THREE.InstancedMesh(sleeperGeo, sleeper, n);
     const d = new THREE.Object3D();
-    for (let k = 0; k < n; k++) { d.position.set(0, 0.03, -len / 2 + (k + 0.5) * (len / n)); d.updateMatrix(); inst.setMatrixAt(k, d.matrix); }
+    for (let k = 0; k < n; k++) { d.position.set(0, 0.04, -len / 2 + (k + 0.5) * (len / n)); d.updateMatrix(); inst.setMatrixAt(k, d.matrix); }
     inst.receiveShadow = true;
     seg.add(inst);
     g.add(seg);
@@ -339,27 +600,58 @@ export function makeTrack(route: [number, number][]): THREE.Group {
   for (const c of roadCrossings(route)) {
     const n = Math.ceil((c.len + 0.4) / 0.26);
     const dk = new THREE.Group();
-    dk.position.set(c.x, 0.065, c.z);
+    dk.position.set(c.x, groundH(c.x, c.z) + 0.065, c.z);
     dk.rotation.y = c.ang;
     for (let k = 0; k < n; k++) { const p = mesh(plankGeo, plank, 0, 0, -(n - 1) * 0.13 + k * 0.26); p.receiveShadow = true; dk.add(p); }
     g.add(dk);
   }
   return g;
 }
+const IRON = PALETTE.metal.ironDark, STEEL = PALETTE.metal.slate;
+const ICE = 0xdfeaf0;
+/** Küçük balık kasası (vagon yükü): tahta gövde + buz + balık. */
+function crateLoad(x: number, y: number, z: number, withFish: boolean, ang = 0) {
+  const c = new THREE.Group();
+  c.add(cbox(0.4, 0.3, 0.5, PALETTE.wood.cedar), cbox(0.34, 0.02, 0.44, ICE, 0, 0.15, 0), cbox(0.42, 0.04, 0.05, PALETTE.wood.oakDark, 0, 0.1, 0.2), cbox(0.42, 0.04, 0.05, PALETTE.wood.oakDark, 0, 0.1, -0.2), cbox(0.05, 0.31, 0.52, PALETTE.wood.oakDark, 0.19, 0, 0), cbox(0.05, 0.31, 0.52, PALETTE.wood.oakDark, -0.19, 0, 0));
+  if (withFish) for (const dz of [-0.1, 0.12]) { const f = fishPiece(0.12, CRATE_FISH[(dz > 0 ? 1 : 0)], 0, 0.19, dz); f.rotation.y = 1.5 + dz * 3; c.add(f); }
+  c.position.set(x, y, z); c.rotation.y = ang;
+  return c;
+}
 export function makeCart(): { group: THREE.Group; load: THREE.Object3D } {
   const g = new THREE.Group();
-  g.add(box(0.95, 0.5, 1.3, PALETTE.metal.slate, 0, 0.55, 0, { metalness: 0.5, roughness: ROUGHNESS.metalBrushed }), box(0.85, 0.06, 1.2, PALETTE.metal.gunmetal, 0, 0.32, 0));
-  for (const [x, z] of [[-0.42, -0.42], [0.42, -0.42], [-0.42, 0.42], [0.42, 0.42]]) {
-    const w = mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.08, 12), std(PALETTE.metal.ironDark), x, 0.19, z);
-    w.rotation.z = Math.PI / 2;
-    g.add(w);
+  const plank = [PALETTE.wood.timber, PALETTE.wood.cedar, PALETTE.wood.log], W = 0.95, Lh = 1.3;
+  // şasi ve zemin (içi boş: zemin + 4 duvar)
+  g.add(cbox(0.8, 0.07, 1.32, IRON, 0, 0.33, 0, METAL), cbox(0.86, 0.04, 1.2, PALETTE.wood.dark, 0, 0.4, 0, {}));
+  for (let k = 0; k < 4; k++) g.add(cbox(0.2, 0.02, 1.2, plank[k % 3], -0.33 + k * 0.22, 0.425, 0));
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
+    const y = 0.5 + i * 0.145, c = plank[(i + (s > 0 ? 1 : 0)) % 3];
+    g.add(cbox(0.05, 0.135, Lh, c, s * (W / 2 - 0.025), y, 0), cbox(W - 0.1, 0.135, 0.05, c, 0, y, s * (Lh / 2 - 0.025)));
   }
+  // demir çerçeve: üst kuşak, köşe/orta dikmeler, çapraz, perçinler
+  for (const s of [-1, 1]) {
+    g.add(cbox(0.07, 0.05, Lh + 0.04, STEEL, s * (W / 2), 0.84, 0, METAL), cbox(W + 0.04, 0.05, 0.07, STEEL, 0, 0.84, s * (Lh / 2), METAL), cbox(0.07, 0.05, Lh + 0.04, STEEL, s * (W / 2), 0.42, 0, METAL));
+    for (const z of [-Lh / 2, -0.22, 0.22, Lh / 2]) g.add(cbox(0.07, 0.46, 0.07, STEEL, s * (W / 2), 0.62, z, METAL));
+    const br = cbox(0.03, 0.04, 0.8, STEEL, s * (W / 2 + 0.01), 0.62, 0.0, METAL); br.rotation.x = s * 0.6; g.add(br);
+    for (let k = 0; k < 6; k++) g.add(cbox(0.03, 0.03, 0.03, IRON, s * (W / 2 + 0.03), 0.84, -0.6 + k * 0.24));
+  }
+  // tampon ve çeki
+  for (const s of [-1, 1]) {
+    for (const x of [-0.25, 0.25]) g.add(mesh(sharedGeometry('buffer', () => new THREE.CylinderGeometry(0.05, 0.05, 0.14, 8).rotateX(Math.PI / 2)), cmat(IRON, METAL), x, 0.4, s * (Lh / 2 + 0.1)), cbox(0.05, 0.05, 0.1, IRON, x, 0.4, s * (Lh / 2 + 0.03)));
+    g.add(cbox(0.06, 0.06, 0.12, IRON, 0, 0.3, s * (Lh / 2 + 0.06)));
+  }
+  // dingil + flanşlı tekerlekler
+  for (const z of [-0.42, 0.42]) {
+    g.add(mesh(sharedGeometry('axle', () => new THREE.CylinderGeometry(0.025, 0.025, 0.86, 6).rotateZ(Math.PI / 2)), cmat(IRON), 0, 0.19, z));
+    for (const s of [-1, 1]) {
+      g.add(makeWheel(0.19, s * 0.44, 0.19, z));
+      g.add(mesh(sharedGeometry('flange', () => new THREE.CylinderGeometry(0.2, 0.2, 0.025, 10).rotateZ(Math.PI / 2)), cmat(IRON, METAL), s * 0.395, 0.19, z));
+    }
+  }
+  // yük: üst üste balık kasaları + halat (kasa kutuları zeminden başlar)
   const load = new THREE.Group();
-  for (let i = 0; i < 6; i++) {
-    const f = ball(0.13, CRATE_FISH[i % 4], -0.2 + (i % 2) * 0.4, 0.82 + Math.floor(i / 4) * 0.1, -0.35 + (i % 3) * 0.35, { roughness: ROUGHNESS.fish });
-    f.scale.set(1.8, 0.6, 0.8); f.rotation.y = i;
-    load.add(f);
-  }
+  for (const [x, z] of [[-0.2, -0.3], [0.2, -0.3], [-0.2, 0.3], [0.2, 0.3]]) load.add(crateLoad(x, 0.57, z, false));
+  for (const z of [-0.3, 0.3]) load.add(crateLoad(0, 0.87, z, true, z * 0.2));
+  load.add(cbox(0.03, 0.03, 1.1, PALETTE.accent.rope, 0.12, 1.04, 0), cbox(0.9, 0.03, 0.03, PALETTE.accent.rope, 0, 1.03, 0.05), cbox(0.03, 0.5, 0.03, PALETTE.accent.rope, 0.42, 0.7, 0.0));
   g.add(load);
   shadows(g, true, false);
   return { group: g, load };
@@ -368,9 +660,10 @@ export function makeWheelbarrow(): THREE.Group {
   const g = new THREE.Group();
   const wood = getTexture('pier', 1, 1);
   g.add(box(0.6, 0.3, 0.8, PALETTE.wood.log, 0, 0.5, 0.5, { map: wood }), box(0.05, 0.05, 1.5, PALETTE.wood.dark, -0.28, 0.5, -0.1, { map: wood }), box(0.05, 0.05, 1.5, PALETTE.wood.dark, 0.28, 0.5, -0.1, { map: wood }));
-  const w = mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.08, 12), std(PALETTE.metal.ironDark), 0, 0.2, 0.95);
-  w.rotation.z = Math.PI / 2;
-  g.add(w, ball(0.14, CRATE_FISH[0], 0, 0.72, 0.5, { roughness: ROUGHNESS.fish }), ball(0.13, CRATE_FISH[1], 0.12, 0.7, 0.3, { roughness: ROUGHNESS.fish }));
+  g.add(box(0.64, 0.05, 0.84, PALETTE.wood.oakDark, 0, 0.66, 0.5), box(0.5, 0.04, 0.06, PALETTE.metal.ironDark, 0, 0.36, 0.5, METAL), cyl(0.03, 0.03, 0.2, PALETTE.wood.charred, -0.28, 0.5, -0.88, 6, {}).rotateZ(Math.PI / 2), cyl(0.03, 0.03, 0.2, PALETTE.wood.charred, 0.28, 0.5, -0.88, 6, {}).rotateZ(Math.PI / 2));
+  for (const s of [-1, 1]) g.add(box(0.05, 0.5, 0.05, PALETTE.wood.dark, s * 0.28, 0.25, -0.5, { map: wood }), box(0.05, 0.05, 0.3, PALETTE.wood.dark, s * 0.28, 0.02, -0.5, { map: wood }), box(0.04, 0.04, 0.35, PALETTE.metal.ironDark, s * 0.17, 0.2, 0.95, METAL));
+  g.add(makeWheel(0.2, 0, 0.2, 0.95));
+  g.add(fishPiece(0.14, CRATE_FISH[0], 0, 0.72, 0.5), fishPiece(0.13, CRATE_FISH[1], 0.12, 0.7, 0.3));
   return shadows(g, true, false) as THREE.Group;
 }
 /** Ayıklayıcı: ray kavşağında yönlendirme kutusu. */
@@ -384,22 +677,54 @@ export function makeSorter(): THREE.Group {
     cyl(0.05, 0.05, 0.35, PALETTE.metal.iron, 0.2, 0.93, -0.1, 8, { metalness: 0.8, roughness: ROUGHNESS.metalBrushed }),
     ball(0.08, PALETTE.accent.signalGreen, 0.2, 1.12, -0.1),
     mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), lampGlass, 0, 0.92, 0.26),
+    box(0.9, 0.05, 0.7, PALETTE.metal.ironDark, 0, 0.03, 0, METAL), box(0.7, 0.05, 0.03, PALETTE.accent.red, 0, 0.55, 0.33), box(0.7, 0.05, 0.03, PALETTE.accent.signalGreen, 0, 0.45, 0.33),
+    gearMesh(0.14, 8, PALETTE.metal.brass, -0.2, 0.3, 0.325, 0.03),
   );
+  for (const x of [-0.25, 0.25]) { const r = box(0.3, 0.04, 0.5, PALETTE.metal.slate, x, 0.2, 0.55, METAL); r.rotation.x = 0.35; g.add(r, box(0.34, 0.06, 0.04, PALETTE.metal.ironDark, x, 0.3, 0.33, METAL)); }
+  for (const [x, z] of [[-0.4, -0.3], [0.4, -0.3], [-0.4, 0.3], [0.4, 0.3]]) g.add(box(0.05, 0.05, 0.05, PALETTE.metal.steel, x, 0.72, z, METAL));
   return shadows(g) as THREE.Group;
 }
+/** Boru: dikey gövde + dirsek + yatay uç. */
+function pipeElbow(x: number, y: number, z: number, h: number, dir: number, color: number = PALETTE.metal.iron) {
+  const g = new THREE.Group();
+  g.add(mesh(sharedGeometry(`pipe:${h}`, () => new THREE.CylinderGeometry(0.06, 0.06, h, 8)), cmat(color, METAL), 0, h / 2, 0), mesh(sharedGeometry('pipe-elbow', () => new THREE.TorusGeometry(0.1, 0.06, 6, 8, Math.PI / 2)), cmat(color, METAL), dir * 0.1, h, 0).rotateZ(dir > 0 ? Math.PI / 2 : 0), mesh(sharedGeometry('pipe-end', () => new THREE.CylinderGeometry(0.07, 0.07, 0.2, 8).rotateZ(Math.PI / 2)), cmat(color, METAL), dir * 0.28, h + 0.1, 0));
+  g.position.set(x, y, z);
+  return g;
+}
+const gauge = (x: number, y: number, z: number, r = 0.08) => {
+  const g = new THREE.Group();
+  g.add(mesh(sharedGeometry(`gauge-r:${r}`, () => new THREE.CylinderGeometry(r * 1.2, r * 1.2, 0.03, 12).rotateX(Math.PI / 2)), cmat(PALETTE.metal.brass, METAL)), mesh(sharedGeometry(`gauge-f:${r}`, () => new THREE.CylinderGeometry(r, r, 0.03, 12).rotateX(Math.PI / 2)), cmat(PALETTE.wall.cream), 0, 0, 0.008), cbox(0.012, r * 1.4, 0.01, PALETTE.accent.red, 0, 0, 0.03));
+  g.children[2].rotation.z = 0.6;
+  g.position.set(x, y, z);
+  return g;
+};
 /** Soyma makinesi: seviye arttıkça gövde ve dişli ayrıntısı artar. */
 export function makeMachine(lvl: number): THREE.Group {
   const g = new THREE.Group();
   const tier = Math.min(4, Math.floor((Math.max(1, lvl) - 1) / 10));
   const bodyColor = PALETTE.accent.machineBodies[tier];
+  const brass = PALETTE.metal.brass;
   g.add(
-    box(1.1, 0.85, 0.9, bodyColor, 0, 0.43, 0, { metalness: 0.55, roughness: ROUGHNESS.metalBrushed }),
-    box(1.2, 0.1, 1.0, PALETTE.metal.ironDark, 0, 0.88, 0, { metalness: 0.7, roughness: ROUGHNESS.metalBrushed }),
-    box(0.55, 0.24, 0.5, PALETTE.metal.iron, -0.18, 1.05, 0, { metalness: 0.8, roughness: ROUGHNESS.metalBrushed }),
-    mesh(new THREE.TorusGeometry(0.18, 0.045, 6, 12), std(PALETTE.metal.brass, { metalness: 0.75, roughness: ROUGHNESS.metalBrushed }), 0.35, 0.65, 0.47),
+    cbox(1.1, 0.85, 0.9, bodyColor, 0, 0.43, 0, METAL),
+    cbox(1.2, 0.1, 1.0, IRON, 0, 0.88, 0, METAL),
+    cbox(1.2, 0.05, 1.0, IRON, 0, 0.03, 0, METAL),
+    // üst gövde (kutu) ve kapak
+    cbox(0.6, 0.26, 0.55, PALETTE.metal.slate, -0.2, 1.06, 0.02, METAL), cbox(0.64, 0.05, 0.59, IRON, -0.2, 1.21, 0.02, METAL),
+    // ön panel: pirinç halka, dişliler, kadran, havalandırma ızgarası
+    mesh(new THREE.TorusGeometry(0.18, 0.045, 6, 12), cmat(brass, METAL), 0.35, 0.65, 0.47),
+    gearMesh(0.13, 8, PALETTE.metal.steel, 0.05, 0.4, 0.45),
+    gearMesh(0.085, 6, brass, 0.2, 0.28, 0.45, 0.04),
+    gauge(-0.32, 0.64, 0.46),
+    cbox(0.04, 0.5, 0.04, IRON, -0.58, 0.45, 0.2, METAL), cbox(0.04, 0.5, 0.04, IRON, -0.58, 0.45, -0.2, METAL),
   );
-  if (tier >= 1) g.add(cyl(0.08, 0.1, 0.45, PALETTE.metal.ironDark, 0.3, 1.12, -0.2, 8, { metalness: 0.6, roughness: ROUGHNESS.metalBrushed }));
-  if (tier >= 2) g.add(mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), glowMat(PALETTE.glow.machineGreen, PALETTE.glow.machineGreenEmissive), -0.35, 1.22, 0.3));
+  for (let k = 0; k < 4; k++) g.add(cbox(0.2, 0.025, 0.02, IRON, -0.3, 0.22 + k * 0.06, 0.455));
+  for (const sx of [-1, 1]) for (const sy of [0.08, 0.8]) for (const sz of [-1, 1]) g.add(cbox(0.04, 0.04, 0.04, PALETTE.metal.steel, sx * 0.56, sy, sz * 0.43, METAL));
+  for (let k = 0; k < 5; k++) g.add(cbox(0.03, 0.03, 0.03, PALETTE.metal.steel, -0.5 + k * 0.25, 0.84, 0.46, METAL));
+  g.add(mesh(sharedGeometry('machine-chimney', () => new THREE.CylinderGeometry(0.08, 0.1, 0.4, 8)), cmat(IRON, METAL), 0.3, 1.1, -0.2), cbox(0.2, 0.04, 0.2, IRON, 0.3, 0.95, -0.2, METAL));
+  if (tier >= 1) g.add(pipeElbow(-0.2, 1.23, 0.0, 0.25, 1));
+  if (tier >= 2) g.add(mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), glowMat(PALETTE.glow.machineGreen, PALETTE.glow.machineGreenEmissive), 0.38, 1.0, 0.3), gauge(0.0, 1.0, 0.31, 0.06));
+  if (tier >= 3) { g.add(makeWheel(0.17, 0.62, 0.55, -0.1, brass), pipeElbow(0.45, 0.0, 0.4, 0.5, 1), gearMesh(0.1, 6, brass, 0.42, 0.7, 0.45, 0.04)); }
+  if (tier >= 4) g.add(cbox(1.14, 0.04, 0.94, brass, 0, 0.6, 0, METAL), cbox(1.14, 0.04, 0.94, brass, 0, 0.2, 0, METAL), mesh(sharedGeometry('machine-chimney', () => new THREE.CylinderGeometry(0.08, 0.1, 0.4, 8)), cmat(IRON, METAL), 0.1, 1.15, -0.25));
   return shadows(g) as THREE.Group;
 }
 

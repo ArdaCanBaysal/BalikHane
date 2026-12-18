@@ -1,7 +1,8 @@
 // Köy olayı zamanlayıcısı. Yalnızca oyuncu aktifken (tick quiet=false) olay üretir; çevrimdışı simülasyonda ilerlemez.
 import { ROD_SKINS, BOAT_FLAGS, BOAT_PAINTS, type TreasureRarity } from '../data/cosmetics';
 import { DIG_SPOTS, MAP_MAX } from '../data/crates';
-import { EVENTS, TUCCAR_OFFERS, TUCCAR_PRICE, eventDef, nextEventGap, type EventId } from '../data/events';
+import { DAY_LENGTH } from '../data/balance';
+import { EVENTS, FESTIVAL_END, FESTIVAL_START, TUCCAR_OFFERS, TUCCAR_PRICE, eventDef, nextEventGap, type EventId } from '../data/events';
 import { BAITS, HATS } from '../data/balance';
 import type { Game } from './state';
 import { basePrice } from './logic';
@@ -40,11 +41,15 @@ export function tickEvents(g: Game, dt: number, say: (t: string) => void, sfx?: 
     return;
   }
   g.eventT -= dt;
-  if (g.eventT > 0) return;
-  const total = EVENTS.reduce((s, e) => s + e.weight, 0);
-  let x = Math.random() * total, pick = EVENTS[0];
-  for (const e of EVENTS) { x -= e.weight; if (x <= 0) { pick = e; break; } }
-  g.event = { id: pick.id, left: pick.dur, offers: pick.id === 'tuccar' ? makeOffers(g) : [], done: false };
+  // Festival rastgele seçilmez: akşam penceresi açılınca (sayaç yaklaşmışsa) başlar, gece sonuna kadar sürer.
+  const f = g.day.t / DAY_LENGTH;
+  const fest = f >= FESTIVAL_START[0] && f < FESTIVAL_START[1] && g.eventT < 400;
+  if (g.eventT > 0 && !fest) return;
+  const pool = EVENTS.filter((e) => e.id !== 'festival');
+  const total = pool.reduce((s, e) => s + e.weight, 0);
+  let x = Math.random() * total, pick = fest ? EVENTS.find((e) => e.id === 'festival')! : pool[0];
+  if (!fest) for (const e of pool) { x -= e.weight; if (x <= 0) { pick = e; break; } }
+  g.event = { id: pick.id, left: pick.id === 'festival' ? (FESTIVAL_END - f) * DAY_LENGTH : pick.dur, offers: pick.id === 'tuccar' ? makeOffers(g) : [], done: false };
   if (pick.id === 'tuccar' && !g.event.offers.length) { g.event = null; g.eventT = 60; return; }
   say(`${pick.icon} ${pick.name}: ${pick.desc}`);
   sfx?.('event');

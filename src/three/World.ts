@@ -29,7 +29,7 @@ import { fishFeelScale } from './fishFeel';
 import { FirstPersonView } from './firstPersonView';
 import { FishingCameraFeedback } from './fishingCameraFeedback';
 import { shoreCastDir } from './castDir';
-import { BENCHES, COVE, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, RAIL_PATHS, SLOTS, SPOT, WATER_Y, groundH, islandR, pierAt, pierEnd, waterH } from './layout';
+import { BENCHES, COVE, coveD, ISLAND_SPAN, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, RAIL_PATHS, SLOTS, SPOT, WATER_Y, eventPos, groundH, islandR, pierAt, pierCrate, pierEnd, waterH } from './layout';
 import type { Minigame } from './minigames';
 import { INPUT_LAG, drawMinigameResult } from './minigames/shared';
 import { applyLook } from './humans';
@@ -123,7 +123,7 @@ export class World {
 
   // oyuncu
   private player: Character;
-  private pos = new THREE.Vector3(SPOT.spawn.x, 0, SPOT.spawn.z);
+  private pos = new THREE.Vector3(SPOT.spawn.x, groundH(SPOT.spawn.x, SPOT.spawn.z), SPOT.spawn.z);
   private vel = new THREE.Vector2();
   private camPos = new THREE.Vector3();
   private playerCamera = new PlayerCamera();
@@ -285,7 +285,7 @@ export class World {
     this.regionMarkers = new RegionMarkers(s);
     this.village.sync(g);
 
-    this.player = makeCharacter({ shirt: 0x2f7fb0, pants: 0x3a4a5a, skin: 0xf4c9a0, hat: 0xe2b85a, band: 0xd9483b });
+    this.player = makeCharacter({ shirt: 0x2f7fb0, pants: 0x3a4a5a, skin: 0xf4c9a0, hat: 0xe2b85a, band: 0x2f6fb0 });
     s.add(this.player.group);
     this.rod.rod.rotation.x = 1.9; this.rod.rod.visible = false;
     this.player.hand.add(this.rod.rod);
@@ -398,7 +398,7 @@ export class World {
     this.bobber.visible = false; this.line.visible = false; this.waitingShadow.visible = false;
     this.clearTrophy();
     this.cleaning.reset();
-    this.pos.set(SPOT.spawn.x, 0, SPOT.spawn.z); this.vel.set(0, 0);
+    this.pos.set(SPOT.spawn.x, groundH(SPOT.spawn.x, SPOT.spawn.z), SPOT.spawn.z); this.vel.set(0, 0);
     this.camPos.copy(this.pos); this.yaw = Math.PI; this.smoothYaw = Math.PI;
     this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatSpeed = 0;
     this.keys.clear(); this.held = false; this.tap = false; this.dir = 0; this.lastMinigameBehavior = null;
@@ -571,7 +571,7 @@ export class World {
         if (r === 0 && g.boat.hull > 0 && near(SPOT.boat.x - 2.6, SPOT.boat.z, 4.5)) f = { text: `[F] Tekneye bin (${BOAT.hulls[g.boat.hull].name})`, run: () => this.enterBoat() };
       }
       if (!f) PIERS.forEach((pier, i) => {
-        const cx = pier.x - pier.dz * 2.6 - pier.dx * 2.2, cz = pier.z + pier.dx * 2.6 - pier.dz * 2.2;
+        const { x: cx, z: cz } = pierCrate(pier);
         if (near(cx, cz, 2.6)) f = { text: `[F] Kıyı kasası (${stockCount(g.shore[i])} balık)`, run: () => this.openPanel('aktarim', { xfer: ('shore' + i) as StockName }) };
       });
       for (let i = 0; i < g.benches; i++) {
@@ -584,8 +584,8 @@ export class World {
       if (!e && g.benches === 0 && near(SPOT.balikhane.x, SPOT.balikhane.z, 6)) e = { text: '[E] Tezgâh yok: ilk tezgâhı al', run: () => this.openPanel('yonetim', { tab: 'bicak' }) };
       if (near(SLOTS.pazar.x - 2.2, SLOTS.pazar.z, 3.4)) { e = { text: '[E] Pazar: sat, malzeme al', run: () => this.openPanel('pazar') }; }
       const evd = g.event ? eventDef(g.event.id) : null;
-      if (g.event && evd && !g.event.done && evd.interact && near(evd.pos[0] + (g.event.id === 'misafir' ? 1.6 : 0), evd.pos[1], 2.6)) e = { text: `[E] ${evd.interact} (${evd.name})`, run: () => A.claimEvent() };
-      if (g.event?.id === 'tuccar' && near(evd!.pos[0], evd!.pos[1], 3.6)) e = { text: '[E] Gezgin tüccar: kozmetik alışverişi', run: () => this.openPanel('pazar') };
+      if (g.event && evd && !g.event.done && evd.interact && near(eventPos(evd.id)[0] + (g.event.id === 'misafir' ? 1.6 : 0), eventPos(evd.id)[1], 2.6)) e = { text: `[E] ${evd.interact} (${evd.name})`, run: () => A.claimEvent() };
+      if (g.event?.id === 'tuccar' && near(eventPos('tuccar')[0], eventPos('tuccar')[1], 3.6)) e = { text: '[E] Gezgin tüccar: kozmetik alışverişi', run: () => this.openPanel('pazar') };
       if (g.gull && this.gull.state === 'perched' && near(this.gull.perchedPos.x, this.gull.perchedPos.z, GULL.scareR)) e = { text: `[E] Martıyı ürkütüp balığı geri al (${Math.ceil(g.gull.left)} sn)`, run: () => this.scareGull() };
       if (!e) g.maps.forEach((si) => {
         const [mx, mz] = DIG_SPOTS[si];
@@ -1220,7 +1220,7 @@ export class World {
       this.digT += dt;
       if ((this.digSfx -= dt) <= 0) {
         this.digSfx = 0.32; audio.play('dig');
-        this.burst(2, this.digV.set(this.pos.x + Math.sin(this.facing) * 0.9, 0.15, this.pos.z + Math.cos(this.facing) * 0.9), 5, 1.6, 2.2);
+        this.burst(2, this.digV.set(this.pos.x + Math.sin(this.facing) * 0.9, this.pos.y + 0.15, this.pos.z + Math.cos(this.facing) * 0.9), 5, 1.6, 2.2);
       }
       if (this.digT >= DIG_TIME) {
         const si = z.dig; this.digT = 0; this.keys.delete('KeyE');
@@ -1238,7 +1238,7 @@ export class World {
     this.stopEmote();
     this.emote = { id, t0: this.t };
     let b = this.emoteBubbles.get(id);
-    if (!b) { b = makeLabel(def.emoji, 1.4); this.emoteBubbles.set(id, b); }
+    if (!b) { b = makeLabel(def.emoji, 1.4); b.userData.label = false; this.emoteBubbles.set(id, b); }
     b.position.set(0, 2.35, 0); this.player.group.add(b);
     setUi({ emote: id, emoteMenu: false });
   }
@@ -1251,8 +1251,8 @@ export class World {
     setUi({ emote: null });
   }
   private crateAt(i: number) {
-    const p = PIERS[i];
-    return new THREE.Vector3(p.x - p.dz * 2.6 - p.dx * 2.2, groundH(p.x - p.dz * 2.6 - p.dx * 2.2, p.z + p.dx * 2.6 - p.dz * 2.2) + 0.4, p.z + p.dx * 2.6 - p.dz * 2.2);
+    const c = pierCrate(PIERS[i]);
+    return new THREE.Vector3(c.x, groundH(c.x, c.z) + 0.4, c.z);
   }
   /** Martının konacağı yer: kasadan adanın ortasına doğru 6.5 birim (deterministik). */
   private gullPerch(i: number) {
@@ -1370,7 +1370,7 @@ export class World {
     const hRight = waterH(this.boatPos.x + cz * 1.0, this.boatPos.z - sx * 1.0, this.t, this.storm);
     const hLeft = waterH(this.boatPos.x - cz * 1.0, this.boatPos.z + sx * 1.0, this.t, this.storm);
     this.boat.rotation.order = 'YXZ';
-    this.boat.position.set(this.boatPos.x, wy + 0.72, this.boatPos.z);
+    this.boat.position.set(this.boatPos.x, wy + 0.5, this.boatPos.z);
     this.boat.rotation.set(-Math.atan2(hBow - hStern, 3.2) * 0.85, this.boatYaw, Math.atan2(hRight - hLeft, 2.0) * 0.85);
     if (active) this.pos.set(this.boatPos.x - sx * 0.6, wy + 0.5, this.boatPos.z - cz * 0.6);
   }
@@ -1559,6 +1559,18 @@ export class World {
       c.globalAlpha = 1;
     }
   }
+  private labels: THREE.Sprite[] = []; private labelT = 0; private labelP = new THREE.Vector3();
+  /** Dünya yazıları (bölge/bina/NPC adı): kameraya uzaklık ve sis/fırtınaya göre solar, sisin içinde gizlenir. */
+  private fadeLabels(dt: number, fog: THREE.Fog, storm: number) {
+    this.labelT -= dt;
+    if (this.labelT <= 0) { this.labelT = 1.5; this.labels.length = 0; this.scene.traverse((o) => { if (o.userData.label) this.labels.push(o as THREE.Sprite); }); }
+    const a = fog.near * 0.5, b = fog.far * 0.75 * (1 - 0.4 * storm), k = 1 - 0.35 * storm;
+    for (const l of this.labels) {
+      const d = l.getWorldPosition(this.labelP).distanceTo(this.camera.position);
+      const o = (1 - sstep(d, a, Math.max(b, a + 1))) * k;
+      l.material.opacity = o; l.material.visible = o > 0.02;
+    }
+  }
   private updateEnv(dt: number) {
     const g = getG(), sc = this.scenery;
     const f = g.day.t / DAY_LENGTH;
@@ -1611,6 +1623,7 @@ export class World {
     fog.color.copy(hor);
     fog.near = lerp(60, 82, D) - dawn * 6 - sunset * 8 - fg * 36;
     fog.far = lerp(220, 340, D) - dawn * 28 - sunset * 48 - fg * 110;
+    this.fadeLabels(dt, fog, st);
     const u = sc.waterU;
     u.uTime.value = this.t; u.uStorm.value = st; u.uDay.value = D; u.uRain.value = rn;
     u.skyCol.value.copy(hor).lerp(zen, 0.35); u.sunCol.value.copy(skySunCol); u.fogCol.value.copy(hor); u.sunDir.value.copy(lightDir);
@@ -1690,7 +1703,7 @@ export class World {
     const r = Math.hypot(this.pos.x, this.pos.z);
     const shore = clamp(1 - Math.abs(islandR(Math.atan2(this.pos.z, this.pos.x)) - r) / 22, 0, 1);
     audio.setVolumes(g.settings.master, g.settings.sfx, g.settings.music);
-    audio.update(dt, Math.max(shore, getUi().mode === 'boat' ? 1 : 0, Math.hypot(this.pos.x - LAKE.x, this.pos.z - LAKE.z) < 18 ? 0.5 : 0, Math.hypot(this.pos.x - COVE.x, this.pos.z - COVE.z) < 22 ? 0.8 : 0), night, st, rn);
+    audio.update(dt, Math.max(shore, getUi().mode === 'boat' ? 1 : 0, Math.hypot(this.pos.x - LAKE.x, this.pos.z - LAKE.z) < 18 ? 0.5 : 0, coveD(this.pos.x, this.pos.z) < 14 ? 0.8 : 0), night, st, rn);
   }
 
   // ====================================================================== 2D kaplama
@@ -1760,7 +1773,8 @@ export class World {
     const k = R / span, X = (x: number) => R + x * k, Y = (z: number) => R + z * k;
     const line = (pts: [number, number][]) => { c.beginPath(); pts.forEach((p, i) => (i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1])))); c.stroke(); };
     c.lineCap = 'round'; c.lineJoin = 'round';
-    c.fillStyle = '#1d5f8a'; c.fillRect(0, 0, R * 2, R * 2);
+    const sea = c.createRadialGradient(R, R, R * 0.2, R, R, R * 1.4); sea.addColorStop(0, '#3fb5c9'); sea.addColorStop(1, '#1a5e92');
+    c.fillStyle = sea; c.fillRect(0, 0, R * 2, R * 2);
     if (boat) {
       c.lineWidth = 1; c.setLineDash(MAP_DASH);
       if (open[3]) { c.strokeStyle = 'rgba(255,255,255,0.35)'; c.beginPath(); c.arc(R, R, BOAT.band4 * k, 0, 7); c.stroke(); }
@@ -1768,17 +1782,32 @@ export class World {
       c.setLineDash([]);
     }
     const coast = () => { c.beginPath(); this.outline.forEach((p, i) => (i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1])))); c.closePath(); };
-    // sığ su kenarı
-    c.strokeStyle = 'rgba(120,200,225,0.55)'; c.lineWidth = Math.max(4, 7 * k); coast(); c.stroke();
-    c.fillStyle = '#86c46f'; coast(); c.fill();
-    // göl ve koy: açık mavi kıyı + koyu iç
-    // su her zaman görünür (dünyada da hep var); iskeleler bölge açılınca çizilir
-    for (const w of [LAKE, COVE]) {
-      c.fillStyle = '#7ccbe0'; c.beginPath(); c.arc(X(w.x), Y(w.z), (w.r + 1.4) * k, 0, 7); c.fill();
-      c.fillStyle = '#2f9ec9'; c.beginPath(); c.arc(X(w.x), Y(w.z), w.r * k, 0, 7); c.fill();
+    // sığ su halkası, kum kıyı kuşağı, açık düz yeşil kara
+    c.strokeStyle = 'rgba(150,226,230,0.5)'; c.lineWidth = Math.max(7, 13 * k); coast(); c.stroke();
+    c.fillStyle = '#efd9a0'; c.strokeStyle = '#efd9a0'; c.lineWidth = Math.max(3, 6 * k); coast(); c.fill(); c.stroke();
+    c.fillStyle = '#95cd66'; c.save(); c.translate(R, R); c.scale(0.93, 0.93); c.translate(-R, -R); coast(); c.fill(); c.restore();
+    // düz gölgeli yamalar: kara içinde açık/koyu üçgenler
+    c.save(); coast(); c.clip();
+    const ext = 2 * Math.max(...this.outline.map((o) => Math.hypot(o[0], o[1])));
+    for (let i = 0; i < 46; i++) {
+      const h = (n: number) => { const s = Math.sin(i * 12.9898 + n * 78.233) * 43758.5453; return s - Math.floor(s); };
+      const px = X((h(1) - 0.5) * ext), py = Y((h(2) - 0.5) * ext), s = (6 + h(3) * 10) * k * 3;
+      c.fillStyle = h(4) < 0.5 ? 'rgba(190,230,110,0.28)' : 'rgba(70,150,80,0.2)';
+      c.beginPath(); c.moveTo(px + (h(5) - 0.5) * s, py - s); c.lineTo(px + s * (0.6 + h(6) * 0.5), py + s * 0.6); c.lineTo(px - s * (0.6 + h(7) * 0.5), py + s * 0.5); c.closePath(); c.fill();
+    }
+    c.restore();
+    // göl ve koy: sığ açık kuşak + derin iç; kum kıyı
+    for (const [w, col] of [[LAKE, 0], [COVE, 1]] as const) {
+      // göl daire, koy ise denize açılan kapsül (iç uç + eksen +x)
+      const shape = (rad: number, fill: string) => {
+        c.fillStyle = fill; c.strokeStyle = fill;
+        if (!col) { c.beginPath(); c.arc(X(w.x), Y(w.z), rad * k, 0, 7); c.fill(); return; }
+        c.lineCap = 'round'; c.lineWidth = rad * 2 * k; c.beginPath(); c.moveTo(X(w.x), Y(w.z)); c.lineTo(X(w.x + COVE.len), Y(w.z)); c.stroke();
+      };
+      shape(w.r + 2, '#efd9a0'); shape(w.r + 0.6, '#7ccbe0'); shape(w.r - 1.2, '#2f9ec9');
     }
     // yollar
-    c.strokeStyle = '#ecd29a'; c.lineCap = 'butt';
+    c.strokeStyle = '#d6b27c'; c.lineCap = 'butt';
     const kb = build.kulube ?? 0, has = (id: string) => ((build as Record<string, number>)[id] ?? 0) > 0;
     const roadOn = (id: string) => {
       if (id === 'muze-yol') return has('muze');
@@ -1787,12 +1816,13 @@ export class World {
       if (id === 'ray-yol') return has('rayAtolyesi');
       if (id === 'lonca-yol') return has('lonca');
       if (id === 'gol-yol') return open[1];
+      if (id === 'koy-yol') return open[2];
       if (id === 'tas-ocagi') return has('tasOcagi');
       if (id === 'tersane-yol') return has('tersane');
       if (id === 'fener') return has('denizFeneri');
       if (id.startsWith('oduncu-')) return has('oduncuKampi');
       if (id.startsWith('kulube2-')) return kb > 7;
-      if (id.startsWith('kulube-') && id !== 'kulube-sokak') { const i = [-21, -14, -7, 0, 7, 14, 21].indexOf(+id.slice(7)); return i < kb; }
+      if (id.startsWith('kulube-') && id !== 'kulube-sokak') { const i = KULUBE_SLOTS.slice(0, 7).findIndex((q) => q.x === +id.slice(7)); return i < kb; }
       return true;
     };
     for (const r of ROADS) { if (!roadOn(r[0])) continue; c.lineWidth = Math.max(1.8, r[5] * k * 1.1); line([[r[1], r[2]], [r[3], r[4]]]); }
@@ -1826,7 +1856,7 @@ export class World {
   private drawMap(c: CanvasRenderingContext2D, W: number, H: number) {
     const boat = getUi().mode === 'boat' || this.boatMode;
     const R = 62, cx = W - R - 16, cy = H - R - 44;
-    const span = boat ? Math.max(120, Math.min(420, Math.hypot(this.boatPos.x, this.boatPos.z) * 1.25 + 60)) : 72;
+    const span = boat ? Math.max(120, Math.min(420, Math.hypot(this.boatPos.x, this.boatPos.z) * 1.25 + 60)) : ISLAND_SPAN;
     const spanQ = boat ? Math.ceil(span / 4) * 4 : span; // sürekli değişen kapsamı kademelendir
     const me = boat ? this.boatPos : this.pos;
     const g = getG();
@@ -1847,7 +1877,7 @@ export class World {
     if (!boat && g.event) {
       const d = eventDef(g.event.id);
       if (d && !g.event.done) {
-        const x = cx + d.pos[0] * kq, y = cy + d.pos[1] * kq, pulse = 0.5 + 0.5 * Math.sin(this.t * 4);
+        const x = cx + eventPos(d.id)[0] * kq, y = cy + eventPos(d.id)[1] * kq, pulse = 0.5 + 0.5 * Math.sin(this.t * 4);
         c.save(); c.beginPath(); c.arc(cx, cy, R, 0, 7); c.clip();
         c.fillStyle = `rgba(255,201,60,${0.5 + pulse * 0.5})`; c.strokeStyle = '#fff'; c.lineWidth = 1.5;
         c.beginPath(); c.arc(x, y, 5 + pulse * 1.5, 0, 7); c.fill(); c.stroke(); c.restore();
@@ -1907,7 +1937,7 @@ export class World {
       feedbackCtx.x = this.pos.x; feedbackCtx.z = this.pos.z; feedbackCtx.phase = this.phase;
       this.updateBoat(dt);
       this.updateSea(dt);
-      this.eventVis.sync(g, this.t);
+      this.eventVis.sync(g, this.t, 1 - this.day);
       this.updateGull(dt);
       this.updateDig(dt);
       this.updatePlayer(dt);
@@ -1940,7 +1970,7 @@ export class World {
 
   /** Test ve hata ayıklama için. */
   debug = {
-    teleport: (x: number, z: number, yaw = 0) => { this.pos.set(x, 0, z); this.vel.set(0, 0); this.camPos.copy(this.pos); this.yaw = yaw; this.smoothYaw = yaw; this.facing = yaw; },
+    teleport: (x: number, z: number, yaw = 0) => { this.pos.set(x, Math.max(0, groundH(x, z)), z); this.vel.set(0, 0); this.camPos.copy(this.pos); this.yaw = yaw; this.smoothYaw = yaw; this.facing = yaw; },
     phase: () => this.phase,
     aim: () => ({ x: this.fishDir.x, z: this.fishDir.z, yaw: this.yaw }),
     game: () => this.mg?.name ?? null,
@@ -1951,6 +1981,7 @@ export class World {
     region: (r: number) => { this.region = r; },
     setHeld: (h: boolean) => { this.held = h; },
     time: (f: number) => { getG().day.t = f * DAY_LENGTH; },
+    event: (id: 'tuccar' | 'festival' | 'sise' | 'misafir') => { getG().event = { id, left: 600, offers: [], done: false }; },
     storm: (on: boolean) => { this.stormOn = on; },
     weather: (w: Weather) => { this.weather = w; this.stormOn = w === 'storm'; this.weatherT = 60; setUi({ weather: w, storm: this.stormOn }); },
     boat: (x: number, z: number) => { this.boatPos.x = x; this.boatPos.z = z; },
