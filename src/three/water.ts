@@ -10,7 +10,7 @@ export function makeHeightMap(): THREE.DataTexture {
     for (let i = 0; i < N; i++) {
       const x = ((i + 0.5) / N - 0.5) * HMAP * 2;
       const z = ((j + 0.5) / N - 0.5) * HMAP * 2;
-      const v = Math.round(((groundH(x, z) + 3) / 4) * 255);
+      const v = Math.max(0, Math.min(255, Math.round(((groundH(x, z) + 3) / 4) * 255)));
       data.set([v, v, v, 255], (j * N + i) * 4);
     }
   }
@@ -40,18 +40,30 @@ export function makeWater(hmap: THREE.DataTexture) {
 
   const waves = `
     uniform float uStorm;
+    uniform sampler2D hmap;
+    // Zemin yüksekliği (groundH'nin dokusu); dalga genliği sığlıkta ve kıyıda sönsün diye.
+    float groundAt(vec2 p) {
+      vec2 uv = p / ${(HMAP * 2).toFixed(1)} + 0.5;
+      return (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? -3.0 : texture2D(hmap, uv).r * 4.0 - 3.0;
+    }
     float regionMask(vec2 p, vec2 c, float r0, float r1) {
       return 1.0 - smoothstep(r0, r1, length(p - c));
     }
+    float capMask(vec2 p, vec2 a, vec2 b, float r0, float r1) {
+      vec2 ab = b - a; float t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);
+      return 1.0 - smoothstep(r0, r1, length(p - a - ab * t));
+    }
     float waveH(vec2 p, float t) {
-      float lakeM = regionMask(p, vec2(${LAKE.x.toFixed(1)}, ${LAKE.z.toFixed(1)}), 10.0, 16.0);
-      float coveM = regionMask(p, vec2(${COVE.x.toFixed(1)}, ${COVE.z.toFixed(1)}), 11.0, 17.5);
+      float lakeM = regionMask(p, vec2(${LAKE.x.toFixed(1)}, ${LAKE.z.toFixed(1)}), ${(LAKE.r - 1).toFixed(1)}, ${(LAKE.r + 5).toFixed(1)});
+      float coveM = capMask(p, vec2(${COVE.x.toFixed(1)}, ${COVE.z.toFixed(1)}), vec2(${(COVE.x + COVE.len).toFixed(1)}, ${COVE.z.toFixed(1)}), ${(COVE.r - 1).toFixed(1)}, ${(COVE.r + 5.5).toFixed(1)});
       float shelter = mix(1.0, 0.28, lakeM) * mix(1.0, 0.62, coveM);
-      float a = (1.0 + uStorm * 2.2) * shelter;
+      // suyun altındaki derinlik (durgun seviyeye göre): kumsalda 0 -> dalga yok, su kıyıdan taşmaz
+      float shore = smoothstep(0.05, 1.5, ${WATER_Y.toFixed(2)} - groundAt(p));
+      float a = (1.0 + uStorm * 2.2) * shelter * shore;
       float seaW = sin(p.x * 0.21 + t * 1.1) * 0.09
         + sin(p.y * 0.17 + t * 0.8) * 0.09
         + sin((p.x + p.y) * 0.43 + t * 1.7) * 0.035;
-      float ripple = (sin(p.x * 0.85 + t * 1.9) + sin(p.y * 0.95 - t * 1.5)) * 0.012 * (lakeM + coveM * 0.5);
+      float ripple = (sin(p.x * 0.85 + t * 1.9) + sin(p.y * 0.95 - t * 1.5)) * 0.012 * (lakeM + coveM * 0.5) * shore;
       return seaW * a + ripple;
     }`;
 
@@ -73,7 +85,6 @@ export function makeWater(hmap: THREE.DataTexture) {
       }`,
     fragmentShader: `
       uniform float uTime, uDay, uRain, fogNear, fogFar;
-      uniform sampler2D hmap;
       uniform vec3 shallow, deep, skyCol, sunCol, fogCol, sunDir;
       varying vec3 vW;
       varying float vWave;
@@ -113,13 +124,11 @@ export function makeWater(hmap: THREE.DataTexture) {
 
         vec3 V = normalize(cameraPosition - vW);
         vec2 uv = p / ${(HMAP * 2).toFixed(1)} + 0.5;
-        float ground = (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
-          ? -3.0
-          : texture2D(hmap, uv).r * 4.0 - 3.0;
+        float ground = groundAt(p);
         float depth = max(0.0, vW.y - ground);
 
-        float lakeM = regionMask(p, vec2(${LAKE.x.toFixed(1)}, ${LAKE.z.toFixed(1)}), 10.0, 16.0);
-        float coveM = regionMask(p, vec2(${COVE.x.toFixed(1)}, ${COVE.z.toFixed(1)}), 11.0, 17.5);
+        float lakeM = regionMask(p, vec2(${LAKE.x.toFixed(1)}, ${LAKE.z.toFixed(1)}), ${(LAKE.r - 1).toFixed(1)}, ${(LAKE.r + 5).toFixed(1)});
+        float coveM = capMask(p, vec2(${COVE.x.toFixed(1)}, ${COVE.z.toFixed(1)}), vec2(${(COVE.x + COVE.len).toFixed(1)}, ${COVE.z.toFixed(1)}), ${(COVE.r - 1).toFixed(1)}, ${(COVE.r + 5.5).toFixed(1)});
 
         vec3 shCol = mix(shallow, shallow * vec3(0.80, 1.04, 0.85), lakeM);
         vec3 dpCol = mix(deep, deep * vec3(0.72, 1.02, 0.86), lakeM);

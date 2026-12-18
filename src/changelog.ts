@@ -15,6 +15,19 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.8.0', date: '2026-12-18', title: 'Yeni ada', changes: [
+    e('Ada büyüdü ve yeniden düzenlendi: raylar hiçbir yerde yolla kesişmiyor, balıkhane ve pazar liman şeridinde, göl doğuda, Kayalık Koy karaya uzanan dar bir körfez'),
+    e('Engebeli arazi: teraslı köy, taş merdivenler ve korkuluklar, kuzey kıyısında yalı kayalıkları ve kaya sütunları, koya inen ahşap merdiven'),
+    e('Pazar rayı satıcıya kadar uzanıyor; durağında teslim kasası doluyor'),
+    e('Festival: balonlar yere bağlı, ışıklar direkler arasına gerili iplerde, yere renkli ışık vuruyor; akşam başlayıp gece boyunca sürüyor'),
+    g('Binalar, karakterler, tekneler, eşyalar, balıklar, vagon ve raylar yeniden yapıldı; binalar karaktere göre ölçeklendi, bacalardan duman tütüyor'),
+    g('Yollar kumlu patika, kıyılarda kumsal; çimen ve çiçekler kümeli; yeni mini harita görünümü'),
+    g('Simgeler yeni çizildi; oyun dosyası küçüldü'),
+    g('Sokak lambaları yanındaki yola bakıyor; oduncu ve madenci gerçek ağaca ve kayaya vuruyor; teknedeki balıkçılar tam boy'),
+    g('Yer yazıları uzaklığa, sise ve fırtınaya göre soluyor; Gezgin Tüccar bir gün kalıyor'),
+    d('Fırtınada dalgalar artık adanın içinden görünmüyor'),
+    d('Lonca\'nın arkasındaki fazla çatı, ters bükülen dirsekler, tente içine giren satıcı ve yerin altında kalan tüccar düzeldi'),
+  ] },
   { version: '1.7.0', date: '2026-12-18', title: 'Kalabalık köy', changes: [
     e('Kulübeler artık büyütülebilir: 10 kulübe kurulunca Köy sekmesinden 5 seviyeye kadar büyüt, kulübe başına 6 köylüye kadar yer (en fazla 60 köylü)'),
     e('Sıradaki bölge göstergesi: üst çubukta açılmaya en yakın bölgenin şartları ve ilerlemesi; Bölgeler listesinde şart çubukları'),

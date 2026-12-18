@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { REGIONS } from '../data/fish';
 import { regionReqs, regionUnlocked, regionVisited } from '../game/logic';
 import type { Game } from '../game/state';
-import { PIERS, PIER_Y } from './layout';
+import { PIERS, PIER_Y, groundY } from './layout';
 
 /** Kilitli iskele girişine ip bariyeri + tabela; açılınca yeni bölgeye ışık sütunu. Yalnızca görsel, yürümeyi engellemez. */
 interface Marker {
@@ -30,7 +30,7 @@ export class RegionMarkers {
     for (const p of PIERS) {
       if (p.region === 0) continue;
       const root = new THREE.Group();
-      root.position.set(p.x, 0, p.z);
+      root.position.set(p.x, groundY(p.x, p.z), p.z);
       root.rotation.y = Math.atan2(p.dx, p.dz);
       const T = 2.2; // girişten uzaklık (yerel z)
       const lock = new THREE.Group();

@@ -130,9 +130,10 @@ export class PlayerCamera {
         if (d < min && d > 0.0001) { nx = o.x + ((nx - o.x) / d) * min; nz = o.z + ((nz - o.z) / d) * min; }
       }
       const prevX = world.pos.x, prevZ = world.pos.z;
-      if (this.walkable(nx, nz)) { world.pos.x = nx; world.pos.z = nz; }
-      else if (this.walkable(nx, world.pos.z)) { world.pos.x = nx; world.vel.y = 0; }
-      else if (this.walkable(world.pos.x, nz)) { world.pos.z = nz; world.vel.x = 0; }
+      const ox = world.pos.x, oz = world.pos.z;
+      if (this.walkable(nx, nz, ox, oz)) { world.pos.x = nx; world.pos.z = nz; }
+      else if (this.walkable(nx, oz, ox, oz)) { world.pos.x = nx; world.vel.y = 0; }
+      else if (this.walkable(ox, nz, ox, oz)) { world.pos.z = nz; world.vel.x = 0; }
       else { world.vel.set(0, 0); }
       const moved = Math.hypot(world.pos.x - prevX, world.pos.z - prevZ);
       if (canMove && inp.lengthSq() > 0) world.facing = Math.atan2(targetVx, targetVz);
@@ -143,7 +144,7 @@ export class PlayerCamera {
       }
     }
     if (ui.mode !== 'boat' && !world.boatMode) {
-      world.pos.y = lerp(world.pos.y, pierAt(world.pos.x, world.pos.z, 0.2) ? PIER_Y : 0, 1 - Math.exp(-12 * dt));
+      world.pos.y = lerp(world.pos.y, pierAt(world.pos.x, world.pos.z, 0.2) ? PIER_Y : Math.max(groundH(world.pos.x, world.pos.z), -0.1), 1 - Math.exp(-16 * dt));
     }
     return { canMove, maxSp, speed };
   }
@@ -211,5 +212,9 @@ export class PlayerCamera {
     world.camera.lookAt(look);
   }
 
-  private walkable(x: number, z: number): boolean { return !!pierAt(x, z) || isLand(x, z); }
+  /** Kara ya da iskele; dik yamaç/falez/istinat duvarı (eğim > ~40°) aşılmaz, rampa ve merdiven geçilir. */
+  private walkable(x: number, z: number, fx = x, fz = z): boolean {
+    if (pierAt(x, z)) return true;
+    return isLand(x, z) && !(Math.hypot(x - fx, z - fz) > 1e-4 && Math.abs(groundH(x, z) - groundH(fx, fz)) / Math.hypot(x - fx, z - fz) > 0.85 && !pierAt(fx, fz, 1.5));
+  }
 }

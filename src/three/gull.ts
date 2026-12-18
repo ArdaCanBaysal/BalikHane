@@ -3,15 +3,17 @@ import * as THREE from 'three';
 
 export type GullState = 'none' | 'in' | 'grab' | 'out' | 'perched' | 'leaving';
 const white = new THREE.MeshStandardMaterial({ color: 0xf6f6f2, roughness: 0.7 });
-const grey = new THREE.MeshStandardMaterial({ color: 0x8e979f, roughness: 0.7 });
+const grey = new THREE.MeshStandardMaterial({ color: 0x4a5058, roughness: 0.7 });
 const orange = new THREE.MeshStandardMaterial({ color: 0xf0a22c, roughness: 0.6 });
 const dark = new THREE.MeshStandardMaterial({ color: 0x1c1c1f });
-const bodyGeo = new THREE.SphereGeometry(0.26, 10, 8).scale(1.5, 0.75, 0.8);
+const bodyGeo = new THREE.SphereGeometry(0.26, 12, 9).scale(1.5, 0.78, 0.82);
+const breastGeo = new THREE.SphereGeometry(0.17, 8, 6).scale(1.1, 0.9, 1);
 const headGeo = new THREE.SphereGeometry(0.13, 8, 6);
-const beakGeo = new THREE.ConeGeometry(0.04, 0.17, 5).rotateZ(-Math.PI / 2);
-const wingGeo = new THREE.BoxGeometry(0.22, 0.02, 0.62).translate(0, 0, 0.31);
-const tipGeo = new THREE.BoxGeometry(0.2, 0.021, 0.2).translate(0, 0, 0.62);
-const tailGeo = new THREE.BoxGeometry(0.2, 0.02, 0.2);
+const beakGeo = new THREE.ConeGeometry(0.04, 0.17, 6).rotateZ(-Math.PI / 2);
+const legGeo = new THREE.CylinderGeometry(0.014, 0.012, 0.1, 5);
+const wingGeo = new THREE.SphereGeometry(0.5, 8, 5).scale(0.42, 0.045, 1.26).translate(-0.02, 0, 0.31);
+const tipGeo = new THREE.SphereGeometry(0.5, 7, 4).scale(0.32, 0.05, 0.55).translate(-0.08, 0, 0.64);
+const tailGeo = new THREE.SphereGeometry(0.5, 7, 4).scale(0.42, 0.06, 0.34);
 const eyeGeo = new THREE.SphereGeometry(0.02, 5, 4);
 
 export class Gull {
@@ -31,7 +33,9 @@ export class Gull {
       w.add(new THREE.Mesh(wingGeo, white), new THREE.Mesh(tipGeo, grey));
       w.position.set(0, 0.08, 0); w.scale.z = s; this.group.add(w);
     }
-    this.group.add(body, head, beak, tail);
+    const breast = new THREE.Mesh(breastGeo, white); breast.position.set(0.17, -0.02, 0);
+    for (const s of [-1, 1]) { const l = new THREE.Mesh(legGeo, orange); l.position.set(0.02, -0.17, s * 0.07); this.group.add(l); }
+    this.group.add(body, breast, head, beak, tail);
     this.group.traverse((o) => { o.castShadow = true; });
     this.group.visible = false;
     scene.add(this.group);

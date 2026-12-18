@@ -58,7 +58,7 @@ export function crateStrip(rnd: () => number, win: CrateItem): CrateItem[] {
 
 /** Hazine haritası kazı noktaları (ada üzerinde açık alanlar; x, z). Yeni nokta eklemek: sona satır ekle. */
 export const DIG_SPOTS: readonly (readonly [number, number])[] = [
-  [-23, 43], [25, -47], [52, 25], [-44, -20], [10, 10], [-17, -53], [49, -14], [-53, 19], [28, 40], [1, -35], [-14, 16], [34, 10],
+  [-23, 43], [25, -47], [72, 14], [-44, -20], [10, 10], [-28, -52], [49, -14], [-53, 19], [14, 42], [-24, -44], [-14, 16], [28, 12],
 ];
 export const DIG_TIME = 3; // sn, E basılı tutulur
 export const MAP_CHANCE = 0.3; // şişe av'ında hazine haritası şansı

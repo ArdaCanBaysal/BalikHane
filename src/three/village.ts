@@ -4,10 +4,12 @@ import * as THREE from 'three';
 import { BUILDINGS, type BuildingId } from '../data/balance';
 import { villageLevel, cleanerCps } from '../game/logic';
 import type { Game } from '../game/state';
-import { BENCHES, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_PATH, PIERS, PIER_Y, PORTER_ROUTE, RAIL_PATHS, SLOTS, SORTER_SLOT, SPOT, WATER_Y, type Route } from './layout';
-import { isSharedGeometry, isSharedMaterial, makeBench, makeBoat, makeBuilding, makeCart, makeCharacter, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, shadows, type Character } from './models';
+import { ROUTE_RING } from './boatRoute';
+import { BENCHES, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_CRATE, MARKET_PATH, PIERS, PIER_Y, PORTER_ROUTE, RAIL_PATHS, SLOTS, SORTER_SLOT, SPOT, WATER_Y, groundH, type Route } from './layout';
+import { isSharedGeometry, isSharedMaterial, makeBench, makeBoat, makeBuilding, makeCart, makeCharacter, makeCrate, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, type Character } from './models';
 import { getNpcLook, npcTier, type NpcKind, type WorkerVariant } from './npcVisuals';
 import type { Obstacle } from './scenery';
+import { animateSmoke } from './buildings';
 import { mergeStatic } from './mergeStatic';
 import { makeSpot, type LightSpot } from './lightPool';
 import { defaultNpcName } from '../data/names';
@@ -66,10 +68,11 @@ export class Village {
   private cleaners: { npc: Npc }[] = [];
   private porters: { npc: Npc; ph: number; walk: number }[] = [];
   private sellers: { npc: Npc }[] = [];
-  private workers: { npc: Npc }[] = [];
+  private workers: { npc: Npc; target: THREE.Group; kind: 'lumber' | 'miner'; hit: number }[] = [];
   private npcBoats: { obj: THREE.Group; ph: number; r: number }[] = [];
   private routePoint = { x: 0, z: 0, ang: 0 };
   private boatKey = '';
+  private smokes: THREE.Object3D[] = [];
   hutSpots: LightSpot[] = [];
   private hutSpotCache = new Map<string, LightSpot>();
   private porterSpeed = 1;
@@ -79,15 +82,25 @@ export class Village {
   private workerSpeed = 1;
   private cps = 0.5;
 
-  constructor(scene: THREE.Scene) { scene.add(this.root); }
+  private mcrate = makeCrate(1.3);
+  private mfill = 0;
+  private mfillShown = -1;
+  constructor(scene: THREE.Scene) {
+    scene.add(this.root);
+    // pazar rayının sonundaki teslim kasası: vagon varınca dolar, sonra boşalır
+    this.mcrate.group.position.set(MARKET_CRATE.x, groundH(MARKET_CRATE.x, MARKET_CRATE.z), MARKET_CRATE.z); this.mcrate.group.rotation.y = Math.PI / 2; this.mcrate.setFill(0);
+    this.mcrate.group.visible = false;
+    this.root.add(this.mcrate.group);
+  }
 
   private setBuilt(key: string, level: number, make: () => THREE.Object3D | null, x: number, z: number, ry: number) {
     const cur = this.built.get(key);
     if (cur && cur.level === level) return;
-    if (cur) { this.root.remove(cur.obj); disposeTree(cur.obj); }
+    if (cur) { this.root.remove(cur.obj); this.smokes = this.smokes.filter((s) => !cur.obj.getObjectById(s.id)); disposeTree(cur.obj); }
     const obj = make() ?? new THREE.Group();
     mergeStatic(obj);
-    obj.position.set(x, 0, z); obj.rotation.y = ry;
+    obj.traverse((o) => { if (o.userData.smoke) this.smokes.push(o); });
+    obj.position.set(x, groundH(x, z), z); obj.rotation.y = ry;
     this.root.add(obj);
     this.built.set(key, { level, obj });
   }
@@ -114,7 +127,7 @@ export class Village {
         if (shown === -2) return null;
         if (shown === -1) return id === 'balikhane' ? null : makePlot(def.name);
         const b = makeBuilding(id, id === 'pazar' ? g.build.pazar : lvl);
-        if (id !== 'balikhane') { const l = makeLabel(def.name.toUpperCase(), 3); l.position.set(0, id === 'denizFeneri' ? 3.4 : id === 'pazar' ? 5 : 6.6, 0); b.add(l); }
+        if (id !== 'balikhane') { const top = new THREE.Box3().setFromObject(b).max.y; const l = makeLabel(def.name.toUpperCase(), 3); l.position.set(0, top + 1.5, 0); b.add(l); } // etiket binanın tepesinin 1.5 üstünde
         return b;
       }, s.x, s.z, s.ry);
       if (lvl > 0 && s.r > 0) obs.push({ x: s.x, z: s.z, r: s.r });
@@ -128,7 +141,7 @@ export class Village {
     const spots = KULUBE_SLOTS.flatMap((s, i) => {
       if ((this.built.get('kulube' + i)?.level ?? 0) <= 0) return [];
       const k = 'h' + i;
-      if (!this.hutSpotCache.has(k)) this.hutSpotCache.set(k, makeSpot(s.x, 1.75, s.z + 2.5, 0xffc27a, 10, 7, 2));
+      if (!this.hutSpotCache.has(k)) this.hutSpotCache.set(k, makeSpot(s.x, groundH(s.x, s.z) + 1.75, s.z + 2.5, 0xffc27a, 10, 7, 2));
       return [this.hutSpotCache.get(k)!];
     });
     if (spots.length !== this.hutSpots.length || spots.some((x, i) => x !== this.hutSpots[i])) this.hutSpots = spots;
@@ -136,7 +149,7 @@ export class Village {
     while (this.benches.length < g.benches) {
       const b = makeBench(); mergeStatic(b);
       const p = BENCHES[this.benches.length];
-      b.position.set(p.x, 0, p.z);
+      b.position.set(p.x, groundH(p.x, p.z), p.z);
       this.root.add(b);
       this.benches.push(b);
     }
@@ -146,6 +159,7 @@ export class Village {
     const want = new Map<string, Route>();
     g.rail.lines.forEach((on, r) => { if (on) want.set('r' + Math.min(r, 3), RAIL_PATHS[r]); });
     if (g.rail.market) want.set('m', MARKET_PATH);
+    this.mcrate.group.visible = g.rail.market;
     for (const [k, t] of this.tracks) {
       if (!want.has(k)) { this.root.remove(t); disposeTree(t); this.tracks.delete(k); }
     }
@@ -205,9 +219,8 @@ export class Village {
       const counts: Record<string, number> = {};
       const add = (kind: Npc['kind'], x: number, z: number, ang: number, variant?: WorkerVariant): Npc => {
         const c = makeCharacter(getNpcLook(kind, tiers[kind], variant));
-        c.group.position.set(x, 0, z); c.group.rotation.y = ang;
-        c.group.scale.setScalar(0.94);
-        this.root.add(c.group);
+        c.group.position.set(x, groundH(x, z), z); c.group.rotation.y = ang;
+                this.root.add(c.group);
         const n: Npc = { c, kind, ph: Math.random() * 6, idx: counts[kind] = (counts[kind] ?? -1) + 1 };
         this.npcs.push(n);
         return n;
@@ -238,24 +251,24 @@ export class Village {
       for (let i = 0; i < shownP; i++) {
         const npc = add('porter', 0, 0, 0);
         if (g.npc.porter.cart) { npc.extra = makeWheelbarrow(); npc.c.group.add(npc.extra); }
-        else { const crate = shadows(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, 0.4), new THREE.MeshStandardMaterial({ color: 0xb98a55 }))); crate.position.set(0, 1.05, 0.38); npc.extra = crate; npc.c.group.add(crate); }
+        else { const crate = makeCrate(0.7).group; crate.rotation.y = Math.PI / 2; crate.position.set(0, 0.9, 0.38); crate.userData.carry = 0.9; npc.extra = crate; npc.c.group.add(crate); }
         this.porters.push({ npc, ph: i / shownP, walk: 0 });
       }
       const ps = SLOTS.pazar;
-      for (let i = 0; i < shownS; i++) this.sellers.push({ npc: add('seller', ps.x + 1.2, ps.z + (i - (shownS - 1) / 2) * 4.2, -Math.PI / 2) });
+      for (let i = 0; i < shownS; i++) this.sellers.push({ npc: add('seller', ps.x + 0.8, ps.z + (i - (shownS - 1) / 2) * 4.2, -Math.PI / 2) });
       for (let i = 0; i < shownW[0]; i++) {
         const npc = add('worker', SPOT.koru.x + 3 + i * 1.6, SPOT.koru.z - 6.5 + i * 0.8, 2.6, 'lumber');
         const axe = makeWorkTool('axe');
         axe.rotation.x = Math.PI / 2;
         npc.c.hand.add(axe);
-        this.workers.push({ npc });
+        this.workers.push({ npc, target: this.addTarget(npc, 'lumber'), kind: 'lumber', hit: 0 });
       }
       for (let i = 0; i < shownW[1]; i++) {
         const npc = add('worker', SPOT.taslik.x - 5.5 + i * 1.4, SPOT.taslik.z + 5 - i * 0.6, 0.9, 'miner');
         const pick = makeWorkTool('pick');
         pick.rotation.x = Math.PI / 2;
         npc.c.hand.add(pick);
-        this.workers.push({ npc });
+        this.workers.push({ npc, target: this.addTarget(npc, 'miner'), kind: 'miner', hit: 0 });
       }
     }
     // açık denizdeki balıkçı tekneleri
@@ -267,12 +280,12 @@ export class Village {
       for (let i = 0; i < nb; i++) {
         const obj = makeBoat(2);
         const c = makeCharacter(getNpcLook('fisher', npcTier(g, 'fisher')));
-        c.group.position.set(0, -0.15, -0.2); c.group.scale.setScalar(0.7);
+        c.group.position.set(0, -0.15, -0.2); // güvertede ayakta, ölçek 1
         poseAngle(c.armR, 'x', -1.05, 1); poseAngle(c.armL, 'x', -0.82, 1);
         const rod = makeRod(); rod.setTier(f.mastery);
         rod.rod.rotation.x = 1.9; rod.rod.scale.setScalar(0.85);
         c.hand.add(rod.rod); obj.add(c.group);
-        this.root.add(obj); this.npcBoats.push({ obj, ph: i * 2.1, r: 105 + i * 22 }); }
+        this.root.add(obj); this.npcBoats.push({ obj, ph: i * 2.1, r: ROUTE_RING + 4 + i * 22 }); }
     }
     this.obstacles = obs;
   }
@@ -295,7 +308,32 @@ export class Village {
     }
   }
 
+  /** Oduncu/madenci önüne vurulacak gerçek hedef: kütük ya da kaya (işçinin yerel +z yönünde, balta/kazma menzilinde). */
+  private addTarget(npc: Npc, kind: 'lumber' | 'miner'): THREE.Group {
+    const tg = new THREE.Group();
+    if (kind === 'lumber') {
+      const bark = new THREE.MeshStandardMaterial({ color: 0x7a5533, roughness: 0.9, flatShading: true });
+      const cut = new THREE.MeshStandardMaterial({ color: 0xd9b37a, roughness: 0.8, flatShading: true });
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 1.05, 9), bark); trunk.position.y = 0.52;
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.03, 9), cut); top.position.y = 1.05;
+      const chip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.1), cut); chip.position.set(0.25, 0.02, -0.2);
+      tg.add(trunk, top, chip);
+      tg.position.set(0, 0, 1.4);
+    } else {
+      const rock = new THREE.MeshStandardMaterial({ color: 0x8d8a84, roughness: 0.95, flatShading: true });
+      const ore = new THREE.MeshStandardMaterial({ color: 0x5a6a78, roughness: 0.8, flatShading: true });
+      const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 0), rock); b.position.y = 0.5; b.scale.set(1.1, 0.95, 1);
+      const o = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 0), ore); o.position.set(-0.22, 0.85, -0.35);
+      tg.add(b, o);
+      tg.position.set(0, 0, 1.6);
+    }
+    tg.traverse((o) => { o.castShadow = true; });
+    npc.c.group.add(tg);
+    return tg;
+  }
+
   update(dt: number, t: number, flow: number[]) {
+    for (const s of this.smokes) animateSmoke(s, t);
     for (const f of this.fishers) {
       const cyc = (t * 0.45 * this.fisherSpeed + f.npc.ph) % 3.2;
       const cast = cyc < 0.4 ? Math.sin((cyc / 0.4) * Math.PI) : 0;
@@ -328,16 +366,24 @@ export class Village {
       poseAngle(s.npc.c.head, 'y', Math.sin(t * 1.4 * this.sellerSpeed + s.npc.ph) * 0.18, dt);
     }
     for (const w of this.workers) {
-      const sw = Math.sin(t * 3.2 * this.workerSpeed + w.npc.ph);
-      poseAngle(w.npc.c.armR, 'x', -1.3 + sw * 0.9, dt);
-      poseAngle(w.npc.c.armL, 'x', -1.2 + sw * 0.85, dt);
-      poseAngle(w.npc.c.elbowR, 'x', 0.62 + Math.max(0, sw) * 0.15, dt);
-      poseAngle(w.npc.c.elbowL, 'x', 0.56 + Math.max(0, -sw) * 0.15, dt);
-      poseAngle(w.npc.c.torso, 'x', sw * 0.14 + 0.12 + Math.sin(t * 1.6 + w.npc.ph) * 0.012, dt);
+      // ~1,4 sn'lik döngü: kaldır (0–0,45), vur (0,45–0,58), bekle (0,58–0,8), geri al
+      const u = (((t * this.workerSpeed) / 1.4 + w.npc.ph) % 1 + 1) % 1;
+      const sw = u < 0.45 ? Math.sin((u / 0.45) * Math.PI * 0.5) : u < 0.58 ? 1 - (u - 0.45) / 0.13 : 0;
+      const hitNow = u >= 0.58 && u < 0.6;
+      if (hitNow && w.hit <= 0) w.hit = 0.28;
+      if (w.hit > 0) w.hit -= dt;
+      const shake = Math.max(0, w.hit) / 0.28;
+      w.target.position.x = Math.sin(t * 70) * 0.03 * shake;
+      w.target.scale.setScalar(1 + shake * 0.04);
+      poseAngle(w.npc.c.armR, 'x', -1.05 - sw * 1.45, dt);
+      poseAngle(w.npc.c.armL, 'x', -1.0 - sw * 1.4, dt);
+      poseAngle(w.npc.c.elbowR, 'x', 0.35 + sw * 0.5, dt);
+      poseAngle(w.npc.c.elbowL, 'x', 0.3 + sw * 0.5, dt);
+      poseAngle(w.npc.c.torso, 'x', 0.22 - sw * 0.38, dt);
       poseAngle(w.npc.c.legL, 'x', -0.12, dt);
       poseAngle(w.npc.c.legR, 'x', 0.12, dt);
-      poseAngle(w.npc.c.kneeL, 'x', 0.18 + Math.max(0, sw) * 0.12, dt);
-      poseAngle(w.npc.c.kneeR, 'x', 0.18 + Math.max(0, -sw) * 0.12, dt);
+      poseAngle(w.npc.c.kneeL, 'x', 0.18, dt);
+      poseAngle(w.npc.c.kneeR, 'x', 0.18, dt);
     }
     const busy = flow[1] > 0.2 || flow[3] > 0.2;
     for (const p of this.porters) {
@@ -347,7 +393,7 @@ export class Village {
       const g = p.npc.c.group;
       const stride = t * 8 * Math.min(2.2, Math.max(1, this.porterSpeed)) + p.npc.ph;
       const bob = Math.abs(Math.sin(stride)) * 0.05 * p.walk;
-      g.position.set(a.x + Math.sin(p.npc.ph) * 0.5, bob, a.z + Math.cos(p.npc.ph) * 0.3);
+      { const px = a.x + Math.sin(p.npc.ph) * 0.5, pz = a.z + Math.cos(p.npc.ph) * 0.3; g.position.set(px, groundH(px, pz) + bob, pz); }
       let d = a.ang - g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
       g.rotation.y += d * Math.min(1, dt * 8);
       const sw = Math.sin(stride) * 0.65 * p.walk;
@@ -360,16 +406,20 @@ export class Village {
       poseAngle(p.npc.c.armR, 'x', -0.92 - Math.sin(stride) * 0.08 * p.walk, dt);
       poseAngle(p.npc.c.elbowL, 'x', 0.42 + p.walk * 0.08, dt);
       poseAngle(p.npc.c.elbowR, 'x', 0.42 + p.walk * 0.08, dt);
-      if (p.npc.extra) p.npc.extra.position.y = (p.npc.extra instanceof THREE.Mesh ? 1.05 : 0) + Math.sin(stride * 2) * 0.02 * p.walk;
+      if (p.npc.extra) p.npc.extra.position.y = (p.npc.extra.userData.carry ?? (p.npc.extra instanceof THREE.Mesh ? 1.05 : 0)) + Math.sin(stride * 2) * 0.02 * p.walk;
     }
     for (const c of this.carts) {
       c.ph = (c.ph + (dt * 5 * this.railSpeed) / (c.len * 2)) % 1;
       const fwd = c.ph < 0.5;
       const a = routeAt(c.route, (fwd ? c.ph * 2 : (1 - c.ph) * 2) * c.len, this.routePoint);
-      c.obj.position.set(a.x, 0.06, a.z);
+      c.obj.position.set(a.x, groundH(a.x, a.z) + 0.06, a.z);
       c.obj.rotation.y = a.ang;
       c.load.visible = fwd; // kıyıdan dolu gelir, boş döner
+      if (c.route === MARKET_PATH && fwd && c.ph > 0.46) this.mfill = 1; // vagon sona vardı: kasaya boşalttı
     }
+    this.mfill = Math.max(0, this.mfill - dt * 0.12);
+    const mf = Math.ceil(this.mfill * 9);
+    if (mf !== this.mfillShown) { this.mfillShown = mf; this.mcrate.setFill(mf / 9); }
     for (const b of this.npcBoats) {
       const a = t * 0.03 + b.ph;
       b.obj.position.set(Math.cos(a) * b.r, WATER_Y + 0.35 + Math.sin(t * 1.2 + b.ph) * 0.08, Math.sin(a) * b.r);

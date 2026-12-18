@@ -14,11 +14,27 @@ const SHAPES: Record<FishShape, { h: number; t: number; tail: number }> = {
   ahtapot: { h: 0.24, t: 0.2, tail: 0 },
   kalamar: { h: 0.13, t: 0.12, tail: 0 },
 };
+type TailKind = 'fork' | 'lunate' | 'fan' | 'ribbon';
+type DorsalKind = 'std' | 'spiky' | 'round' | 'long';
+const FINS: Record<FishShape, { tail: TailKind; dorsal: DorsalKind }> = {
+  ince: { tail: 'lunate', dorsal: 'std' },
+  klasik: { tail: 'fork', dorsal: 'spiky' },
+  yuvarlak: { tail: 'fan', dorsal: 'round' },
+  yassi: { tail: 'fan', dorsal: 'long' },
+  uzun: { tail: 'fork', dorsal: 'long' },
+  iri: { tail: 'fan', dorsal: 'round' },
+  yilan: { tail: 'ribbon', dorsal: 'long' },
+  ahtapot: { tail: 'fan', dorsal: 'std' },
+  kalamar: { tail: 'fan', dorsal: 'std' },
+};
 const BILL = new Set(['kilic', 'yelken', 'marlin', 'zargana']);
 const BIG_FIN = new Set(['yelken', 'camgoz', 'kirlangic']);
-const FLESH = new THREE.Color(0xf6cdbf);
+const FLESH = new THREE.Color(0xf1ecf2); // soyulmuş balık: sedefli beyaz
+const BARBEL = new Set(['sazan', 'yayin']);
+const FINLETS = new Set(['uskumru', 'palamut', 'lufer', 'torik', 'akya', 'orkinos']);
+const SNOUT = new Set(['kilkuyruk', 'yilanbaligi', 'engerek', 'kurek']);
 
-interface FishData { geo: THREE.BufferGeometry; ny: Float32Array; pat: Float32Array; back: THREE.Color; mid: THREE.Color; belly: THREE.Color }
+interface FishData { geo: THREE.BufferGeometry; ny: Float32Array; pat: Float32Array; jit: Float32Array; sheen: boolean; back: THREE.Color; mid: THREE.Color; belly: THREE.Color }
 
 /** z: boy indisi (0 normal, 1 iri, 2 dev, 3 altın). */
 export function makeFish(level: number, z: number, cleaned = false, quirk = 0): THREE.Group {
@@ -27,13 +43,13 @@ export function makeFish(level: number, z: number, cleaned = false, quirk = 0): 
   const gold = z === 3;
   const ceph = def.shape === 'ahtapot' || def.shape === 'kalamar';
   const hue = (gold ? 46 : def.hue) / 360;
-  const back = new THREE.Color().setHSL(hue, gold ? 0.9 : 0.62, gold ? 0.42 : 0.3);
-  const mid = new THREE.Color().setHSL(hue, gold ? 0.95 : 0.55, gold ? 0.58 : 0.52);
-  const belly = new THREE.Color().setHSL(hue, gold ? 0.9 : 0.25, gold ? 0.8 : 0.9);
+  const back = new THREE.Color().setHSL(hue, gold ? 1 : 0.6, gold ? 0.42 : 0.24);
+  const mid = new THREE.Color().setHSL(hue, gold ? 1 : 0.5, gold ? 0.55 : 0.42);
+  const belly = new THREE.Color().setHSL(hue, gold ? 0.95 : 0.3, gold ? 0.78 : 0.86);
   const g = new THREE.Group();
 
   // gövde: kuyruğa doğru incelen, burun ve solungaç hatlı küre
-  const geo = new THREE.SphereGeometry(0.5, 30, 20);
+  let geo: THREE.BufferGeometry = new THREE.SphereGeometry(0.5, ceph ? 16 : 22, ceph ? 12 : 14);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const ny = new Float32Array(pos.count);
   const pat = new Float32Array(pos.count); // desen: 1 = koyu leke/çizgi
@@ -49,21 +65,48 @@ export function makeFish(level: number, z: number, cleaned = false, quirk = 0): 
     const cf = ceph ? 1 - 0.28 * Math.pow(Math.abs(x) / 0.5, 2) : f;
     pos.setXYZ(i, x * (ceph ? 0.55 : 0.82) + (ceph ? 0.2 : 0.08), y * cf * sh.h * 2 * gill, z * cf * sh.t * 2 * gill + wave);
   }
-  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3));
+  // üçgenlere ayır: düz gölgeleme + her yüze küçük ton farkı = pul/faset görünümü
+  const idx = geo.index!.array;
+  geo = geo.toNonIndexed();
+  const n3 = geo.attributes.position.count;
+  const ny2 = new Float32Array(n3), pat2 = new Float32Array(n3), jit = new Float32Array(n3);
+  for (let i = 0; i < n3; i++) { ny2[i] = ny[idx[i]]; pat2[i] = pat[idx[i]]; }
+  for (let f = 0; f < n3 / 3; f++) {
+    const r = Math.sin((f + 1) * 12.9898 + level * 78.233) * 43758.5453; // deterministik rastgele
+    const j = 1 + ((r - Math.floor(r)) - 0.5) * (gold ? 0.3 : 0.16);
+    jit[f * 3] = jit[f * 3 + 1] = jit[f * 3 + 2] = j;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n3 * 3), 3));
   geo.computeVertexNormals();
   const bodyMat = new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: gold ? 0.38 : 0.32, metalness: gold ? 0.5 : 0.12,
-    emissive: gold ? 0x6a4200 : 0x000000, emissiveIntensity: gold ? 0.3 : 0,
+    vertexColors: true, flatShading: true, roughness: gold ? 0.26 : cleaned ? 0.2 : 0.32, metalness: gold ? 0.75 : cleaned ? 0.3 : 0.12,
+    emissive: gold ? 0x7a4c00 : 0x000000, emissiveIntensity: gold ? 0.45 : 0,
   });
   g.add(new THREE.Mesh(geo, bodyMat));
 
-  const finCol = cleaned ? back.clone().lerp(FLESH, 0.6) : back.clone().lerp(mid, 0.35);
-  const finMat = new THREE.MeshStandardMaterial({ color: finCol, roughness: 0.45, metalness: gold ? 0.6 : 0.05, side: THREE.DoubleSide, transparent: true, opacity: 0.93 });
-  const fin = (pts: [number, number][], x: number, y: number, z = 0, rx = 0) => {
-    const s2 = new THREE.Shape();
-    s2.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 1; i < pts.length; i++) s2.lineTo(pts[i][0], pts[i][1]);
-    const m = new THREE.Mesh(new THREE.ShapeGeometry(s2), finMat);
+  const finCol = cleaned ? back.clone().lerp(FLESH, 0.6) : back.clone().lerp(mid, 0.2).multiplyScalar(0.9);
+  const finMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff, vertexColors: true, roughness: gold ? 0.35 : 0.6, metalness: gold ? 0.6 : 0.05,
+    emissive: gold ? 0x6a4200 : 0x000000, emissiveIntensity: gold ? 0.25 : 0,
+  });
+  const finTip = finCol.clone().lerp(belly, cleaned ? 0.1 : 0.12);
+  // kalın (ekstrüde, pahlı) yüzgeç; tabandan uca renk geçişi. smooth: köşeleri yumuşatır.
+  const fin = (pts: [number, number][], x: number, y: number, z = 0, rx = 0, smooth = false, depth = 0.014) => {
+    const v = smooth
+      ? new THREE.CatmullRomCurve3(pts.map(([px, py]) => new THREE.Vector3(px, py, 0)), true, 'centripetal').getPoints(pts.length * 5).map((p) => new THREE.Vector2(p.x, p.y))
+      : pts.map(([px, py]) => new THREE.Vector2(px, py));
+    const geo = new THREE.ExtrudeGeometry(new THREE.Shape(v), { depth, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 1, curveSegments: 1 });
+    geo.translate(0, 0, -depth / 2);
+    const gp = geo.attributes.position as THREE.BufferAttribute;
+    let md = 0.001;
+    for (let i = 0; i < gp.count; i++) md = Math.max(md, Math.hypot(gp.getX(i), gp.getY(i)));
+    const cols = new Float32Array(gp.count * 3), c = new THREE.Color();
+    for (let i = 0; i < gp.count; i++) {
+      c.copy(finCol).lerp(finTip, Math.min(1, Math.hypot(gp.getX(i), gp.getY(i)) / md));
+      cols.set([c.r, c.g, c.b], i * 3);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    const m = new THREE.Mesh(geo, finMat);
     m.position.set(x, y, z);
     m.rotation.x = rx;
     g.add(m);
@@ -76,33 +119,84 @@ export function makeFish(level: number, z: number, cleaned = false, quirk = 0): 
     collar.scale.set(1, sh.h / Math.max(0.01, sh.t), 1);
     collar.position.set(-0.02, 0, 0);
     g.add(collar);
+    // kollar: kıvrımlı, uca doğru incelen borular
+    const tentLen = def.shape === 'kalamar' ? 0.46 : 0.4;
     for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2, len = def.shape === 'kalamar' ? 0.44 : 0.38;
-      const arm = new THREE.Mesh(new THREE.ConeGeometry(0.038, len, 7), armMat);
-      arm.position.set(-0.08 - len / 2, Math.cos(a) * sh.h * 0.52, Math.sin(a) * sh.t * 0.62);
-      arm.rotation.z = Math.PI / 2 + Math.cos(a) * 0.38;
-      arm.rotation.y = Math.sin(a) * 0.38;
-      g.add(arm);
+      const a = (i / 8) * Math.PI * 2, cy = Math.cos(a), sz = Math.sin(a), sw = (i % 2 ? 1 : -1) * 0.05;
+      const x0 = -0.06, y0 = cy * sh.h * 0.5, z0 = sz * sh.t * 0.6;
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(x0, y0, z0),
+        new THREE.Vector3(x0 - tentLen * 0.35, y0 * 1.25 + sw * 0.4, z0 * 1.3),
+        new THREE.Vector3(x0 - tentLen * 0.7, y0 * 1.1 - 0.03 - sw, z0 * 1.5 + sw),
+        new THREE.Vector3(x0 - tentLen, y0 * 0.7 - 0.05 + sw * 0.6, z0 * 1.4 - sw),
+      ]);
+      const tube = new THREE.TubeGeometry(curve, 8, 0.055, 5, false);
+      const tp = tube.attributes.position as THREE.BufferAttribute, ring = 6;
+      for (let k = 0; k < tp.count; k++) {
+        const seg = Math.floor(k / ring), f = 1 - 0.85 * (seg / 8), cp = curve.getPoint(Math.min(1, seg / 8));
+        tp.setXYZ(k, cp.x + (tp.getX(k) - cp.x) * f, cp.y + (tp.getY(k) - cp.y) * f, cp.z + (tp.getZ(k) - cp.z) * f);
+      }
+      tube.computeVertexNormals();
+      g.add(new THREE.Mesh(tube, armMat));
     }
-    if (def.shape === 'kalamar') { fin([[0, 0], [0.16, 0.16], [0.22, 0.04], [0.2, 0]], 0.3, sh.h * 0.5); fin([[0, 0], [0.16, -0.16], [0.22, -0.04], [0.2, 0]], 0.3, -sh.h * 0.5); }
+    if (def.shape === 'kalamar') fin([[0, 0], [0.12, 0.15], [0.26, 0], [0.12, -0.15]], 0.3, 0, 0, Math.PI / 2, false, 0.03);
   } else {
-    const th = sh.h * 1.3, tl = sh.tail;
-    fin([[0.05, 0], [-tl * 0.55, th * 0.58], [-tl, th], [-tl * 0.68, 0], [-tl, -th], [-tl * 0.55, -th * 0.58]], -0.32, 0); // çatal kuyruk
+    const th = sh.h * 1.3, tl = sh.tail, fk = { ...FINS[def.shape] };
+    if (FINLETS.has(def.id)) fk.tail = 'lunate';
     const big = BIG_FIN.has(def.id) || def.boss;
     const dh = sh.h * (big ? 1.95 : 0.8) + 0.05;
-    fin([[-0.2, 0], [-0.15, dh * 0.82], [0.0, dh], [0.11, dh * 0.55], [0.24, 0]], 0.02, sh.h * 0.86); // sırt
+    if (fk.tail === 'fork') fin([[0.05, 0], [-tl * 0.5, th * 0.5], [-tl, th], [-tl * 0.7, th * 0.25], [-tl * 0.6, 0], [-tl * 0.7, -th * 0.25], [-tl, -th], [-tl * 0.5, -th * 0.5]], -0.32, 0);
+    else if (fk.tail === 'lunate') fin([[0.05, 0], [-tl * 0.3, th * 0.35], [-tl * 0.9, th * 1.3], [-tl * 0.75, th * 0.4], [-tl * 0.58, 0], [-tl * 0.75, -th * 0.4], [-tl * 0.9, -th * 1.3], [-tl * 0.3, -th * 0.35]], -0.32, 0);
+    else if (fk.tail === 'fan') fin([[0.05, 0], [-tl * 0.35, th * 0.55], [-tl * 0.85, th * 0.8], [-tl, 0], [-tl * 0.85, -th * 0.8], [-tl * 0.35, -th * 0.55]], -0.32, 0, 0, 0, true);
+    else fin([[0.05, 0], [-tl * 0.5, th * 0.7], [-tl * 1.5, 0], [-tl * 0.5, -th * 0.7]], -0.32, 0, 0, 0, true);
+    if (fk.dorsal === 'spiky') fin([[-0.2, 0], [-0.13, dh], [-0.07, dh * 0.5], [-0.01, dh * 0.85], [0.05, dh * 0.42], [0.12, dh * 0.55], [0.24, 0]], 0.02, sh.h * 0.86);
+    else if (fk.dorsal === 'round') fin([[-0.2, 0], [-0.13, dh * 0.8], [0.04, dh], [0.19, dh * 0.5], [0.24, 0]], 0.02, sh.h * 0.86, 0, 0, true);
+    else if (fk.dorsal === 'long') fin([[-0.3, 0], [-0.26, dh * 0.6], [-0.02, dh * 0.75], [0.2, dh * 0.5], [0.27, 0]], 0.02, sh.h * 0.86, 0, 0, true);
+    else fin([[-0.2, 0], [-0.15, dh * 0.82], [0.0, dh], [0.11, dh * 0.55], [0.24, 0]], 0.02, sh.h * 0.86); // sırt
     fin([[-0.14, 0], [-0.11, -sh.h * 0.48], [0.02, -sh.h * 0.32], [0.09, 0]], -0.08, -sh.h * 0.8); // karın
     fin([[-0.08, 0], [-0.12, -sh.h * 0.35], [-0.02, -sh.h * 0.25], [0.03, 0]], -0.2, -sh.h * 0.55); // anüs yüzgeci
-    fin([[0, 0], [-0.17, 0.06], [-0.14, -0.09]], 0.16, -sh.h * 0.2, sh.t * 0.88, 0.5);
-    fin([[0, 0], [-0.17, 0.06], [-0.14, -0.09]], 0.16, -sh.h * 0.2, -sh.t * 0.88, -0.5);
+    // göğüs yüzgeçleri: yuvarlak yaprak
+    fin([[0, 0], [-0.08, 0.06], [-0.17, 0.03], [-0.15, -0.05], [-0.06, -0.07]], 0.16, -sh.h * 0.2, sh.t * 0.88, 0.5, true, 0.01);
+    fin([[0, 0], [-0.08, 0.06], [-0.17, 0.03], [-0.15, -0.05], [-0.06, -0.07]], 0.16, -sh.h * 0.2, -sh.t * 0.88, -0.5, true, 0.01);
     // solungaç kapağı çizgisi
     const gillMat = new THREE.MeshStandardMaterial({ color: back.clone().multiplyScalar(0.65), roughness: 0.4 });
     for (const s of [1, -1]) {
-      const gArc = new THREE.Mesh(new THREE.TorusGeometry(sh.h * 0.55, 0.008, 5, 10, Math.PI * 0.7), gillMat);
+      const gArc = new THREE.Mesh(new THREE.TorusGeometry(sh.h * 0.55, 0.011, 5, 10, Math.PI * 0.7), gillMat);
       gArc.position.set(0.22, -sh.h * 0.05, s * sh.t * 0.82);
       gArc.rotation.y = s * 0.25;
       gArc.rotation.z = -Math.PI * 0.35;
       g.add(gArc);
+    }
+  }
+  if (!ceph && FINLETS.has(def.id)) {
+    for (let i = 0; i < 4; i++) {
+      const fx = -0.1 - i * 0.065, fs = 0.05 - i * 0.004;
+      fin([[0, 0], [-fs * 1.3, fs], [-fs * 1.8, 0]], fx, sh.h * (0.62 - i * 0.07), 0, 0, false, 0.01);
+      fin([[0, 0], [-fs * 1.3, -fs], [-fs * 1.8, 0]], fx, -sh.h * (0.62 - i * 0.07), 0, 0, false, 0.01);
+    }
+  }
+  if (BARBEL.has(def.id)) {
+    const bm = new THREE.MeshStandardMaterial({ color: finCol, roughness: 0.5 });
+    const long = def.id === 'yayin';
+    for (const sd of [1, -1]) for (let k = 0; k < (long ? 2 : 1); k++) {
+      const len = long ? 0.2 - k * 0.07 : 0.1;
+      const cv = new THREE.CatmullRomCurve3([new THREE.Vector3(0.44, -sh.h * 0.3 - k * 0.02, sd * sh.t * 0.35), new THREE.Vector3(0.53, -sh.h * 0.45, sd * (sh.t * 0.6 + len * 0.3)), new THREE.Vector3(0.5, -sh.h * 0.5 - len * 0.5, sd * (sh.t * 0.7 + len * 0.7))]);
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(cv, 6, 0.014, 4, false), bm));
+    }
+  }
+  if (SNOUT.has(def.id)) {
+    const sn = new THREE.Mesh(new THREE.ConeGeometry(sh.t * 0.55, 0.2, 6), new THREE.MeshStandardMaterial({ color: back, roughness: 0.4 }));
+    sn.rotation.z = -Math.PI / 2; sn.position.set(0.5, -sh.h * 0.05, 0);
+    g.add(sn);
+  }
+  if (gold) {
+    const sp = new THREE.MeshStandardMaterial({ color: 0xfff2a0, emissive: 0xffe066, emissiveIntensity: 1.2, roughness: 0.3 });
+    const spGeo = new THREE.OctahedronGeometry(0.018, 0);
+    for (let i = 0; i < 6; i++) {
+      const m = new THREE.Mesh(spGeo, sp);
+      m.position.set(-0.3 + i * 0.13, sh.h * (1.35 + (i % 2) * 0.35), ((i % 3) - 1) * sh.t * 1.3);
+      m.scale.setScalar(0.7 + (i % 3) * 0.4);
+      g.add(m);
     }
   }
   if (BILL.has(def.id)) {
@@ -123,7 +217,7 @@ export function makeFish(level: number, z: number, cleaned = false, quirk = 0): 
     g.add(e, p);
   }
   if (quirk) addQuirk(g, quirk, sh, er);
-  g.userData.fish = { geo, ny, pat, back, mid, belly } satisfies FishData;
+  g.userData.fish = { geo, ny: ny2, pat: pat2, jit, sheen: cleaned || gold, back, mid, belly } satisfies FishData;
   setScrape(g, cleaned ? 1 : 0);
   g.traverse((o) => { o.castShadow = true; });
   return g;
@@ -172,10 +266,12 @@ export function setScrape(fish: THREE.Group, s: number) {
   const c = new THREE.Color();
   for (let i = 0; i < col.count; i++) {
     const y = d.ny[i];
-    if (y > 0.15) c.copy(d.mid).lerp(d.back, Math.min(1, (y - 0.15) * 1.6));
-    else c.copy(d.mid).lerp(d.belly, Math.min(1, (0.15 - y) * 1.4));
-    if (d.pat[i]) c.multiplyScalar(0.72);
-    c.lerp(FLESH, Math.min(1, s) * 0.88);
+    if (y > -0.05) c.copy(d.mid).lerp(d.back, Math.min(1, (y + 0.05) * 2.4));
+    else c.copy(d.mid).lerp(d.belly, Math.min(1, (-0.05 - y) * 2.6));
+    if (d.pat[i]) c.multiplyScalar(0.8);
+    c.lerp(FLESH, Math.min(1, s) * 0.9);
+    c.multiplyScalar(d.jit[i]);
+    if (d.sheen && s > 0.5) c.offsetHSL((d.jit[i] - 1) * 0.5, 0.15, 0);
     col.setXYZ(i, c.r, c.g, c.b);
   }
   col.needsUpdate = true;
