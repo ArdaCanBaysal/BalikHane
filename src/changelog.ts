@@ -15,6 +15,9 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.8.1', date: '2026-12-18', title: 'Yol haritası', changes: [
+    e('Sıradaki güncellemelerin yol haritası hazırlandı: göç dengesi, nokta tıklamalı odun ve taş toplama, yeni uğraşlar, telefon desteği. Oyunda henüz bir değişiklik yok'),
+  ] },
   { version: '1.8.0', date: '2026-12-18', title: 'Yeni ada', changes: [
     e('Ada büyüdü ve yeniden düzenlendi: raylar hiçbir yerde yolla kesişmiyor, balıkhane ve pazar liman şeridinde, göl doğuda, Kayalık Koy karaya uzanan dar bir körfez'),
     e('Engebeli arazi: teraslı köy, taş merdivenler ve korkuluklar, kuzey kıyısında yalı kayalıkları ve kaya sütunları, koya inen ahşap merdiven'),
