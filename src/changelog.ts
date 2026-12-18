@@ -15,6 +15,11 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.16.0', date: '2026-12-18', title: 'Kombo ve telefon kontrolleri', changes: [
+    d('Soyma kombosu artık 50’ye ulaşabiliyor; soyma gücü bonusu 20 kombo tavanını aşmıyor'),
+    e('Telefonda dokunmatik yön çubuğuyla yürü, kaydırarak bak, ekrandaki düğmelerle etkileş, avlan, soy ve panelleri kullan'),
+    d('Dar ekranda oyun göstergeleri, paneller ve dokunmatik düğmeler ekrana sığacak biçimde düzenlendi'),
+  ] },
   { version: '1.15.0', date: '2026-12-18', title: 'Fırtınada dönüş riski', changes: [
     e('Fırtına yaklaşırken 60 saniye önceden uyarı al; fırtına başlayınca tekneyi kendin sürüp 30 saniye içinde iskeleye dön'),
     d('Süre dolarsa ambar balıkları kaybolur ve tekne iskeleye döner; tekne yükseltmeleri korunur. Oyun kapanır veya çevrimiçi bağlantı koparsa ceza uygulanmaz'),

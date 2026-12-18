@@ -16,6 +16,7 @@ import { Icon } from './ui/Icon';
 import { Changelog } from './ui/Changelog';
 import { FeedbackModal } from './ui/FeedbackModal';
 import { EmoteWheel } from './ui/EmoteWheel';
+import { TouchControls } from './ui/TouchControls';
 import { CrateOpening } from './ui/CrateOpening';
 import { eventDef } from './data/events';
 import { Aktarim, FlowBar, Pazar, Yonetim } from './ui/Panels';
@@ -178,6 +179,14 @@ export function App() {
       <canvas ref={canvas} className="view" />
       <canvas ref={overlay} className="view overlay" />
       {DevPanel && <DevPanel />}
+      {ui.started && !ui.panel && !ui.feedbackOpen && !ui.crate && !ui.emoteMenu && !guideOpen && !controlsOpen && !offlineReport && !netBlocked && (
+        <TouchControls
+          onMove={(x, y) => world.current?.setTouchMove(x, y)}
+          onInteract={(pressed) => world.current?.touchInteract(pressed)}
+          onSecondary={() => world.current?.touchSecondary()}
+          onHold={(pressed) => world.current?.touchHold(pressed)}
+        />
+      )}
 
       <div className="hud top">
         <span className="chip coin" title="Sikke: Balık satışı, sipariş, kontrat ve sandıklardan kazanılır; olta, bıçak, yem, bina, köylü, tekne, ray ve malzemelere harcanır"><Icon emoji="🪙" /> {fmt(g.coins)}</span>
@@ -319,6 +328,7 @@ export function App() {
             <p><kbd>E</kbd> etkileşim · <kbd>F</kbd> ikinci eylem · <kbd>Tab</kbd> yönetim paneli</p>
             <p><kbd>V</kbd> kamera değiştir · <kbd>G</kbd> görev alanını aç/kapat · <kbd>B</kbd> hata/öneri bildir · <kbd>T</kbd> emote (1–8) · tekerlek yakınlaş · <kbd>Esc</kbd> fare kilidini bırak</p>
             <p><kbd>Boşluk</kbd> / tıkla mini oyun · hamle oyununda <kbd>A</kbd>/<kbd>D</kbd> yön</p>
+            <p>Telefonda yön çubuğuyla yürü, oyun alanını kaydırarak bak; Etkileş, F ve Tut / soy düğmelerini kullan.</p>
             <button className="btn" onClick={() => setControlsOpen(false)}>Kapat</button>
           </div>
         </div>

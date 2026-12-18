@@ -156,4 +156,29 @@ textarea { width: 100%; margin-top: 8px; background: #0b2433; color: var(--text)
 .next-region { outline: 1px solid var(--accent); border-radius: 8px; }
 .next-tag { font-size: 11px; padding: 1px 8px; margin-left: 6px; }
 .req .reqbar { display: block; height: 4px; max-width: 160px; background: var(--line); border-radius: 2px; overflow: hidden; margin-top: 2px; }
+.touch-controls { display: none; }
+@media (pointer: coarse), (max-width: 760px) {
+  .touch-controls { position: fixed; inset: auto 0 40px; z-index: 20; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 16px; pointer-events: none; }
+  .touch-stick { width: 126px; height: 126px; border: 2px solid rgba(255,255,255,.48); border-radius: 50%; background: rgba(15,42,58,.55); pointer-events: auto; touch-action: none; }
+  .touch-stick span { display: block; width: 44px; height: 44px; margin: 39px; border-radius: 50%; background: rgba(255,201,60,.85); border: 2px solid rgba(255,255,255,.8); }
+  .touch-actions { display: flex; align-items: flex-end; gap: 7px; pointer-events: auto; }
+  .touch-button { min-width: 58px; min-height: 58px; padding: 5px; border: 2px solid rgba(255,255,255,.65); border-radius: 50%; background: rgba(15,42,58,.82); color: var(--text); font: inherit; font-size: 12px; font-weight: 800; touch-action: none; }
+  .hud.top { max-width: calc(100vw - 150px); gap: 4px; }
+  .hud.top .chip { padding: 3px 7px; font-size: 12px; }
+  .hud.right { top: 8px; right: 8px; gap: 4px; }
+  .hud.right button { padding: 5px 7px; font-size: 12px; }
+  .hud.right kbd { display: none; }
+  .hud.objrow { top: 180px; left: 8px; max-width: calc(100vw - 16px); }
+  .hud.flowhud { left: 8px; right: 8px; bottom: 185px; }
+  .side { left: 8px; right: 8px; top: auto; bottom: 185px; width: auto; max-height: 32vh; }
+  .panel { padding: 14px; }
+  .panel.wide { height: calc(100dvh - 16px); }
+}
+@media (max-width: 380px) {
+  .touch-controls { padding: 0 10px; }
+  .touch-stick { width: 108px; height: 108px; }
+  .touch-stick span { width: 40px; height: 40px; margin: 32px; }
+  .touch-actions { gap: 4px; }
+  .touch-button { min-width: 50px; min-height: 50px; font-size: 10px; }
+}
 .req .reqbar i { display: block; height: 100%; background: var(--accent); }

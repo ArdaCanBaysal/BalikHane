@@ -134,6 +134,7 @@ export class World {
   private fishingCameraFeedback = new FishingCameraFeedback();
   private cameraContext?: PlayerCameraContext;
   private input = new THREE.Vector2();
+  private touchInput = new THREE.Vector2();
   private cameraOffset = new THREE.Vector3();
   private fishForward = new THREE.Vector3();
   private fishTarget = new THREE.Vector3();
@@ -158,6 +159,10 @@ export class World {
   private keys = new Set<string>();
   private held = false; private tap = false; private tapAt = 0; private dir = 0;
   private dragging = false; private locked = false;
+  private touchPointerId: number | null = null;
+  private touchPointerMoved = false;
+  private touchActionPending = false;
+  private touchPointer = new THREE.Vector2();
   private mouse = { x: 0, y: 0 };
   /** son toplama süreleri (sn), ölçüm ve analiz için */
   gatherTimes: { kind: 'wood' | 'stone'; sec: number; hits: number }[] = [];
@@ -397,7 +402,7 @@ export class World {
     this.pos.set(SPOT.spawn.x, groundH(SPOT.spawn.x, SPOT.spawn.z), SPOT.spawn.z); this.vel.set(0, 0);
     this.camPos.copy(this.pos); this.yaw = Math.PI; this.smoothYaw = Math.PI;
     this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatSpeed = 0;
-    this.keys.clear(); this.held = false; this.tap = false; this.dir = 0; this.lastMinigameBehavior = null;
+    this.keys.clear(); this.held = false; this.tap = false; this.dir = 0; this.touchInput.set(0, 0); this.lastMinigameBehavior = null;
     this.stormOn = false; this.storm = 0; this.stormT = 200; this.autoReturn = false; this.stormRiskT = 0; this.sea.clear();
     this.unlock(); this.locked = false;
     setUi({ mode: 'walk', panel: null, pick: null, prompt: '', prompt2: '', combo: 0, storm: false, locked: false });
@@ -410,7 +415,7 @@ export class World {
       this.cleanups.push(() => target.removeEventListener(type, fn as EventListener, opts));
     };
     on(window, 'resize', () => this.resize());
-    on(window, 'blur', () => { this.keys.clear(); this.held = false; this.dragging = false; });
+    on(window, 'blur', () => { this.keys.clear(); this.held = false; this.dragging = false; this.touchInput.set(0, 0); this.touchPointerId = null; });
     this.cleanups.push(watchVisibilityAway((seconds) => {
       setOffline(simulateAway(seconds, true));
       this.last = performance.now();
@@ -445,6 +450,12 @@ export class World {
       audio.start();
       if (e.button !== 0 || isPaused()) return;
       this.dragging = true; this.held = true;
+      if (e.pointerType === 'touch') {
+        this.touchPointerId = e.pointerId;
+        this.touchPointerMoved = false;
+        this.touchActionPending = false;
+        this.touchPointer.set(e.clientX, e.clientY);
+      }
       const ui = getUi();
       if (ui.mode === 'cleaning') {
         const r = this.overlay.getBoundingClientRect();
@@ -470,12 +481,38 @@ export class World {
         return;
       }
       const busy = this.phase !== 'idle';
+      if (e.pointerType === 'touch') {
+        this.touchActionPending = this.locked || busy || Boolean(this.zoneE?.click);
+        return;
+      }
       if (this.locked || busy || this.zoneE?.click) this.action();
       else this.lock();
     });
-    on(window, 'pointerup', () => {
-      this.dragging = false; this.held = false;
+    on(this.canvas, 'pointermove', (e: PointerEvent) => {
+      if (e.pointerType !== 'touch' || e.pointerId !== this.touchPointerId || isPaused() || getUi().mode === 'cleaning' || this.phase === 'reeling') return;
+      const dx = e.clientX - this.touchPointer.x, dy = e.clientY - this.touchPointer.y;
+      this.touchPointer.set(e.clientX, e.clientY);
+      if (Math.abs(dx) + Math.abs(dy) > 2) {
+        this.touchPointerMoved = true;
+        this.aimAlignT = 0;
+      }
+      this.yaw -= dx * 0.005;
+      const fp = getUi().view === 'fp';
+      this.pitch = clamp(this.pitch - dy * 0.0045, fp ? -1.4 : -1.25, fp ? 1.4 : 0.35);
     });
+    const releasePointer = (e: PointerEvent, cancelled = false) => {
+      if (e.pointerType === 'touch') {
+        if (e.pointerId === this.touchPointerId) {
+          if (!cancelled && !this.touchPointerMoved && this.touchActionPending && !isPaused()) this.action();
+          this.dragging = false; this.held = false; this.touchPointerId = null;
+          this.touchActionPending = false;
+        }
+        return;
+      }
+      this.dragging = false; this.held = false;
+    };
+    on(window, 'pointerup', releasePointer);
+    on(window, 'pointercancel', (e: PointerEvent) => releasePointer(e, true));
     on(document, 'mousemove', (e: MouseEvent) => {
       if (!(this.locked || this.dragging) || isPaused() || getUi().mode === 'cleaning' || this.phase === 'reeling') return;
       if (e.movementX || e.movementY) this.aimAlignT = 0;
@@ -491,10 +528,29 @@ export class World {
   }
   private unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
 
+  setTouchMove(x: number, y: number) {
+    this.touchInput.set(x, y).clampLength(0, 1);
+  }
+  touchInteract(pressed: boolean) {
+    if (!pressed) { this.keys.delete('KeyE'); return; }
+    if (isPaused()) return;
+    if (getUi().mode === 'cleaning') { this.cleaning.leave(); return; }
+    this.keys.add('KeyE');
+    this.action();
+  }
+  touchSecondary() {
+    if (!isPaused()) this.zoneF?.run();
+  }
+  touchHold(pressed: boolean) {
+    this.held = pressed && !isPaused();
+    if (this.held) this.action();
+  }
+
   // ====================================================================== arayüz köprüsü
   openPanel(panel: 'yonetim' | 'pazar' | 'aktarim', opts: { tab?: Tab; xfer?: StockName } = {}) {
     this.unlock();
     this.keys.clear();
+    this.touchInput.set(0, 0);
     this.held = false; this.dragging = false; this.tap = false; this.dir = 0;
     audio.play('click');
     setUi({ panel, ...(opts.tab ? { tab: opts.tab } : {}), ...(opts.xfer ? { xfer: opts.xfer } : {}) });
@@ -1227,9 +1283,9 @@ export class World {
   private moveInput(): THREE.Vector2 {
     const k = this.keys;
     return this.input.set(
-      (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0),
-      (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0),
-    );
+      (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) + this.touchInput.x,
+      (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + this.touchInput.y,
+    ).clampLength(0, 1);
   }
   private updatePlayer(dt: number) {
     const g = getG(), ui = getUi();
