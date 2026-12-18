@@ -119,7 +119,7 @@ function makeTerrain() {
   return g;
 }
 
-function makePier(p: (typeof PIERS)[number], rnd: () => number) {
+export function makePier(p: (typeof PIERS)[number], rnd: () => number) {
   const g = new THREE.Group();
   const w = p.halfW * 2 + 0.2;
   const plank = PALETTE.wood.pierPlanks;
