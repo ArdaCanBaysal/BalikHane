@@ -15,6 +15,9 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.8.3', date: '2026-12-18', title: 'Göç dengesi', changes: [
+    g('Göçte kazanılan inci artık toplam kazançla yavaşlayan bir eğriyle artıyor; biriktirdiğin inciler ve aldığın yetenekler korunuyor'),
+  ] },
   { version: '1.8.2', date: '2026-12-18', title: 'Denge testi', changes: [
     g('Oyunun denge testi yenilendi: göç eden ve etmeyen oyuncuları ayrı ayrı deniyor. Oyunda henüz bir değişiklik yok'),
   ] },

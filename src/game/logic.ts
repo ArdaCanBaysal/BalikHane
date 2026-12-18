@@ -324,7 +324,7 @@ export function pay(g: Game, c: Mats) {
   return true;
 }
 
-export const pearlsForMigrate = (g: Game) => Math.floor(Math.sqrt(g.earned) / 500);
+export const pearlsForMigrate = (g: Game) => Math.max(0, Math.floor(20 * Math.log10(g.earned / 1e8)));
 export const kovaFull = (g: Game) => stockCount(g.kova) >= kovaCap(g);
 export const hatDef = (id: string) => HATS.find((h) => h.id === id) ?? HATS[0];
 export const achDef = (id: string) => ACHIEVEMENTS.find((a) => a.id === id);
