@@ -586,8 +586,15 @@ function Pano({ g }: { g: Game }) {
       ) : (
         <p className="muted">Bir kontrat seç; hedeflenen av, soyma veya satış ilerledikçe dolar ve iki para birimi kazandırır.</p>
       )}
-      {g.contractOffers.map((o) => (
+      <h3>Normal Kontratlar</h3>
+      {g.contractOffers.filter((o) => o.tier === 'normal').map((o) => (
         <Row key={o.id} icon="📋" name={o.title} sub={`Hedef: ${o.target}`}
+          desc={`${o.desc} · Ödül: ${fmt(o.rewardCoins)} 🪙 + ${o.rewardPearls} 🦪 + ${o.rewardRep} itibar`}
+          btn="Kabul et" disabled={!!c} onClick={() => A.acceptContract(o.id)} />
+      ))}
+      <h3>Usta Siparişleri</h3>
+      {g.contractOffers.filter((o) => o.tier === 'usta').map((o) => (
+        <Row key={o.id} icon="⭐" name={o.title} sub={`Hedef: ${o.target}`}
           desc={`${o.desc} · Ödül: ${fmt(o.rewardCoins)} 🪙 + ${o.rewardPearls} 🦪 + ${o.rewardRep} itibar`}
           btn="Kabul et" disabled={!!c} onClick={() => A.acceptContract(o.id)} />
       ))}

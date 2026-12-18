@@ -29,12 +29,14 @@ export interface Contract {
   id: number;
   title: string;
   desc: string;
+  tier: 'normal' | 'usta';
   kind: ContractKind;
   minLevel: number;
   target: number;
   progress: number;
   claimed: boolean;
   rewardCoins: number;
+  rewardSpecial: number;
   rewardPearls: number;
   rewardRep: number;
 }

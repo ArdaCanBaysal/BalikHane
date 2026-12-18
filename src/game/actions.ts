@@ -9,7 +9,7 @@ import { BOSS_REWARDS } from '../data/bossRewards';
 import { DIG_SPOTS, MAP_CHANCE, MAP_MAX } from '../data/crates';
 import { DUPE_COIN, rollCrateItem, seeded, type CrateSource } from '../data/crates';
 import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, HAIR_STYLES, ROD_SKINS, type Outfit } from '../data/cosmetics';
-import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MIGRATE_VLVL, hatBonusText, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
+import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MASTER_ORDER, MIGRATE_VLVL, hatBonusText, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
 import { REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import {
   baitDef, basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, furnaceSlots, hireBlocks, hireMats, hireTugla, hutCap, hutUpCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
@@ -75,47 +75,64 @@ function makeContract(g: Game, kind: ContractKind): Contract {
   if (kind === 'clean') {
     const target = 4 + Math.floor(Math.random() * 5);
     return {
-      id, kind, minLevel: 0, target, progress: 0, claimed: false,
+      id, tier: 'normal', kind, minLevel: 0, target, progress: 0, claimed: false,
       title: 'Tezgâh İşi', desc: `${target} balık soy`,
-      rewardCoins: Math.round(price * target * 2.5), rewardPearls: 1, rewardRep: rep,
+      rewardCoins: Math.round(price * target * 2.5), rewardSpecial: 0, rewardPearls: 1, rewardRep: rep,
     };
   }
   if (kind === 'sell') {
     const target = 6 + Math.floor(Math.random() * 7);
     return {
-      id, kind, minLevel: 0, target, progress: 0, claimed: false,
+      id, tier: 'normal', kind, minLevel: 0, target, progress: 0, claimed: false,
       title: 'Pazar Sevkiyatı', desc: `${target} balık sat`,
-      rewardCoins: Math.round(price * target * 1.6), rewardPearls: 1, rewardRep: rep,
+      rewardCoins: Math.round(price * target * 1.6), rewardSpecial: 0, rewardPearls: 1, rewardRep: rep,
     };
   }
   if (kind === 'catch_big') {
     const target = 2 + Math.floor(Math.random() * 2);
     return {
-      id, kind, minLevel: 0, target, progress: 0, claimed: false,
+      id, tier: 'normal', kind, minLevel: 0, target, progress: 0, claimed: false,
       title: 'Büyük Av', desc: `${target} adet İri, Dev veya Altın balık tut`,
-      rewardCoins: Math.round(price * target * 4), rewardPearls: 2, rewardRep: rep + 3,
+      rewardCoins: Math.round(price * target * 4), rewardSpecial: 0, rewardPearls: 2, rewardRep: rep + 3,
     };
   }
   const minLevel = lvl >= 4 && Math.random() < 0.5 ? Math.max(1, lvl - 2) : 0;
   const target = 5 + Math.floor(Math.random() * 6);
   return {
-    id, kind: 'catch', minLevel, target, progress: 0, claimed: false,
+    id, tier: 'normal', kind: 'catch', minLevel, target, progress: 0, claimed: false,
     title: minLevel > 0 ? 'Seçkin Av' : 'Balık Avı',
     desc: minLevel > 0 ? `Sv ${minLevel}+ ${target} balık tut` : `${target} balık tut`,
     rewardCoins: Math.round(price * target * (minLevel > 0 ? 2.2 : 1.8)),
+    rewardSpecial: 0,
     rewardPearls: minLevel > 0 ? 2 : 1,
     rewardRep: rep,
   };
 }
 
+function makeMasterOrder(g: Game, bestNormalReward: number): Contract {
+  const kinds: ContractKind[] = g.benches > 0 ? ['catch', 'sell', 'clean', 'catch_big'] : ['catch', 'sell', 'catch_big'];
+  const order = makeContract(g, kinds[Math.floor(Math.random() * kinds.length)]);
+  return {
+    ...order,
+    tier: 'usta',
+    title: `Usta Siparişi · ${order.title}`,
+    desc: `Usta siparişi: ${order.desc}`,
+    rewardCoins: Math.round(Math.max(order.rewardCoins, bestNormalReward) * MASTER_ORDER.coinMultiplier),
+  };
+}
+
 export function ensureContractOffers(g: Game) {
   const pool: ContractKind[] = g.benches > 0 ? ['catch', 'sell', 'clean', 'catch_big'] : ['catch', 'sell', 'catch_big'];
-  while (g.contractOffers.length < 3) {
-    const used = new Set(g.contractOffers.map((c) => c.kind));
+  while (g.contractOffers.filter((c) => c.tier === 'normal').length < 3) {
+    const used = new Set(g.contractOffers.filter((c) => c.tier === 'normal').map((c) => c.kind));
     const choices = pool.filter((k) => !used.has(k));
     const kind = (choices.length ? choices : pool)[Math.floor(Math.random() * (choices.length || pool.length))];
     g.contractOffers.push(makeContract(g, kind));
   }
+  const bestNormalReward = Math.max(...g.contractOffers.filter((c) => c.tier === 'normal').map((c) => c.rewardCoins));
+  const masterOrder = g.contractOffers.find((c) => c.tier === 'usta');
+  if (masterOrder) masterOrder.rewardCoins = Math.max(masterOrder.rewardCoins, Math.round(bestNormalReward * MASTER_ORDER.coinMultiplier));
+  else g.contractOffers.push(makeMasterOrder(g, bestNormalReward));
 }
 
 function progressContract(g: Game, kind: ContractKind, amount: number, level = 0, size = 0) {

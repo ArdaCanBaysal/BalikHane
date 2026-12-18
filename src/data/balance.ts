@@ -42,6 +42,7 @@ export const MARKET_DEMAND = {
   firstIn: 60, duration: 300, cooldown: 60, satRelief: 0.5, quotaBase: 8, quotaStep: 2, rodStep: 4, quotaMax: 20,
   multipliers: { big: 1.4, clean_catch: 1.45, cleaned: 1.35, behavior: 1.35 },
 };
+export const MASTER_ORDER = { coinMultiplier: 2.5 };
 /**
  * Elle odun/taş toplama (4 nokta tıklamalı). Bir ağaç/kaya `need` nokta tıkı ister; Alet seviyesi ihtiyacı
  * (1 + tool × toolStep) ile böler (Alet 15'te ~%47 kısa), nokta ömrünü/yarıçapını ve yieldTiers'a göre ödülü artırır.

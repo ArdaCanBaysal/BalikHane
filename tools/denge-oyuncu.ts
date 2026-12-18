@@ -163,7 +163,10 @@ export function play(profile: Profile, hours: number, gapLimit: number): Result 
   function contracts() {
     if (g.contract && g.contract.progress >= g.contract.target) act.claimContract(g);
     ensureContractOffers(g);
-    if (!g.contract && g.contractOffers[0]) act.acceptContract(g, [...g.contractOffers].sort((a, b) => b.rewardCoins - a.rewardCoins)[0].id);
+    if (!g.contract && g.contractOffers[0]) {
+      const best = [...g.contractOffers].sort((a, b) => Number(b.tier === 'usta') - Number(a.tier === 'usta') || b.rewardCoins - a.rewardCoins)[0];
+      act.acceptContract(g, best.id);
+    }
     for (const o of [...g.orders]) act.deliver(g, o.id);
   }
   function fish() {

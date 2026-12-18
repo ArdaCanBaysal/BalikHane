@@ -10,7 +10,7 @@ const ok = (c: boolean, m: string) => { console.log((c ? 'OK   ' : 'HATA ') + m)
 {
   const g = freshGame();
   g.build.pazar = 0; g.npc.seller.n = 1;
-  g.contract = { id: 1, title: 'Test', desc: 't', kind: 'sell', minLevel: 0, target: 5, progress: 0, claimed: false, rewardCoins: 1, rewardPearls: 0, rewardRep: 0 };
+  g.contract = { id: 1, title: 'Test', desc: 't', tier: 'normal', kind: 'sell', minLevel: 0, target: 5, progress: 0, claimed: false, rewardCoins: 1, rewardSpecial: 0, rewardPearls: 0, rewardRep: 0 };
   stockAdd(g.market, mk(1, 0, 's', 0), 10);
   tick(g, 60);
   ok(g.contract.progress > 0, `sell kontratı NPC satışıyla ilerledi (${g.contract.progress}/5, satılan ${g.stats.sold})`);
@@ -29,7 +29,7 @@ for (const kind of ['catch', 'clean'] as const) {
   const g = freshGame();
   g.npc.fisher = { ...g.npc.fisher, n: 3, assign: [3, 0, 0, 0, 0] };
   g.benches = 1; g.npc.cleaner.n = 1; g.npc.porter.n = 1; g.rail.npcToMarket = false;
-  g.contract = { id: 1, title: 'Test', desc: 't', kind, minLevel: 0, target: 5, progress: 0, claimed: false, rewardCoins: 1, rewardPearls: 0, rewardRep: 0 };
+  g.contract = { id: 1, title: 'Test', desc: 't', tier: 'normal', kind, minLevel: 0, target: 5, progress: 0, claimed: false, rewardCoins: 1, rewardSpecial: 0, rewardPearls: 0, rewardRep: 0 };
   for (let i = 0; i < 300; i++) tick(g, 1);
   ok(g.contract.progress > 0, `${kind} kontratı NPC ile ilerledi (${g.contract.progress}/5)`);
 }
