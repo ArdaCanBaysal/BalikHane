@@ -3,10 +3,13 @@ import { audio } from '../audio';
 import { GATHER } from '../data/balance';
 import { gatherClicks, spotLife, spotRadius } from '../game/logic';
 import type { Game } from '../game/state';
-import { getG } from '../game/store';
+import { A, getG } from '../game/store';
+import { gatherYield } from '../game/gatherYield';
+import { logEvent } from '../game/telemetry';
 import type { GatherSpot, Node3, Scenery } from './scenery';
 
 type BurstFn = (kind: number, at: THREE.Vector3, count: number, spread: number, up: number) => void;
+export type GatherTime = { kind: 'wood' | 'stone'; sec: number; hits: number };
 
 const scratch = new THREE.Vector3();
 
@@ -48,6 +51,27 @@ export function ensureSpots(n: Node3, kind: 'wood' | 'stone', g: Game) {
   while (n.spots.length < GATHER.spotCount) {
     n.spots.push(makeSpot(n, kind, g));
   }
+}
+
+export function finishGatherNode(
+  n: Node3,
+  kind: 'wood' | 'stone',
+  time: number,
+  gatherTimes: GatherTime[],
+  fx: { burst: BurstFn; float: (text: string, color: string, scale?: number) => void },
+) {
+  const sec = n.t0 >= 0 ? time - n.t0 : 0;
+  gatherTimes.push({ kind, sec, hits: n.hits });
+  logEvent('gather', { kind, sec: +sec.toFixed(1), hits: n.hits, tool: getG().knife.tool, gold: n.gold });
+  if (gatherTimes.length > 50) gatherTimes.shift();
+  n.hp = 0; n.hits = 0; n.t0 = -1; n.spots.length = 0; n.cd = 0;
+  n.fall = 0.001;
+  const amount = gatherYield(getG().knife.tool, n.gold);
+  A.gather(kind, amount);
+  fx.float(n.gold ? `✨ ALTIN +${amount} ${kind === 'wood' ? 'odun' : 'taş'}` : kind === 'wood' ? `+${amount} odun 🪵` : `+${amount} taş 🪨`, '#ffe9a8');
+  audio.play(kind === 'wood' ? 'fell' : 'rock-break');
+  audio.play('pop');
+  if (kind === 'stone') fx.burst(2, new THREE.Vector3(n.x, 0.8, n.z), 14, 5, 4);
 }
 
 function spotWorldPos(n: Node3, s: GatherSpot, out: THREE.Vector3): THREE.Vector3 {

@@ -12,7 +12,6 @@ import { type StockName } from '../game/actions';
 import {
   boatSpeed, gatherClicks, hatDef, holdCap, holdUsed, hutCap, kovaFull, regionReqs, regionUnlocked, villageLevel,
 } from '../game/logic';
-import { gatherYield } from '../game/gatherYield';
 import { stockCount } from '../game/state';
 import { A, bump, getG, isRemote, save, setOffline, simulateAway } from '../game/store';
 import { tick } from '../game/tick';
@@ -49,13 +48,14 @@ import { eventDef } from '../data/events';
 import { DIG_SPOTS, DIG_TIME } from '../data/crates';
 import { openCrateUi } from '../game/crate';
 import { LightPool, makeSpot, releaseFxLights, type LightSpot } from './lightPool';
-import { cyl, glowMats, isSharedGeometry, isSharedMaterial, makeBoat, lantern, makeCharacter, makeLabel, makeRod, windowGlass, type Character } from './models';
+import { cyl, glowMats, isSharedGeometry, isSharedMaterial, lantern, makeCharacter, makeLabel, makeRod, windowGlass, type Character } from './models';
 import { PALETTE } from './palette';
 import { Peers } from '../net/peers3d';
 import { PlayerCamera, RUN, WALK, type PlayerCameraContext } from './playerCamera';
 import { onSaleFeedback } from './playerFeedback';
 import { buildScenery, makeSky, type Node3, type Scenery } from './scenery';
-import { clickGatherNode, drawGatherOverlay, updateGatherNodes } from './gather';
+import { clickGatherNode, drawGatherOverlay, finishGatherNode, updateGatherNodes, type GatherTime } from './gather';
+import { makeNamedBoat } from './boatLabel';
 import { Village } from './village';
 import { RegionMarkers } from './regionMarkers';
 import { WaterEffects } from './waterEffects';
@@ -165,7 +165,7 @@ export class World {
   private touchPointer = new THREE.Vector2();
   private mouse = { x: 0, y: 0 };
   /** son toplama süreleri (sn), ölçüm ve analiz için */
-  gatherTimes: { kind: 'wood' | 'stone'; sec: number; hits: number }[] = [];
+  gatherTimes: GatherTime[] = [];
   private zoneE: Zone | null = null; private zoneF: Zone | null = null;
   private hatId = '';
   private sea = new SeaEvents(this.scene);
@@ -477,7 +477,10 @@ export class World {
         });
         const workSite = SPOT[gz.kind === 'wood' ? 'koru' : 'taslik'];
         if (res !== 'miss' && getG().npc.worker[gz.kind] > 0 && Math.hypot(this.pos.x - workSite.x, this.pos.z - workSite.z) <= workSite.r + 2) A.workWith(gz.kind);
-        if (res === 'finished') this.finishNode(gz.node, gz.kind);
+        if (res === 'finished') finishGatherNode(gz.node, gz.kind, this.t, this.gatherTimes, {
+          burst: (kind, at, count, spread, up) => this.burst(kind, at, count, spread, up),
+          float: (text, color, scale) => this.float(text, color, scale),
+        });
         return;
       }
       const busy = this.phase !== 'idle';
@@ -1020,20 +1023,6 @@ export class World {
   }
 
   // ====================================================================== toplama
-  private finishNode(n: Node3, kind: 'wood' | 'stone') {
-    const sec = n.t0 >= 0 ? this.t - n.t0 : 0;
-    this.gatherTimes.push({ kind, sec, hits: n.hits });
-    logEvent('gather', { kind, sec: +sec.toFixed(1), hits: n.hits, tool: getG().knife.tool, gold: n.gold });
-    if (this.gatherTimes.length > 50) this.gatherTimes.shift();
-    n.hp = 0; n.hits = 0; n.t0 = -1; n.spots.length = 0; n.cd = 0;
-    n.fall = 0.001;
-    const amount = gatherYield(getG().knife.tool, n.gold);
-    A.gather(kind, amount);
-    this.float(n.gold ? `✨ ALTIN +${amount} ${kind === 'wood' ? 'odun' : 'taş'}` : kind === 'wood' ? `+${amount} odun 🪵` : `+${amount} taş 🪨`, '#ffe9a8');
-    audio.play(kind === 'wood' ? 'fell' : 'rock-break');
-    audio.play('pop');
-    if (kind === 'stone') this.burst(2, new THREE.Vector3(n.x, 0.8, n.z), 14, 5, 4);
-  }
   /** Ağaç/kaya zamanlayıcıları ve devrilme/yeniden belirme animasyonu (panel açıkken nokta süreleri işlemez). */
   private updateNodes(dt: number) {
     updateGatherNodes(this.scenery, dt, isPaused(), (kind, at, count, spread, up) => this.burst(kind, at, count, spread, up));
@@ -1214,7 +1203,7 @@ export class World {
         disposeObject(this.boat);
       }
       this.boatHull = g.boat.hull; this.boatLamp = g.boat.lamp; this.boatSpot = null;
-      this.boat = g.boat.hull > 0 ? makeBoat(g.boat.hull, { name: g.boat.name, paint: g.boat.paint, flag: g.boat.flag }) : null;
+      this.boat = g.boat.hull > 0 ? makeNamedBoat(g.boat.hull, { name: g.boat.name, paint: g.boat.paint, flag: g.boat.flag }) : null;
       if (this.boat) {
         if (g.boat.lamp >= 1) {
           const pole = new THREE.Group();
