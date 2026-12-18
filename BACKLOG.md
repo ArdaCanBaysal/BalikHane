@@ -19,3 +19,7 @@ ek-kontrol: kayıt, kayit => npm run test:kayit
 ## Tur 3
 - [ ] T12 | Y2 eksik denetimi | S | Analyst | kabul: docs/YOL-HARITASI.md'deki Y2 maddeleri mevcut kodla tek tek karşılaştırılmış, analiz/T12.md'de her madde "var/eksik" olarak dosya kanıtıyla yazılmış; Y2'ye ait zorunlu denge ölçütleri ve sürüm notu eksikleri de belirtilmiş
 - [ ] T13 | Y2 eksiklerini tamamla | M | Coder | kabul: analiz/T12.md'deki eksik Y2 maddeleri küçük yamalarla uygulanmış (yeni satın alınanlar tools/denge-katalog.ts'te, yeni gelirler tools/denge-oyuncu.ts'te), denge yalnızca src/data/balance.ts sayılarıyla ayarlanmış, tools/denge-kurallari.ts değişmemiş, eski kayıtlar korunmuş, sürüm notu eklenmiş; eksik yoksa kod değiştirilmeden bu durum raporlanmış
+
+## Claude incelemesi
+- [ ] T14 | İnceleme: T12.md'ye tam Y2 denetim raporunu yaz | S | Coder | kabul: `analiz/T12.md` özet yerine raporun kendisini içeriyor; `docs/YOL-HARITASI.md`'deki her Y2 maddesi ayrı satırda "var/eksik" ve dosya:satır kanıtıyla yazılmış, koda dokunulmamış
+- [ ] T15 | İnceleme: T12.md'ye denge ölçütleri, sürüm notu ve risk bölümlerini ekle | S | Coder | kabul: `analiz/T12.md` Y2'ye ait zorunlu denge ölçütlerini, `src/changelog.ts` sürüm notu eksiğini ve özette anılan "Bölüm 5" risklerini (`SUB_MAX`, `classCap`, mini oyun formül taşmaları) dosya kanıtlarıyla içeriyor; var olmayan bölüme veya dosyanın kendisine atıf kalmamış
