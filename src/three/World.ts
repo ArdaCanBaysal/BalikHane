@@ -17,6 +17,7 @@ import { stockCount } from '../game/state';
 import { A, bump, getG, isRemote, save, setOffline, simulateAway } from '../game/store';
 import { tick } from '../game/tick';
 import { logEvent, teleCtx } from '../game/telemetry';
+import { isNetOnline } from '../net/session';
 import { watchVisibilityAway } from './visibilityAway';
 import { emoteHook, getUi, isPaused, onUpgradeFeedback, setUi, toast, type Tab, type Weather } from '../game/ui';
 import { disposeFish, makeFish, sizeScale } from './fishMesh';
@@ -166,7 +167,7 @@ export class World {
   private eventVis = new EventVisuals(this.scene);
   private gull = new Gull(this.scene); private gullT = 720 + Math.random() * 480; private gullV = new THREE.Vector3();
   private schoolCast = false; private digT = 0; private digSfx = 0; private digV = new THREE.Vector3();
-  private autoReturn = false; private autoT = 0; private boatLookKey = '';
+  private autoReturn = false; private autoT = 0; private stormRiskT = 0; private boatLookKey = '';
   private rodSkinId = '';
   private lookKey = '';
 
@@ -397,7 +398,7 @@ export class World {
     this.camPos.copy(this.pos); this.yaw = Math.PI; this.smoothYaw = Math.PI;
     this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatSpeed = 0;
     this.keys.clear(); this.held = false; this.tap = false; this.dir = 0; this.lastMinigameBehavior = null;
-    this.stormOn = false; this.storm = 0; this.stormT = 200; this.autoReturn = false; this.sea.clear();
+    this.stormOn = false; this.storm = 0; this.stormT = 200; this.autoReturn = false; this.stormRiskT = 0; this.sea.clear();
     this.unlock(); this.locked = false;
     setUi({ mode: 'walk', panel: null, pick: null, prompt: '', prompt2: '', combo: 0, storm: false, locked: false });
   }
@@ -1007,23 +1008,36 @@ export class World {
   private leaveBoat() {
     this.endFishing();
     this.boatMode = false;
-    setUi({ mode: 'walk' });
-    this.autoReturn = false; this.sea.clear();
+    setUi({ mode: 'walk', stormWarn: 0 });
+    this.autoReturn = false; this.stormRiskT = 0; this.sea.clear();
     this.pos.set(PIERS[0].x + 0.6, PIER_Y, SPOT.boat.z);
     this.vel.set(0, 0);
     this.targetDist = 6.5;
     audio.play('horn');
     if (stockCount(getG().hold) > 0) this.openPanel('aktarim', { xfer: 'hold' });
   }
-  /**
-   * Fırtına döngüsü: yalnız teknede ve uzak bantlarda geri sayım yapar. Başlamadan ~35 sn önce uyarı verir.
-   * Başlayınca tekne kendiliğinden iskeleye döner; fırtına bitene kadar tekne sürülemez ve yeniden binilemez.
-   * Kıyıdaki oyuncuya fırtına görsel/ses olarak sürer (süre dolana kadar).
-   */
+  /** Fırtınada oyuncuya dönüş uyarısı verir; bağlantı yokken ceza sayacı durur. */
   private updateStorm(dt: number, boating: boolean) {
-    const WARN = 35;
+    if (isRemote() && !isNetOnline()) return;
+    const WARN = 60;
     if (this.stormOn) {
       this.stormT -= dt;
+      if (boating && this.stormRiskT > 0) {
+        this.stormRiskT = Math.max(0, this.stormRiskT - dt);
+        const left = Math.ceil(this.stormRiskT);
+        if (left !== getUi().stormWarn) setUi({ stormWarn: left });
+        if (this.stormRiskT <= 0) {
+          const lostFish = stockCount(getG().hold) > 0;
+          if (A.stormLoss() === false) {
+            this.stormRiskT = 30;
+            setUi({ stormWarn: 30 });
+            return;
+          }
+          this.autoReturn = true; this.autoT = 0;
+          setUi({ stormWarn: 0 });
+          toast(lostFish ? '🌊 Süre doldu; ambardaki balıklar kayboldu, tekne iskeleye dönüyor.' : '⛈️ Süre doldu; tekne iskeleye dönüyor.');
+        }
+      }
       if (this.stormT <= 0 && !this.autoReturn) {
         this.stormOn = false; this.stormT = 140 + Math.random() * 160;
         setUi({ storm: false, stormWarn: 0 });
@@ -1039,12 +1053,11 @@ export class World {
         setUi({ stormWarn: left });
       }
       if (this.stormT <= 0) {
-        this.stormOn = true; this.stormT = 70;
+        this.stormOn = true; this.stormT = 70; this.stormRiskT = 30;
         this.endFishing();
-        this.autoReturn = true; this.autoT = 0;
-        toast('⛈️ Fırtına başladı! Tekne kendiliğinden iskeleye dönüyor.');
+        toast('⛈️ Fırtına başladı! Tekneyi sürüp 30 sn içinde iskeleye dön.');
         audio.play('thunder');
-        setUi({ storm: true, stormWarn: 0 });
+        setUi({ storm: true, stormWarn: 30 });
       }
     } else if (getUi().stormWarn !== 0) setUi({ stormWarn: 0 });
   }
@@ -1175,7 +1188,7 @@ export class World {
       const max = boatSpeed(g);
       let wantSpeed: number;
       if (this.autoReturn) {
-        // Fırtına: otomatik pilot iskeleye döner (oyuncu sürmez, ceza yok, ambar korunur)
+        // Süre dolduğunda tekne otomatik olarak iskeleye döner.
         const w = routeTarget(this.boatPos.x, this.boatPos.z);
         const dd = Math.hypot(this.boatPos.x - SPOT.boat.x, this.boatPos.z - SPOT.boat.z);
         this.boatYaw = steerYaw(this.boatYaw, this.boatPos.x, this.boatPos.z, w.x, w.z, dt);
@@ -1184,7 +1197,7 @@ export class World {
         if (dd < 6 || this.autoT > 150) { this.autoReturn = false; this.leaveBoat(); setUi({ stormWarn: 0 }); toast('⚓ Tekne güvenle iskeleye döndü.'); return; }
         this.boatSpeed += (wantSpeed - this.boatSpeed) * (1 - Math.exp(-0.9 * dt));
       } else {
-        const inp = this.stormOn ? new THREE.Vector2() : this.moveInput();
+        const inp = this.moveInput();
         this.boatSpeed += (inp.y * max - this.boatSpeed) * (1 - Math.exp(-0.9 * dt));
         this.boatYaw -= inp.x * dt * 0.9 * clamp(Math.abs(this.boatSpeed) / 3, 0.25, 1);
       }

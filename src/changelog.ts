@@ -15,6 +15,10 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.15.0', date: '2026-12-18', title: 'Fırtınada dönüş riski', changes: [
+    e('Fırtına yaklaşırken 60 saniye önceden uyarı al; fırtına başlayınca tekneyi kendin sürüp 30 saniye içinde iskeleye dön'),
+    d('Süre dolarsa ambar balıkları kaybolur ve tekne iskeleye döner; tekne yükseltmeleri korunur. Oyun kapanır veya çevrimiçi bağlantı koparsa ceza uygulanmaz'),
+  ] },
   { version: '1.14.0', date: '2026-12-18', title: 'Usta siparişleri', changes: [
     e('Köy panosunda normal kontratlardan daha yüksek sikke ödüllü Usta Siparişleri açılır; özel para ödülü alanı ilerisi için ayrı tutulur'),
   ] },

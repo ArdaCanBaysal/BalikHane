@@ -18,6 +18,7 @@ function set(patch: Partial<SessionState>) {
 const subscribe = (cb: () => void) => { subs.add(cb); return () => { subs.delete(cb); }; };
 export const useNetState = () => useSyncExternalStore(subscribe, () => state);
 export const useNetBlocked = () => useSyncExternalStore(subscribe, () => state.status !== 'idle' && state.status !== 'online');
+export const isNetOnline = () => state.status === 'online';
 
 // Ses/grafik ayarı ve öğretici durumu cihaza aittir; yerel kayda dokunmadan ayrı anahtarda tutulur.
 const DEVICE_KEY = 'balikhane-net-cihaz';

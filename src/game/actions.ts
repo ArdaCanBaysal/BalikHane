@@ -781,6 +781,12 @@ export const act = {
     hooks.changed();
     return true;
   },
+  stormLoss(g: Game) {
+    for (const key of Object.keys(g.hold)) delete g.hold[key];
+    hooks.changed();
+    hooks.persist();
+    return true;
+  },
   setRodSkin(g: Game, id: string) { if (g.meta.rodSkins.includes(id)) { g.meta.rodSkin = id; hooks.changed(); } },
 };
 

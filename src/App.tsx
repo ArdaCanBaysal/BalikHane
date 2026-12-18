@@ -224,7 +224,7 @@ export function App() {
       {ui.emoteMenu && <EmoteWheel />}
       {ui.crate && <CrateOpening crate={ui.crate} />}
       {ui.feedbackOpen && <FeedbackModal onClose={() => setUi({ feedbackOpen: false })} />}
-      {ui.stormWarn > 0 && <div className="stormwarn">⛈️ Fırtına geliyor, iskeleye dön! <b>{ui.stormWarn}</b> sn</div>}
+      {ui.stormWarn > 0 && <div className="stormwarn">{ui.storm ? '⛈️ Ambarındaki balıklar kaybolmadan iskeleye dön!' : '⛈️ Fırtına geliyor, iskeleye dön!'} <b>{ui.stormWarn}</b> sn</div>}
       {ui.mode === 'boat' && !ui.panel && (
         <div className="hud boathud">
           <span className="chip">{REGIONS[ui.region].name}{ui.storm && <> · <Icon emoji="⛈️" /> fırtına</>}</span>
