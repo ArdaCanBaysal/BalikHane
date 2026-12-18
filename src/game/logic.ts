@@ -40,6 +40,7 @@ export function saleMult(g: Game, level: number, seller = false) {
   m *= 1 + Object.keys(g.meta.ach).length * 0.01;
   m *= 1 + hatPassive(g, 'sell');
   m *= 1 + tal(g, 'value') * 0.1;
+  m *= 1 + Math.min(10, tal(g, 'harvest')) * 0.05;
   if (regionComplete(g, regionOfLevel(level))) m *= 1.1;
   if (trait(g, 'zengin')) m *= 1.15;
   if (trait(g, 'sakin')) m *= 0.95;
@@ -176,7 +177,7 @@ export const goldSpotDuration = (g: Game) => critLevel(g) === 0 ? 0 : Math.min(G
 export const autoRate = (g: Game) => (g.knife.auto > 0 ? 3 + g.knife.auto * 0.5 : 0);
 /** Bir ağacı/kayayı bitirmek için gereken toplam güç (eski adıyla korunur; artık tık değil güç). */
 export const gatherClicks = (g: Game, kind: 'wood' | 'stone') =>
-  Math.max(1, Math.round(GATHER[kind].need * (1 - hatPassive(g, 'gather')) / (1 + clamp(g.knife.tool, 0, COST.tool.max) * GATHER.toolStep) * (kind === 'wood' && trait(g, 'tasli') ? 2 : 1) / (kind === 'stone' && trait(g, 'tasli') ? 2 : 1) * 10) / 10);
+  Math.max(1, Math.round(GATHER[kind].need * (1 - hatPassive(g, 'gather')) * (1 - Math.min(5, tal(g, 'gather')) * 0.08) / (1 + clamp(g.knife.tool, 0, COST.tool.max) * GATHER.toolStep) * (kind === 'wood' && trait(g, 'tasli') ? 2 : 1) / (kind === 'stone' && trait(g, 'tasli') ? 2 : 1) * 10) / 10);
 /** Ağaçtaki zayıf noktanın görünür kaldığı süre (sn). */
 export const weakSpotOn = (g: Game) => GATHER.wood.weakOn + clamp(g.knife.tool, 0, COST.tool.max) * GATHER.wood.weakOnTool;
 /** Kayadaki çatlak noktası: ömür (sn) ve isabet yarıçapı (px). */

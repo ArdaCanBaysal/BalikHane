@@ -176,6 +176,8 @@ export const TALENTS = [
   { id: 'start', name: 'Miras', desc: 'Başlangıç sikkesi ×10 (500\'den)', max: 5, cost: 2 },
   { id: 'starter', name: 'Eski Dostlar', desc: 'Kulübe, tezgâh, bir balıkçı ve bir soyucuyla başla', max: 1, cost: 6 },
   { id: 'rail', name: 'Hurda Demir', desc: 'Ray maliyeti −%15', max: 4, cost: 3 },
+  { id: 'harvest', name: 'Bereketli Ağ', desc: 'Balık satış geliri +%5', max: 10, cost: 5 },
+  { id: 'gather', name: 'Usta Toplayıcı', desc: 'Odun ve taş toplarken gereken güç −%8', max: 5, cost: 3 },
 ] as const;
 export type TalentId = (typeof TALENTS)[number]['id'];
 

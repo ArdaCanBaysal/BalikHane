@@ -15,6 +15,10 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.9.0', date: '2026-12-18', title: 'Göç yetenekleri', changes: [
+    e('Göçten sonra deniz incisiyle Bereketli Ağ yeteneğini alıp balık satış gelirini artırabilirsin'),
+    e('Usta Toplayıcı yeteneği odun ve taşı daha az güçle toplamayı sağlar'),
+  ] },
   { version: '1.8.3', date: '2026-12-18', title: 'Göç dengesi', changes: [
     g('Göçte kazanılan inci artık toplam kazançla yavaşlayan bir eğriyle artıyor; biriktirdiğin inciler ve aldığın yetenekler korunuyor'),
   ] },
