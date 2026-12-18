@@ -6,11 +6,11 @@ import { QUIRKS } from '../data/quirks';
 import { NPC_NAME_MAX, defaultNpcName } from '../data/names';
 import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, COLOR_PALETTE, HAIR_PALETTE, HAIR_STYLES, ROD_SKINS, SKIN_TONES, type Outfit } from '../data/cosmetics';
 import { hatBonusText, type HatDef } from '../data/balance';
-import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, FURNACE, GATHER, HATS, MARKET_DEMAND, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type Mats } from '../data/balance';
+import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, FURNACE, HATS, MARKET_DEMAND, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type Mats } from '../data/balance';
 import { FISH, REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import { sizeLabel, stockOf, stockRoom, type StockName } from '../game/actions';
 import {
-  hatDef, autoRate, baitExtraIncome, baitTargets, basePrice, benchCost, benchSlots, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, machineCps, crackLife, crackRadius, effLuck, fisherInterval, gatherClicks, goldSpotChance, goldSpotDuration, weakSpotOn,
+  hatDef, autoRate, baitExtraIncome, baitTargets, basePrice, benchCost, benchSlots, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, machineCps, effLuck, fisherInterval, gatherClicks, goldSpotChance, goldSpotDuration, spotLife, spotRadius,
   MAT_HINT, brickRate, buildBlocks, furnaceSlots, hireBlocks, hireMats, hireTugla, hutCap, hutUpBlocks, hutUpCost, payBlocks, type Block,
   fmt, fotdMult, holdCap, holdUsed, keyValue, knifeCap, knifeCost, kovaCap, lineCost, luckCap, marketBudget, marketCap, matPrice, npcCap,
   npcCount, offlineEff, offlineLimit, pearlsForMigrate, porterCap, porterRate, pw, queueCap, railRate, rawValue, regionComplete, regionUnlocked, regionReqs, nextRegion,
@@ -214,9 +214,9 @@ function Bicak({ g }: { g: Game }) {
         desc={g.knife.auto ? `Basılı tutunca saniyede ${autoRate(g).toFixed(1)} tık. Kombo yine elle tıklayanı ödüllendirir.` : 'Tıklamak yormasın: basılı tutunca kendisi tıklar.'}
         preview={`${autoRate(g).toFixed(1)} → ${(3 + (g.knife.auto + 1) * 0.5).toFixed(1)} tık / sn`} />
       <Up g={g} icon="🪓" name="Alet (balta ve kazma)" lvl={g.knife.tool} max={COST.tool.max} cost={pw(COST.tool, g.knife.tool)} buy={() => A.buyKnife('tool')}
-        desc={`Ağaç ve kaya daha az güçle biter; ağaçtaki zayıf nokta ${weakSpotOn(g).toFixed(2)} sn, kayadaki çatlak ${crackLife(g).toFixed(1)} sn kalır (isabet alanı ${Math.round(crackRadius(g))} px). Soyma hedefi de büyür ve daha uzun kalır.`}
-        preview={`ağaç ${fmtPow(gatherClicks(g, 'wood'))} → ${fmtPow(gatherClicks(nextTool, 'wood'))} güç, kaya ${fmtPow(gatherClicks(g, 'stone'))} → ${fmtPow(gatherClicks(nextTool, 'stone'))} güç · çatlak ${Math.round(crackRadius(g))} → ${Math.round(crackRadius(nextTool))} px`} />
-      <p className="muted">Odun: koruda ağaca yaklaş, fareyi basılı tut, hızla aşağı çekip bırak (tam darbe = 1 güç; yavaş/kısa çekiş yarım güç, düz tık çok zayıf; ✦ zayıf noktaya denk gelen darbe ×{GATHER.wood.weakMult.toLocaleString('tr-TR')}). Taş: kayaya tıkla, beliren çatlağa ikinci kez tıkla (isabet {GATHER.stone.crackHit.toLocaleString('tr-TR')}, ıska {GATHER.stone.crackMiss.toLocaleString('tr-TR')} güç).</p>
+        desc={`Ağaç ve kaya daha az tıkla biter; noktalar ağaçta ${spotLife(g, 'wood').toFixed(1)} sn, kayada ${spotLife(g, 'stone').toFixed(1)} sn kalır (isabet alanı ${Math.round(spotRadius(g, 'wood'))} / ${Math.round(spotRadius(g, 'stone'))} px). Soyma hedefi de büyür ve daha uzun kalır.`}
+        preview={`ağaç ${fmtPow(gatherClicks(g, 'wood'))} → ${fmtPow(gatherClicks(nextTool, 'wood'))} tık, kaya ${fmtPow(gatherClicks(g, 'stone'))} → ${fmtPow(gatherClicks(nextTool, 'stone'))} tık · alan ${Math.round(spotRadius(g, 'wood'))} → ${Math.round(spotRadius(nextTool, 'wood'))} px`} />
+      <p className="muted">Odun ve taş: koruda ağaca ya da taşlıkta kayaya yaklaş; üstünde çıkan 4 noktaya tıkla veya dokun (basılı tutma saymaz). Süresi dolan noktanın yerine yenisi gelir, ceza yoktur.</p>
       <h2 style={{ marginTop: 14 }}>Tezgâhlar</h2>
       <Row icon="🧰" name="Soyma tezgâhı" sub={`${g.benches} / ${benchSlots(g)} yer`} desc="Her tezgâhta bir kişi çalışır: sen ya da bir soyucu. Soyulmuş balık 2,5 kat, temiz soyma 3 kat eder."
         preview={g.benches < benchSlots(g) ? `tezgâh ${g.benches} → ${g.benches + 1}, çıkış kapasitesi ${cleanOutCap(g)} → ${cleanOutCap(g) + 10}` : undefined}

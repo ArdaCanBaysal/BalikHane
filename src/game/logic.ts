@@ -175,20 +175,17 @@ const critLevel = (g: Game) => clamp(g.knife.crit, 0, COST.crit.max);
 export const goldSpotChance = (g: Game) => critLevel(g) === 0 ? 0 : Math.min(GOLD_SPOT.chanceMax, GOLD_SPOT.chanceBase + critLevel(g) * GOLD_SPOT.chanceStep);
 export const goldSpotDuration = (g: Game) => critLevel(g) === 0 ? 0 : Math.min(GOLD_SPOT.durationMax, GOLD_SPOT.durationBase + critLevel(g) * GOLD_SPOT.durationStep);
 export const autoRate = (g: Game) => (g.knife.auto > 0 ? 3 + g.knife.auto * 0.5 : 0);
-/** Bir ağacı/kayayı bitirmek için gereken toplam güç (eski adıyla korunur; artık tık değil güç). */
+/** Bir ağacı/kayayı bitirmek için gereken nokta tıkı sayısı. */
 export const gatherClicks = (g: Game, kind: 'wood' | 'stone') =>
   Math.max(1, Math.round(GATHER[kind].need * (1 - hatPassive(g, 'gather')) * (1 - Math.min(5, tal(g, 'gather')) * 0.08) / (1 + clamp(g.knife.tool, 0, COST.tool.max) * GATHER.toolStep) * (kind === 'wood' && trait(g, 'tasli') ? 2 : 1) / (kind === 'stone' && trait(g, 'tasli') ? 2 : 1) * 10) / 10);
-/** Ağaçtaki zayıf noktanın görünür kaldığı süre (sn). */
-export const weakSpotOn = (g: Game) => GATHER.wood.weakOn + clamp(g.knife.tool, 0, COST.tool.max) * GATHER.wood.weakOnTool;
-/** Kayadaki çatlak noktası: ömür (sn) ve isabet yarıçapı (px). */
-export const crackLife = (g: Game) => GATHER.stone.crackLife + clamp(g.knife.tool, 0, COST.tool.max) * GATHER.stone.crackLifeTool;
-export const crackRadius = (g: Game) => GATHER.stone.crackR + clamp(g.knife.tool, 0, COST.tool.max) * GATHER.stone.crackRTool;
-/** Balta darbesinin gücü: sürükleme mesafesi (px, aşağı) ve son anlardaki hız (px/sn). */
-export function swingPower(dist: number, speed: number) {
-  const w = GATHER.wood;
-  if (dist < w.minDist) return w.tap;
-  return w.half + (1 - w.half) * clamp(Math.min(dist / w.fullDist, speed / w.fullSpeed), 0, 1);
-}
+/** Ağaçtaki/kayadaki bir noktanın ekranda kalma süresi (sn). */
+export const spotLife = (g: Game, kind: 'wood' | 'stone') => GATHER[kind].spotLife + clamp(g.knife.tool, 0, COST.tool.max) * GATHER[kind].spotLifeTool;
+/** Ağaçtaki/kayadaki bir noktanın isabet yarıçapı (px). */
+export const spotRadius = (g: Game, kind: 'wood' | 'stone') => GATHER[kind].spotR + clamp(g.knife.tool, 0, COST.tool.max) * GATHER[kind].spotRTool;
+export const weakSpotOn = (g: Game) => spotLife(g, 'wood');
+export const crackLife = (g: Game) => spotLife(g, 'stone');
+export const crackRadius = (g: Game) => spotRadius(g, 'stone');
+export function swingPower(_dist: number, _speed: number) { return 1; }
 
 // ---------- tavanlar ----------
 export const rodCap = (g: Game) => Math.min(MAX_LEVEL, 10 + g.build.oltaAtolyesi * 10);
@@ -268,8 +265,8 @@ export type MatKey = 'wood' | 'stone' | 'iron' | 'tugla';
 export const MAT_KEYS: MatKey[] = ['wood', 'stone', 'iron', 'tugla'];
 export const MAT_NAME: Record<MatKey, string> = { wood: 'odun', stone: 'taş', iron: 'demir', tugla: 'tuğla' };
 export const MAT_HINT: Record<MatKey, string> = {
-  wood: 'Odun için koruda balta salla, Oduncu Kampı\'nda işçiye odun görevi ver ya da pazardan al.',
-  stone: 'Taş için taşlıkta kazma vur, Taş Ocağı\'nda taşçı ata ya da pazardan al.',
+  wood: 'Odun için koruda ağaçtaki noktalara tıkla, Oduncu Kampı\'nda işçiye odun görevi ver ya da pazardan al.',
+  stone: 'Taş için taşlıkta kayadaki noktalara tıkla, Taş Ocağı\'nda taşçı ata ya da pazardan al.',
   iron: 'Demir için Taş Ocağı 3\'te işçiye demir görevi ver ya da pazardan al.',
   tugla: 'Tuğla için Köy sekmesindeki fırında pişir (3 taş + 2 odun) ya da Taş Ocağı\'nda ocakçı ata.',
 };

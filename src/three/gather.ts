@@ -1,0 +1,195 @@
+import * as THREE from 'three';
+import { audio } from '../audio';
+import { GATHER } from '../data/balance';
+import { gatherClicks, spotLife, spotRadius } from '../game/logic';
+import type { Game } from '../game/state';
+import { getG } from '../game/store';
+import type { GatherSpot, Node3, Scenery } from './scenery';
+
+type BurstFn = (kind: number, at: THREE.Vector3, count: number, spread: number, up: number) => void;
+
+const scratch = new THREE.Vector3();
+
+function makeSpot(n: Node3, kind: 'wood' | 'stone', g: Game, excludeIdx = -1): GatherSpot {
+  const life = spotLife(g, kind);
+  const s = n.base;
+  let best = { dx: 0, dy: kind === 'wood' ? 1.1 * s : 0.2 * s, dz: 0 };
+  let bestDist = -1;
+  for (let i = 0; i < 10; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = (0.22 + Math.random() * 0.35) * s;
+    const dx = Math.cos(a) * r;
+    const dz = Math.sin(a) * r;
+    const dy = kind === 'wood'
+      ? (0.55 + Math.random() * 1.25) * s
+      : (-0.2 + Math.random() * 0.72) * s;
+    let minD = 1e9;
+    for (let j = 0; j < n.spots.length; j++) {
+      if (j === excludeIdx) continue;
+      const o = n.spots[j];
+      const d = Math.hypot(dx - o.dx, dy - o.dy, dz - o.dz);
+      if (d < minD) minD = d;
+    }
+    if (minD > bestDist) {
+      bestDist = minD;
+      best = { dx, dy, dz };
+      if (minD >= 0.42 * s) break;
+    }
+  }
+  return { ...best, left: life, life };
+}
+
+export function ensureSpots(n: Node3, kind: 'wood' | 'stone', g: Game) {
+  while (n.spots.length < GATHER.spotCount) {
+    n.spots.push(makeSpot(n, kind, g));
+  }
+}
+
+function spotWorldPos(n: Node3, s: GatherSpot, out: THREE.Vector3): THREE.Vector3 {
+  return out.set(n.obj.position.x + s.dx, n.obj.position.y + s.dy, n.obj.position.z + s.dz);
+}
+
+function projectSpot(n: Node3, s: GatherSpot, camera: THREE.Camera, W: number, H: number) {
+  const p = spotWorldPos(n, s, scratch).project(camera);
+  if (p.z < -1 || p.z > 1) return null;
+  return { x: (p.x * 0.5 + 0.5) * W, y: (-p.y * 0.5 + 0.5) * H };
+}
+
+export function clickGatherNode(
+  n: Node3,
+  kind: 'wood' | 'stone',
+  clickX: number,
+  clickY: number,
+  W: number,
+  H: number,
+  camera: THREE.Camera,
+  time: number,
+  fx: { swing: () => void; burst: BurstFn; float: (text: string, color: string, scale?: number) => void },
+): 'hit' | 'miss' | 'finished' {
+  if (n.fall > 0) return 'miss';
+  const g = getG();
+  ensureSpots(n, kind, g);
+  const r = spotRadius(g, kind);
+  let hitIdx = -1;
+  let bestD = r;
+  for (let i = 0; i < n.spots.length; i++) {
+    const sp = projectSpot(n, n.spots[i], camera, W, H);
+    if (!sp) continue;
+    const d = Math.hypot(clickX - sp.x, clickY - sp.y);
+    if (d <= bestD) {
+      bestD = d;
+      hitIdx = i;
+    }
+  }
+  if (hitIdx < 0) return 'miss';
+
+  const hitSpot = n.spots[hitIdx];
+  const at = spotWorldPos(n, hitSpot, new THREE.Vector3());
+  n.spots[hitIdx] = makeSpot(n, kind, g, hitIdx);
+
+  if (n.t0 < 0) n.t0 = time;
+  n.hp += 1;
+  n.hits += 1;
+  n.shake = 1;
+  fx.swing();
+  audio.play(kind === 'wood' ? 'chop' : 'mine');
+  fx.burst(kind === 'wood' ? 1 : 2, at, 6, 3, 3);
+  fx.float('+1', kind === 'wood' ? '#ffd34d' : '#cfe8ff', 0.85);
+  return n.hp >= gatherClicks(g, kind) - 1e-6 ? 'finished' : 'hit';
+}
+
+export function updateGatherNodes(sc: Scenery, dt: number, paused: boolean, burst: BurstFn) {
+  const g = getG();
+  const stepSpots = (n: Node3, kind: 'wood' | 'stone') => {
+    if (paused || n.fall > 0 || n.spots.length === 0) return;
+    for (let i = 0; i < n.spots.length; i++) {
+      n.spots[i].left -= dt;
+      if (n.spots[i].left <= 0) {
+        n.spots[i] = makeSpot(n, kind, g, i);
+      }
+    }
+  };
+
+  for (const n of sc.trees) {
+    n.cd = Math.max(0, n.cd - dt);
+    stepSpots(n, 'wood');
+    if (n.fall > 0) {
+      n.fall += dt / 0.7;
+      const o = n.obj;
+      if (n.fall < 1) { o.rotation.z = -Math.pow(n.fall, 2.2) * 1.45; }
+      else if (n.fall < 1.6) { o.visible = false; o.rotation.z = 0; }
+      else if (n.fall < 2.4) { o.visible = true; o.scale.setScalar(n.base * (0.2 + 0.8 * (n.fall - 1.6) / 0.8)); }
+      else { n.fall = 0; o.visible = true; o.scale.setScalar(n.base); o.rotation.z = 0; }
+      if (n.fall >= 1 && n.fall - dt / 0.7 < 1) burst(1, scratch.set(n.x, 0.4, n.z), 10, 5, 2);
+      continue;
+    }
+    if (n.shake <= 0) continue;
+    n.shake = Math.max(0, n.shake - dt * 4);
+    n.obj.rotation.z = Math.sin(n.shake * 22) * 0.05 * n.shake;
+  }
+
+  for (const n of sc.stones) {
+    n.cd = Math.max(0, n.cd - dt);
+    stepSpots(n, 'stone');
+    if (n.fall > 0) {
+      n.fall += dt / 0.9;
+      const k = n.fall < 0.35 ? 1 - 0.45 * (n.fall / 0.35) : n.fall < 1 ? 0.55 + 0.45 * ((n.fall - 0.35) / 0.65) : 1;
+      n.obj.scale.setScalar(n.base * k);
+      if (n.fall >= 1) { n.fall = 0; n.obj.scale.setScalar(n.base); }
+    }
+    if (n.shake <= 0) continue;
+    n.shake = Math.max(0, n.shake - dt * 4);
+    n.obj.rotation.z = Math.sin(n.shake * 22) * 0.05 * n.shake;
+  }
+}
+
+export function drawGatherOverlay(
+  c: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  camera: THREE.Camera,
+  n: Node3,
+  kind: 'wood' | 'stone',
+  g: Game,
+  locked: boolean,
+) {
+  ensureSpots(n, kind, g);
+  const p = scratch.set(n.x, kind === 'wood' ? 1.1 * n.base : 0.9, n.z).project(camera);
+  const onScreen = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
+  const sx = (p.x * 0.5 + 0.5) * W;
+  const sy = (-p.y * 0.5 + 0.5) * H;
+
+  const need = gatherClicks(g, kind);
+  const k = Math.max(0, Math.min(1, n.hp / need));
+  const bx = onScreen ? sx - 34 : W / 2 - 34;
+  const by = onScreen ? sy - 64 : H * 0.6;
+  c.fillStyle = 'rgba(8,30,44,0.75)';
+  c.beginPath(); c.roundRect(bx - 2, by - 2, 72, 10, 5); c.fill();
+  c.fillStyle = kind === 'wood' ? '#c98a4b' : '#b9c2c9';
+  c.beginPath(); c.roundRect(bx, by, 68 * k, 6, 3); c.fill();
+
+  const r = spotRadius(g, kind);
+  const fill = kind === 'wood' ? 'rgba(255,211,77,0.30)' : 'rgba(130,220,255,0.28)';
+  const stroke = kind === 'wood' ? '#ffd34d' : '#8ae0ff';
+  for (const s of n.spots) {
+    const sp = projectSpot(n, s, camera, W, H);
+    if (!sp) continue;
+    const left = Math.max(0, Math.min(1, s.left / s.life));
+    c.beginPath(); c.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+    c.fillStyle = fill; c.fill();
+    c.lineWidth = 2.5; c.strokeStyle = stroke; c.stroke();
+    c.beginPath(); c.arc(sp.x, sp.y, 3.5, 0, Math.PI * 2);
+    c.fillStyle = '#fff'; c.fill();
+    c.beginPath(); c.arc(sp.x, sp.y, r + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left);
+    c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke();
+  }
+
+  if (locked) {
+    const ax = W / 2, ay = H / 2;
+    c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath();
+    c.arc(ax, ay, 7, 0, Math.PI * 2);
+    c.moveTo(ax - 12, ay); c.lineTo(ax - 4, ay); c.moveTo(ax + 4, ay); c.lineTo(ax + 12, ay);
+    c.moveTo(ax, ay - 12); c.lineTo(ax, ay - 4); c.moveTo(ax, ay + 4); c.lineTo(ax, ay + 12);
+    c.stroke();
+  }
+}

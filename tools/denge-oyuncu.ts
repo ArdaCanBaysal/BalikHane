@@ -38,7 +38,7 @@ export const GOALS = [0.5, 0.65, 0.8, 0.9] as const;
 /** Elle toplama: bir ağaç/kayanın süresi ve verimi. Toplama mekaniği değişince YALNIZ burası güncellenir. */
 const fresh = freshGame();
 export function gatherModel(g: Game, kind: 'wood' | 'stone') {
-  const base = kind === 'wood' ? 9.6 : 13.4; // "orta" oyuncu ölçümü (tools/toplama-olcum.ts)
+  const base = kind === 'wood' ? 8.5 : 12.0; // 4 nokta tıklamalı toplama ölçümü (tools/toplama-olcum.ts)
   return { sec: base * gatherClicks(g, kind) / gatherClicks(fresh, kind), yield: 1 };
 }
 

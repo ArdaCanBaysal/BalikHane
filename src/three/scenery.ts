@@ -12,17 +12,17 @@ import { makeSpot, type LightSpot } from './lightPool';
 import { makeHeightMap, makeWater } from './water';
 
 export interface Obstacle { x: number; z: number; r: number }
+export interface GatherSpot { dx: number; dy: number; dz: number; left: number; life: number }
 /**
  * Toplanabilir ağaç/kaya. Toplama durumu kaydedilmez (sayfa yenilenince sıfırlanır).
- * hp: birikmiş güç · cd: sonraki vuruşa kalan sn · weak: >0 zayıf nokta görünür (kalan sn), ≤0 görünmesine kalan sn
- * crack: kayadaki çatlak (ekran oranı, kalan sn) · fall: devrilme/yeniden belirme animasyonu (0 = yok)
+ * hp: birikmiş tık · cd: sonraki vuruşa kalan sn · spots: tıklanabilir 4 nokta · fall: devrilme/yeniden belirme animasyonu (0 = yok)
  * base: özgün ölçek · t0: bu düğümdeki ilk vuruşun zamanı (süre ölçümü) · hits: vuruş sayısı
  */
 export interface Node3 {
   x: number; z: number; obj: THREE.Object3D; hits: number; shake: number;
-  hp: number; cd: number; weak: number; crack: { x: number; y: number; left: number } | null; fall: number; base: number; t0: number;
+  hp: number; cd: number; spots: GatherSpot[]; fall: number; base: number; t0: number;
 }
-const node3 = (x: number, z: number, obj: THREE.Object3D): Node3 => ({ x, z, obj, hits: 0, shake: 0, hp: 0, cd: 0, weak: -1.5, crack: null, fall: 0, base: obj.scale.x, t0: -1 });
+const node3 = (x: number, z: number, obj: THREE.Object3D): Node3 => ({ x, z, obj, hits: 0, shake: 0, hp: 0, cd: 0, spots: [], fall: 0, base: obj.scale.x, t0: -1 });
 
 const sstep = THREE.MathUtils.smoothstep;
 
