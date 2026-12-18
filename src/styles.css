@@ -91,7 +91,9 @@ textarea { width: 100%; margin-top: 8px; background: #0b2433; color: var(--text)
 .modal.start { background: rgba(5, 18, 26, 0.6); cursor: pointer; }
 .side { top: 60px; }
 .hud.top { max-width: calc(100vw - 210px); }
-.hud.objective { top: 88px; left: 12px; max-width: calc(100vw - 260px); padding: 8px 12px; border: 1px solid var(--accent); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.hud.objrow { top: 88px; left: 12px; max-width: calc(100vw - 260px); flex-wrap: nowrap; align-items: stretch; }
+.hud.objrow .eye { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; cursor: pointer; }
+.hud.objrow .objective { padding: 8px 12px; border: 1px solid var(--accent); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
 .guide h2 { margin-top: 16px; }
 .fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 50; overflow: hidden; }
 .fx-pop { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); text-align: center; animation: fx-rise 1.35s cubic-bezier(0.18, 0.85, 0.3, 1) forwards; }
@@ -105,3 +107,47 @@ textarea { width: 100%; margin-top: 8px; background: #0b2433; color: var(--text)
 .fx-pop.boss .fx-pt { width: 13px; height: 13px; background: #ffd700; box-shadow: 0 0 14px #ffae00; animation-duration: 1.25s; }
 @keyframes fx-rise { 0% { opacity: 0; transform: translate(-50%, -20%) scale(0.7); } 15% { opacity: 1; transform: translate(-50%, -55%) scale(1.08); } 100% { opacity: 0; transform: translate(-50%, -150%) scale(1); } }
 @keyframes fx-burst { 0% { opacity: 1; transform: translate(0, 0) scale(1); } 100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0.2); } }
+
+/* Gardırop */
+.wardrow { display: flex; align-items: center; gap: 10px; margin: 6px 0; flex-wrap: wrap; }
+.wardrow > b { min-width: 78px; }
+.swatches { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.sw { width: 22px; height: 22px; border-radius: 6px; border: 2px solid rgba(255,255,255,.25); padding: 0; cursor: pointer; }
+.sw.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent, #ffc93c); }
+.sw.custom { display: inline-flex; align-items: center; justify-content: center; font-size: 13px; position: relative; background: rgba(255,255,255,.1); overflow: hidden; }
+.sw.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.sw.mini { display: inline-block; width: 12px; height: 12px; vertical-align: middle; cursor: default; }
+.wardprev { background: rgba(255,255,255,.06); border-radius: 12px; flex: none; }
+
+/* Fırtına uyarısı */
+.stormwarn { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 30; background: rgba(30, 40, 60, .92); border: 2px solid #f2b82e; color: #ffe9a8; padding: 8px 20px; border-radius: 999px; font-weight: 700; pointer-events: none; animation: stormpulse 1s ease-in-out infinite; }
+@keyframes stormpulse { 50% { box-shadow: 0 0 22px #f2b82e88; } }
+.nameinput { background: rgba(255,255,255,.08); border: 1px solid var(--line); color: inherit; border-radius: 8px; padding: 5px 10px; min-width: 220px; }
+.sw.off { display: inline-flex; align-items: center; justify-content: center; background: rgba(255,255,255,.06); color: #888; cursor: default; font-size: 12px; }
+
+/* Kasa açılışı */
+.crate-modal { position: fixed; inset: 0; z-index: 60; background: rgba(8, 14, 22, .86); display: flex; align-items: center; justify-content: center; }
+.crate-box { width: min(860px, 94vw); text-align: center; }
+.crate-view { position: relative; overflow: hidden; background: rgba(0,0,0,.45); border: 2px solid var(--line); border-radius: 12px; height: 150px; margin: 12px 0; }
+.crate-track { display: flex; position: absolute; top: 12px; left: 0; will-change: transform; }
+.crate-item { flex: none; height: 124px; border: 2px solid; border-radius: 10px; background: rgba(255,255,255,.07); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 4px; }
+.crate-item small { font-size: 11px; line-height: 1.15; opacity: .9; }
+.ci-icon { font-size: 38px; line-height: 1; }
+.ci-icon.big { font-size: 64px; }
+.crate-marker { position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; background: #ffd75a; box-shadow: 0 0 12px #ffd75a; transform: translateX(-1.5px); }
+.crate-marker::before { content: '▼'; position: absolute; top: -2px; left: -7px; color: #ffd75a; font-size: 16px; }
+.crate-result { display: inline-flex; flex-direction: column; align-items: center; gap: 6px; border: 3px solid; border-radius: 14px; padding: 12px 26px; background: rgba(255,255,255,.07); animation: crateflash .6s ease-out; }
+@keyframes crateflash { from { transform: scale(.85); filter: brightness(2); } to { transform: none; filter: none; } }
+
+/* Bildir penceresi */
+.feedback { width: min(560px, 94vw); }
+.feedback textarea { width: 100%; background: rgba(255,255,255,.07); border: 1px solid var(--line); color: inherit; border-radius: 8px; padding: 8px; font: inherit; resize: vertical; margin: 8px 0 2px; box-sizing: border-box; }
+.fbinfo { max-height: 160px; overflow: auto; font-size: 11px; background: rgba(0,0,0,.3); padding: 6px; border-radius: 6px; }
+
+/* Emote menüsü */
+.emote-wheel { position: fixed; left: 0; right: 0; bottom: 0; height: 190px; z-index: 30; pointer-events: none; }
+.emote-btn { position: absolute; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); background: rgba(10,30,45,.82); color: #fff; cursor: pointer; pointer-events: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.emote-btn:hover { background: rgba(40,110,150,.95); transform: scale(1.1); }
+.emote-btn .emo { font-size: 26px; line-height: 1; }
+.emote-btn small { font-size: 10px; opacity: .7; }
+.emote-close { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); pointer-events: auto; }

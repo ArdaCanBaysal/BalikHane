@@ -1,3 +1,4 @@
+import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
 import { KULUBE_SLOTS, SLOTS, SPOT, groundH, isLand, noise, pathMask } from './layout';
 import { rng } from './models';
@@ -18,7 +19,7 @@ export function makeGrass(count: number, uTime: { value: number }) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.03, 0, 0, 0.03, 0, 0, 0.01, 0.16, 0.015, -0.03, 0, 0, 0.01, 0.16, 0.015, 0, 0.3, 0.05]), 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
-  const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  const material = registerSeasonMat('ground', new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }));
   material.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = uTime;
     sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>

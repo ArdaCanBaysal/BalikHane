@@ -58,6 +58,7 @@ export const SPOT = {
   balikhane: { x: -16, z: 30 },
   pazar: { x: 15, z: 30 },
   pano: { x: 4.6, z: 22 },
+  dolap: { x: 10.6, z: 24.4 }, // gardırop dolabı (pazarın yanı)
   koru: { x: -38, z: 22, r: 9 },
   taslik: { x: 34, z: -27, r: 7.5 },
   boat: { x: 4.4, z: 74 }, // teknenin bağlı durduğu yer

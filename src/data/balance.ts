@@ -42,6 +42,18 @@ export const MARKET_DEMAND = {
   firstIn: 60, duration: 300, cooldown: 60, satRelief: 0.5, quotaBase: 8, quotaStep: 2, rodStep: 4, quotaMax: 20,
   multipliers: { big: 1.4, clean_catch: 1.45, cleaned: 1.35, behavior: 1.35 },
 };
+/**
+ * Elle odun/taş toplama (toplam güç modeli). Bir ağaç/kaya `need` güç ister; Alet seviyesi ihtiyacı
+ * (1 + tool × toolStep) ile böler (Alet 15'te ~%47 kısa). Ölçü: tam güçte bir balta darbesi = 1.
+ * Odun: fareyi basılı tutup aşağı çekip bırakmak = darbe. Güç = half + (1 − half) × min(mesafe/fullDist, hız/fullSpeed),
+ *   düz tık/E = tap; zayıf noktaya denk gelen darbe × weakMult.
+ * Taş: ilk vuruş `first` güç verir ve çatlak açar; çatlağa isabet `crackHit`, kaçırma `crackMiss`.
+ */
+export const GATHER = {
+  wood: { need: 11, half: 0.5, tap: 0.15, fullDist: 90, fullSpeed: 900, minDist: 12, cooldown: 0.5, weakMult: 1.8, weakOn: 0.55, weakOnTool: 0.03, weakOff: [1.4, 2.4] as [number, number] },
+  stone: { need: 40, first: 1, crackHit: 3.5, crackMiss: 0.4, cooldown: 0.4, crackLife: 1.3, crackLifeTool: 0.08, crackR: 22, crackRTool: 1.5 },
+  toolStep: 0.06,
+};
 /** Balık seviyesi − bıçak seviyesi → Normal boy için tık sayısı. */
 export const CLICK_TABLE: Record<number, number> = { [-3]: 1, [-2]: 2, [-1]: 3, 0: 4, 1: 6, 2: 9, 3: 14 };
 
@@ -91,21 +103,34 @@ export const COST = {
   machineSpeed: { base: 200000, growth: 2, max: 30 },
 };
 
-export type Mats = { coins: number; wood?: number; stone?: number; iron?: number };
+export type Mats = { coins: number; wood?: number; stone?: number; iron?: number; tugla?: number };
+
+/**
+ * Tuğla: satın alınamaz, yalnız üretilir. Oyuncunun fırını (Taş Ocağı ≥ 1; yuva sayısı = Taş Ocağı seviyesi):
+ * stone + wood → 1 tuğla, `time` sn. Ocakçı (işçi, brick görevi): aynı tarif, workerRate × workerMult hızında (fırından yavaş).
+ */
+export const FURNACE = { stone: 3, wood: 2, time: 25, workerMult: 0.25 };
+/** İşe alımda tuğla: ilk alım `base`, sonraki her alım × growth (n = o sınıftaki kişi sayısı). */
+export const HIRE_TUGLA: Partial<Record<'fisher' | 'cleaner' | 'porter' | 'seller' | 'worker', number>> = { porter: 4, cleaner: 5 };
+export const HIRE_TUGLA_GROWTH = 1.5;
+/** Sınıf kilidi: işe almak için gereken bina seviyeleri. Balıkçı serbest (ilk NPC). */
+export const HIRE_REQ: Partial<Record<'fisher' | 'cleaner' | 'porter' | 'seller' | 'worker', Partial<Record<BuildingId, number>>>> = {
+  porter: { kulube: 2 }, cleaner: { balikhane: 1 }, seller: { pazar: 1 },
+};
 
 export type BuildingId = 'kulube' | 'balikhane' | 'oltaAtolyesi' | 'bicakci' | 'oduncuKampi' | 'tasOcagi' | 'pazar' | 'lonca' | 'rayAtolyesi' | 'tersane' | 'denizFeneri' | 'muze';
 export interface BuildingDef {
   id: BuildingId; name: string; icon: string; max: number; vlvl: number; desc: string;
-  coins: [number, number]; wood?: [number, number]; stone?: [number, number, number?]; iron?: [number, number, number?]; // [taban, büyüme, hangi seviyeden itibaren]
+  coins: [number, number]; wood?: [number, number]; stone?: [number, number, number?]; iron?: [number, number, number?]; tugla?: [number, number, number?]; // [taban, büyüme, hangi seviyeden itibaren]
   effect: (lvl: number) => string;
 }
 export const BUILDINGS: BuildingDef[] = [
-  { id: 'kulube', name: 'Kulübe', icon: '🏠', max: 10, vlvl: 1, desc: 'Köylüler burada kalır. Her kulübe 2 NPC yeri açar.', coins: [300, 2.4], wood: [10, 1.6], stone: [5, 1.6, 2], effect: (l) => `NPC kapasitesi ${l * 2}` },
+  { id: 'kulube', name: 'Kulübe', icon: '🏠', max: 10, vlvl: 1, desc: 'Köylüler burada kalır. Her kulübe 2 NPC yeri açar.', coins: [300, 2.4], wood: [10, 1.6], stone: [5, 1.6, 2], tugla: [3, 1.3, 1], effect: (l) => `NPC kapasitesi ${l * 2}` },
   { id: 'balikhane', name: 'Balıkhane', icon: '🔪', max: 5, vlvl: 1, desc: 'Soyma tezgâhlarının durduğu çatı. Her seviye 2 tezgâh yeri açar.', coins: [1200, 4.2], wood: [20, 2], stone: [10, 2, 1], effect: (l) => `${Math.min(10, 1 + l * 2)} tezgâh yeri` },
   { id: 'oltaAtolyesi', name: 'Olta Atölyesi', icon: '🎣', max: 4, vlvl: 2, desc: 'Olta seviye tavanını yükseltir.', coins: [1200, 30], wood: [12, 1.8], stone: [8, 1.8], iron: [6, 1.8, 1], effect: (l) => `Olta tavanı ${10 + l * 10}` },
   { id: 'bicakci', name: 'Bıçakçı', icon: '⚒️', max: 4, vlvl: 2, desc: 'Bıçak seviye tavanını yükseltir.', coins: [1400, 30], wood: [10, 1.8], stone: [10, 1.8], iron: [6, 1.8, 1], effect: (l) => `Bıçak tavanı ${10 + l * 10}` },
   { id: 'oduncuKampi', name: 'Oduncu Kampı', icon: '🪓', max: 5, vlvl: 2, desc: 'İşçi sınıfını açar; işçiler burada odun keser.', coins: [500, 4.5], wood: [10, 1.65], effect: (l) => `${l * 2} oduncu yeri` },
-  { id: 'tasOcagi', name: 'Taş Ocağı', icon: '⛏️', max: 5, vlvl: 3, desc: 'İşçiler taş çıkarır; 3. seviyede demir de çıkar.', coins: [1500, 5], wood: [25, 2], stone: [10, 2], effect: (l) => `${l * 2} taşçı yeri${l >= 3 ? ', demir açık' : ''}` },
+  { id: 'tasOcagi', name: 'Taş Ocağı', icon: '⛏️', max: 5, vlvl: 3, desc: 'İşçiler taş çıkarır; tuğla fırınını ve ocakçıyı açar; 3. seviyede demir de çıkar.', coins: [1500, 5], wood: [25, 2], stone: [10, 2], effect: (l) => `${l * 2} taşçı yeri, ${l} fırın yuvası ve ocakçı yeri${l >= 3 ? ', demir açık' : ''}` },
   { id: 'pazar', name: 'Pazar', icon: '🪙', max: 12, vlvl: 2, desc: 'Dakikalık tam fiyat sınırını ve fiyatı artırır.', coins: [800, 5.5], wood: [12, 1.45], stone: [8, 1.45], iron: [6, 1.45, 3], effect: (l) => `Fiyat +%${l * 5}, kapasite ×${Math.pow(5, l).toLocaleString('tr-TR')}` },
   { id: 'lonca', name: 'Lonca', icon: '📜', max: 5, vlvl: 4, desc: 'Sipariş panosunu açar, NPC sınıf yükseltme tavanını artırır.', coins: [8000, 9], wood: [60, 2], stone: [40, 2], effect: (l) => `Sınıf yükseltme tavanı ${5 + l * 5}` },
   { id: 'rayAtolyesi', name: 'Ray Atölyesi', icon: '🛤️', max: 3, vlvl: 5, desc: '1: ray hatları · 2: dağıtıcı, ayıklayıcı, pazar rayı · 3: soyma makinesi.', coins: [15000, 20], wood: [25, 1.7], stone: [30, 1.7], iron: [15, 1.7], effect: (l) => ['—', 'Ray hatları', 'Dağıtıcı ve ayıklayıcı', 'Soyma makinesi'][l] },
@@ -121,11 +146,11 @@ export const MIGRATE_VLVL = 8;
 
 export const BOAT = {
   hulls: [
-    { name: 'Tekne yok', hold: 0, range: 0 },
-    { name: 'Sandal', hold: 12, range: 150 },
-    { name: 'Takı', hold: 24, range: 190 },
-    { name: 'Balıkçı Teknesi', hold: 40, range: 260 },
-    { name: 'Trol', hold: 64, range: 330 },
+    { name: 'Tekne yok', hold: 0 },
+    { name: 'Sandal', hold: 12 },
+    { name: 'Takı', hold: 24 },
+    { name: 'Balıkçı Teknesi', hold: 40 },
+    { name: 'Trol', hold: 64 },
   ],
   hullCost: [null, { coins: 120000, wood: 40, iron: 15 }, { coins: 1200000, wood: 100, iron: 40 }, { coins: 15000000, wood: 220, iron: 90 }, { coins: 200000000, wood: 450, iron: 180 }] as (Mats | null)[],
   motor: { base: 50000, growth: 3, max: 10 }, lamp: { base: 80000, growth: 4, max: 5 }, winch: { base: 200000, growth: 6, max: 3 },
@@ -161,15 +186,45 @@ export const TRAITS = [
 ] as const;
 export type TraitId = (typeof TRAITS)[number]['id'];
 
-export const HATS = [
-  { id: 'hasir', name: 'Hasır Şapka', color: 0xe2b85a, band: 0xd9483b, bonus: 'Başlangıç şapkası' },
-  { id: 'kaptan', name: 'Kaptan Kasketi', color: 0x2b3a67, band: 0xf2d16b, bonus: 'Gelir +%2' },
-  { id: 'bere', name: 'Yün Bere', color: 0xc0392b, band: 0xf5efe0, bonus: 'Gelir +%2' },
-  { id: 'yagmurluk', name: 'Sarı Yağmurluk Şapkası', color: 0xf4c430, band: 0x2f3438, bonus: 'Gelir +%2' },
-  { id: 'kovboy', name: 'Kovboy Şapkası', color: 0x8a5a35, band: 0x2f3438, bonus: 'Gelir +%2' },
-  { id: 'korsan', name: 'Korsan Şapkası', color: 0x1d1d22, band: 0xd9483b, bonus: 'Gelir +%2' },
-  { id: 'tac', name: 'Balıkçı Tacı', color: 0xffc93c, band: 0x7fd6ff, bonus: 'Gelir +%2' },
-] as const;
+/** Şapka pasifi: aynı anda yalnız bir şapka takılı. Değerler küçük ve üst sınırlıdır (logic.ts hatPassive). */
+export type HatPassiveKind = 'sell' | 'kova' | 'hold' | 'bite' | 'tension' | 'rep' | 'fotd' | 'peel' | 'weird' | 'boss' | 'size' | 'gather';
+export type HatSource = 'start' | 'sea' | 'boss' | 'treasure' | 'event';
+export type HatStyleId = 'brim' | 'cap' | 'beanie' | 'merchant' | 'helmet' | 'cowboy' | 'pirate' | 'crown' | 'top' | 'chef' | 'fez' | 'cone' | 'bandana' | 'admiral';
+export const HAT_PASSIVE_TEXT: Record<HatPassiveKind, (v: number) => string> = {
+  sell: (v) => `Satış fiyatı +%${Math.round(v * 100)}`,
+  kova: (v) => `Kova kapasitesi +${v}`,
+  hold: (v) => `Tekne ambarı +${v}`,
+  bite: (v) => `Isırma bekleme süresi −%${Math.round(v * 100)}`,
+  tension: (v) => `Misina gerilim toleransı +%${Math.round(v * 100)}`,
+  rep: (v) => `İtibar kazancı +%${Math.round(v * 100)}`,
+  fotd: (v) => `Günün balığı çarpanı +%${Math.round(v * 100)}`,
+  peel: (v) => `Soyma tıkı −%${Math.round(v * 100)}`,
+  weird: (v) => `Nadir tuhaf av şansı +%${Math.round(v * 100)}`,
+  boss: (v) => `Boss mücadelesi +%${Math.round(v * 100)} kolay`,
+  size: (v) => `İri balık şansı +%${Math.round(v * 100)}`,
+  gather: (v) => `Odun/taş toplama gücü −%${Math.round(v * 100)} iş`,
+};
+export interface HatDef { id: string; name: string; color: number; band: number; style: HatStyleId; source: HatSource; passive: { kind: HatPassiveKind; value: number } }
+/** Yeni şapka eklemek: yalnız bu listeye satır ekle. Şekil humans.ts'te style ile seçilir. */
+export const HATS: readonly HatDef[] = [
+  { id: 'hasir', name: 'Hasır Şapka', color: 0xe2b85a, band: 0xd9483b, style: 'brim', source: 'start', passive: { kind: 'sell', value: 0.01 } },
+  { id: 'kaptan', name: 'Kaptan Kasketi', color: 0x2b3a67, band: 0xf2d16b, style: 'cap', source: 'sea', passive: { kind: 'hold', value: 2 } },
+  { id: 'bere', name: 'Yün Bere', color: 0xc0392b, band: 0xf5efe0, style: 'beanie', source: 'sea', passive: { kind: 'bite', value: 0.04 } },
+  { id: 'yagmurluk', name: 'Sarı Yağmurluk Şapkası', color: 0xf4c430, band: 0x2f3438, style: 'brim', source: 'sea', passive: { kind: 'tension', value: 0.03 } },
+  { id: 'kovboy', name: 'Kovboy Şapkası', color: 0x8a5a35, band: 0x2f3438, style: 'cowboy', source: 'sea', passive: { kind: 'sell', value: 0.02 } },
+  { id: 'silindir', name: 'Silindir Şapka', color: 0x26262c, band: 0xb03a48, style: 'top', source: 'sea', passive: { kind: 'fotd', value: 0.03 } },
+  { id: 'sef', name: 'Aşçı Başlığı', color: 0xf4f1e8, band: 0xd8d2c0, style: 'chef', source: 'sea', passive: { kind: 'peel', value: 0.04 } },
+  { id: 'madenci', name: 'Madenci Başlığı', color: 0xe6a21f, band: 0x4a4f55, style: 'helmet', source: 'sea', passive: { kind: 'gather', value: 0.03 } },
+  { id: 'bandana', name: 'Kırmızı Bandana', color: 0xb8322c, band: 0xf5efe0, style: 'bandana', source: 'sea', passive: { kind: 'kova', value: 2 } },
+  { id: 'yelkenci', name: 'Yelkenci Kasketi', color: 0xf0f3f6, band: 0x2e6fb0, style: 'cap', source: 'sea', passive: { kind: 'size', value: 0.03 } },
+  { id: 'fes', name: 'Köy Feski', color: 0xa3262a, band: 0xffd75a, style: 'fez', source: 'event', passive: { kind: 'rep', value: 0.05 } },
+  { id: 'tuccar', name: 'Gezgin Tüccar Şapkası', color: 0x5a3b7a, band: 0xf2c14e, style: 'merchant', source: 'event', passive: { kind: 'sell', value: 0.03 } },
+  { id: 'korsan', name: 'Korsan Şapkası', color: 0x1d1d22, band: 0xd9483b, style: 'pirate', source: 'treasure', passive: { kind: 'weird', value: 0.1 } },
+  { id: 'kulah', name: 'Büyülü Külah', color: 0x4b3fa8, band: 0xf2e26b, style: 'cone', source: 'treasure', passive: { kind: 'bite', value: 0.05 } },
+  { id: 'tac', name: 'Balıkçı Tacı', color: 0xffc93c, band: 0x7fd6ff, style: 'crown', source: 'boss', passive: { kind: 'rep', value: 0.08 } },
+  { id: 'amiral', name: 'Amiral Şapkası', color: 0x1f2f55, band: 0xffd75a, style: 'admiral', source: 'boss', passive: { kind: 'boss', value: 0.08 } },
+];
+export const hatBonusText = (h: HatDef) => HAT_PASSIVE_TEXT[h.passive.kind](h.passive.value);
 
 export const ACHIEVEMENTS = [
   { id: 'ilk', name: 'İlk Av', desc: 'İlk balığını tut' },

@@ -8,6 +8,9 @@ import { BENCHES, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_PATH, PIERS, PIER_Y, PORTE
 import { isSharedGeometry, isSharedMaterial, makeBench, makeBoat, makeBuilding, makeCart, makeCharacter, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, shadows, type Character } from './models';
 import { getNpcLook, npcTier, type NpcKind, type WorkerVariant } from './npcVisuals';
 import type { Obstacle } from './scenery';
+import { defaultNpcName } from '../data/names';
+
+const NAME_R = 9;
 
 function disposeTree(o: THREE.Object3D) {
   const materials = new Set<THREE.Material>();
@@ -45,7 +48,7 @@ function routeAt(r: Route, d: number, out: { x: number; z: number; ang: number }
   return out;
 }
 
-interface Npc { c: Character; kind: NpcKind; ph: number; extra?: THREE.Object3D }
+interface Npc { c: Character; kind: NpcKind; ph: number; idx: number; extra?: THREE.Object3D; label?: THREE.Sprite; labelName?: string }
 
 export class Village {
   obstacles: Obstacle[] = [];
@@ -192,12 +195,13 @@ export class Village {
       this.npcKey = key;
       for (const n of this.npcs) { this.root.remove(n.c.group); disposeTree(n.c.group); }
       this.npcs = []; this.fishers = []; this.cleaners = []; this.porters = []; this.sellers = []; this.workers = [];
+      const counts: Record<string, number> = {};
       const add = (kind: Npc['kind'], x: number, z: number, ang: number, variant?: WorkerVariant): Npc => {
         const c = makeCharacter(getNpcLook(kind, tiers[kind], variant));
         c.group.position.set(x, 0, z); c.group.rotation.y = ang;
         c.group.scale.setScalar(0.94);
         this.root.add(c.group);
-        const n: Npc = { c, kind, ph: Math.random() * 6 };
+        const n: Npc = { c, kind, ph: Math.random() * 6, idx: counts[kind] = (counts[kind] ?? -1) + 1 };
         this.npcs.push(n);
         return n;
       };
@@ -264,6 +268,24 @@ export class Village {
         this.root.add(obj); this.npcBoats.push({ obj, ph: i * 2.1, r: 105 + i * 22 }); }
     }
     this.obstacles = obs;
+  }
+
+  /** Köylü adları: yalnız oyuncu yakınındayken (≤ NAME_R) görünür; ad değişince etiket yenilenir. */
+  updateLabels(g: Game, px: number, pz: number) {
+    const R2 = NAME_R * NAME_R;
+    for (const n of this.npcs) {
+      const p = n.c.group.position, dx = p.x - px, dz = p.z - pz, near = dx * dx + dz * dz < R2;
+      if (!near) { if (n.label) n.label.visible = false; continue; }
+      const name = g.npc[n.kind].names[n.idx] || defaultNpcName(n.kind, n.idx);
+      if (n.labelName !== name) {
+        if (n.label) { n.c.group.remove(n.label); disposeTree(n.label); }
+        n.label = makeLabel(name, 1.5);
+        n.label.position.set(0, 2.45, 0);
+        n.c.group.add(n.label);
+        n.labelName = name;
+      }
+      n.label!.visible = true;
+    }
   }
 
   update(dt: number, t: number, flow: number[]) {

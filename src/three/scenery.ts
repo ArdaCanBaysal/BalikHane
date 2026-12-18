@@ -1,4 +1,5 @@
 // Sabit dünya: gökyüzü, deniz, arazi, çimen, ağaçlar, kayalar, iskeleler.
+import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
 import { COVE, HMAP, LAKE, PIERS, PIER_Y, SPOT, WATER_Y, groundH, isLand, noise, pathMask, pierAt, railDist } from './layout';
 import { ball, box, cyl, gradientColors, lampPost, lantern, leafMat, makeCrate, makeLabel, makeLeafy, makePine, makeRock, mesh, rng, roofMat, shadows } from './models';
@@ -8,7 +9,17 @@ import { blocked, makeGrass } from './grass';
 import { makeHeightMap, makeWater } from './water';
 
 export interface Obstacle { x: number; z: number; r: number }
-export interface Node3 { x: number; z: number; obj: THREE.Object3D; hits: number; shake: number }
+/**
+ * Toplanabilir ağaç/kaya. Toplama durumu kaydedilmez (sayfa yenilenince sıfırlanır).
+ * hp: birikmiş güç · cd: sonraki vuruşa kalan sn · weak: >0 zayıf nokta görünür (kalan sn), ≤0 görünmesine kalan sn
+ * crack: kayadaki çatlak (ekran oranı, kalan sn) · fall: devrilme/yeniden belirme animasyonu (0 = yok)
+ * base: özgün ölçek · t0: bu düğümdeki ilk vuruşun zamanı (süre ölçümü) · hits: vuruş sayısı
+ */
+export interface Node3 {
+  x: number; z: number; obj: THREE.Object3D; hits: number; shake: number;
+  hp: number; cd: number; weak: number; crack: { x: number; y: number; left: number } | null; fall: number; base: number; t0: number;
+}
+const node3 = (x: number, z: number, obj: THREE.Object3D): Node3 => ({ x, z, obj, hits: 0, shake: 0, hp: 0, cd: 0, weak: -1.5, crack: null, fall: 0, base: obj.scale.x, t0: -1 });
 
 const sstep = THREE.MathUtils.smoothstep;
 
@@ -82,7 +93,7 @@ function makeTerrain() {
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.computeVertexNormals();
-  const m = mesh(geo, vertexStd({ map: getTexture('terrain', 60, 60), roughness: ROUGHNESS.matte }));
+  const m = mesh(geo, registerSeasonMat('ground', vertexStd({ map: getTexture('terrain', 60, 60), roughness: ROUGHNESS.matte })));
   m.receiveShadow = true;
   return m;
 }
@@ -143,7 +154,9 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   scene.add(sky, stars);
   const hmap = makeHeightMap();
   const { water, floor, floorMat: waterFloorMat, uniforms: waterU } = makeWater(hmap);
-  scene.add(water, floor, makeTerrain());
+  const terrain = makeTerrain();
+  terrain.matrixAutoUpdate = false; terrain.updateMatrix(); // hiç hareket etmez
+  scene.add(water, floor, terrain);
 
   // --- iskeleler ve kıyı kasaları ---
   const crates: Scenery['crates'] = [];
@@ -177,6 +190,17 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   pano.position.set(SPOT.pano.x, 0, SPOT.pano.z); pano.rotation.y = -Math.PI / 2;
   world.add(pano);
   obstacles.push({ x: SPOT.pano.x, z: SPOT.pano.z, r: 1.1 });
+  const dolap = new THREE.Group();
+  dolap.add(
+    box(1.5, 2.1, 0.7, PALETTE.wood.oak, 0, 1.05, 0, { map: panoWood }),
+    box(0.68, 1.9, 0.05, PALETTE.wood.walnut, -0.36, 1.05, 0.37), box(0.68, 1.9, 0.05, PALETTE.wood.walnut, 0.36, 1.05, 0.37),
+    box(0.06, 0.2, 0.06, PALETTE.metal.goldWarm, -0.06, 1.05, 0.42), box(0.06, 0.2, 0.06, PALETTE.metal.goldWarm, 0.06, 1.05, 0.42),
+    box(1.64, 0.1, 0.8, PALETTE.wood.dark, 0, 2.15, 0),
+  );
+  dolap.position.set(SPOT.dolap.x, 0, SPOT.dolap.z); dolap.rotation.y = -Math.PI / 2;
+  world.add(dolap);
+  obstacles.push({ x: SPOT.dolap.x, z: SPOT.dolap.z, r: 0.95 });
+  const lw = makeLabel('GARDIROP', 1.8); lw.position.set(SPOT.dolap.x, 3.0, SPOT.dolap.z); scene.add(lw);
   const l2 = makeLabel('PANO', 1.8); l2.position.set(SPOT.pano.x, 3.3, SPOT.pano.z); scene.add(l2);
   for (const [x, z] of [[1.9, 42], [1.8, 36], [-1.8, 24], [1.8, 12], [-1.8, 4], [8, 3.8], [-10, 3.8], [-20, 3.8], [1.8, -8], [-12, -11.4], [12, -11.4], [9, 28], [-8, 37.5]]) {
     world.add(lampPost(x, z));
@@ -200,7 +224,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     const t = i % 3 === 0 ? makePine(rnd) : makeLeafy(rnd, PALETTE.terrain.koruLow, PALETTE.terrain.bushHigh);
     t.scale.setScalar(1 + rnd() * 0.5); t.position.set(x, 0, z);
     world.add(t);
-    trees.push({ x, z, obj: t, hits: 0, shake: 0 });
+    trees.push(node3(x, z, t));
     obstacles.push({ x, z, r: 0.55 });
   }
   const l3 = makeLabel('KORU', 2.4); l3.position.set(SPOT.koru.x, 7.5, SPOT.koru.z); scene.add(l3);
@@ -211,7 +235,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     const k = makeRock(s, rnd, PALETTE.stone.rockMid, PALETTE.stone.light);
     k.position.set(x, s * 0.35, z);
     world.add(k);
-    stones.push({ x, z, obj: k, hits: 0, shake: 0 });
+    stones.push(node3(x, z, k));
     obstacles.push({ x, z, r: s * 0.85 });
   }
   const l4 = makeLabel('TAŞLIK', 2.4); l4.position.set(SPOT.taslik.x, 4.5, SPOT.taslik.z); scene.add(l4);

@@ -1,6 +1,7 @@
+import { QUIRK_CHANCE, rollQuirk } from '../data/quirks';
 import { FISHING, type BaitDef } from '../data/balance';
 import { fishByLevel, regionOfLevel, REGIONS, type FishDef } from '../data/fish';
-import { baitTargets, rollLevel, rollSize } from '../game/logic';
+import { baitTargets, hatPassive, rollLevel, rollSize } from '../game/logic';
 import { getG } from '../game/store';
 
 export interface Bite {
@@ -9,16 +10,19 @@ export interface Bite {
   off: number;
   boss: boolean;
   weird: boolean;
+  /** garip tür (0 yok) */
+  q: number;
   baitTargeted: boolean;
   def: FishDef;
 }
 
-export function rollBite(g: ReturnType<typeof getG>, region: number, day: number, storm: number, bait: BaitDef): Bite {
-  if (Math.random() < FISHING.weirdChance) return { level: 1, z: 0, off: 0, boss: false, weird: true, baitTargeted: false, def: fishByLevel(1) };
+export function rollBite(g: ReturnType<typeof getG>, region: number, day: number, storm: number, bait: BaitDef, school = false): Bite {
+  if (Math.random() < FISHING.weirdChance * (1 + hatPassive(g, 'weird'))) return { level: 1, z: 0, off: 0, boss: false, weird: true, q: 0, baitTargeted: false, def: fishByLevel(1) };
   const rolled = rollLevel(g, region, Math.random, bait.luckBonus);
   const targets = baitTargets(bait.id, region, g.rod.lvl);
   const baitTargeted = targets.length > 0 && Math.random() < bait.targetChance;
-  const level = baitTargeted ? targets[Math.floor(Math.random() * targets.length)].level : rolled.level;
+  // balık sürüsü: ortalamadan bir seviye iyi (bölge tavanını aşmadan)
+  const level = baitTargeted ? targets[Math.floor(Math.random() * targets.length)].level : school ? Math.min(REGIONS[region].max, rolled.level + 1) : rolled.level;
   const off = baitTargeted ? level - Math.min(REGIONS[region].max, Math.max(REGIONS[region].min, g.rod.lvl)) : rolled.off;
   const def = fishByLevel(level);
   const boss = def.boss && !g.boss[regionOfLevel(level)];
@@ -29,6 +33,7 @@ export function rollBite(g: ReturnType<typeof getG>, region: number, day: number
     off: Math.max(off, level - g.rod.lvl),
     boss,
     weird: false,
+    q: rollQuirk(QUIRK_CHANCE),
     baitTargeted,
     def,
   };

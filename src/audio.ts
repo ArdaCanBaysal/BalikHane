@@ -165,6 +165,11 @@ class GameAudio {
       case 'result-missed': this.arp([330, 262, 196], 0.12, 0.22, 'sawtooth', 0.11); break;
       case 'chop': this.noise(0.09, 0.25, 500, 'lowpass'); this.tone(150, 0.1, 'sine', 0.2, 70); break;
       case 'mine': this.noise(0.07, 0.2, 2200, 'bandpass'); this.tone(980, 0.12, 'triangle', 0.1, 700); break;
+      case 'chop-weak': this.noise(0.05, 0.1, 700, 'lowpass'); this.tone(190, 0.05, 'sine', 0.08, 120); break;
+      case 'chop-weakspot': this.noise(0.1, 0.3, 600, 'lowpass'); this.tone(140, 0.14, 'sine', 0.24, 60); this.tone(1240, 0.06, 'triangle', 0.08); break;
+      case 'fell': this.noise(0.35, 0.18, 1800, 'highpass', 400); this.noise(0.5, 0.32, 260, 'lowpass', 60, 0.32); this.tone(90, 0.4, 'sine', 0.22, 40, 0.32); break;
+      case 'crack-open': this.noise(0.05, 0.14, 3200, 'highpass'); this.tone(1400, 0.05, 'square', 0.04, 900); break;
+      case 'rock-break': this.noise(0.22, 0.3, 1400, 'bandpass', 300); this.tone(620, 0.16, 'triangle', 0.14, 240); this.noise(0.18, 0.18, 500, 'lowpass', undefined, 0.08); break;
       case 'coin': this.arp([1568, 2093], 0.06, 0.18, 'sine', 0.14); break;
       case 'raresell': this.arp([1319, 1568, 2093, 2637], 0.055, 0.22, 'triangle', 0.16); break;
       case 'bosssell': this.arp([1047, 1319, 1568, 2093, 2637], 0.06, 0.28, 'triangle', 0.18); break;
@@ -175,6 +180,13 @@ class GameAudio {
       case 'fanfare': this.arp([523, 659, 784, 1047, 1319], 0.09, 0.32, 'triangle', 0.16); break;
       case 'step': this.noise(0.05, 0.035, 380 + Math.random() * 200, 'lowpass'); break;
       case 'wood': this.tone(210 + Math.random() * 40, 0.05, 'triangle', 0.05, 120); break;
+      case 'gull-screech': this.tone(2100, 0.16, 'sawtooth', 0.07, 1500); this.tone(2400, 0.2, 'sawtooth', 0.07, 1300, 0.18); this.tone(1900, 0.26, 'sawtooth', 0.06, 1100, 0.4); break;
+      case 'event': this.arp([523, 659, 784, 659, 784, 1047], 0.09, 0.26, 'triangle', 0.15); break;
+      case 'crate-tick': this.tone(1250, 0.025, 'square', 0.045); break;
+      case 'crate-rare': this.arp([659, 880, 1175], 0.08, 0.22, 'triangle', 0.16); break;
+      case 'crate-epic': this.arp([523, 659, 784, 1047, 1319], 0.07, 0.3, 'triangle', 0.18); break;
+      case 'crate-legend': this.arp([523, 659, 784, 1047, 1319, 1568, 2093], 0.065, 0.4, 'triangle', 0.2); this.tone(196, 0.6, 'sawtooth', 0.08, 261.6); break;
+      case 'dig': this.noise(0.12, 0.18, 700, 'lowpass', 250); this.tone(120, 0.08, 'sine', 0.12, 70); break;
       case 'horn': this.tone(147, 0.7, 'sawtooth', 0.1); this.tone(110, 0.7, 'sawtooth', 0.08); break;
       case 'thunder': this.noise(1.8, 0.4, 160, 'lowpass', 50); break;
       case 'gull': this.tone(1500, 0.18, 'sine', 0.05, 1050); this.tone(1700, 0.22, 'sine', 0.05, 1000, 0.22); break;

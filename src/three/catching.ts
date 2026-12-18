@@ -3,7 +3,8 @@ import { sizeLabel } from '../game/actions';
 import { fmt, rawValue } from '../game/logic';
 import { mk } from '../game/state';
 import { A } from '../game/store';
-import { toast } from '../game/ui';
+import { pushFx, toast } from '../game/ui';
+import { QUIRKS } from '../data/quirks';
 import { audio } from '../audio';
 import { catchFeedback, catchMilestoneFeedback } from './playerFeedback';
 import { makeFish, sizeScale } from './fishMesh';
@@ -37,13 +38,13 @@ export function landFish(ctx: CatchContext): {
   const b = ctx.bite;
   const feel = fishFeelScale(b.level, b.z, b.boss);
   const impact = Math.sqrt(feel);
-  const caught = A.catchFish({ level: b.level, z: b.z, clean: ctx.clean, off: b.off, toHold: ctx.boatMode });
+  const caught = A.catchFish({ level: b.level, z: b.z, clean: ctx.clean, off: b.off, toHold: ctx.boatMode, q: b.q });
   if (!caught) {
     toast(ctx.boatMode ? 'Ambar dolu, balık geri atıldı.' : 'Kova dolu, balık geri atıldı.');
     return { phase: 'escaped', timer: 0.6, trophy: null, origin: ctx.catchOrigin };
   }
   const rare = b.z >= 2, boss = b.boss, showpiece = rare || boss || caught.sizeRecord;
-  const val = rawValue(mk(b.level, b.z, 'r', ctx.clean ? 1 : 0));
+  const val = rawValue(mk(b.level, b.z, 'r', ctx.clean ? 1 : 0, b.q));
   const caughtTitle = `${b.def.name} · ${sizeLabel(b.level, b.z)} (sv ${b.level})${b.baitTargeted ? ` · ${ctx.castBait.name} çekti` : ''}`;
   toast(`${caughtTitle}${ctx.clean ? ' · temiz av +%20' : ''}`);
   catchFeedback({ title: caughtTitle, value: val, boss, rare, clean: ctx.clean });
@@ -52,7 +53,8 @@ export function landFish(ctx: CatchContext): {
   if (caught.firstSpecies) audio.play('firstcatch');
   if (caught.sizeRecord) audio.play('recordcatch');
   audio.play(boss ? 'bosscatch' : rare ? 'goldcatch' : 'catch');
-  const trophy = makeFish(b.level, b.z);
+  if (b.q) { const qd = QUIRKS[b.q - 1]; pushFx(`${qd.emoji} ${qd.name} ${b.def.name}!`, 'rare', `+%${Math.round((qd.mult - 1) * 100)} değer`); toast(`${qd.emoji} Garip balık: ${qd.name} ${b.def.name}`); }
+  const trophy = makeFish(b.level, b.z, false, b.q);
   if (showpiece) {
     const light = new THREE.PointLight(boss || rare ? 0xffc94a : 0x8feaff, boss ? 7 : rare ? 5 : 4, 9, 2);
     light.position.y = 0.25;

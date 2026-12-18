@@ -1,16 +1,23 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties } from 'react';
 import { audio } from './audio';
 import { BOAT, DAY_LENGTH } from './data/balance';
 import { REGIONS, fishByLevel } from './data/fish';
 import { hooks, sizeLabel } from './game/actions';
-import { activeBait, clicksFor, fmt, fotdMult, holdCap, holdUsed, kovaCap, rawValue, villageLevel } from './game/logic';
-import { pk, stockCount } from './game/state';
-import { bump, clearOffline, offlineReport, save, useGame } from './game/store';
-import { emitUpgradeFeedback, pushFx, setUi, toast, useUi } from './game/ui';
+import { activeBait, clicksFor, fmt, fotdMult, holdCap, holdUsed, kovaCap, rawValue, regionUnlocked, villageLevel } from './game/logic';
+import { pk, stockCount, type Game } from './game/state';
+import { bump, clearOffline, getG, offlineReport, save, useGame } from './game/store';
+import { useNetBlocked } from './net/session';
+import { NetOverlay, StartScreen } from './net/ui';
+import { emitUpgradeFeedback, isPaused, pushFx, setUi, toast, useUi } from './game/ui';
 import { saleFeedback } from './three/playerFeedback';
 import { World } from './three/World';
 import { FishIcon } from './ui/FishIcon';
 import { Icon } from './ui/Icon';
+import { Changelog } from './ui/Changelog';
+import { FeedbackModal } from './ui/FeedbackModal';
+import { EmoteWheel } from './ui/EmoteWheel';
+import { CrateOpening } from './ui/CrateOpening';
+import { eventDef } from './data/events';
 import { Aktarim, FlowBar, Pazar, Yonetim } from './ui/Panels';
 
 hooks.toast = toast;
@@ -20,6 +27,21 @@ hooks.upgrade = (info) => {
   emitUpgradeFeedback();
 };
 hooks.sell = saleFeedback;
+hooks.boss = (title, sub) => pushFx(title, 'boss', sub);
+
+/** Hedef zinciri: her adım mevcut oyun durumundan hesaplanır, ayrı kayıt alanı gerekmez. */
+const OBJECTIVES: { done: (g: Game) => boolean; text: (g: Game) => string; toast: string }[] = [
+  { done: (g) => g.stats.caught > 0, text: () => 'Güney iskelesine git ve E ile balık tut', toast: '🎣 İlk balığını tuttun!' },
+  { done: (g) => g.stats.sold > 0, text: () => 'Balığı pazarda sat · İstersen önce tezgahta soy', toast: '🪙 İlk satış tamamlandı!' },
+  { done: (g) => g.stats.cleaned > 0, text: (g) => (g.benches > 0 ? 'Tezgahta bir balık soy: soyulmuş balık çok daha değerli' : 'Balıkhane kur, sonra tezgahta bir balık soy'), toast: '🔪 İlk balığını soydun!' },
+  { done: (g) => g.rod.lvl > 1, text: () => 'Yönetim panelinden (Tab) oltanı geliştir', toast: '🎣 Olta geliştirildi!' },
+  { done: (g) => g.build.lonca > 0, text: () => 'Lonca binasını kur: sipariş panosu ve kontratlar açılır', toast: '📜 Lonca kuruldu: sipariş panosu açıldı!' },
+  { done: (g) => g.npc.fisher.n > 0, text: () => 'İlk balıkçı köylüyü işe al: sen yokken de balık tutsun', toast: '🧑‍🌾 İlk balıkçın işe başladı!' },
+  { done: (g) => g.npc.cleaner.n > 0, text: () => 'İlk soyucuyu işe al (tezgâh gerekir)', toast: '🔪 İlk soyucun işe başladı!' },
+  { done: (g) => g.rail.lines.some(Boolean), text: () => 'Ray Atölyesi kur ve ilk rayını döşe', toast: '🛤️ İlk ray hattı hazır!' },
+  { done: (g) => regionUnlocked(g, 1), text: () => 'Olta seviyeni yükselt ve yeni bölgenin iskelesine git', toast: '🗺️ Yeni bölge açıldı!' },
+];
+const objectiveIndex = (g: Game) => { const i = OBJECTIVES.findIndex((o) => !o.done(g)); return i < 0 ? OBJECTIVES.length : i; };
 
 function asError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
@@ -28,6 +50,7 @@ function asError(error: unknown): Error {
 export function App() {
   const g = useGame();
   const ui = useUi();
+  const netBlocked = useNetBlocked();
   const canvas = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
   const world = useRef<World | null>(null);
@@ -36,10 +59,44 @@ export function App() {
   const [controlsOpen, setControlsOpen] = useState(false);
   const [startupError, setStartupError] = useState<Error | null>(null);
   const lastVolume = useRef(g.settings.master || 0.8);
+  // Gizli geliştirici paneli: yalnızca localStorage 'balikhane-dev' = '1' ise modül yüklenir ve çalışır.
+  const [DevPanel, setDevPanel] = useState<ComponentType | null>(null);
+  useEffect(() => {
+    let on = false;
+    try { on = localStorage.getItem('balikhane-dev') === '1'; } catch { /* depo yok */ }
+    if (on) import('./ui/DevPanel').then((m) => setDevPanel(() => m.default)).catch(() => {});
+  }, []);
+
+  const hideTasks = g.settings.hideTasks === true;
+  const toggleTasks = () => {
+    const cur = getG();
+    cur.settings.hideTasks = !cur.settings.hideTasks;
+    bump();
+    save();
+  };
+  const toggleTasksRef = useRef(toggleTasks);
+  toggleTasksRef.current = toggleTasks;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyG' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || isPaused()) return;
+      toggleTasksRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const objIdx = objectiveIndex(g);
+  const prevObj = useRef(objIdx);
+  useEffect(() => {
+    if (objIdx > prevObj.current && ui.started) toast(OBJECTIVES[objIdx - 1].toast);
+    prevObj.current = objIdx;
+  }, [objIdx, ui.started]);
 
   useLayoutEffect(() => {
-    setUi({ pauseOverlay: Boolean(guideOpen || controlsOpen || offlineReport || !ui.started) });
-  }, [guideOpen, controlsOpen, offlineReport, ui.started]);
+    setUi({ pauseOverlay: Boolean(guideOpen || controlsOpen || offlineReport || !ui.started || netBlocked || ui.crate || ui.feedbackOpen) });
+  }, [guideOpen, controlsOpen, offlineReport, ui.started, netBlocked, ui.crate, ui.feedbackOpen]);
 
   useEffect(() => {
     const canvasElement = canvas.current;
@@ -76,11 +133,7 @@ export function App() {
   const cleanList = ui.mode === 'cleaning' ? [...raw(g.kova, 'kova'), ...raw(g.queue, 'queue')] : [];
   const hasMats = g.mats.wood + g.mats.stone + g.mats.iron > 0;
   const bait = activeBait(g);
-  const objective = g.stats.sold > 0
-    ? 'İlk satış tamamlandı · Yönetim panelinde olta veya köyünü geliştir'
-    : g.stats.caught > 0
-      ? 'Balığı pazarda sat · İstersen önce tezgahta soy'
-      : 'Güney iskelesine git ve E ile balık tut';
+  const objective = objIdx < OBJECTIVES.length ? OBJECTIVES[objIdx].text(g) : 'Tüm hedefler tamam · Balıkhaneni büyüt, yeni bölgeleri keşfet, göçle yeniden başla';
   const guideSteps = [
     { title: '1 · Hareket', text: 'WASD ile yürü, Shift ile koş. İskele başlangıç yerinin güneyindedir; ucuna kadar ilerle.' },
     { title: '2 · Balık tut', text: 'İskele ucunda E ile oltayı at. Isırınca mini oyunu Boşluk ya da fare tıklamasıyla tamamla; balık kovana gelir.' },
@@ -96,6 +149,7 @@ export function App() {
   const startGame = () => {
     audio.start();
     setUi({ started: true });
+    const g = getG(); // çevrimiçi girişte oyun nesnesi değişmiş olabilir
     if (!g.tutorialSeen && g.stats.caught === 0 && g.stats.cleaned === 0 && g.stats.sold === 0) {
       setGuideStep(0);
       setGuideOpen(true);
@@ -123,11 +177,12 @@ export function App() {
     <div className="game">
       <canvas ref={canvas} className="view" />
       <canvas ref={overlay} className="view overlay" />
+      {DevPanel && <DevPanel />}
 
       <div className="hud top">
         <span className="chip coin" title="Sikke: Balık satışı, sipariş, kontrat ve sandıklardan kazanılır; olta, bıçak, yem, bina, köylü, tekne, ray ve malzemelere harcanır"><Icon emoji="🪙" /> {fmt(g.coins)}</span>
         <span className="chip pearl" title="Deniz İncisi: Kontratlar ve göçten kazanılır; Göç sekmesinde kalıcı yeteneklere harcanır"><Icon emoji="🦪" /> {fmt(g.meta.pearls)}</span>
-        {g.contract && (
+        {g.contract && !hideTasks && (
           <span className={'chip' + (g.contract.progress >= g.contract.target ? ' ready' : '')} title={`${g.contract.title}: ${g.contract.desc}`}>
             <Icon emoji="📋" /> {g.contract.progress}/{g.contract.target}
           </span>
@@ -137,8 +192,9 @@ export function App() {
         <span className="chip"><Icon emoji="🎣" /> {g.rod.lvl}</span>
         <span className="chip" title={`Yem: ${bait.name}`}><Icon emoji={bait.icon} /> {bait.id === 'yemsiz' ? 'Yemsiz' : g.bait.counts[bait.id] ?? 0}</span>
         <span className="chip"><Icon emoji="🔪" /> {g.knife.lvl}</span>
-        {hasMats && <span className="chip"><Icon emoji="🪵" /> {fmt(g.mats.wood)} · <Icon emoji="🪨" /> {fmt(g.mats.stone)} · <Icon emoji="⛓️" /> {fmt(g.mats.iron)}</span>}
+        {hasMats && <span className="chip"><Icon emoji="🪵" /> {fmt(g.mats.wood)} · <Icon emoji="🪨" /> {fmt(g.mats.stone)} · <Icon emoji="⛓️" /> {fmt(g.mats.iron)}{g.build.tasOcagi > 0 || g.mats.tugla > 0 ? <> · <Icon emoji="🧱" /> {fmt(g.mats.tugla)}{g.furnace.done.some((d) => d > 0) ? ' ✅' : ''}</> : null}</span>}
         <span className="chip"><Icon emoji="🏘️" /> {villageLevel(g)}</span>
+        {g.event && <span className="chip" title={eventDef(g.event.id)?.desc}>{eventDef(g.event.id)?.icon} {eventDef(g.event.id)?.name} {Math.floor(g.event.left / 60)}:{String(Math.floor(g.event.left % 60)).padStart(2, '0')}</span>}
         <span className="chip" title="Günün balığı"><Icon emoji={clock} /> <Icon emoji={weatherIcon} /> {fishByLevel(g.day.fotd).name} ×{fotdMult(g)}</span>
       </div>
       <div className="hud right">
@@ -146,12 +202,22 @@ export function App() {
         <button onClick={() => world.current?.toggleView()}><Icon emoji="🎥" /> {ui.view === 'tp' ? '3. şahıs' : '1. şahıs'} <kbd>V</kbd></button>
         <button onClick={toggleGraphicsQuality}><Icon emoji="🎨" /> Grafik: {g.settings.gfx === 0 ? 'Düşük' : 'Yüksek'}</button>
         <button onClick={() => setControlsOpen(true)}><Icon emoji="⌨" /> Kontroller</button>
+        <button onClick={() => setUi({ feedbackOpen: true })}><Icon emoji="🐞" /> Bildir <kbd>B</kbd></button>
         <button onClick={toggleSound}><Icon emoji={g.settings.master > 0 ? '🔊' : '🔇'} /> {g.settings.master > 0 ? 'Sesi kapat' : 'Sesi aç'}</button>
       </div>
-      <button className="hud objective" onClick={() => { setGuideStep(g.stats.sold > 0 ? 3 : g.stats.caught > 0 ? 2 : 0); setGuideOpen(true); }}>
-        <Icon emoji="🎯" /> Sıradaki hedef: {objective} · Rehberi aç
-      </button>
+      <div className="hud objrow">
+        {!hideTasks && (
+          <button className="objective" onClick={() => { setGuideStep(g.stats.sold > 0 ? 3 : g.stats.caught > 0 ? 2 : 0); setGuideOpen(true); }}>
+            <Icon emoji="🎯" /> Sıradaki hedef: {objective} · Rehberi aç
+          </button>
+        )}
+        <button className="eye" onClick={toggleTasks} title={hideTasks ? 'Görev alanını göster (G)' : 'Görev alanını gizle (G)'} aria-label="Görev alanını aç/kapat">{hideTasks ? '👁' : '✕'}</button>
+      </div>
       {g.npc.fisher.n > 0 && !ui.panel && <div className="hud flowhud"><FlowBar g={g} /></div>}
+      {ui.emoteMenu && <EmoteWheel />}
+      {ui.crate && <CrateOpening crate={ui.crate} />}
+      {ui.feedbackOpen && <FeedbackModal onClose={() => setUi({ feedbackOpen: false })} />}
+      {ui.stormWarn > 0 && <div className="stormwarn">⛈️ Fırtına geliyor, iskeleye dön! <b>{ui.stormWarn}</b> sn</div>}
       {ui.mode === 'boat' && !ui.panel && (
         <div className="hud boathud">
           <span className="chip">{REGIONS[ui.region].name}{ui.storm && <> · <Icon emoji="⛈️" /> fırtına</>}</span>
@@ -159,7 +225,7 @@ export function App() {
         </div>
       )}
       <div className="hud help">
-        <kbd>WASD</kbd> {ui.mode === 'boat' ? 'tekne' : 'yürü'} · <kbd>Shift</kbd> koş · fare: bak{ui.locked ? ' (Esc: bırak)' : ' (tıkla ya da sürükle)'} · <kbd>E</kbd> / <kbd>F</kbd> etkileşim · <kbd>Tab</kbd> yönetim
+        <kbd>WASD</kbd> {ui.mode === 'boat' ? 'tekne' : 'yürü'} · <kbd>Shift</kbd> koş · fare: bak{ui.locked ? ' (Esc: bırak)' : ' (tıkla ya da sürükle)'} · <kbd>E</kbd> / <kbd>F</kbd> etkileşim · <kbd>Tab</kbd> yönetim · <kbd>G</kbd> görevler · <kbd>B</kbd> bildir · <kbd>T</kbd> emote
       </div>
       <div className="toasts">{ui.toasts.map((t) => <div key={t.id} className="toast">{t.text}</div>)}</div>
       {!ui.panel && (ui.prompt || ui.prompt2) && (
@@ -213,15 +279,10 @@ export function App() {
       )}
 
       {!ui.started && (
-        <div className="modal start">
-          <div className="panel small">
-            <h1>Balıkhane</h1>
-            <p>Tut, soy ya da soyma, sat. Önce her şeyi kendin yap; sonra balıkçılar, soyucular ve raylar işi devralsın.</p>
-            <p className="muted"><kbd>WASD</kbd> yürü · fare ile bak · <kbd>E</kbd> etkileşim · <kbd>Tab</kbd> yönetim. İskele güneyde: ucuna yürü, <kbd>E</kbd> ile olta at.</p>
-            <button className="btn" onClick={startGame}>Başla</button>
-          </div>
-        </div>
+        <StartScreen onStart={startGame} />
       )}
+      <NetOverlay />
+      <Changelog />
 
       {guideOpen && (
         <div className="modal">
@@ -249,7 +310,7 @@ export function App() {
             <h1>Kontroller</h1>
             <p><kbd>WASD</kbd> yürü / tekne kullan · <kbd>Shift</kbd> koş · fare ile bak</p>
             <p><kbd>E</kbd> etkileşim · <kbd>F</kbd> ikinci eylem · <kbd>Tab</kbd> yönetim paneli</p>
-            <p><kbd>V</kbd> kamera değiştir · tekerlek yakınlaş · <kbd>Esc</kbd> fare kilidini bırak</p>
+            <p><kbd>V</kbd> kamera değiştir · <kbd>G</kbd> görev alanını aç/kapat · <kbd>B</kbd> hata/öneri bildir · <kbd>T</kbd> emote (1–8) · tekerlek yakınlaş · <kbd>Esc</kbd> fare kilidini bırak</p>
             <p><kbd>Boşluk</kbd> / tıkla mini oyun · hamle oyununda <kbd>A</kbd>/<kbd>D</kbd> yön</p>
             <button className="btn" onClick={() => setControlsOpen(false)}>Kapat</button>
           </div>

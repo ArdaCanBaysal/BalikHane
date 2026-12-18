@@ -1,0 +1,13 @@
+.changelog-badge { position: absolute; left: 12px; bottom: 8px; z-index: 40; font: inherit; font-size: 12px; font-weight: 700; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
+.changelog { position: absolute; left: 12px; bottom: 40px; z-index: 40; width: min(340px, calc(100vw - 24px)); max-height: min(420px, calc(100dvh - 60px)); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; cursor: default; }
+.changelog header { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--line); }
+.changelog header button { font: inherit; color: var(--text); background: var(--panel2); border: 0; border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+.changelog-list { color-scheme: dark; overflow-y: auto; overscroll-behavior: contain; padding: 0 14px 10px; font-size: 13px; }
+.changelog-list h3 { margin: 12px 0 0; font-size: 14px; color: var(--accent); }
+.changelog-list small { color: var(--muted); }
+.changelog-list h4 { margin: 6px 0 2px; font-size: 12px; color: var(--muted); }
+.changelog-list h4.eklendi { color: var(--good); }
+.changelog-list h4.kaldırıldı { color: var(--bad); }
+.changelog-list ul { margin: 0; padding-left: 18px; }
+/* Sol alttaki yardım satırı rozete yer açar. */
+.game .hud.help { left: 178px; }

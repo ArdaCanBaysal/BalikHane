@@ -1,6 +1,8 @@
 // Kodla üretilen low-poly modeller: karakter, olta, tekne, binalar, tezgâh, ray, ağaç, kaya.
+import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
 import type { RodId } from '../data/balance';
+import { boatFlagDef, boatPaintDef, rodSkinDef, type BoatFlag } from '../data/cosmetics';
 import { hash, roadCrossings } from './layout';
 import {
   PALETTE,
@@ -61,7 +63,7 @@ export function gradientColors(geo: THREE.BufferGeometry, low: number, high: num
   geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
   return geo;
 }
-export const leafMat = registerSharedMaterial(vertexStd({ roughness: ROUGHNESS.foliage }));
+export const leafMat = registerSeasonMat('leaf', registerSharedMaterial(vertexStd({ roughness: ROUGHNESS.foliage })));
 const rockMat = registerSharedMaterial(vertexStd({ roughness: ROUGHNESS.matte, map: getTexture('stone', 2, 2) }));
 export const roofMat = registerSharedMaterial(vertexStd({ roughness: ROUGHNESS.foliage, map: getTexture('roof', 4, 2) }));
 const barkMat = registerSharedMaterial(std(PALETTE.wood.bark, { roughness: ROUGHNESS.matte }));
@@ -152,7 +154,7 @@ export function makeWorkTool(kind: 'axe' | 'pick'): THREE.Group {
 }
 
 const ROD_TIERS = PALETTE.accent.rodTiers; // söğüt, bambu, fiberglas, karbon, titanyum
-export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.Group; stick: THREE.MeshStandardMaterial; setTier: (lvl: number, model?: RodId) => void } {
+export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.Group; stick: THREE.MeshStandardMaterial; setTier: (lvl: number, model?: RodId) => void; setSkin: (id: string) => void } {
   const rod = new THREE.Group();
   const stick = std(ROD_TIERS[0], { roughness: ROUGHNESS.rodBase, metalness: 0 });
   rod.add(mesh(new THREE.CylinderGeometry(0.02, 0.03, 1.5, 8), stick, 0, 0.75, 0));
@@ -178,6 +180,24 @@ export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.
   bend.add(tip);
   rod.add(bend);
   shadows(rod, true, false);
+  // Kaplama süsleri (yalnız görsel): çizgi / benek / sarmal; hepsi bir kez kurulur, görünürlük değişir
+  const decoMat = std(0xffffff, { roughness: 0.5 });
+  const stripes = new THREE.Group(), dots = new THREE.Group(), spiral = new THREE.Group();
+  for (let i = 0; i < 6; i++) stripes.add(mesh(new THREE.TorusGeometry(0.0245 - i * 0.0012, 0.0055, 5, 10), decoMat, 0, 0.3 + i * 0.22, 0).rotateX(Math.PI / 2));
+  for (let i = 0; i < 10; i++) { const a = i * 2.4, y = 0.32 + i * 0.12, r = 0.027 - i * 0.0012; dots.add(mesh(new THREE.SphereGeometry(0.0075, 5, 4), decoMat, Math.cos(a) * r, y, Math.sin(a) * r)); }
+  for (let i = 0; i < 16; i++) { const a = i * 0.9, y = 0.3 + i * 0.07, r = 0.026 - i * 0.0008; spiral.add(mesh(new THREE.SphereGeometry(0.0065, 5, 4), decoMat, Math.cos(a) * r, y, Math.sin(a) * r)); }
+  stripes.visible = dots.visible = spiral.visible = false;
+  rod.add(stripes, dots, spiral);
+  let skinColor = 0;
+  const setSkin = (id: string) => {
+    const k = rodSkinDef(id);
+    skinColor = k.color;
+    stripes.visible = k.pattern === 'stripe'; dots.visible = k.pattern === 'dots'; spiral.visible = k.pattern === 'spiral';
+    decoMat.color.setHex(k.pat || 0xffffff);
+    if (k.color) { stick.color.setHex(k.color); stick.metalness = k.rarity === 'legend' ? 0.7 : 0.1; }
+    skinAccent = k.accent;
+  };
+  let skinAccent = 0;
   const modelColors: Record<RodId, number> = {
     standart: 0xc8a45b,
     hizli: 0x4ab8ff,
@@ -187,22 +207,41 @@ export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.
   const setTier = (lvl: number, model: RodId = 'standart') => {
     const t = Math.min(4, Math.floor((lvl - 1) / 10));
     rod.scale.set(1 + t * 0.025, 1 + t * 0.08, 1 + t * 0.025);
-    stick.color.setHex(ROD_TIERS[t]);
+    stick.color.setHex(skinColor || ROD_TIERS[t]);
     stick.metalness = t >= 3 ? 0.7 : 0.05;
     stick.roughness = t >= 2 ? ROUGHNESS.metalBrushed : ROUGHNESS.hull;
     tierRing.visible = t >= 1;
     tierReel.visible = t >= 2;
     bend.scale.y = 1 + t * 0.035;
-    accent.color.setHex(modelColors[model]);
+    accent.color.setHex(skinAccent || modelColors[model]);
   };
-  return { rod, tip, bend, stick, setTier };
+  return { rod, tip, bend, stick, setTier, setSkin };
 }
 
 // ---------- tekne ----------
-export function makeBoat(tier: number): THREE.Group {
+const flagTex = new Map<string, THREE.CanvasTexture>();
+function flagTexture(f: BoatFlag): THREE.CanvasTexture {
+  let t = flagTex.get(f.id);
+  if (t) return t;
+  const c = document.createElement('canvas'); c.width = 96; c.height = 64;
+  const x = c.getContext('2d')!, css = (n: number) => '#' + n.toString(16).padStart(6, '0');
+  x.fillStyle = css(f.bg); x.fillRect(0, 0, 96, 64);
+  x.fillStyle = css(f.fg);
+  if (f.pattern === 'hstripe') { x.fillRect(0, 10, 96, 14); x.fillRect(0, 40, 96, 14); }
+  else if (f.pattern === 'vstripe') { x.fillRect(14, 0, 18, 64); x.fillRect(64, 0, 18, 64); }
+  else if (f.pattern === 'diag') { x.beginPath(); x.moveTo(0, 64); x.lineTo(30, 64); x.lineTo(96, 0); x.lineTo(66, 0); x.fill(); }
+  else if (f.pattern === 'cross') { x.fillRect(0, 26, 96, 12); x.fillRect(30, 0, 12, 64); }
+  if (f.symbol) { x.font = '34px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = f.pattern === 'solid' ? css(f.fg) : css(f.fg); x.fillText(f.symbol, 48, 34); }
+  t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  flagTex.set(f.id, t);
+  return t;
+}
+export interface BoatLook { name?: string; paint?: string; flag?: string }
+export function makeBoat(tier: number, look: BoatLook = {}): THREE.Group {
   const g = new THREE.Group();
   const L = [0, 1.9, 2.4, 3.2, 4.2][tier] ?? 1.9, W = [0, 0.78, 0.95, 1.25, 1.6][tier] ?? 0.78;
-  const hullColor = PALETTE.accent.boatHulls[tier] ?? PALETTE.accent.boatHulls[1];
+  const paint = boatPaintDef(look.paint ?? 'varsayilan').color;
+  const hullColor = paint || (PALETTE.accent.boatHulls[tier] ?? PALETTE.accent.boatHulls[1]);
   const hg = sharedGeometry('boat-hull', () => new THREE.SphereGeometry(1, 22, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2));
   const hull = mesh(hg, std(hullColor, { side: THREE.DoubleSide, roughness: ROUGHNESS.hull }));
   hull.scale.set(W, 0.72, L);
@@ -223,6 +262,14 @@ export function makeBoat(tier: number): THREE.Group {
   if (tier >= 4) {
     g.add(cyl(0.07, 0.08, 3.4, PALETTE.metal.ironDark, 0, 1.6, L * 0.45, 8), box(0.08, 0.08, 2.2, PALETTE.metal.ironDark, 0, 3.0, L * 0.45 + 0.9), cyl(0.3, 0.3, 0.5, PALETTE.metal.iron, 0, 0.1, L * 0.6, 12, { metalness: 0.6, roughness: ROUGHNESS.metalBrushed }));
   }
+  // bayrak direği (kıçta) ve tekne adı
+  const fd = boatFlagDef(look.flag ?? 'duz');
+  const poleH = 1.7 + tier * 0.15;
+  g.add(cyl(0.02, 0.02, poleH, PALETTE.wood.dark, 0, poleH / 2, -L * 0.8, 6));
+  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.42), new THREE.MeshBasicMaterial({ map: flagTexture(fd), side: THREE.DoubleSide }));
+  cloth.position.set(0, poleH - 0.22, -L * 0.8 - 0.33); cloth.rotation.y = Math.PI / 2; cloth.name = 'flag';
+  g.add(cloth);
+  if (look.name) { const lb = makeLabel(look.name, 1.1); lb.position.set(0, 1.1 + tier * 0.15, 0); g.add(lb); }
   // motor
   g.add(box(0.3, 0.5, 0.3, PALETTE.metal.ironDark, 0, 0.1, -L * 0.98), cyl(0.04, 0.04, 0.7, PALETTE.metal.iron, 0, -0.35, -L * 1.02, 6));
   return shadows(g, true, false) as THREE.Group;

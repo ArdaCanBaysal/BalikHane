@@ -1,18 +1,28 @@
 // Oyuncu komutları. Hepsi durumu yerinde değiştirir; ses ve bildirim için hooks kullanılır
 // (tarayıcı dışında, örn. denge botunda, hooks boş kalır).
-import { ACHIEVEMENTS, BAITS, BOAT, COST, HATS, MARKET_DEMAND, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
+import { QUIRKS } from '../data/quirks';
+import { eventReward } from './events';
+import { GULL } from '../data/gull';
+import { cleanNpcName } from '../data/names';
+import { BOSS_REWARDS } from '../data/bossRewards';
+import { DIG_SPOTS, MAP_CHANCE, MAP_MAX } from '../data/crates';
+import { DUPE_COIN, rollCrateItem, seeded, type CrateSource } from '../data/crates';
+import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, HAIR_STYLES, ROD_SKINS, type Outfit } from '../data/cosmetics';
+import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MIGRATE_VLVL, hatBonusText, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
 import { REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import {
-  baitDef, basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, hireCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
-  kovaCap, lineCost, luckCap, marketCap, marketPay, matPrice, npcCap, npcCount, pay, pearlsForMigrate, pw, queueCap, rawValue, regionUnlocked,
-  rodCap, rodCost, shoreCap, villageLevel, workerSlots, machineSpeedFloor, fmt, marketDemandMultiplier, matchesMarketDemand,
+  baitDef, basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, furnaceSlots, hireBlocks, hireMats, hireTugla, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
+  kovaCap, lineCost, luckCap, marketCap, marketPay, matPrice, pay, pearlsForMigrate, pw, queueCap, rawValue, regionUnlocked,
+  rodCap, rodCost, shoreCap, villageLevel, workerSlots, machineSpeedFloor, fmt,
 } from './logic';
-import { freshGame, mk, pk, stockAdd, stockCount, type Contract, type ContractKind, type Game, type NpcClass, type Stock } from './state';
+import { addRep as addRepShared, demandExtra, progressContract as progressContractShared, settleDemand } from './progress';
+import { WORKER_TASKS, freshGame, mk, pk, stockAdd, stockCount, type Contract, type ContractKind, type Game, type NpcClass, type Stock, type WorkerPolicy, type WorkerTask } from './state';
 
 export const hooks = {
   toast: (_text: string) => {},
   sfx: (_name: string) => {},
   upgrade: (_info?: { title: string; sub?: string }) => {},
+  boss: (_title: string, _sub?: string) => {},
   sell: (_info: { coins: number; count: number; rare: boolean; boss: boolean }) => {},
   changed: () => {},
   persist: () => {},
@@ -31,12 +41,29 @@ export function award(g: Game, id: AchId) {
   hooks.toast(`🏆 Başarım: ${ACHIEVEMENTS.find((a) => a.id === id)!.name}`);
   hooks.sfx('fanfare');
 }
-function addRep(g: Game, n: number) {
-  const before = villageLevel(g);
-  g.rep += n;
-  const after = villageLevel(g);
-  if (after > before) { hooks.toast(`🏘️ Köy seviyesi ${after}! Yeni binalar açıldı.`); hooks.sfx('fanfare'); }
+/** Şapkayı koleksiyona ekler (varsa false). equip: hemen tak. Kasa/boss/olay ödülleri de bunu kullanır. */
+export function grantHat(g: Game, id: string, equip = false) {
+  if (!HATS.some((h) => h.id === id) || g.meta.hats.includes(id)) return false;
+  g.meta.hats.push(id);
+  if (equip) g.meta.hat = id;
+  return true;
 }
+export function grantBoatPaint(g: Game, id: string) {
+  if (!BOAT_PAINTS.some((p) => p.id === id) || g.meta.boatPaints.includes(id)) return false;
+  g.meta.boatPaints.push(id); return true;
+}
+export function grantBoatFlag(g: Game, id: string) {
+  if (!BOAT_FLAGS.some((f) => f.id === id) || g.meta.boatFlags.includes(id)) return false;
+  g.meta.boatFlags.push(id); return true;
+}
+export function grantRodSkin(g: Game, id: string, equip = false) {
+  if (!ROD_SKINS.some((x) => x.id === id) || g.meta.rodSkins.includes(id)) return false;
+  g.meta.rodSkins.push(id);
+  if (equip) g.meta.rodSkin = id;
+  return true;
+}
+
+function addRep(g: Game, n: number) { addRepShared(g, n, (t) => hooks.toast(t), (s) => hooks.sfx(s)); }
 
 function makeContract(g: Game, kind: ContractKind): Contract {
   const id = g.contractId++;
@@ -91,16 +118,7 @@ export function ensureContractOffers(g: Game) {
 }
 
 function progressContract(g: Game, kind: ContractKind, amount: number, level = 0, size = 0) {
-  const c = g.contract;
-  if (!c || c.claimed || c.progress >= c.target || amount <= 0) return;
-  if (c.kind !== kind) return;
-  if (kind === 'catch' && c.minLevel > 0 && level < c.minLevel) return;
-  if (kind === 'catch_big' && size < 1) return;
-  const prev = c.progress;
-  c.progress = Math.min(c.target, c.progress + amount);
-  if (prev < c.target && c.progress >= c.target) {
-    hooks.toast(`📋 Kontrat tamamlandı: ${c.title}! Pano'dan teslim et.`);
-  }
+  progressContractShared(g, kind, amount, (t) => hooks.toast(t), level, size);
 }
 
 export type StockName = 'kova' | 'hold' | 'queue' | 'cleanOut' | 'market' | 'shore0' | 'shore1' | 'shore2' | 'shore3' | 'shore4';
@@ -116,14 +134,29 @@ export function stockRoom(g: Game, name: StockName): number {
   return shoreCap(g) - stockCount(stockOf(g, name));
 }
 
+/**
+ * Yeni işçinin görevi. Varsayılan ('least'): boş yuvası olan ham malzemelerden (odun/taş/demir) stoğu en az olana;
+ * hiçbirinde yer yoksa ocakçı. Oyuncu politikayı Köylüler sekmesinden değiştirebilir; seçilen görevde yer yoksa 'least'e düşer.
+ */
+export function pickWorkerTask(g: Game): WorkerTask | null {
+  const s = workerSlots(g), w = g.npc.worker;
+  const free = (k: WorkerTask) => w[k] < s[k];
+  if (w.policy !== 'least' && free(w.policy)) return w.policy;
+  const raw = (['wood', 'stone', 'iron'] as const).filter(free).sort((a, b) => g.mats[a] - g.mats[b]);
+  if (raw.length) return raw[0];
+  return free('brick') ? 'brick' : null;
+}
+
 export const act = {
   // ---------- av ----------
   /** Tutulan balığı kovaya (ya da teknedeyken ambara) koyar. */
-  catchFish(g: Game, c: { level: number; z: number; clean: boolean; off: number; toHold: boolean }) {
+  catchFish(g: Game, c: { level: number; z: number; clean: boolean; off: number; toHold: boolean; q?: number }) {
+    const q = c.q && c.q >= 1 && c.q <= QUIRKS.length ? c.q : 0;
     const target: StockName = c.toHold ? 'hold' : 'kova';
     const need = c.toHold && c.z === 2 ? Math.max(1, 4 - g.boat.winch) : 1;
     if (stockRoom(g, target) < need) return false;
-    stockAdd(stockOf(g, target), mk(c.level, c.z, 'r', c.clean ? 1 : 0), 1);
+    stockAdd(stockOf(g, target), mk(c.level, c.z, 'r', c.clean ? 1 : 0, q), 1);
+    if (q) g.meta.quirks[q] = (g.meta.quirks[q] ?? 0) + 1;
     const r = regionOfLevel(c.level), def = fishByLevel(c.level);
     const row = (g.meta.log[c.level] ??= [0, 0, 0, 0]);
     const firstSpecies = row.every((n) => n === 0);
@@ -136,7 +169,7 @@ export const act = {
     else if (row[c.z] === 0 && c.z > 0) addRep(g, 2);
     row[c.z]++;
     g.stats.caught++; g.meta.records.totalCaught++;
-    g.meta.records.bestFish = Math.max(g.meta.records.bestFish, rawValue(mk(c.level, c.z, 'r', c.clean ? 1 : 0)));
+    g.meta.records.bestFish = Math.max(g.meta.records.bestFish, rawValue(mk(c.level, c.z, 'r', c.clean ? 1 : 0, q)));
     award(g, 'ilk');
     if (g.meta.records.totalCaught >= 100) award(g, 'yuz');
     if (g.meta.records.totalCaught >= 1000) award(g, 'bin');
@@ -148,24 +181,41 @@ export const act = {
       addRep(g, 40 * (r + 1));
       award(g, (['patron1', 'patron2', 'patron3', 'patron4', 'patron5'] as const)[r]);
       hooks.toast(`👑 Bölge patronu yakalandı: ${def.name}!`);
+      const br = BOSS_REWARDS[r];
+      if (br) {
+        const got: string[] = [];
+        for (const it of br.items) {
+          const ok = it.kind === 'hat' ? grantHat(g, it.ref) : it.kind === 'skin' ? grantRodSkin(g, it.ref) : it.kind === 'paint' ? grantBoatPaint(g, it.ref) : grantBoatFlag(g, it.ref);
+          if (ok) got.push(it.label);
+        }
+        addRep(g, br.rep);
+        if (got.length) { hooks.toast(`🏅 Patron ödülü: ${got.join(', ')} (+${br.rep} itibar). Gardırop'ta!`); hooks.boss(`👑 Patron ödülü!`, got.join(' · ')); }
+      }
     }
     if (Object.keys(g.meta.log).length >= 50) award(g, 'elli');
     progressContract(g, 'catch', 1, c.level, c.z);
     progressContract(g, 'catch_big', 1, c.level, c.z);
     hooks.changed();
-    return { firstSpecies, sizeRecord };
+    return { firstSpecies, sizeRecord, q };
   },
   escaped(g: Game) { g.stats.escaped++; hooks.changed(); },
-  /** Oltaya gelen tuhaf av: sandık, şapka, şişe. */
+  /** Oltaya gelen tuhaf av: sandık, şapka, şişe. Şapka: denizden gelebilen kalan şapkalardan rastgele; hepsi bitince başka ödül. */
   weird(g: Game) {
     const r = Math.random();
-    const next = HATS.find((h) => !g.meta.hats.includes(h.id));
-    if (r < 0.25 && next) {
-      g.meta.hats.push(next.id); g.meta.hat = next.id;
-      hooks.toast(`🎩 Oltaya bir şapka takıldı: ${next.name} (${next.bonus})`);
+    const left = HATS.filter((h) => h.source === 'sea' && !g.meta.hats.includes(h.id));
+    if (r < 0.25 && left.length) {
+      const next = left[Math.floor(Math.random() * left.length)];
+      grantHat(g, next.id, true);
+      hooks.toast(`🎩 Oltaya bir şapka takıldı: ${next.name} (${hatBonusText(next)})`);
     } else if (r < 0.6) {
-      addRep(g, 6 + regionOfLevel(g.rod.lvl) * 2);
-      hooks.toast('🍾 Şişede mektup: köyde adın duyuldu (+itibar)');
+      const free = DIG_SPOTS.map((_, i) => i).filter((i) => !g.maps.includes(i));
+      if (Math.random() < MAP_CHANCE && free.length && g.maps.length < MAP_MAX) {
+        g.maps.push(free[Math.floor(Math.random() * free.length)]);
+        hooks.toast('🗺️ Şişeden hazine haritası çıktı! Mini haritada ✕ işaretini bul, [E] basılı tutarak kaz.');
+      } else {
+        addRep(g, 6 + regionOfLevel(g.rod.lvl) * 2);
+        hooks.toast('🍾 Şişede mektup: köyde adın duyuldu (+itibar)');
+      }
     } else {
       const c = Math.round(basePrice(g.rod.lvl) * 25);
       g.coins += c; g.earned += c;
@@ -181,7 +231,7 @@ export const act = {
     if (src === 'queue' && stockRoom(g, 'cleanOut') < 1) return false;
     const p = pk(key);
     stockAdd(s, key, -1);
-    stockAdd(src === 'kova' ? g.kova : g.cleanOut, mk(p.level, p.z, tidy ? 't' : 's', p.a), 1);
+    stockAdd(src === 'kova' ? g.kova : g.cleanOut, mk(p.level, p.z, tidy ? 't' : 's', p.a, p.q), 1);
     g.stats.cleaned++;
     if (hard && p.z === 2) award(g, 'devSoy');
     progressContract(g, 'clean', 1, p.level, p.z);
@@ -196,7 +246,7 @@ export const act = {
   // ---------- satış ve aktarım ----------
   sell(g: Game, from: 'kova' | 'market', key?: string, onlyCleaned = false) {
     const s = from === 'kova' ? g.kova : g.market;
-    let total = 0, demandExtra = 0, n = 0, rare = false, boss = false;
+    let total = 0, demandExtra_ = 0, n = 0, rare = false, boss = false;
     const demand = g.marketDemand;
     const wasIncomplete = demand.kind !== null && demand.progress < demand.target;
     for (const k of Object.keys(s).sort((a, b) => rawValue(b) - rawValue(a))) {
@@ -207,29 +257,15 @@ export const act = {
       if (fishByLevel(p.level).boss) boss = true;
       const value = keyValue(g, k);
       total += value * s[k]; n += s[k];
-      if (demand.kind && demand.progress < demand.target && matchesMarketDemand(demand.kind, k, demand.behavior)) {
-        const eligible = Math.min(s[k], demand.target - demand.progress);
-        demandExtra += value * eligible * (marketDemandMultiplier(demand.kind) - 1);
-        demand.progress += eligible;
-      }
+      demandExtra_ += demandExtra(g, k, s[k], value);
       delete s[k];
     }
     if (n === 0) return false;
-    const demandCompleted = wasIncomplete && demand.progress >= demand.target;
-    const paid = marketPay(g, total + demandExtra);
+    const paid = marketPay(g, total + demandExtra_);
     g.coins += paid; g.earned += paid; g.stats.sold += n;
     progressContract(g, 'sell', n);
     if (paid < total * 0.99) hooks.toast('Pazar doydu: bir kısmı yarı fiyata gitti. Pazarı büyüt.');
-    if (demandCompleted) {
-      addRep(g, 3 + regionOfLevel(g.rod.lvl) * 2);
-      g.mUsed *= MARKET_DEMAND.satRelief;
-      demand.kind = null;
-      demand.behavior = null;
-      demand.target = 0;
-      demand.progress = 0;
-      demand.remaining = MARKET_DEMAND.cooldown;
-      hooks.toast('Pazar talebi tamamlandı! İtibar kazandın ve doygunluk azaldı.');
-    }
+    settleDemand(g, wasIncomplete, (t) => hooks.toast(t), (n2) => hooks.sfx(n2));
     hooks.sell({ coins: paid, count: n, rare, boss });
     return done(boss ? 'bosssell' : rare ? 'raresell' : 'coin');
   },
@@ -415,16 +451,52 @@ export const act = {
 
   // ---------- köylüler ----------
   hire(g: Game, cls: NpcClass) {
-    if (npcCount(g) >= npcCap(g)) return false;
-    if (cls === 'worker' && g.build.oduncuKampi + g.build.tasOcagi === 0) return false;
-    if (!coinsOnly(g, hireCost(g, cls))) return false;
+    // kilitler (bina şartı, kulübe yeri, sikke, tuğla) tek yerde: logic.hireBlocks
+    if (hireBlocks(g, cls).length > 0 || !pay(g, hireMats(g, cls))) return false;
     g.npc[cls].n++;
     if (cls === 'fisher') g.npc.fisher.assign[0]++;
     if (cls === 'worker') {
-      const s = workerSlots(g), w = g.npc.worker;
-      if (w.wood < s.wood) w.wood++; else if (w.stone < s.stone) w.stone++; else if (w.iron < s.iron) w.iron++;
+      const k = pickWorkerTask(g);
+      if (k) g.npc.worker[k]++;
     }
     return done('hire');
+  },
+  renameNpc(g: Game, cls: NpcClass, i: number, name: string) {
+    if (!Number.isInteger(i) || i < 0 || i >= g.npc[cls].n) return false;
+    const names = g.npc[cls].names;
+    while (names.length < g.npc[cls].n) names.push('');
+    names[i] = cleanNpcName(name);
+    return true;
+  },
+  setWorkerPolicy(g: Game, policy: WorkerPolicy) {
+    if (policy !== 'least' && !WORKER_TASKS.includes(policy)) return false;
+    g.npc.worker.policy = policy;
+    hooks.changed();
+    return true;
+  },
+  // ---------- fırın ----------
+  /** Boş fırın yuvalarına tarif kadar malzeme koyup pişirmeye başlar (all=false: yalnızca bir yuva). */
+  furnaceStart(g: Game, all = false) {
+    const n = furnaceSlots(g), f = g.furnace;
+    let started = 0;
+    for (let i = 0; i < n; i++) {
+      if (f.left[i] > 0 || f.done[i] > 0) continue;
+      if (g.mats.stone < FURNACE.stone || g.mats.wood < FURNACE.wood) break;
+      g.mats.stone -= FURNACE.stone; g.mats.wood -= FURNACE.wood;
+      f.left[i] = FURNACE.time; started++;
+      if (!all) break;
+    }
+    return started > 0 ? done('build') : false;
+  },
+  /** Biten tuğlaları fırından alır. */
+  furnaceCollect(g: Game) {
+    let n = 0;
+    for (let i = 0; i < g.furnace.done.length; i++) { n += g.furnace.done[i]; g.furnace.done[i] = 0; }
+    if (n <= 0) return 0;
+    g.mats.tugla += n;
+    hooks.toast(`🧱 +${n} tuğla`);
+    done('pop');
+    return n;
   },
   classUp(g: Game, cls: NpcClass, stat: string) {
     const c = g.npc[cls] as unknown as Record<string, number>;
@@ -453,6 +525,7 @@ export const act = {
     } else { if (a[r] <= 0 || r === 0) return false; a[r]--; a[0]++; }
     return done('pop');
   },
+  /** Savaş: NPC'yi işinden alıp boşta havuzuna koyar (kulübe yerini korur). */
   unassignJob(g: Game, cls: NpcClass) {
     if (g.npc[cls].n <= 0) return false;
     if (cls === 'fisher') {
@@ -464,25 +537,32 @@ export const act = {
       }
     } else if (cls === 'worker') {
       const w = g.npc.worker;
-      if (w.n - w.wood - w.stone - w.iron <= 0) { if (w.iron > 0) w.iron--; else if (w.stone > 0) w.stone--; else w.wood--; }
+      if (w.n - w.wood - w.stone - w.iron - w.brick <= 0) { if (w.brick > 0) w.brick--; else if (w.iron > 0) w.iron--; else if (w.stone > 0) w.stone--; else w.wood--; }
     }
     g.npc[cls].n--; g.npc.idle++;
     return done('pop');
   },
+  /**
+   * Savaş: boştaki NPC'yi bir işe verir. Entegrasyon: AŞAMA 2 sınıf kilitleri burada da geçerli
+   * (bina şartı + sınıfın tuğla bedeli), yoksa balıkçı alıp aktararak kilit atlanabilirdi. Sikke istenmez.
+   */
   assignJob(g: Game, cls: NpcClass) {
     if (g.npc.idle <= 0) return false;
-    if (cls === 'worker' && g.build.oduncuKampi + g.build.tasOcagi === 0) return false;
+    if (hireBlocks(g, cls).some((b) => b.kind === 'tavan')) return false;
+    const tugla = hireTugla(g, cls);
+    if (g.mats.tugla < tugla) return false;
+    g.mats.tugla -= tugla;
     g.npc.idle--; g.npc[cls].n++;
     if (cls === 'fisher') g.npc.fisher.assign[0]++;
     if (cls === 'worker') {
-      const s = workerSlots(g), w = g.npc.worker;
-      if (w.wood < s.wood) w.wood++; else if (w.stone < s.stone) w.stone++; else if (w.iron < s.iron) w.iron++;
+      const k = pickWorkerTask(g);
+      if (k) g.npc.worker[k]++;
     }
     return done('pop');
   },
-  assignWorker(g: Game, kind: 'wood' | 'stone' | 'iron', d: number) {
+  assignWorker(g: Game, kind: WorkerTask, d: number) {
     const w = g.npc.worker, s = workerSlots(g);
-    const idle = w.n - w.wood - w.stone - w.iron;
+    const idle = w.n - w.wood - w.stone - w.iron - w.brick;
     if (d > 0) { if (idle <= 0 || w[kind] >= s[kind]) return false; w[kind]++; } else { if (w[kind] <= 0) return false; w[kind]--; }
     return done('pop');
   },
@@ -580,6 +660,95 @@ export const act = {
     return ng;
   },
   setHat(g: Game, id: string) { if (g.meta.hats.includes(id)) { g.meta.hat = id; hooks.changed(); } },
+  /** Gardırop: karakter renkleri. Yalnız verilen alanlar değişir; değerler 0..0xffffff / saç modeli 0..3. */
+  setOutfit(g: Game, part: Partial<Outfit>) {
+    const o = g.meta.outfit;
+    for (const k of ['shirt', 'pants', 'hair', 'skin'] as const) {
+      const v = part[k];
+      if (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 0xffffff) o[k] = v;
+    }
+    const hs = part.hairStyle;
+    if (typeof hs === 'number' && Number.isInteger(hs) && hs >= 0 && hs <= HAIR_STYLES.length - 1) o.hairStyle = hs;
+    hooks.changed();
+  },
+  /** Tekne adı (en çok 20 karakter), boya ve bayrak; yalnız sahip olunanlar seçilir. */
+  setBoatLook(g: Game, part: { name?: string; paint?: string; flag?: string }) {
+    if (typeof part.name === 'string') g.boat.name = part.name.replace(/[\u0000-\u001f<>]/g, '').slice(0, BOAT_NAME_MAX);
+    if (typeof part.paint === 'string' && g.meta.boatPaints.includes(part.paint)) g.boat.paint = part.paint;
+    if (typeof part.flag === 'string' && g.meta.boatFlags.includes(part.flag)) g.boat.flag = part.flag;
+    hooks.changed();
+  },
+  /**
+   * Kasa/sandık açar. Sonuç seed'den belirlenir (istemci animasyonu sonucu önceden bilir; sunucu aynı seed ile aynı sonucu bulur).
+   * Eski ödül tekrar çıkarsa sikkeye çevrilir. Dönüş: { id, dupe, coins }.
+   */
+  openCrate(g: Game, source: CrateSource, seed: number) {
+    const item = rollCrateItem(seeded(seed));
+    let dupe = false, coins = 0;
+    const unit = Math.max(1, Math.round(basePrice(g.rod.lvl) * 10));
+    if (item.kind === 'coins') coins = Math.round(basePrice(g.rod.lvl) * (item.amount ?? 1));
+    else if (item.kind === 'pearl') g.meta.pearls += item.amount ?? 1;
+    else if (item.kind === 'mat' && item.mat) g.mats[item.mat] += item.amount ?? 1;
+    else {
+      const ok = item.kind === 'hat' ? grantHat(g, item.ref!) : item.kind === 'skin' ? grantRodSkin(g, item.ref!) : item.kind === 'paint' ? grantBoatPaint(g, item.ref!) : grantBoatFlag(g, item.ref!);
+      if (!ok) { dupe = true; coins = unit * DUPE_COIN[item.rarity]; }
+    }
+    if (coins > 0) { g.coins += coins; g.earned += coins; }
+    hooks.changed();
+    void source;
+    return { id: item.id, dupe, coins };
+  },
+  /** Hazine haritasının noktasında kazıyı bitirir (harita tek kullanımlık). Kasa açılışı ayrı: openCrate. */
+  digMap(g: Game, spot: number) {
+    const i = g.maps.indexOf(spot);
+    if (i < 0) return false;
+    g.maps.splice(i, 1);
+    hooks.changed();
+    return true;
+  },
+  /** Gezgin tüccardan kozmetik al (sikkeyle). */
+  buyOffer(g: Game, idx: number) {
+    const o = g.event?.id === 'tuccar' ? g.event.offers[idx] : undefined;
+    if (!o || o.sold || g.coins < o.price) return false;
+    const ok = o.kind === 'hat' ? grantHat(g, o.ref) : o.kind === 'skin' ? grantRodSkin(g, o.ref) : o.kind === 'paint' ? grantBoatPaint(g, o.ref) : grantBoatFlag(g, o.ref);
+    if (!ok) return false;
+    g.coins -= o.price; o.sold = true;
+    return done('buy', { title: 'Tüccardan alındı' });
+  },
+  /** Şişe / misafir balıkçı hediyesini alır (olay başına bir kez). */
+  claimEvent(g: Game) {
+    const ev = g.event;
+    if (!ev || ev.done || (ev.id !== 'sise' && ev.id !== 'misafir')) return false;
+    ev.done = true; ev.left = Math.min(ev.left, 25);
+    const r = eventReward(g, ev.id);
+    const bait = r.baitId ? BAITS.find((b) => b.id === r.baitId) : null;
+    hooks.toast(ev.id === 'sise'
+      ? (r.map ? '🗺️ Şişeden hazine haritası çıktı!' : `🍾 Şişeden: ${r.coins ? fmt(r.coins) + ' sikke' : `${r.baitN} ${bait?.name}`}`)
+      : `🎁 Misafir balıkçının hediyesi: ${fmt(r.coins)} sikke + ${r.baitN} ${bait?.name}`);
+    return done('fanfare');
+  },
+  /** Martı kıyı kasasından en düşük seviyeli 1 balığı ödünç alır (süre dolunca ya da ürkütülünce geri döner). */
+  gullSteal(g: Game, r: number) {
+    const s = g.shore[r];
+    if (!s || g.gull) return false;
+    let best: string | null = null, bl = 1e9;
+    for (const k of Object.keys(s)) { const p = pk(k); const v = p.level * 10 + p.z; if (v < bl) { bl = v; best = k; } }
+    if (!best) return false;
+    stockAdd(s, best, -1);
+    g.gull = { key: best, r, left: GULL.recover };
+    hooks.changed();
+    return true;
+  },
+  /** Oyuncu martıyı ürkütür: balık kovaya (yer yoksa kasaya) geri gelir. */
+  gullScare(g: Game) {
+    const gu = g.gull;
+    if (!gu) return false;
+    g.gull = null;
+    if (stockRoom(g, 'kova') >= 1) stockAdd(g.kova, gu.key, 1); else stockAdd(g.shore[gu.r], gu.key, 1);
+    hooks.changed();
+    return true;
+  },
+  setRodSkin(g: Game, id: string) { if (g.meta.rodSkins.includes(id)) { g.meta.rodSkin = id; hooks.changed(); } },
 };
 
 export const sizeLabel = (level: number, z: number) => `${z === 0 ? '' : SIZES[z].name + ' '}${fishByLevel(level).name}`;

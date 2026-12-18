@@ -6,6 +6,7 @@ import { stockRoom } from '../game/actions';
 import { autoRate, clickPower, clicksFor, goldSpotChance, goldSpotDuration, rawValue } from '../game/logic';
 import { pk } from '../game/state';
 import { A, getG } from '../game/store';
+import { logClean } from '../game/telemetry';
 import { getUi, isPaused, setUi, toast } from '../game/ui';
 import { disposeFish, makeFish, setScrape, sizeScale } from './fishMesh';
 import { BENCHES } from './layout';
@@ -45,6 +46,8 @@ export class Cleaning {
   private critLocal = new THREE.Vector3();
   private targetHits = 0;
   private emptyClicks = 0;
+  /** analitik: bu balıkta altın nokta kaç kez çıktı / isabet / mükemmel kritik */
+  private tele = { gold: 0, goldHit: 0, crit: 0 };
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
 
@@ -121,6 +124,7 @@ export class Cleaning {
       this.targetHits++;
       this.targetTimer = 0;
       if (this.targetGold) {
+        this.tele.goldHit++;
         audio.playCleaning('hit');
         this.critTimer = CRIT_RING_DURATION;
         this.critLocal.copy(this.targetLocal);
@@ -173,11 +177,12 @@ export class Cleaning {
       this.emptyClicks = 0;
       this.targetGold = false;
       this.goldPending = false;
+      this.tele = { gold: 0, goldHit: 0, crit: 0 };
       this.current = target;
       if (target) {
         const chance = goldSpotChance(g);
         this.goldPending = chance > 0 && Math.random() < chance;
-        const p = pk(target.key), fish = makeFish(p.level, p.z);
+        const p = pk(target.key), fish = makeFish(p.level, p.z, false, p.q);
         fish.rotation.x = -Math.PI / 2;
         fish.scale.setScalar(1.25 * sizeScale(p.z));
         fish.position.y = 0.12;
@@ -273,6 +278,7 @@ export class Cleaning {
   private resolveCrit(time: number, result: 'perfect' | 'near' | 'miss') {
     this.clearCritRing();
     if (result === 'perfect') {
+      this.tele.crit++;
       this.strike(0, true, 0.75, time, this.cleanNeed());
       audio.playCleaning('crit');
       this.effects.float('KRİTİK!', '#ffc93c', 1.25);
@@ -313,7 +319,7 @@ export class Cleaning {
     this.targetGold = this.goldPending;
     this.goldPending = false;
     this.goldTimer = this.targetGold ? goldSpotDuration(getG()) : 0;
-    if (this.targetGold) this.targetTimer = Math.max(this.targetTimer, this.goldTimer);
+    if (this.targetGold) { this.tele.gold++; this.targetTimer = Math.max(this.targetTimer, this.goldTimer); }
   }
 
   private targetScreen(camera: THREE.Camera, width: number, height: number, local = this.targetLocal) {
@@ -386,6 +392,8 @@ export class Cleaning {
       this.work = 0; this.benchKey = 'yenile';
       return;
     }
+    logClean({ level: p.level, z: p.z, knife: g.knife.lvl, hits: this.targetHits, empty: this.emptyClicks, tidy, hard, boss, ...this.tele });
+    this.tele = { gold: 0, goldHit: 0, crit: 0 };
     audio.playCleaning(boss || rare ? 'goldcatch' : tidy ? 'tidydone' : 'done');
     cleanFeedback({ boss, rare, tidy });
     const doneAt = this.holder.position.clone().add(new THREE.Vector3(0, 0.25, 0));

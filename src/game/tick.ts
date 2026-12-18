@@ -1,11 +1,15 @@
 // Ekonomi simülasyonu: NPC hattı (tut → taşı → soy → sat), işçiler, gün, siparişler.
 // Çevrimdışı kazanç da aynı fonksiyonun büyük adımlarla çağrılmasıdır.
-import { DAY_LENGTH, MARKET_DEMAND, SIZES } from '../data/balance';
-import { REGIONS, type Behavior } from '../data/fish';
+import { DAY_LENGTH, FURNACE, MARKET_DEMAND, SIZES } from '../data/balance';
+import { REGIONS, fishByLevel, type Behavior } from '../data/fish';
+import { tickEvents } from './events';
+import { QUIRK_CHANCE_NPC, rollQuirk } from '../data/quirks';
 import {
-  basePrice, cleanOutCap, cleanerCps, clicksFor, machineCps, fisherInterval, keyValue, marketCap, marketPay, porterRate, queueCap, railRate,
+  basePrice, brickRate, cleanOutCap, furnaceSlots, cleanerCps, clicksFor, machineCps, fisherInterval, keyValue, marketCap, marketPay, porterRate, queueCap, railRate,
   rawValue, regionUnlocked, rollSize, saleMult, sellerRate, shoreCap, workerRate, workerSlots,
 } from './logic';
+import { hooks } from './actions';
+import { demandExtra, progressContract, quietSay, settleDemand } from './progress';
 import { mk, pk, stockAdd, stockCount, type DemandKind, type Game, type Stock } from './state';
 
 export interface TickReport { caught: number; moved: number; cleaned: number; sold: number; coins: number }
@@ -104,8 +108,12 @@ export function newOrder(g: Game, rnd: () => number = Math.random) {
 }
 
 /** Simülasyonu dt saniye ilerletir. playerAtBench: oyuncu bir tezgâhı kullanıyorsa bir soyucu bekler. */
-export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playerAtBench = false): TickReport {
+export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playerAtBench = false, quiet = false): TickReport {
+  const say = quiet ? quietSay : (t: string) => hooks.toast(t);
   advanceMarketDemand(g, dt);
+  // martı: ödünç alınan balık süre dolunca (ya da çevrimdışı geçen sürede hemen) sessizce geri döner
+  if (g.gull) { g.gull.left -= quiet ? 1e9 : dt; if (g.gull.left <= 0) { stockAdd(g.shore[g.gull.r], g.gull.key, 1); g.gull = null; } }
+  if (!quiet) tickEvents(g, dt, say, (n) => hooks.sfx(n), (t, s) => hooks.upgrade?.({ title: t, sub: s }));
   const before = { c: rep.caught, m: rep.moved, k: rep.cleaned, s: rep.sold };
   const f = g.npc.fisher;
 
@@ -119,11 +127,17 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
     g.acc.fish[r] = Math.min(g.acc.fish[r] + (n * dt) / interval, 50);
     const cap = shoreCap(g);
     let have = stockCount(g.shore[r]);
+    // Patron türü oyuncuda kalır: oyuncu bölge patronunu yakalayana kadar NPC bir alt seviyeyi tutar.
+    let lvl = Math.min(f.mastery, REGIONS[r].max);
+    if (fishByLevel(lvl).boss && !g.boss[r]) lvl = Math.max(REGIONS[r].min, lvl - 1);
     while (g.acc.fish[r] >= 1) {
       g.acc.fish[r] -= 1;
       if (have >= cap) { g.acc.fish[r] = 0; break; }
-      stockAdd(g.shore[r], mk(Math.min(f.mastery, REGIONS[r].max), rollSize(g, true)), 1);
+      const size = rollSize(g, true);
+      stockAdd(g.shore[r], mk(lvl, size, 'r', 0, rollQuirk(QUIRK_CHANCE_NPC)), 1);
       have++; rep.caught++;
+      progressContract(g, 'catch', 1, say, lvl, size);
+      progressContract(g, 'catch_big', 1, say, lvl, size);
     }
   }
 
@@ -173,8 +187,9 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
       if (slot.left > 0.0001) break;
       if (outN >= coc) break; // çıkış dolu: bekle
       const p = pk(slot.key);
-      stockAdd(g.cleanOut, mk(p.level, p.z, 's', p.a), 1);
+      stockAdd(g.cleanOut, mk(p.level, p.z, 's', p.a, p.q), 1);
       slot.key = null; outN++; rep.cleaned++; g.stats.cleaned++;
+      progressContract(g, 'clean', 1, say, p.level, p.z);
     }
   }
 
@@ -186,7 +201,11 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
     if (!key) { g.acc.sell = Math.min(g.acc.sell, 1); break; }
     g.acc.sell -= 1;
     stockAdd(g.market, key, -1);
-    const paid = marketPay(g, keyValue(g, key, true));
+    const value = keyValue(g, key, true), d = g.marketDemand;
+    const wasIncomplete = d.kind !== null && d.progress < d.target;
+    const paid = marketPay(g, value + demandExtra(g, key, 1, value));
+    settleDemand(g, wasIncomplete, say);
+    progressContract(g, 'sell', 1, say);
     g.coins += paid; g.earned += paid; rep.coins += paid; rep.sold++; g.stats.sold++;
   }
 
@@ -196,6 +215,20 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
     g.acc[kind] += Math.min(w[kind], slots[kind]) * wr * (kind === 'iron' ? 0.5 : 1) * dt;
     const n = Math.floor(g.acc[kind]);
     if (n > 0) { g.acc[kind] -= n; g.mats[kind] += n; }
+  }
+  // ocakçılar: aynı tarifle tuğla pişirir; malzeme yoksa beklerler (birikim 1 tuğlada durur)
+  g.acc.brick += Math.min(w.brick, slots.brick) * brickRate(g) * dt;
+  while (g.acc.brick >= 1 && g.mats.stone >= FURNACE.stone && g.mats.wood >= FURNACE.wood) {
+    g.acc.brick -= 1;
+    g.mats.stone -= FURNACE.stone; g.mats.wood -= FURNACE.wood; g.mats.tugla += 1;
+  }
+  if (g.acc.brick > 1) g.acc.brick = 1;
+  // oyuncunun fırını: pişme çevrimdışı da ilerler; biten tuğla yuvada bekler (panelden "Topla")
+  const fs = furnaceSlots(g);
+  for (let i = 0; i < fs; i++) {
+    if (g.furnace.left[i] <= 0) continue;
+    g.furnace.left[i] -= dt;
+    if (g.furnace.left[i] <= 0) { g.furnace.left[i] = 0; g.furnace.done[i] = 1; }
   }
 
   // 6) gün, siparişler, malzeme fiyatı

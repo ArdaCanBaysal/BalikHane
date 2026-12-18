@@ -21,7 +21,7 @@ const FLESH = new THREE.Color(0xf6cdbf);
 interface FishData { geo: THREE.BufferGeometry; ny: Float32Array; pat: Float32Array; back: THREE.Color; mid: THREE.Color; belly: THREE.Color }
 
 /** z: boy indisi (0 normal, 1 iri, 2 dev, 3 altın). */
-export function makeFish(level: number, z: number, cleaned = false): THREE.Group {
+export function makeFish(level: number, z: number, cleaned = false, quirk = 0): THREE.Group {
   const def = fishByLevel(level);
   const sh = SHAPES[def.shape];
   const gold = z === 3;
@@ -114,17 +114,55 @@ export function makeFish(level: number, z: number, cleaned = false): THREE.Group
   const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.15 });
   const black = new THREE.MeshStandardMaterial({ color: 0x101014, roughness: 0.1 });
   const er = Math.min(0.045, 0.02 + sh.h * 0.12);
-  for (const s of [1, -1]) {
-    const e = new THREE.Mesh(new THREE.SphereGeometry(er, 12, 10), white);
+  for (const s of quirk === 6 ? [1] : [1, -1]) {
+    const k = quirk === 6 ? 1.9 : 1;
+    const e = new THREE.Mesh(new THREE.SphereGeometry(er * k, 12, 10), white);
     e.position.set(0.33, sh.h * 0.3, s * sh.t * 0.6);
-    const p = new THREE.Mesh(new THREE.SphereGeometry(er * 0.58, 10, 8), black);
-    p.position.set(0.338, sh.h * 0.3, s * (sh.t * 0.6 + er * 0.62));
+    const p = new THREE.Mesh(new THREE.SphereGeometry(er * 0.58 * k, 10, 8), black);
+    p.position.set(0.338, sh.h * 0.3, s * (sh.t * 0.6 + er * 0.62 * k));
     g.add(e, p);
   }
+  if (quirk) addQuirk(g, quirk, sh, er);
   g.userData.fish = { geo, ny, pat, back, mid, belly } satisfies FishData;
   setScrape(g, cleaned ? 1 : 0);
   g.traverse((o) => { o.castShadow = true; });
   return g;
+}
+
+/** Garip balık aksesuarları (indis: data/quirks.ts). Balık +X'e bakar; yüz yarı çapı sh.t, gövde yarı yüksekliği sh.h. */
+function addQuirk(g: THREE.Group, q: number, sh: { h: number; t: number }, er: number) {
+  const mat = (c: number, o: { metalness?: number; emissive?: number; emissiveIntensity?: number } = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, ...o });
+  const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => {
+    const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o;
+  };
+  if (q === 1) { // bıyık: iki kıvrık kol
+    const m = mat(0x15110d);
+    for (const s of [1, -1]) {
+      add(new THREE.TorusGeometry(0.06, 0.011, 5, 10, Math.PI * 1.15), m, 0.46, -sh.h * 0.16, s * 0.065, 0, 0, s > 0 ? 0.4 : 0.4);
+      add(new THREE.CylinderGeometry(0.011, 0.011, 0.1, 5), m, 0.455, -sh.h * 0.1, s * 0.025, Math.PI / 2, 0, 0);
+    }
+  } else if (q === 2) { // silindir şapka
+    const m = mat(0x1d1d22);
+    add(new THREE.CylinderGeometry(0.1, 0.1, 0.018, 12), m, 0.2, sh.h * 0.93, 0, 0, 0, -0.06);
+    add(new THREE.CylinderGeometry(0.062, 0.066, 0.13, 12), m, 0.2, sh.h * 0.93 + 0.07, 0, 0, 0, -0.06);
+    add(new THREE.CylinderGeometry(0.067, 0.067, 0.03, 12), mat(0xb03a48), 0.2, sh.h * 0.93 + 0.03, 0, 0, 0, -0.06);
+  } else if (q === 3) { // gözlük
+    const m = mat(0x15110d, { metalness: 0.4 });
+    for (const s of [1, -1]) add(new THREE.TorusGeometry(er * 1.9, 0.007, 6, 14), m, 0.335, sh.h * 0.3, s * (sh.t * 0.6 + er * 1.1));
+    add(new THREE.CylinderGeometry(0.006, 0.006, sh.t * 1.3, 5), m, 0.4, sh.h * 0.3, 0, Math.PI / 2, 0, 0);
+    for (const s of [1, -1]) add(new THREE.CylinderGeometry(0.005, 0.005, 0.2, 5), m, 0.24, sh.h * 0.3, s * (sh.t * 0.9), 0, 0, Math.PI / 2);
+  } else if (q === 4) { // kravat
+    const m = mat(0xc0282d);
+    add(new THREE.BoxGeometry(0.05, 0.05, 0.05), m, 0.22, -sh.h * 0.72, 0);
+    const blade = add(new THREE.ConeGeometry(0.05, 0.19, 4), m, 0.2, -sh.h * 0.72 - 0.11, 0, 0, Math.PI / 4, Math.PI);
+    blade.scale.z = 0.5;
+  } else if (q === 5) { // pırıltılı yosun
+    const m = mat(0x2e9b52, { emissive: 0x0f5a28, emissiveIntensity: 0.5 });
+    for (let i = 0; i < 5; i++) {
+      add(new THREE.CylinderGeometry(0.008, 0.016, 0.22, 5), m, 0.26 - i * 0.12, sh.h * 0.8, (i % 2 ? 1 : -1) * sh.t * 0.3, 0.5 * (i % 2 ? 1 : -1), 0, 0.3);
+      add(new THREE.IcosahedronGeometry(0.02, 0), mat(0xfff2a0, { emissive: 0xffe066, emissiveIntensity: 1 }), 0.26 - i * 0.12, sh.h * 0.8 + 0.12, (i % 2 ? 1 : -1) * sh.t * 0.5);
+    }
+  }
 }
 
 /** 0 = pullu, 1 = tamamen soyulmuş. */
