@@ -12,3 +12,6 @@
 - [ ] T10 | Yol haritası Y10 ve Y11 | L | Coder | kabul: Y10 ve Y11 maddelerinin tüm istekleri uygulanmış; T1'deki denge kataloğu/oyuncu, kayıt uyumu, dosya boyutu ve dokunulmaz kural dosyası şartları sağlanır; her iki madde için sürüm notu eklenmiş; npm run build ve npm run denge geçer
 
 ek-kontrol: kayıt, kayit => npm run test:kayit
+
+- [ ] T11 | bitti mi? | S | Coder | kabul: kullanıcının sohbetten yazdığı istek yerine getirildi: bitti mi?
+- [ ] T12 | şuanki durum ne? | S | Coder | kabul: kullanıcının sohbetten yazdığı istek yerine getirildi: şuanki durum ne?
