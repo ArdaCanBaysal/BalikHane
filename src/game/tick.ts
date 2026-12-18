@@ -173,10 +173,8 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
     let budget = (machine ? machineCps(g) : cps) * dt;
     for (let guard = 0; guard < 40 && budget > 0; guard++) {
       if (!slot.key) {
-        const key = bestKey(g.queue, (k) => {
-          const p = pk(k);
-          return p.k === 'r' && (!machine || p.level <= g.rail.machineLvl);
-        });
+        // makineler her seviyeyi soyar; seviyelerinin üstündeki balıkta soyucu ustalığı gibi yavaşlar
+        const key = bestKey(g.queue, (k) => pk(k).k === 'r');
         if (!key) break;
         const p = pk(key);
         stockAdd(g.queue, key, -1);

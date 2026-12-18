@@ -20,6 +20,7 @@ export const CHANGELOG: Release[] = [
     e('Sıradaki bölge göstergesi: üst çubukta açılmaya en yakın bölgenin şartları ve ilerlemesi; Bölgeler listesinde şart çubukları'),
     e('Kilitli iskelelerde ip ve şart tabelası; yeni açılan bölgenin iskelesinde ilk avına kadar ışık sütunu'),
     g('Mini oyunlar daha duyarlı: tıklama gecikmesi telafi ediliyor, Ritim\'de yeşil dilim biraz genişledi, Koşu & Çekiş\'te karşı hamle penceresi uzadı, atışta mükemmel bölge daha adil'),
+    g('Soyma makineleri artık kendi seviyelerinin üstündeki balıkları da soyuyor (daha yavaş); yüksek seviyeli balıkta bantın tamamen durması düzeldi'),
     g('Büyük teknelerde kaptan köşkü kıça alındı; teknedeyken köşk saydamlaşıyor, birinci şahısta direk görüşü kapatmıyor'),
     g('Demir her yerde demir simgesiyle görünüyor (zincir simgesi kaldırıldı)'),
   ] },

@@ -494,8 +494,8 @@ function Hat({ g }: { g: Game }) {
           note={ra < 3 ? 'Ray Atölyesi 3' : r.machines >= RAIL.machine.max ? 'Dolu' : undefined}
           reason={ra >= 3 && r.machines < RAIL.machine.max && g.coins < pw(RAIL.machine, r.machines) ? `Eksik kaynak: ${fmt(pw(RAIL.machine, r.machines) - g.coins)} 🪙` : undefined}
           btn={`${fmt(pw(RAIL.machine, r.machines))} 🪙`} disabled={g.coins < pw(RAIL.machine, r.machines)} onClick={A.buyMachine} />
-        {r.machines > 0 && <Up g={g} icon="⭐" name="Makine seviyesi" lvl={r.machineLvl} max={g.knife.lvl} cost={pw(COST.machineLevel, r.machineLvl - 1)} buy={A.machineUp} desc="Soyabildiği en yüksek balık seviyesinin bir üstü."
-          preview={`sv ${r.machineLvl - 1} → sv ${r.machineLvl} balık soyar`} capNote="Tavan: kendi bıçağın" />}
+        {r.machines > 0 && <Up g={g} icon="⭐" name="Makine seviyesi" lvl={r.machineLvl} max={g.knife.lvl} cost={pw(COST.machineLevel, r.machineLvl - 1)} buy={A.machineUp} desc="Makinelerin ustalığı: bu seviyenin üstündeki balıkları da soyar ama yavaşlar, soyucu ustalığı gibi."
+          preview={`ustalık sv ${r.machineLvl - 1} → sv ${r.machineLvl}`} capNote="Tavan: kendi bıçağın" />}
         {r.machines > 0 && <>
           <Up g={g} icon="💨" name="Makine hızı" lvl={r.machineSpeed} max={COST.machineSpeed.max} cost={pw(COST.machineSpeed, r.machineSpeed)} buy={A.machineSpeedUp} desc={`Makine başına saniyede ${machineCps(g).toFixed(1)} tık.`}
             preview={`${machineCps(g).toFixed(1)} → ${(3 * Math.pow(1.149, r.machineSpeed + 1)).toFixed(1)} tık / sn`} />
