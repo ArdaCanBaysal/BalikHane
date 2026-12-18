@@ -2,12 +2,13 @@
 import type { WebSocket } from 'ws';
 import { act, hooks } from '../src/game/actions';
 import { advanceAway } from '../src/game/away';
+import { decodeSave } from '../src/game/code';
 import { tick } from '../src/game/tick';
-import type { User } from './auth';
+import { HttpError, type User } from './auth';
 import { parseCommand, runCommand } from './commands';
 import { transaction, type Db } from './db';
 import {
-  composeGame, freshPersonal, loadPersonal, loadShared, splitGame, toParts,
+  composeGame, freshPersonal, limitForServer, loadPersonal, loadShared, splitGame, toParts,
   type Personal, type Shared,
 } from './split';
 import type { Worlds } from './worlds';
@@ -81,10 +82,10 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
     return [...seen.values()];
   }
 
-  function snap(room: Room, ws: WebSocket, user: User, withPersonal: boolean) {
+  function snap(room: Room, ws: WebSocket, user: User, withPersonal: boolean, reset = false) {
     if (ws.readyState !== ws.OPEN) return;
     ws.send(JSON.stringify({
-      t: 'snap', shared: room.shared, players: players(room), members: room.members, seq: ++room.seq,
+      t: 'snap', shared: room.shared, players: players(room), members: room.members, seq: ++room.seq, ...(reset ? { reset } : {}),
       ...(withPersonal ? { personal: personalOf(room, user.id) } : {}),
     }));
   }
@@ -199,8 +200,32 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
     for (const room of rooms.values()) if (room.conns.size) save(room);
   }, saveEveryMs);
 
+  /** Tek oyunculu kayıt kodunu dünyaya yükler (yalnız sahip). Eski hal world_backups'a yedeklenir. */
+  function importSave(id: string, user: User, code: unknown) {
+    const row = worlds.get(id);
+    if (!row || !worlds.isMember(id, user.id)) throw new HttpError(404, 'Dünya bulunamadı');
+    if (row.owner !== user.id) throw new HttpError(403, 'Kayıt kodunu yalnızca dünya sahibi yükleyebilir');
+    const r = decodeSave(typeof code === 'string' ? code : '');
+    if (!r.game) throw new HttpError(400, r.error);
+    const next = toParts(limitForServer(r.game));
+    const room = load(id);
+    const owner = personalOf(room, user.id);
+    save(room);
+    transaction(db, () => {
+      db.prepare(`INSERT INTO world_backups (world_id, created_at, shared_json, members_json)
+        SELECT w.id, ?, w.shared_json, (SELECT json_group_array(json_object('user_id', user_id, 'personal_json', personal_json)) FROM members WHERE world_id = w.id) FROM worlds w WHERE w.id = ?`).run(Date.now(), id);
+      db.prepare('DELETE FROM world_backups WHERE world_id = ? AND id NOT IN (SELECT id FROM world_backups WHERE world_id = ? ORDER BY id DESC LIMIT 5)').run(id, id);
+    });
+    room.shared = next.shared;
+    // ses/grafik ve öğretici cihaza ait; diğer üyelerin kişisel durumuna dokunulmaz
+    room.personals.set(user.id, { ...next.personal, settings: owner.settings, tutorialSeen: owner.tutorialSeen });
+    room.lastActive = room.lastTick = Date.now();
+    save(room);
+    for (const [c, u] of room.conns) snap(room, c, u, true, true);
+  }
+
   return {
-    mayEnter, enforce,
+    mayEnter, enforce, importSave,
     membersChanged(id: string) {
       const room = rooms.get(id);
       if (room) room.members = membersOf(id);

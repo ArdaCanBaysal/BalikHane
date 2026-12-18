@@ -51,7 +51,7 @@ export function enterWorld(world: WorldInfo): Promise<void> {
     const c: NetClient = new NetClient({
       url: () => wsUrl(world.id),
       onPos: setPeers,
-      onSnap(shared, personal, players, members) {
+      onSnap(shared, personal, players, members, reset) {
         set({ players, members, world });
         if (!entered) {
           if (!personal) return;
@@ -65,7 +65,7 @@ export function enterWorld(world: WorldInfo): Promise<void> {
           ok();
           return;
         }
-        const before = getG(), next = applySnap(before, shared, personal);
+        const before = getG(), next = applySnap(before, shared, personal, reset);
         if (next !== before) setRemoteGame(next); else bump();
       },
       onReject(_name, reason) {

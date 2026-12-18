@@ -7,7 +7,7 @@ export interface Player { id: number; name: string }
 /** Başka bir oyuncunun son bildirilen duruşu: [x, y, z, yön]. */
 export interface PeerPos extends Player { hat: string; outfit?: Outfit; p: [number, number, number, number] }
 export type ServerMsg =
-  | { t: 'snap'; shared: Shared; personal?: Personal; players: Player[]; members: Player[]; seq: number }
+  | { t: 'snap'; shared: Shared; personal?: Personal; players: Player[]; members: Player[]; seq: number; reset?: boolean }
   | { t: 'pos'; players: PeerPos[] }
   | { t: 'reject'; name: string | null; reason: string };
 
@@ -24,7 +24,7 @@ interface Socket {
 
 export interface ClientOptions {
   url: () => string;
-  onSnap: (shared: Shared, personal: Personal | undefined, players: Player[], members: Player[]) => void;
+  onSnap: (shared: Shared, personal: Personal | undefined, players: Player[], members: Player[], reset?: boolean) => void;
   onPos?: (players: PeerPos[]) => void;
   onReject?: (name: string | null, reason: string) => void;
   onStatus?: (status: NetStatus, reason: string) => void;
@@ -100,7 +100,7 @@ export class NetClient {
       if (msg.t === 'snap') {
         // İlk tam görüntü gelmeden çevrimiçi sayılmaz.
         if (this.status !== 'online' && !msg.personal) return;
-        this.o.onSnap(msg.shared, msg.personal, msg.players, msg.members);
+        this.o.onSnap(msg.shared, msg.personal, msg.players, msg.members, msg.reset);
         if (this.status !== 'online') { this.attempt = 0; this.set('online', ''); }
       } else if (msg.t === 'pos') this.o.onPos?.(msg.players);
       else if (msg.t === 'reject') this.o.onReject?.(msg.name, msg.reason);

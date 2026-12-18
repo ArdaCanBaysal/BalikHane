@@ -18,6 +18,8 @@ import {
 } from '../game/logic';
 import { mk, pk, stockCount, type DemandKind, type Game, type NpcClass, type Stock } from '../game/state';
 import { A, bump, doMigrate, exportSave, importSave, isRemote, resetAll, save } from '../game/store';
+import { api } from '../net/api';
+import { useNetState } from '../net/session';
 import { bottleneck } from '../game/tick';
 import { telemetry } from '../game/telemetry';
 import { setUi, type Tab, type UiState } from '../game/ui';
@@ -652,6 +654,15 @@ function Goc({ g }: { g: Game }) {
 }
 
 function Ayarlar({ g }: { g: Game }) {
+  const world = useNetState().world;
+  const online = isRemote();
+  const owner = online && !!world?.owner;
+  const [overwrite, setOverwrite] = useState(false);
+  const load = () => {
+    if (!online) return setMsg(importSave(text) ?? 'Kayıt yüklendi.');
+    setOverwrite(false); setMsg('Yükleniyor…');
+    api.importSave(world!.id, text).then(() => setMsg('Kayıt dünyaya yüklendi.'), (e: unknown) => setMsg(e instanceof Error ? e.message : 'Yüklenemedi.'));
+  };
   const [text, setText] = useState('');
   const [msg, setMsg] = useState('');
   const [sure, setSure] = useState(false);
@@ -678,12 +689,13 @@ function Ayarlar({ g }: { g: Game }) {
       <p className="muted">Oyun 15 saniyede bir bu tarayıcıya kaydedilir. Kapalıyken hat %{Math.round(offlineEff(g) * 100)} verimle en fazla {offlineLimit(g) / 3600} saat çalışır. Yedek için kodu kopyala.</p>
       <div className="row">
         <button className="btn" onClick={() => { setText(exportSave()); setMsg('Kod aşağıda: kopyala ve sakla.'); }}>Kayıt kodunu göster</button>
-        <button className="btn ghost" disabled={isRemote()} onClick={() => setMsg(importSave(text) ?? 'Kayıt yüklendi.')}>Koddan yükle</button>
+        <button className="btn ghost"  disabled={online && !owner} onClick={() => (online ? setOverwrite(true) : load())}>Koddan yükle</button>
+        {overwrite && <><button className="btn danger" onClick={load}>Evet, dünyanın üzerine yaz</button><button className="btn ghost" onClick={() => setOverwrite(false)}>Vazgeç</button></>}
         {sure ? <><button className="btn danger" onClick={() => { resetAll(); setSure(false); setMsg('Her şey sıfırlandı.'); }}>Evet, her şeyi sil</button><button className="btn ghost" onClick={() => setSure(false)}>Vazgeç</button></>
-          : <button className="btn ghost" disabled={isRemote()} onClick={() => setSure(true)}>Kaydı sıfırla</button>}
+          : <button className="btn ghost" disabled={online} onClick={() => setSure(true)}>Kaydı sıfırla</button>}
       </div>
       <textarea value={text} onChange={(e) => { setText(e.target.value); setMsg(''); }} placeholder="Kayıt kodu" rows={3} />
-      {isRemote() && <p className="muted">Çevrimiçi dünyadasın: dünyanın kaydı sunucuda durur. Kod yüklemek ya da sıfırlamak için dünyadan çıkıp tek oyunculu oyunu aç.</p>}
+      {online && <p className="muted">{owner ? 'Kod yüklersen bu dünyanın ilerlemesi herkes için koddaki kayıtla değişir (eski hali sunucuda yedeklenir).' : 'Bu dünyaya kayıt kodunu yalnızca dünya sahibi yükleyebilir.'} Sıfırlama yalnız tek oyunculuda.</p>}
       {msg && <p className="muted">{msg}</p>}
       <h2 style={{ marginTop: 14 }}>Analitik kaydı</h2>
       <p className="muted">Oyunun nerede tıkandığını görmek için anonim oyun verileri bu tarayıcıda tutulur. Kişisel bilgi yok (yalnızca rastgele bir oyuncu kimliği ve oyun süresi); veri hiçbir yere otomatik gönderilmez, istersen dosya olarak dışa aktarıp paylaşırsın. Şu an {telemetry.count()} olay kayıtlı.</p>

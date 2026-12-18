@@ -14,24 +14,25 @@ import { makeWorlds } from './worlds';
 export interface ServerOptions { port?: number; host?: string; dbPath?: string; staticDir?: string; corsOrigin?: string; feedbackDir?: string }
 
 const MAX_BODY = 8 * 1024;
+const MAX_SAVE_BODY = 128 * 1024; // kayıt kodu birkaç KB; büyüme payı
 const MAX_WS_MESSAGE = 4 * 1024;
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2',
 };
 
-function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+function readJson(req: IncomingMessage, max = MAX_BODY): Promise<Record<string, unknown>> {
   return new Promise((ok, fail) => {
     const chunks: Buffer[] = [];
     let size = 0;
     req.on('data', (c: Buffer) => {
       size += c.length;
       // Fazlasını biriktirme; gövdeyi sonuna kadar akıt ki 413 yanıtı istemciye ulaşsın.
-      if (size <= MAX_BODY) chunks.push(c);
+      if (size <= max) chunks.push(c);
     });
     req.on('error', fail);
     req.on('end', () => {
-      if (size > MAX_BODY) return fail(new HttpError(413, 'İstek çok büyük'));
+      if (size > max) return fail(new HttpError(413, 'İstek çok büyük'));
       if (!size) return ok({});
       try {
         const v: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
@@ -71,6 +72,11 @@ export function startServer(opts: ServerOptions = {}) {
       const world = worlds.join(user, await readJson(req));
       sim.membersChanged(world.id);
       return json(res, 200, { world });
+    }
+    const imp = /^\/api\/worlds\/([\w-]+)\/import$/.exec(path);
+    if (imp && m === 'POST') {
+      sim.importSave(imp[1], user, (await readJson(req, MAX_SAVE_BODY)).code);
+      return json(res, 200, { ok: true });
     }
     const one = /^\/api\/worlds\/([\w-]+)(\/leave)?$/.exec(path);
     if (one && !one[2] && m === 'PATCH') {

@@ -46,5 +46,5 @@ ok(full?.coins === 1483396445.7415378 && full.rod.lvl === 50 && full.meta.hat ==
 // store üzerinden
 ok(importSave(exportSave()) === null, 'oyunun kendi kodu yüklenir');
 enterRemote({ run: () => null, persist: () => {} }, getG());
-ok(!!importSave(exportSave())?.startsWith('Çevrimiçi'), 'çevrimiçi modda sebep söylenir');
+ok(!!importSave(exportSave())?.startsWith('Çevrimiçi'), 'çevrimiçi modda yerel yükleme yapılmaz');
 process.exit(fail ? 1 : 0);

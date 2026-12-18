@@ -46,6 +46,14 @@ export function openDb(path: string): Db {
       personal_json TEXT,
       PRIMARY KEY (world_id, user_id)
     );
+    -- kayıt koduyla üzerine yazılmadan önceki dünya (dünya başına son 5)
+    CREATE TABLE IF NOT EXISTS world_backups (
+      id INTEGER PRIMARY KEY,
+      world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      shared_json TEXT NOT NULL,
+      members_json TEXT NOT NULL
+    );
   `);
   return db;
 }

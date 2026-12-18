@@ -15,11 +15,12 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
-  { version: '1.5.1', date: '2026-12-18', title: 'Kayıt kodu düzeltmesi', changes: [
+  { version: '1.6.0', date: '2026-12-18', title: 'Kayıt kodu: çevrimiçi yükleme ve düzeltmeler', changes: [
+    e('Dünya sahibi, tek oyunculu kayıt kodunu çevrimiçi dünyasına yükleyebiliyor (eski hali sunucuda yedeklenir)'),
     d('"Koddan yükle" artık her hatada "Kod geçersiz." demiyor; sebebini söylüyor (kod eksik, base64, JSON, sürüm)'),
     d('Satır satır bölünmüş ya da boşluklu yapıştırılan kodlar açılıyor'),
     d('Daha yeni bir sürümden alınan kodlar reddedilmiyor'),
-    g('Çevrimiçi dünyadayken "Koddan yükle" ve "Kaydı sıfırla" kapalı ve nedeni yazıyor (bu düğmeler orada zaten çalışmıyordu)'),
+    g('Çevrimiçi dünyadayken "Kaydı sıfırla" kapalı (orada zaten çalışmıyordu)'),
   ] },
   { version: '1.5.0', date: '2026-12-18', title: 'Sürüm notları', changes: [
     e('Sol alta güncel sürümü gösteren "Sürüm Notları" düğmesi eklendi'),

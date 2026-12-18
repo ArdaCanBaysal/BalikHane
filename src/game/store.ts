@@ -117,7 +117,7 @@ export function exportSave(): string {
 }
 /** Kayıt kodunu yükler. Başarılıysa null, değilse sebebi döner. */
 export function importSave(text: string): string | null {
-  if (remote) return 'Çevrimiçi dünyadayken kayıt kodu yüklenemez: dünyadan çıkıp tek oyunculu oyunda yükle.';
+  if (remote) return 'Çevrimiçi dünyada kayıt kodu sunucu üzerinden yüklenir.';
   const r = decodeSave(text);
   if (!r.game) return r.error;
   G = r.game; save(); bump();

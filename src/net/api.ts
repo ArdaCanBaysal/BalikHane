@@ -55,6 +55,7 @@ export const api = {
   create: (name: string, open: boolean) => call<{ world: WorldInfo }>('POST', '/worlds', { name, sahipYokkenGirilebilir: open }).then((r) => r.world),
   join: (code: string) => call<{ world: WorldInfo }>('POST', '/worlds/join', { code }).then((r) => r.world),
   update: (world: string, patch: { name?: string; sahipYokkenGirilebilir?: boolean }) => call<{ world: WorldInfo }>('PATCH', `/worlds/${id(world)}`, patch).then((r) => r.world),
+  importSave: (world: string, code: string) => call<{ ok: boolean }>('POST', `/worlds/${id(world)}/import`, { code }),
   leave: (world: string) => call<{ deleted: boolean }>('POST', `/worlds/${id(world)}/leave`, {}),
 };
 

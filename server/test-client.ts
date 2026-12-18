@@ -1,12 +1,13 @@
 // İki oyunculu entegrasyon testi: tarayıcı istemcisinin mantığı (src/net/client.ts + remote.ts)
 // gerçek sunucuya, Node'un yerleşik WebSocket'iyle bağlanır. Geçici DB, rastgele boş port.
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { COST } from '../src/data/balance';
 import { act } from '../src/game/actions';
+import { encodeSave } from '../src/game/code';
 import { pw } from '../src/game/logic';
 import { freshGame, type Game } from '../src/game/state';
 import { NetClient, type PeerPos, type Player } from '../src/net/client';
@@ -61,7 +62,7 @@ function player(world: string, token: string) {
   };
   p.client = new NetClient({
     url: () => `ws://127.0.0.1:${port}/ws?world=${world}&token=${token}`,
-    onSnap: (shared, personal, online, members) => { p.g = applySnap(p.g, shared, personal); p.online = online; p.members = members; p.snaps++; },
+    onSnap: (shared, personal, online, members, reset) => { p.g = applySnap(p.g, shared, personal, reset); p.online = online; p.members = members; p.snaps++; },
     onPos: (list) => { p.peers = list; },
     onReject: (_name, reason) => { p.rejects.push(reason); },
   });
@@ -84,6 +85,30 @@ try {
 
   console.log('istemci: bağlantı');
   check('iki oyuncu tam görüntüyle çevrimiçi olur', await until(() => a.client.status === 'online' && b.client.status === 'online'));
+
+  console.log('istemci: kayıt kodu yükleme');
+  {
+    const w2 = (await api('/worlds', { name: 'Kayıt' }, A)).world;
+    await api('/worlds/join', { code: w2.inviteCode }, B);
+    const owner = player(w2.id, A), guest = player(w2.id, B);
+    players.push(owner, guest);
+    await until(() => owner.client.status === 'online' && guest.client.status === 'online');
+    const code = readFileSync('tools/fixtures/tam-kayit-kodu.txt', 'utf8');
+    const status = (token: string, body: unknown) => api(`/worlds/${w2.id}/import`, body, token).then(() => 200, (e: Error) => Number(e.message.split(': ')[1]));
+    check('sahip olmayan yükleyemez', (await status(B, { code })) === 403);
+    check('bozuk kod reddedilir', (await status(A, { code: 'merhaba' })) === 400);
+    check('sahip tek oyunculu kodu yükler', (await status(A, { code })) === 200);
+    check('iki oyuncu da yeni dünyayı görür', await until(() => owner.g.rod.lvl === 50 && guest.g.rod.lvl === 50 && guest.g.build.pazar === 9), guest.g.rod);
+    const evil = freshGame();
+    evil.npc.fisher.n = evil.npc.fisher.speed = evil.npc.cleaner.n = 1e300; evil.npc.fisher.assign = [1e300, 0, 0, 0, 0]; evil.acc.sell = 1e300;
+    check('aşırı değerli kod sunucuyu kilitlemez', (await status(A, { code: encodeSave(evil) })) === 200);
+    const before = owner.snaps;
+    check('yükleme sonrası sunucu yayına devam eder', await until(() => owner.snaps > before + 2));
+    const db = new DatabaseSync(dbPath);
+    check('eski dünya yedeklendi', (db.prepare('SELECT COUNT(*) AS n FROM world_backups WHERE world_id = ?').get(w2.id) as { n: number }).n === 2);
+    db.close();
+    owner.client.stop(); guest.client.stop();
+  }
 
   console.log('istemci: tahmin ve ortak durum');
   a.run('gather', 'wood', 7);

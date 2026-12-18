@@ -36,11 +36,11 @@ export function makeRemote(
 
 /**
  * Anlık görüntüyü g'ye uygular. Aynı tur içinde g yerinde güncellenir (World nesne kimliğini izler);
- * göç olduysa yeni nesne döner, böylece World kendini sıfırlar. Ayarlar ve öğretici durumu cihazda kalır.
+ * göç ya da kayıt yükleme olduysa yeni nesne döner, böylece World kendini sıfırlar. Ayarlar ve öğretici durumu cihazda kalır.
  */
-export function applySnap(g: Game, shared: Shared, personal: Personal | undefined): Game {
+export function applySnap(g: Game, shared: Shared, personal: Personal | undefined, reset = false): Game {
   const next = composeGame(shared, personal ?? toParts(g).personal);
   next.settings = g.settings;
   next.tutorialSeen = g.tutorialSeen;
-  return next.meta.migrations !== g.meta.migrations ? next : Object.assign(g, next);
+  return reset || next.meta.migrations !== g.meta.migrations ? next : Object.assign(g, next);
 }

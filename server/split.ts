@@ -116,3 +116,20 @@ export function loadPersonal(json: string | null, shared: Shared): Personal {
   const g = parseSave(JSON.stringify(composeGame(shared, raw)));
   return g ? toParts(g).personal : freshPersonal();
 }
+
+/**
+ * Elle düzenlenebilen kayıt kodu sunucuya yüklenmeden önce: tick döngülerini süren sayıları sınırlar.
+ * Oyunda ulaşılabilen değerler bu sınırların çok altındadır.
+ */
+export function limitForServer(g: Game): Game {
+  for (const cls of ['fisher', 'cleaner', 'porter', 'seller', 'worker'] as const) {
+    const n = g.npc[cls] as unknown as Record<string, unknown>;
+    for (const [k, v] of Object.entries(n)) if (typeof v === 'number') n[k] = Math.min(v, 100);
+  }
+  g.npc.idle = Math.min(g.npc.idle, 100);
+  g.npc.fisher.assign = g.npc.fisher.assign.map((v) => Math.min(v, 100));
+  g.boat.npcBoats = Math.min(g.boat.npcBoats, 100);
+  g.acc = freshGame().acc; // yalnızca kesirli üretim biriktiricileri
+  g.cl = g.cl.slice(0, 200);
+  return g;
+}
