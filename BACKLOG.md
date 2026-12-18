@@ -15,3 +15,7 @@ ek-kontrol: kayıt, kayit => npm run test:kayit
 
 - [ ] T11 | bitti mi? | S | Coder | kabul: kullanıcının sohbetten yazdığı istek yerine getirildi: bitti mi?
 - [ ] T12 | şuanki durum ne? | S | Coder | kabul: kullanıcının sohbetten yazdığı istek yerine getirildi: şuanki durum ne?
+
+## Tur 3
+- [ ] T12 | Y2 eksik denetimi | S | Analyst | kabul: docs/YOL-HARITASI.md'deki Y2 maddeleri mevcut kodla tek tek karşılaştırılmış, analiz/T12.md'de her madde "var/eksik" olarak dosya kanıtıyla yazılmış; Y2'ye ait zorunlu denge ölçütleri ve sürüm notu eksikleri de belirtilmiş
+- [ ] T13 | Y2 eksiklerini tamamla | M | Coder | kabul: analiz/T12.md'deki eksik Y2 maddeleri küçük yamalarla uygulanmış (yeni satın alınanlar tools/denge-katalog.ts'te, yeni gelirler tools/denge-oyuncu.ts'te), denge yalnızca src/data/balance.ts sayılarıyla ayarlanmış, tools/denge-kurallari.ts değişmemiş, eski kayıtlar korunmuş, sürüm notu eklenmiş; eksik yoksa kod değiştirilmeden bu durum raporlanmış
