@@ -88,8 +88,8 @@ export class Village {
     this.built.set(key, { level, obj });
   }
 
-  private hut(i: number) {
-    const b = makeBuilding('kulube', 1, i);
+  private hut(i: number, lvl: number) {
+    const b = makeBuilding('kulube', lvl, i);
     const pl = new THREE.PointLight(0xffc27a, 0, 7, 2);
     pl.position.set(0, 1.75, 2.5);
     b.add(pl); b.userData.light = pl;
@@ -120,8 +120,8 @@ export class Village {
     }
     KULUBE_SLOTS.forEach((s, i) => {
       const has = i < g.build.kulube;
-      const shown = has ? 1 : i === g.build.kulube ? -1 : -2;
-      this.setBuilt('kulube' + i, shown, () => (shown === 1 ? this.hut(i) : shown === -1 ? makePlot('Kulübe') : null), s.x, s.z, 0);
+      const shown = has ? g.kulubeLvl : i === g.build.kulube ? -1 : -2;
+      this.setBuilt('kulube' + i, shown, () => (shown > 0 ? this.hut(i, shown) : shown === -1 ? makePlot('Kulübe') : null), s.x, s.z, 0);
       if (has) obs.push({ x: s.x, z: s.z, r: 2.5 });
     });
     this.hutLights = KULUBE_SLOTS.flatMap((_, i) => this.built.get('kulube' + i)?.obj.userData.light ?? []);

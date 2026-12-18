@@ -10,7 +10,7 @@ import { BAITS, BOAT, BUILDINGS, DAY_LENGTH, FISHING, GATHER, SIZES, type BaitDe
 import { REGIONS, type Behavior } from '../data/fish';
 import { type StockName } from '../game/actions';
 import {
-  boatSpeed, crackLife, crackRadius, gatherClicks, hatDef, holdCap, holdUsed, kovaFull, regionUnlocked, swingPower, villageLevel, weakSpotOn,
+  boatSpeed, crackLife, crackRadius, gatherClicks, hatDef, holdCap, holdUsed, hutCap, kovaFull, regionReqs, regionUnlocked, swingPower, villageLevel, weakSpotOn,
 } from '../game/logic';
 import { stockCount } from '../game/state';
 import { A, bump, getG, isRemote, save, setOffline, simulateAway } from '../game/store';
@@ -31,7 +31,7 @@ import { FishingCameraFeedback } from './fishingCameraFeedback';
 import { shoreCastDir } from './castDir';
 import { BENCHES, COVE, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, RAIL_PATHS, SLOTS, SPOT, WATER_Y, groundH, islandR, pierAt, pierEnd, waterH } from './layout';
 import type { Minigame } from './minigames';
-import { drawMinigameResult } from './minigames/shared';
+import { INPUT_LAG, drawMinigameResult } from './minigames/shared';
 import { applyLook } from './humans';
 import { routeTarget, steerYaw } from './boatRoute';
 import { SeaEvents } from './seaEvents';
@@ -53,6 +53,7 @@ import { PlayerCamera, RUN, WALK, type PlayerCameraContext } from './playerCamer
 import { onSaleFeedback } from './playerFeedback';
 import { buildScenery, makeSky, type Node3, type Scenery } from './scenery';
 import { Village } from './village';
+import { RegionMarkers } from './regionMarkers';
 import { WaterEffects } from './waterEffects';
 
 type Phase = 'idle' | 'aim' | 'casting' | 'waiting' | 'bite' | 'reeling' | 'caught' | 'escaped';
@@ -61,6 +62,7 @@ const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, sstep = THREE.
 const C = (hex: number) => new THREE.Color(hex);
 const stepToward = (cur: number, target: number, rate: number, dt: number) => clamp(cur + Math.sign(target - cur) * Math.min(Math.abs(target - cur), dt * rate), 0, 1);
 const MAP_DASH = [4, 4];
+const reqText = (g: ReturnType<typeof getG>, r: number) => regionReqs(g, r).map((q) => `${q.label} ${q.need > 1 ? `${q.cur}/${q.need}` : q.ok ? '✓' : '✗'}`).join(' · ');
 function disposeObject(o: THREE.Object3D) {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
@@ -105,6 +107,7 @@ export class World {
   private t = 0;
   private scenery: Scenery;
   private village: Village;
+  private regionMarkers: RegionMarkers;
   private sun: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
   private seasons!: Seasons;
@@ -149,7 +152,7 @@ export class World {
   private walkT = 0; private swing = 0;
   private moveBlend = 0; private sprintBlend = 0; private fishingBlend = 0;
   private keys = new Set<string>();
-  private held = false; private tap = false; private dir = 0;
+  private held = false; private tap = false; private tapAt = 0; private dir = 0;
   private dragging = false; private locked = false;
   private mouse = { x: 0, y: 0 };
   /** imlecin tuvaldeki son yeri (kilitsizken) */
@@ -277,6 +280,7 @@ export class World {
 
     this.scenery = buildScenery(s, gfx);
     this.village = new Village(s);
+    this.regionMarkers = new RegionMarkers(s);
     this.village.sync(g);
 
     this.player = makeCharacter({ shirt: 0x2f7fb0, pants: 0x3a4a5a, skin: 0xf4c9a0, hat: 0xe2b85a, band: 0xd9483b });
@@ -364,6 +368,7 @@ export class World {
     this.cleanups.forEach((c) => c());
     this.waterEffects.dispose();
     if (this.boat) disposeObject(this.boat);
+    this.regionMarkers.dispose(this.scene);
     this.gull.dispose(); this.sea.clear(); this.eventVis.clear();
     this.renderer.dispose();
   }
@@ -528,7 +533,7 @@ export class World {
   private action() {
     const ui = getUi();
     if (isPaused() || ui.mode === 'cleaning') return;
-    this.tap = true;
+    this.tap = true; this.tapAt = performance.now();
     switch (this.phase) {
       case 'idle': this.zoneE?.run(); break;
       case 'aim': this.cast(); break;
@@ -550,7 +555,7 @@ export class World {
       if (Math.abs(this.boatSpeed) < 1.5) e = { text: `[E] Olta at · ${REGIONS[r].name} (sv ${REGIONS[r].min}–${REGIONS[r].max})`, run: () => this.startAim() };
       if (this.sea.chestNear(this.boatPos.x, this.boatPos.z) && Math.abs(this.boatSpeed) < 2.5) e = { text: '[E] Yüzen sandığı al', run: () => this.takeFloatingChest() };
       if (Math.hypot(this.boatPos.x - SPOT.boat.x, this.boatPos.z - SPOT.boat.z) < 9) f = { text: '[F] İskeleye yanaş', run: () => this.leaveBoat() };
-      else if (d >= BOAT.band5 && g.boat.hull < 3) f = { text: 'Derin Çukur için 3. kademe gövde gerek', run: () => {} };
+      else if (d >= BOAT.band4 && !regionUnlocked(g, d >= BOAT.band5 ? 4 : 3)) { const lr = d >= BOAT.band5 ? 4 : 3; f = { text: `🔒 ${REGIONS[lr].name}: ${reqText(g, lr)}`, run: () => {} }; }
     } else {
       const pa = pierAt(p.x, p.z);
       if (pa) {
@@ -559,7 +564,7 @@ export class World {
           this.region = r;
           e = regionUnlocked(g, r)
             ? { text: `[E] Olta at · ${REGIONS[r].name} (sv ${REGIONS[r].min}–${REGIONS[r].max})`, run: () => this.startAim() }
-            : { text: `🔒 ${REGIONS[r].name}: ${REGIONS[r].unlock}`, run: () => toast(`Bu bölge kilitli: ${REGIONS[r].unlock}`) };
+            : { text: `🔒 ${REGIONS[r].name}: ${reqText(g, r)}`, run: () => toast(`Bu bölge kilitli: ${reqText(g, r)}`) };
         }
         if (r === 0 && g.boat.hull > 0 && near(SPOT.boat.x - 2.6, SPOT.boat.z, 4.5)) f = { text: `[F] Tekneye bin (${BOAT.hulls[g.boat.hull].name})`, run: () => this.enterBoat() };
       }
@@ -609,7 +614,7 @@ export class World {
           const built = g.build[def.id] > 0;
           e = { text: built ? `[E] ${def.name}` : `[E] Arsa: ${def.name} kur`, run: () => this.openPanel('yonetim', { tab: built ? tabs[def.id] ?? 'koy' : 'koy' }) };
         }
-        KULUBE_SLOTS.forEach((s, i) => { if (i <= g.build.kulube && near(s.x, s.z, 4.6)) e = { text: i < g.build.kulube ? '[E] Kulübe: köylüler' : '[E] Arsa: Kulübe kur', run: () => this.openPanel('yonetim', { tab: i < g.build.kulube ? 'koyluler' : 'koy' }) }; });
+        KULUBE_SLOTS.forEach((s, i) => { if (i <= g.build.kulube && near(s.x, s.z, 4.6)) e = { text: i < g.build.kulube ? `[E] Kulübe sv ${g.kulubeLvl}: köylüler (${hutCap(g)}/kulübe${g.build.kulube >= 10 && g.kulubeLvl < 5 ? ' · Köy sekmesinden büyüt' : ''})` : '[E] Arsa: Kulübe kur', run: () => this.openPanel('yonetim', { tab: i < g.build.kulube ? 'koyluler' : 'koy' }) }; });
       }
     }
     this.zoneE = e; this.zoneF = f;
@@ -654,10 +659,11 @@ export class World {
     this.phase = 'aim'; this.aimT = 0;
     this.bobber.visible = false; this.line.visible = false;
   }
-  private aimValue() { const k = (this.aimT * 1.35) % 2; return k < 1 ? k : 2 - k; }
+  private aimValueAt(t: number) { const k = (((t * 1.35) % 2) + 2) % 2; return k < 1 ? k : 2 - k; }
+  private aimValue() { return this.aimValueAt(this.aimT); }
   private cast() {
     const result = castFishing({
-      aim: this.aimValue(), boatMode: this.boatMode, boatPos: this.boatPos, pos: this.pos,
+      aim: this.aimValue(), aimSeen: this.aimValueAt(this.aimT - INPUT_LAG), boatMode: this.boatMode, boatPos: this.boatPos, pos: this.pos,
       fishDir: this.fishDir, castFrom: this.castFrom, castTo: this.castTo, t: this.t,
       storm: this.storm, bobber: this.bobber, line: this.line, bobTop: this.bobTop,
       float: (text, color) => this.float(text, color),
@@ -848,7 +854,7 @@ export class World {
       }
       case 'reeling': {
         const mg = this.mg!;
-        mg.update(dt, { held: this.held, tap: this.tap, dir: this.dir }, (n) => audio.play(n));
+        mg.update(dt, { held: this.held, tap: this.tap, dir: this.dir, tapAge: this.tap ? clamp((performance.now() - this.tapAt) / 1000, 0, 0.2) : 0 }, (n) => audio.play(n));
         const struggle = mg.fight;
         const fishForce = this.bite?.boss ? 1.65 : 1;
         const feel = this.bite ? fishFeelScale(this.bite.level, this.bite.z, this.bite.boss) : 1;
@@ -1308,16 +1314,25 @@ export class World {
           const pole = new THREE.Group();
           pole.add(cyl(0.03, 0.03, 0.9, PALETTE.wood.lampPost, 0, 0.25, 0, 6), lantern(0, 0.85, 0));
           pole.position.set(0, 0, 0.9);
+          pole.userData.mast = true;
           this.boatLight = new THREE.PointLight(PALETTE.glow.lampEmissive, 0, 12 + g.boat.lamp * 4, 1.6);
           this.boatLight.position.set(0, 0.9, 0);
           pole.add(this.boatLight);
           this.boat.add(pole);
         }
+        this.boat.traverse((o) => { const m = o as THREE.Mesh; if (m.userData.cabin) m.material = (m.material as THREE.Material).clone(); });
         this.boat.scale.setScalar(1.25); this.scene.add(this.boat);
       }
     }
     if (!this.boat) return;
     const active = ui.mode === 'boat' || this.boatMode;
+    const hideMast = active && ui.view === 'fp';
+    this.boat.children.forEach((c) => { if (c.userData.mast) c.visible = !hideMast; });
+    this.boat.traverse((o) => {
+      if (!o.userData.cabin) return;
+      const m = (o as THREE.Mesh).material as THREE.Material;
+      if (m.transparent !== active) { m.transparent = active; m.opacity = active ? 0.25 : 1; m.depthWrite = !active; m.needsUpdate = true; }
+    });
     this.updateStorm(dt, ui.mode === 'boat' || this.boatMode);
     if (active && ui.mode === 'boat' && (!ui.panel || this.autoReturn)) {
       const max = boatSpeed(g);
@@ -1896,6 +1911,7 @@ export class World {
       this.waterEffects.update(dt, this.t, this.storm);
       if (getUi().mode === 'cleaning') this.cleaning.update(dt, this.t, this.held);
       this.village.update(dt, this.t, g.flow);
+      this.regionMarkers.update(g, this.t);
       this.village.updateLabels(g, this.pos.x, this.pos.z);
       this.updateCamera(dt);
       this.updateEnv(dt);

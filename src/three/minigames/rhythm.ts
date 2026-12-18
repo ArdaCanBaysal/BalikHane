@@ -1,4 +1,4 @@
-import { agility, badge, clamp, need, panel, progressBar, speed, steppedUpdate, tensionMeter, tight, type MgParams, type Minigame } from './shared';
+import { INPUT_LAG, agility, badge, clamp, need, panel, progressBar, speed, steppedUpdate, tensionMeter, tight, type MgParams, type Minigame } from './shared';
 
 /** Ritim: dönen ibre yeşil dilime gelince tıkla. */
 export class RhythmGame implements Minigame {
@@ -8,7 +8,7 @@ export class RhythmGame implements Minigame {
   private a = 0; private dirn = 1; private target = 2; private misses = 0; private flash = 0; private flashOk = true;
   private width: number; private N: number; private maxMiss: number;
   constructor(private p: MgParams) {
-    this.width = clamp(0.95 * tight(p), 0.3, 1.2);
+    this.width = clamp(0.95 * tight(p), 0.42, 1.2);
     this.N = Math.round((4 + Math.max(0, p.diff) * 1.5) * need(p) / Math.sqrt(speed(p)));
     this.maxMiss = 3 + Math.floor(p.line / 5);
   }
@@ -20,19 +20,23 @@ export class RhythmGame implements Minigame {
       surge: Math.abs(Math.sin(this.a)),
     };
   }
-  private angleDiff() {
-    let d = (this.a - this.target) % (Math.PI * 2);
+  /** Vuruş toleransı (rad): yeşil dilimin her iki ucuna eklenir; çizim de aynısını gösterir. */
+  private get half() { return this.width / 2 + 0.08; }
+  private angleDiff(a = this.a) {
+    let d = (a - this.target) % (Math.PI * 2);
     if (d > Math.PI) d -= Math.PI * 2;
     if (d < -Math.PI) d += Math.PI * 2;
     return d;
   }
   update(dt: number, inp: Parameters<Minigame['update']>[1], sfx: Parameters<Minigame['update']>[2]) {
     steppedUpdate(dt, inp, () => this.done !== null, (s, sub) => {
-      this.a += this.dirn * 2.5 * agility(this.p) * s;
+      const rate = 2.5 * agility(this.p);
+      this.a += this.dirn * rate * s;
       this.flash = Math.max(0, this.flash - s * 3);
       if (!sub.tap) return;
       this.flash = 1;
-      if (Math.abs(this.angleDiff()) < this.width / 2) {
+      const aSeen = this.a - this.dirn * rate * ((sub.tapAge ?? 0) + INPUT_LAG);
+      if (Math.abs(this.angleDiff()) < this.half || Math.abs(this.angleDiff(aSeen)) < this.half) {
         this.progress += 1 / this.N; this.flashOk = true; sfx('hit');
         this.target = this.a + this.dirn * (Math.PI * 0.6 + Math.random() * Math.PI);
         if (Math.random() < 0.35) { this.dirn *= -1; this.target = this.a + this.dirn * (Math.PI * 0.6 + Math.random() * Math.PI); }
@@ -47,10 +51,10 @@ export class RhythmGame implements Minigame {
     const R = Math.min(96, H * 0.16), cx = W / 2 + Math.min(280, W * 0.3), cy = H / 2;
     panel(c, cx - R - 30, cy - R - 48, R * 2 + 98, R * 2 + 122, this.name);
     c.strokeStyle = '#1d5a78'; c.lineWidth = 20; c.beginPath(); c.arc(cx, cy, R, 0, 7); c.stroke();
-    const inZone = Math.abs(this.angleDiff()) < this.width / 2;
+    const inZone = Math.abs(this.angleDiff()) < this.half;
     c.strokeStyle = this.flash > 0 ? (this.flashOk ? '#c8ffb0' : '#e94f37') : inZone ? '#b8ff99' : '#7ed957';
     c.lineWidth = inZone ? 24 : 20;
-    c.beginPath(); c.arc(cx, cy, R, this.target - this.width / 2, this.target + this.width / 2); c.stroke();
+    c.beginPath(); c.arc(cx, cy, R, this.target - this.half, this.target + this.half); c.stroke();
     c.strokeStyle = '#fff'; c.lineWidth = 6; c.lineCap = 'round';
     c.beginPath(); c.moveTo(cx + Math.cos(this.a) * (R - 16), cy + Math.sin(this.a) * (R - 16)); c.lineTo(cx + Math.cos(this.a) * (R + 14), cy + Math.sin(this.a) * (R + 14)); c.stroke();
     c.fillStyle = '#fff'; c.font = '800 20px system-ui'; c.textAlign = 'center';

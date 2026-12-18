@@ -1,4 +1,4 @@
-import { agility, badge, clamp, need, panel, progressBar, rr, rrStroke, speed, steppedUpdate, tensionMeter, tight, type MgParams, type Minigame } from './shared';
+import { GRACE, INPUT_LAG, agility, badge, clamp, need, panel, progressBar, rr, rrStroke, speed, steppedUpdate, tensionMeter, tight, type MgParams, type Minigame } from './shared';
 
 type Phase = 'pull' | 'warn' | 'run' | 'counter';
 
@@ -23,6 +23,15 @@ export class ExhaustGame implements Minigame {
   get fight() {
     const surge = this.phase === 'run' ? 1 : this.phase === 'warn' ? 0.75 : this.phase === 'counter' ? 0.55 : 0.2;
     return { tension: this.tension, direction: this.phase === 'run' ? 1 : this.phase === 'pull' ? -0.35 : 0, surge };
+  }
+
+  private counterHit(sfx: (n: string) => void) {
+    this.progress += (0.18 * speed(this.p)) / need(this.p);
+    this.tension = Math.max(0, this.tension - 0.25);
+    this.flash = 1;
+    this.phase = 'pull';
+    this.phaseT = clamp((1.35 + Math.random() * 0.85) / Math.sqrt(agility(this.p)) * Math.max(0.85, this.p.easy), 0.9, 2.3);
+    sfx('hit');
   }
 
   update(dt: number, inp: Parameters<Minigame['update']>[1], sfx: Parameters<Minigame['update']>[2]) {
@@ -56,7 +65,9 @@ export class ExhaustGame implements Minigame {
         }
       } else if (this.phase === 'run') {
         this.phaseT -= s;
-        if (sub.held) {
+        // sayaç evresine INPUT_LAG kala gelen tık, hatalı basılı tutma değil sayaç sayılır
+        if (sub.tap && this.phaseT <= INPUT_LAG) { this.phaseT = 0; this.counterHit(sfx); }
+        else if (sub.held) {
           this.tension += (1.15 * ag / this.tol) * s;
           this.badHold += s;
           if (this.badHold > 0.25) this.clean = false;
@@ -72,21 +83,15 @@ export class ExhaustGame implements Minigame {
           this.tension = Math.max(0, this.tension - 0.85 * s);
           this.progress = Math.max(0.02, this.progress - 0.04 * s);
         }
-        if (!this.done && this.phaseT <= 0) {
+        if (!this.done && this.phase === 'run' && this.phaseT <= 0) {
           this.phase = 'counter';
-          this.phaseT = clamp(0.85 * Math.sqrt(tight(this.p)), 0.48, 1.0);
+          this.phaseT = clamp(0.85 * Math.sqrt(tight(this.p)), 0.65, 1.0);
           sfx('pop');
         }
       } else {
         this.phaseT -= s;
-        if (sub.tap) {
-          this.progress += (0.18 * speed(this.p)) / need(this.p);
-          this.tension = Math.max(0, this.tension - 0.25);
-          this.flash = 1;
-          this.phase = 'pull';
-          this.phaseT = clamp((1.35 + Math.random() * 0.85) / Math.sqrt(ag) * Math.max(0.85, this.p.easy), 0.9, 2.3);
-          sfx('hit');
-        } else if (this.phaseT <= 0) {
+        if (sub.tap) this.counterHit(sfx);
+        else if (this.phaseT <= -GRACE) {
           this.phase = 'pull';
           this.phaseT = clamp((1.35 + Math.random() * 0.85) / Math.sqrt(ag) * Math.max(0.85, this.p.easy), 0.9, 2.3);
         }

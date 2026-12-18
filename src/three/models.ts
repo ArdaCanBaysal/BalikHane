@@ -253,14 +253,20 @@ export function makeBoat(tier: number, look: BoatLook = {}): THREE.Group {
   deck.scale.set(W * 0.9, 1, L * 0.94);
   g.add(hull, inner, rim, deck, box(W * 1.7, 0.06, 0.32, PALETTE.wood.plank, 0, -0.1, -L * 0.45, { map: getTexture('pier', 2, 1) }));
   if (tier >= 2) {
-    g.add(cyl(0.05, 0.06, 2.6, PALETTE.wood.dark, 0, 1.1, L * 0.15, 8), lantern(0, 2.3, L * 0.15));
+    const mast = [cyl(0.05, 0.06, 2.6, PALETTE.wood.dark, 0, 1.1, L * 0.15, 8), lantern(0, 2.3, L * 0.15)];
+    mast.forEach((m) => { m.userData.mast = true; });
+    g.add(...mast);
   }
   if (tier >= 3) {
-    g.add(box(W * 1.1, 1.1, L * 0.55, PALETTE.wall.cream, 0, 0.4, -L * 0.3), box(W * 1.25, 0.1, L * 0.62, PALETTE.accent.red, 0, 1.0, -L * 0.3));
-    g.add(mesh(new THREE.BoxGeometry(W * 1.0, 0.4, 0.06), windowGlass, 0, 0.6, -L * 0.3 + L * 0.28));
+    // kıç kamara: oyuncunun (yaklaşık z=-0.48) arkasında, alçak; binilince World.updateBoat soluklaştırır
+    const cabin = [box(W * 0.95, 0.8, L * 0.3, PALETTE.wall.cream, 0, 0.25, -L * 0.62), box(W * 1.05, 0.08, L * 0.34, PALETTE.accent.red, 0, 0.69, -L * 0.62), mesh(new THREE.BoxGeometry(W * 0.85, 0.3, 0.06), windowGlass, 0, 0.4, -L * 0.62 + L * 0.15)];
+    cabin.forEach((m) => { m.userData.cabin = true; });
+    g.add(...cabin);
   }
   if (tier >= 4) {
-    g.add(cyl(0.07, 0.08, 3.4, PALETTE.metal.ironDark, 0, 1.6, L * 0.45, 8), box(0.08, 0.08, 2.2, PALETTE.metal.ironDark, 0, 3.0, L * 0.45 + 0.9), cyl(0.3, 0.3, 0.5, PALETTE.metal.iron, 0, 0.1, L * 0.6, 12, { metalness: 0.6, roughness: ROUGHNESS.metalBrushed }));
+    const rig = [cyl(0.07, 0.08, 3.4, PALETTE.metal.ironDark, 0, 1.6, L * 0.45, 8), box(0.08, 0.08, 2.2, PALETTE.metal.ironDark, 0, 3.0, L * 0.45 + 0.9), cyl(0.3, 0.3, 0.5, PALETTE.metal.iron, 0, 0.1, L * 0.6, 12, { metalness: 0.6, roughness: ROUGHNESS.metalBrushed })];
+    rig.forEach((m) => { m.userData.mast = true; });
+    g.add(...rig);
   }
   // bayrak direği (kıçta) ve tekne adı
   const fd = boatFlagDef(look.flag ?? 'duz');

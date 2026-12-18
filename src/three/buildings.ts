@@ -164,7 +164,27 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
   switch (id) {
     case 'kulube': {
       const [lo, hi] = KULUBE_ROOFS[variant % 5];
-      g.add(house({ w: 3.2, d: 3, h: 2.1, wall: KULUBE_WALLS[variant % 5], lo, hi, chimney: variant % 2 === 0 }));
+      // seviye: 2 arka ek oda, 3 üst kat, 4 baca + çiçeklik, 5 geniş gövde + bayrak/fener (büyüme arkaya ve yukarı; x en çok ±2,2)
+      const w = lv >= 5 ? 3.8 : 3.2, d = lv >= 5 ? 3.4 : 3, h = lv >= 3 ? 3.5 : 2.1, wall = KULUBE_WALLS[variant % 5];
+      g.add(house({ w, d, h, wall, lo, hi, chimney: lv >= 4 || variant % 2 === 0, windows: lv >= 3 ? 4 : 2 }));
+      if (lv >= 2) {
+        const az = -(d / 2 + 0.7), aw = w * 0.7;
+        g.add(
+          box(aw, 1.6, 1.4, wall, 0, 1.2, az, { map: getTextureIfAvailable('wall', 2, 2) ?? undefined }),
+          box(aw + 0.3, 0.12, 1.8, lo, 0, 2.06, az, { map: getTexture('roof', 2, 1) }),
+          box(0.7, 1.1, 0.06, PALETTE.wood.oakDark, aw / 4, 0.95, az + 0.72),
+        );
+      }
+      if (lv >= 4) {
+        const wood = getTexture('pier', 1, 1);
+        for (const sx of [-1, 1]) {
+          g.add(box(0.26, 0.16, 1.0, PALETTE.wood.oakDark, sx * (w / 2 + 0.1), 1.45, 0, { map: wood }));
+          for (let k = 0; k < 3; k++) g.add(ball(0.09, PALETTE.accent.windowFlowers[k], sx * (w / 2 + 0.1), 1.58, -0.3 + k * 0.3));
+        }
+      }
+      if (lv >= 5) {
+        g.add(banner(0xb83a3a, -w / 2 + 0.1, 0.4, d / 2 + 0.5), cyl(0.04, 0.04, 0.5, PALETTE.wood.dark, w / 2 - 0.1, 2.0, d / 2 + 0.55, 6), ball(0.16, PALETTE.metal.gold, w / 2 - 0.1, 1.7, d / 2 + 0.55));
+      }
       break;
     }
     case 'oltaAtolyesi': {

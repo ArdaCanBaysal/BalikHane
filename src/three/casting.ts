@@ -22,12 +22,13 @@ interface CastContext {
   float: (text: string, color: string) => void;
 }
 
-export function castFishing(ctx: CastContext): { bait: BaitDef; timer: number; perfect: boolean } {
+export function castFishing(ctx: CastContext & { aimSeen?: number }): { bait: BaitDef; timer: number; perfect: boolean } {
   const g = getG();
   const bait = A.consumeBait();
   const rod = rodDef(g);
   const v = ctx.aim;
-  const perfect = v >= FISHING.sweet[0] && v <= FISHING.sweet[1];
+  const inSweet = (x: number) => x >= FISHING.sweet[0] - 0.02 && x <= FISHING.sweet[1] + 0.02;
+  const perfect = inSweet(v) || (ctx.aimSeen !== undefined && inSweet(ctx.aimSeen));
   const base = ctx.boatMode ? ctx.boatPos : ctx.pos;
   ctx.castFrom.copy(base).add(new THREE.Vector3(0, 2.6, 0)).addScaledVector(ctx.fishDir, 0.8);
   ctx.castTo.copy(base).addScaledVector(ctx.fishDir, 5 + v * 6.5);

@@ -96,6 +96,8 @@ export const COST = {
   crit: { base: 50, growth: 2.75, max: 20 }, auto: { base: 80, growth: 3, max: 10 }, tool: { base: 60, growth: 2.2, max: 15 },
   queue: { base: 200, growth: 2, max: 10 },
   bench: { base: 150, growth: 3 },
+  /** Kulübe seviyesi (hepsine ortak, L1→L2 ilk): sikke base×growth^(sv-1); malzeme [taban, büyüme] */
+  kulubeLvl: { base: 1_500_000, growth: 3, max: 5, wood: [400, 1.6], stone: [300, 1.6], iron: [120, 1.6], tugla: [80, 1.5] },
   npcHire: { base: 150, growth: 2 },
   classUp: { base: 300, growth: 1.6, max: 30 },
   haggle: { base: 400, growth: 1.7, max: 15 },
@@ -125,7 +127,7 @@ export interface BuildingDef {
   effect: (lvl: number) => string;
 }
 export const BUILDINGS: BuildingDef[] = [
-  { id: 'kulube', name: 'Kulübe', icon: '🏠', max: 10, vlvl: 1, desc: 'Köylüler burada kalır. Her kulübe 2 NPC yeri açar.', coins: [300, 2.4], wood: [10, 1.6], stone: [5, 1.6, 2], tugla: [3, 1.3, 1], effect: (l) => `NPC kapasitesi ${l * 2}` },
+  { id: 'kulube', name: 'Kulübe', icon: '🏠', max: 10, vlvl: 1, desc: 'Köylüler burada kalır. Her kulübe 2 NPC yeri açar; 10 kulübe kurulunca kulübeler 5 seviyeye kadar büyür (seviye başına +1 yer, en çok 6).', coins: [300, 2.4], wood: [10, 1.6], stone: [5, 1.6, 2], tugla: [3, 1.3, 1], effect: (l) => `NPC kapasitesi ${l * 2} (seviye 1)` },
   { id: 'balikhane', name: 'Balıkhane', icon: '🔪', max: 5, vlvl: 1, desc: 'Soyma tezgâhlarının durduğu çatı. Her seviye 2 tezgâh yeri açar.', coins: [1200, 4.2], wood: [20, 2], stone: [10, 2, 1], effect: (l) => `${Math.min(10, 1 + l * 2)} tezgâh yeri` },
   { id: 'oltaAtolyesi', name: 'Olta Atölyesi', icon: '🎣', max: 4, vlvl: 2, desc: 'Olta seviye tavanını yükseltir.', coins: [1200, 30], wood: [12, 1.8], stone: [8, 1.8], iron: [6, 1.8, 1], effect: (l) => `Olta tavanı ${10 + l * 10}` },
   { id: 'bicakci', name: 'Bıçakçı', icon: '⚒️', max: 4, vlvl: 2, desc: 'Bıçak seviye tavanını yükseltir.', coins: [1400, 30], wood: [10, 1.8], stone: [10, 1.8], iron: [6, 1.8, 1], effect: (l) => `Bıçak tavanı ${10 + l * 10}` },

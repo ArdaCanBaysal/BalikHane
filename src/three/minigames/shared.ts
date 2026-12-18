@@ -1,4 +1,9 @@
-export interface MgInput { held: boolean; tap: boolean; dir: number }
+/** tapAge: tıklamanın üzerinden geçen saniye (0..0.2). */
+export interface MgInput { held: boolean; tap: boolean; dir: number; tapAge?: number }
+/** Ekran/girdi gecikmesi telafisi (s): oyuncu gördüğüne tıklar, simülasyon biraz ileridedir. */
+export const INPUT_LAG = 0.06;
+/** Pencere sonrası kabul edilen ek süre (s). */
+export const GRACE = 0.15;
 export interface MgParams {
   /** balık seviyesi − olta seviyesi (0 ve üstü) */
   diff: number; z: number; reel: number; line: number;
@@ -75,7 +80,7 @@ export function steppedUpdate(
   let first = true;
   while (rem > 1e-6 && !isDone()) {
     const s = Math.min(rem, FIXED_STEP);
-    step(s, { held: inp.held || pulse > 0, tap: first && inp.tap, dir: first ? inp.dir : 0 });
+    step(s, { held: inp.held || pulse > 0, tap: first && inp.tap, dir: first ? inp.dir : 0, tapAge: first ? inp.tapAge ?? 0 : 0 });
     rem -= s;
     if (pulse > 0) pulse = Math.max(0, pulse - s);
     first = false;

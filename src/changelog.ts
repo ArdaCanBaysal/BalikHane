@@ -15,6 +15,14 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.7.0', date: '2026-12-18', title: 'Kalabalık köy', changes: [
+    e('Kulübeler artık büyütülebilir: 10 kulübe kurulunca Köy sekmesinden 5 seviyeye kadar büyüt, kulübe başına 6 köylüye kadar yer (en fazla 60 köylü)'),
+    e('Sıradaki bölge göstergesi: üst çubukta açılmaya en yakın bölgenin şartları ve ilerlemesi; Bölgeler listesinde şart çubukları'),
+    e('Kilitli iskelelerde ip ve şart tabelası; yeni açılan bölgenin iskelesinde ilk avına kadar ışık sütunu'),
+    g('Mini oyunlar daha duyarlı: tıklama gecikmesi telafi ediliyor, Ritim\'de yeşil dilim biraz genişledi, Koşu & Çekiş\'te karşı hamle penceresi uzadı, atışta mükemmel bölge daha adil'),
+    g('Büyük teknelerde kaptan köşkü kıça alındı; teknedeyken köşk saydamlaşıyor, birinci şahısta direk görüşü kapatmıyor'),
+    g('Demir her yerde demir simgesiyle görünüyor (zincir simgesi kaldırıldı)'),
+  ] },
   { version: '1.6.0', date: '2026-12-18', title: 'Kayıt kodu: çevrimiçi yükleme ve düzeltmeler', changes: [
     e('Dünya sahibi, tek oyunculu kayıt kodunu çevrimiçi dünyasına yükleyebiliyor (eski hali sunucuda yedeklenir)'),
     d('"Koddan yükle" artık her hatada "Kod geçersiz." demiyor; sebebini söylüyor (kod eksik, base64, JSON, sürüm)'),

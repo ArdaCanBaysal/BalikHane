@@ -7,7 +7,7 @@ const ICONS = import.meta.glob('../assets/icons/*.png', {
 }) as Record<string, string>;
 
 const ICON_FILES: Record<string, string> = {
-  '🪙': 'coin', '🦪': 'pearl', '🪵': 'wood', '🪨': 'stone', '⛓️': 'iron',
+  '🪙': 'coin', '🦪': 'pearl', '🪵': 'wood', '🪨': 'stone', '⛓️': 'iron', '⛓': 'iron',
   '🎣': 'rod', '🔪': 'knife', '🪣': 'bucket', '⛵': 'boat', '🏘️': 'village',
   '📋': 'contract', '🎯': 'objective', '🎥': 'camera', '🎨': 'graphics',
   '⌨': 'controls', '🔊': 'sound_on', '🔇': 'sound_off', '☀️': 'weather_sun',

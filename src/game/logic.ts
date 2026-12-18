@@ -93,6 +93,21 @@ export function regionUnlocked(g: Game, r: number) {
   if (r === 3) return g.boat.hull >= 1;
   return g.boat.hull >= 3;
 }
+export interface RegionReq { label: string; cur: number; need: number; ok: boolean }
+const req = (label: string, cur: number, need: number): RegionReq => ({ label, cur: Math.min(cur, need), need, ok: cur >= need });
+export function regionReqs(g: Game, r: number): RegionReq[] {
+  const boss = (i: number) => req(`${REGIONS[i].name} patronu (${fishByLevel(REGIONS[i].max).name})`, g.boss[i] ? 1 : 0, 1);
+  if (r === 1) return [req('Olta seviyesi', g.rod.lvl, 9), boss(0)];
+  if (r === 2) return [req('Olta seviyesi', g.rod.lvl, 19), boss(1)];
+  if (r === 3) return [req('Tekne gövdesi', g.boat.hull, 1)];
+  if (r === 4) return [req('Tekne gövdesi', g.boat.hull, 3)];
+  return [];
+}
+export const nextRegion = (g: Game): number | null => { const i = REGIONS.findIndex((x) => !regionUnlocked(g, x.id)); return i < 0 ? null : i; };
+/** bölgede en az bir balık yakalandı mı (meta.log'dan) */
+export const regionVisited = (g: Game, r: number) => { for (let l = REGIONS[r].min; l <= REGIONS[r].max; l++) if (g.meta.log[l]) return true; return false; };
+/** açık ama henüz balık tutulmamış ilk bölge (1-4) */
+export const newRegion = (g: Game): number | null => { for (let r = 1; r < REGIONS.length; r++) if (regionUnlocked(g, r) && !regionVisited(g, r)) return r; return null; };
 function levelDistribution(g: Game, region: number, extraLuck = 0) {
   const R = REGIONS[region];
   const S = clamp(g.rod.lvl, R.min, R.max);
@@ -179,7 +194,14 @@ export const rodCap = (g: Game) => Math.min(MAX_LEVEL, 10 + g.build.oltaAtolyesi
 export const knifeCap = (g: Game) => Math.min(MAX_LEVEL, 10 + g.build.bicakci * 10);
 export const luckCap = (g: Game) => Math.min(SUB_MAX, 8 + g.build.denizFeneri * 3);
 export const classCap = (g: Game) => 5 + g.build.lonca * 5;
-export const npcCap = (g: Game) => g.build.kulube * 2;
+/** kulübe başına NPC yeri: 1 + ortak kulübe seviyesi (L1 = 2 … L5 = 6) */
+export const hutCap = (g: Game) => 1 + clamp(g.kulubeLvl || 1, 1, COST.kulubeLvl.max);
+export const npcCap = (g: Game) => g.build.kulube * hutCap(g);
+/** Kulübeleri büyütme bedeli (şu seviyeden bir üstüne) */
+export function hutUpCost(g: Game): Mats {
+  const c = COST.kulubeLvl, l = g.kulubeLvl - 1, m = (p: number[]) => Math.round(p[0] * Math.pow(p[1], l));
+  return { coins: pw(c, l), wood: m(c.wood), stone: m(c.stone), iron: m(c.iron), tugla: m(c.tugla) };
+}
 export const npcCount = (g: Game) => g.npc.idle + g.npc.fisher.n + g.npc.cleaner.n + g.npc.porter.n + g.npc.seller.n + g.npc.worker.n;
 export const benchSlots = (g: Game) => Math.min(10, 1 + g.build.balikhane * 2);
 export const queueCap = (g: Game) => Math.max(1, g.benches) * (5 + g.queueLvl * 3);
@@ -244,7 +266,6 @@ export const hireMats = (g: Game, cls: NpcClass): Mats => ({ coins: hireCost(g, 
 export type MatKey = 'wood' | 'stone' | 'iron' | 'tugla';
 export const MAT_KEYS: MatKey[] = ['wood', 'stone', 'iron', 'tugla'];
 export const MAT_NAME: Record<MatKey, string> = { wood: 'odun', stone: 'taş', iron: 'demir', tugla: 'tuğla' };
-export const MAT_ICON: Record<MatKey, string> = { wood: '🪵', stone: '🪨', iron: '⛓️', tugla: '🧱' };
 export const MAT_HINT: Record<MatKey, string> = {
   wood: 'Odun için koruda balta salla, Oduncu Kampı\'nda işçiye odun görevi ver ya da pazardan al.',
   stone: 'Taş için taşlıkta kazma vur, Taş Ocağı\'nda taşçı ata ya da pazardan al.',
@@ -259,9 +280,14 @@ export function payBlocks(g: Game, c: Mats): Block[] {
   if (c.coins > g.coins) out.push({ kind: 'coins', text: `${fmt(c.coins - g.coins)} 🪙 eksik`, missing: c.coins - g.coins });
   for (const k of MAT_KEYS) {
     const need = c[k] ?? 0;
-    if (need > g.mats[k]) out.push({ kind: 'materyal', mat: k, missing: need - g.mats[k], text: `${fmt(need - g.mats[k])} ${MAT_ICON[k]} ${MAT_NAME[k]} eksik` });
+    if (need > g.mats[k]) out.push({ kind: 'materyal', mat: k, missing: need - g.mats[k], text: `${fmt(need - g.mats[k])} ${MAT_NAME[k]} eksik` });
   }
   return out;
+}
+export function hutUpBlocks(g: Game): Block[] {
+  if (g.kulubeLvl >= COST.kulubeLvl.max) return [{ kind: 'tavan', text: `Kulübeler son seviyede (${COST.kulubeLvl.max})` }];
+  if (g.build.kulube < 10) return [{ kind: 'slot', text: '10 kulübe kurulunca kulübeler büyütülebilir' }];
+  return payBlocks(g, hutUpCost(g));
 }
 export function buildBlocks(g: Game, id: BuildingId): Block[] {
   const d = BUILDING_BY_ID[id];
@@ -279,7 +305,7 @@ export function hireBlocks(g: Game, cls: NpcClass): Block[] {
   for (const [id, lvl] of Object.entries(HIRE_REQ[cls] ?? {}) as [BuildingId, number][]) {
     need(g.build[id] >= lvl, `${NPC_LABEL[cls]} için ${BUILDING_BY_ID[id].name} ${lvl} gerek (şu an ${g.build[id]})`);
   }
-  if (npcCount(g) >= npcCap(g)) out.push({ kind: 'slot', text: `Kulübe yeri dolu (${npcCount(g)}/${npcCap(g)}): yeni Kulübe kur` });
+  if (npcCount(g) >= npcCap(g)) out.push({ kind: 'slot', text: `Kulübe yeri dolu (${npcCount(g)}/${npcCap(g)}): ${g.build.kulube < 10 ? 'yeni Kulübe kur' : 'kulübeleri büyüt'}` });
   return out.concat(payBlocks(g, hireMats(g, cls)).map((b) => (b.mat === 'tugla' ? { ...b, text: `${NPC_LABEL[cls]} için ${b.text}` } : b)));
 }
 export function lineCost(g: Game): Mats {
