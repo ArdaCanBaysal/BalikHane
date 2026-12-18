@@ -27,7 +27,7 @@ import { parseSave } from '../src/game/parse';
 import { freshGame, type Game, type Meta } from '../src/game/state';
 
 export const SHARED_KEYS = [
-  'v', 'seen', 'coins', 'rep', 'earned', 'knife', 'bucket', 'benches', 'queueLvl',
+  'v', 'seen', 'coins', 'rep', 'earned', 'knife', 'bucket', 'benches', 'queueLvl', 'kulubeLvl',
   'shore', 'queue', 'cleanOut', 'market', 'npc', 'build', 'rail', 'boat', 'mats', 'surge', 'furnace',
   'boss', 'day', 'orders', 'orderT', 'orderId', 'mUsed', 'marketDemand',
   'contract', 'contractOffers', 'contractId', 'event', 'eventT', 'gull', 'acc', 'cl', 'flow', 'stats',

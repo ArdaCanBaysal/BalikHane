@@ -9,6 +9,7 @@ import { mk, stockAdd } from '../game/state';
 import { bump, getG, save } from '../game/store';
 import { logEvent, teleCtx } from '../game/telemetry';
 import { tick } from '../game/tick';
+import { Icon } from './Icon';
 
 /** dev işlemini "dev" etiketiyle çalıştırır: bu sırada yazılan tüm analitik olayları da dev etiketli olur */
 function dev(what: string, d: Record<string, unknown>, fn: () => void) {
@@ -36,7 +37,7 @@ export default function DevPanel() {
         Miktar <input style={inp} type="number" value={amt} onChange={(e) => setAmt(num(e.target.value, 0, 1e15))} />
         <button onClick={() => dev('coins', { n: amt }, () => { g.coins += amt; })}>+🪙</button>
         {(['wood', 'stone', 'iron', 'tugla'] as const).map((k) => (
-          <button key={k} onClick={() => dev('mat', { k, n: amt }, () => { g.mats[k] += amt; })}>+{{ wood: '🪵', stone: '🪨', iron: '⛓️', tugla: '🧱' }[k]}</button>
+          <button key={k} onClick={() => dev('mat', { k, n: amt }, () => { g.mats[k] += amt; })}>+<Icon emoji={{ wood: '🪵', stone: '🪨', iron: '⛓️', tugla: '🧱' }[k]} /></button>
         ))}
       </div>
       <div style={{ marginTop: 6 }}>

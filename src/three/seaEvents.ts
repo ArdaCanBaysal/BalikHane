@@ -1,4 +1,5 @@
 // Tekne denizi olayları: balık sürüsü (koyu gölge, hızlı ısırma) ve yüzen sandık.
+import { borrowFxLight, releaseFxLights } from './lightPool';
 import * as THREE from 'three';
 import { LAKE, groundH, pierAt, waterH } from './layout';
 
@@ -87,8 +88,8 @@ export class SeaEvents {
     lid.rotation.z = Math.PI / 2; lid.rotation.y = Math.PI / 2; lid.position.y = 0.22;
     const band = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.5, 0.64), gold), lock = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.05), gold);
     lock.position.set(0, 0.1, 0.33);
-    const glow = new THREE.PointLight(0xffd070, 1.4, 7, 2); glow.position.y = 0.8;
-    group.add(body, lid, band, lock, glow);
+    const glow = borrowFxLight(group, 0xffd070, 1.4, 7, 2); glow?.position.set(0, 0.8, 0);
+    group.add(body, lid, band, lock);
     group.traverse((o) => { o.castShadow = true; });
     group.scale.setScalar(0.01);
     this.scene.add(group);
@@ -97,6 +98,7 @@ export class SeaEvents {
   }
   private dropChest() {
     const c = this.chest; if (!c) return;
+    releaseFxLights(c.group);
     this.scene.remove(c.group);
     c.group.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); if (m.material) (m.material as THREE.Material).dispose(); });
     this.chest = null;

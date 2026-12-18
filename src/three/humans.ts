@@ -4,6 +4,7 @@ import { applyNpcOutfit } from './npcVisuals';
 import { PALETTE, ROUGHNESS, glowMat, std } from './palette';
 import { box, cyl, mesh, shadows, sharedGeometry } from './primitives';
 import { getTexture } from './textures';
+import { mergeChildren } from './mergeStatic';
 
 export type HatStyle = HatStyleId;
 export type PackStyle = 'creel' | 'yoke' | 'pouch' | 'belt';
@@ -360,5 +361,6 @@ export function makeCharacter(c: CharacterOptions): Character {
 
   applyNpcOutfit({ group, torso, head, armL, armR, legL, legR, handL }, c);
   shadows(group, true, false);
+  mergeChildren(group, new Set([hatGroup, hairGroup]), new Set([own.shirt, own.pants, own.skin, hairMat, hat, band]));
   return { group, legL, legR, armL, armR, kneeL, kneeR, elbowL, elbowR, hand, handL, head, torso, hat, band, hatGroup, hairGroup, hatStyle: c.hatStyle ?? 'brim', hairStyle: c.hairStyle ?? 0, mats: { ...own, hair: hairMat } };
 }

@@ -3,7 +3,7 @@
 import { BOAT, BUILDINGS, CLEAN_QUALITY, FURNACE, HIRE_REQ, HIRE_TUGLA } from '../src/data/balance';
 import { REGIONS, fishByLevel } from '../src/data/fish';
 import { act } from '../src/game/actions';
-import { benchSlots, buildCost, canPay, clicksFor, furnaceSlots, gatherClicks, hireBlocks, hireCost, hireTugla, kovaCap, lineCost, matPrice, npcCap, npcCount, regionUnlocked, rollLevel, rollSize, shoreCap, villageLevel, workerSlots } from '../src/game/logic';
+import { benchSlots, buildCost, canPay, clicksFor, furnaceSlots, gatherClicks, hireBlocks, hireCost, hireTugla, hutUpCost, kovaCap, lineCost, matPrice, npcCap, npcCount, regionUnlocked, rollLevel, rollSize, shoreCap, villageLevel, workerSlots } from '../src/game/logic';
 import { freshGame, pk, stockCount, type NpcClass } from '../src/game/state';
 import { emptyReport, tick } from '../src/game/tick';
 
@@ -54,6 +54,7 @@ function getMats(kind: 'wood' | 'stone', n: number) {
 function brickWant() {
   let want = 0;
   if (g.build.kulube >= 1 && g.build.kulube < 10) want += buildCost(g, 'kulube').tugla ?? 0;
+  if (g.build.kulube >= 10 && g.kulubeLvl < 5) want += hutUpCost(g).tugla ?? 0;
   if (g.npc.porter.n < Math.ceil(Math.max(1, g.npc.fisher.n) / 2)) want += hireTugla(g, 'porter');
   if (g.benches > 0 && g.npc.cleaner.n < Math.min(g.benches, Math.max(1, g.npc.fisher.n))) want += hireTugla(g, 'cleaner');
   return want;
@@ -120,6 +121,10 @@ function shop() {
       if (g.coins < c.coins * 1.5) continue;
       buyMats(c);
       if (canPay(g, c) && act.build(g, b.id, b)) { again = true; mark(`${b.name} ${g.build[b.id]}`); }
+    }
+    if (g.build.kulube >= 10 && g.kulubeLvl < 5 && npcCount(g) >= npcCap(g)) {
+      const c = hutUpCost(g);
+      if (g.coins >= c.coins * 1.5) { buyMats(c); if (canPay(g, c) && act.upgradeHuts(g)) { again = true; mark(`Kulübe seviye ${g.kulubeLvl}`); } }
     }
     if (npcCount(g) < npcCap(g)) {
       const f = g.npc.fisher.n, c = g.npc.cleaner.n, p = g.npc.porter.n;

@@ -41,9 +41,26 @@ export function makeGrass(count: number, uTime: { value: number }) {
     inst.setColorAt(n, c.copy(a).lerp(b, rnd() * 0.7 + clump * 0.3).multiplyScalar(0.94 + variation * 0.12));
     n++;
   }
-  inst.count = n;
-  inst.receiveShadow = true;
-  inst.frustumCulled = false;
+  // Çimen 6×6 hücreye bölünür: kamera dışındaki hücreler çizilmez (rüzgâr kayması için sınır küresi biraz genişletilir).
+  const CELLS = 6, cellOf = (i: number) => {
+    const a = inst.instanceMatrix.array;
+    return Math.min(CELLS - 1, Math.max(0, Math.floor((a[i * 16 + 12] / 136 + 0.5) * CELLS))) * CELLS + Math.min(CELLS - 1, Math.max(0, Math.floor((a[i * 16 + 14] / 136 + 0.5) * CELLS)));
+  };
+  const ids: number[][] = Array.from({ length: CELLS * CELLS }, () => []);
+  for (let i = 0; i < n; i++) ids[cellOf(i)].push(i);
+  const chunks = new THREE.Group();
+  for (const list of ids) {
+    if (!list.length) continue;
+    const part = new THREE.InstancedMesh(geo, material, list.length);
+    list.forEach((src, j) => {
+      part.instanceMatrix.array.set(inst.instanceMatrix.array.subarray(src * 16, src * 16 + 16), j * 16);
+      part.setColorAt(j, c.fromArray(inst.instanceColor!.array as Float32Array, src * 3));
+    });
+    part.computeBoundingSphere();
+    part.boundingSphere!.radius += 0.5;
+    part.receiveShadow = true;
+    chunks.add(part);
+  }
 
   const fn = Math.round(count / 110);
   const fl = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.07, 1), new THREE.MeshLambertMaterial({ flatShading: SHADING.flat }), fn);
@@ -60,6 +77,6 @@ export function makeGrass(count: number, uTime: { value: number }) {
   fl.count = k;
   fl.frustumCulled = false;
   const g = new THREE.Group();
-  g.add(inst, fl);
+  g.add(chunks, fl);
   return g;
 }

@@ -81,7 +81,7 @@ small { color: var(--muted); }
 .flow span { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 4px 9px; }
 .flow span.bad { border-color: var(--bad); color: #ffb3a7; }
 .hud.flowhud { left: 12px; bottom: 36px; }
-.hud.boathud { top: 96px; left: 12px; }
+.hud.boathud { top: 138px; left: 12px; }
 .meter { display: block; height: 12px; background: #0b2433; border-radius: 6px; overflow: hidden; margin: 6px 0; }
 .meter i { display: block; height: 100%; }
 .meter.small { display: inline-block; width: 90px; height: 9px; margin: 0 0 0 4px; vertical-align: middle; }
@@ -93,7 +93,7 @@ textarea { width: 100%; margin-top: 8px; background: #0b2433; color: var(--text)
 .hud.top { max-width: calc(100vw - 210px); }
 .hud.objrow { top: 88px; left: 12px; max-width: calc(100vw - 260px); flex-wrap: nowrap; align-items: stretch; }
 .hud.objrow .eye { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; cursor: pointer; }
-.hud.objrow .objective { padding: 8px 12px; border: 1px solid var(--accent); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.hud.objrow .objective { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 8px 12px; border: 1px solid var(--accent); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
 .guide h2 { margin-top: 16px; }
 .fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 50; overflow: hidden; }
 .fx-pop { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); text-align: center; animation: fx-rise 1.35s cubic-bezier(0.18, 0.85, 0.3, 1) forwards; }
@@ -151,3 +151,9 @@ textarea { width: 100%; margin-top: 8px; background: #0b2433; color: var(--text)
 .emote-btn .emo { font-size: 26px; line-height: 1; }
 .emote-btn small { font-size: 10px; opacity: .7; }
 .emote-close { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); pointer-events: auto; }
+
+.hud.objrow .region-chip { font: inherit; font-weight: 700; cursor: pointer; align-self: stretch; border-radius: 10px; white-space: nowrap; }
+.next-region { outline: 1px solid var(--accent); border-radius: 8px; }
+.next-tag { font-size: 11px; padding: 1px 8px; margin-left: 6px; }
+.req .reqbar { display: block; height: 4px; max-width: 160px; background: var(--line); border-radius: 2px; overflow: hidden; margin-top: 2px; }
+.req .reqbar i { display: block; height: 100%; background: var(--accent); }

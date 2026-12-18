@@ -3,7 +3,7 @@ import { audio } from './audio';
 import { BOAT, DAY_LENGTH } from './data/balance';
 import { REGIONS, fishByLevel } from './data/fish';
 import { hooks, sizeLabel } from './game/actions';
-import { activeBait, clicksFor, fmt, fotdMult, holdCap, holdUsed, kovaCap, rawValue, regionUnlocked, villageLevel } from './game/logic';
+import { activeBait, clicksFor, fmt, fotdMult, holdCap, holdUsed, kovaCap, rawValue, regionReqs, regionUnlocked, newRegion, nextRegion, villageLevel } from './game/logic';
 import { pk, stockCount, type Game } from './game/state';
 import { bump, clearOffline, getG, offlineReport, save, useGame } from './game/store';
 import { useNetBlocked } from './net/session';
@@ -211,6 +211,12 @@ export function App() {
             <Icon emoji="🎯" /> Sıradaki hedef: {objective} · Rehberi aç
           </button>
         )}
+        {!hideTasks && (() => {
+          const nr = newRegion(g), nx = nextRegion(g);
+          if (nr !== null) return <button className="chip ready region-chip" onClick={() => setUi({ panel: 'yonetim', tab: 'olta' })}>{REGIONS[nr].name} açıldı! {nr >= 3 ? 'Tekneyle aç denize' : 'İskelesine git'}</button>;
+          if (nx === null) return null;
+          return <button className="chip region-chip" onClick={() => setUi({ panel: 'yonetim', tab: 'olta' })}>Sıradaki bölge: {REGIONS[nx].name} · {regionReqs(g, nx).map((q) => `${q.label.startsWith('Olta') ? 'Olta' : q.label.startsWith('Tekne') ? 'Gövde' : 'Patron'} ${q.need > 1 ? `${q.cur}/${q.need}` : q.ok ? '✓' : '✗'}`).join(' · ')}</button>;
+        })()}
         <button className="eye" onClick={toggleTasks} title={hideTasks ? 'Görev alanını göster (G)' : 'Görev alanını gizle (G)'} aria-label="Görev alanını aç/kapat">{hideTasks ? '👁' : '✕'}</button>
       </div>
       {g.npc.fisher.n > 0 && !ui.panel && <div className="hud flowhud"><FlowBar g={g} /></div>}

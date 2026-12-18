@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { borrowFxLight } from './lightPool';
 import { sizeLabel } from '../game/actions';
 import { fmt, rawValue } from '../game/logic';
 import { mk } from '../game/state';
@@ -56,10 +57,8 @@ export function landFish(ctx: CatchContext): {
   if (b.q) { const qd = QUIRKS[b.q - 1]; pushFx(`${qd.emoji} ${qd.name} ${b.def.name}!`, 'rare', `+%${Math.round((qd.mult - 1) * 100)} değer`); toast(`${qd.emoji} Garip balık: ${qd.name} ${b.def.name}`); }
   const trophy = makeFish(b.level, b.z, false, b.q);
   if (showpiece) {
-    const light = new THREE.PointLight(boss || rare ? 0xffc94a : 0x8feaff, boss ? 7 : rare ? 5 : 4, 9, 2);
-    light.position.y = 0.25;
-    trophy.add(light);
-    trophy.userData.catchLight = light;
+    const light = borrowFxLight(trophy, boss || rare ? 0xffc94a : 0x8feaff, boss ? 7 : rare ? 5 : 4, 9, 2);
+    if (light) { light.position.y = 0.25; trophy.userData.catchLight = light; }
   }
   const origin = ctx.catchOrigin.copy(ctx.bobber.position);
   origin.y = waterH(ctx.bobber.position.x, ctx.bobber.position.z, ctx.t, ctx.storm) - 0.35;

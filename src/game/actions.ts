@@ -11,7 +11,7 @@ import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, HAIR_STYLES, ROD_SKINS, type Ou
 import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MIGRATE_VLVL, hatBonusText, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
 import { REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import {
-  baitDef, basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, furnaceSlots, hireBlocks, hireMats, hireTugla, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
+  baitDef, basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, furnaceSlots, hireBlocks, hireMats, hireTugla, hutCap, hutUpCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
   kovaCap, lineCost, luckCap, marketCap, marketPay, matPrice, pay, pearlsForMigrate, pw, queueCap, rawValue, regionUnlocked,
   rodCap, rodCost, shoreCap, villageLevel, workerSlots, machineSpeedFloor, fmt,
 } from './logic';
@@ -429,6 +429,13 @@ export const act = {
     addRep(g, 4 + def.vlvl * 3);
     hooks.toast(`🏗️ ${def.name} ${id === 'kulube' ? 'kuruldu' : `seviye ${g.build[id]}`}`);
     return done('build', { title: `${def.name} sv ${g.build[id]}` });
+  },
+  upgradeHuts(g: Game) {
+    if (g.build.kulube < 10 || g.kulubeLvl >= COST.kulubeLvl.max || !pay(g, hutUpCost(g))) return false;
+    g.kulubeLvl++;
+    addRep(g, 10 + g.kulubeLvl * 3);
+    hooks.toast(`🏠 Kulübeler seviye ${g.kulubeLvl}: kulübe başına ${hutCap(g)} köylü`);
+    return done('build', { title: `Kulübe sv ${g.kulubeLvl}` });
   },
   gather(g: Game, kind: 'wood' | 'stone', n = 1) { g.mats[kind] += n; hooks.changed(); },
   buyMat(g: Game, kind: 'wood' | 'stone' | 'iron', n: number) {

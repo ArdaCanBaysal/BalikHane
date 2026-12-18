@@ -5,6 +5,7 @@ import { CRATE_STRIP_LEN, CRATE_WIN_INDEX, RARITY_COLOR, RARITY_NAME, crateItem,
 import { closeCrateUi } from '../game/crate';
 import { fmt } from '../game/logic';
 import type { UiState } from '../game/ui';
+import { Icon } from './Icon';
 
 const ITEM_W = 112, GAP = 8, STEP = ITEM_W + GAP, DUR = 6200;
 const ease = (t: number) => 1 - Math.pow(1 - t, 4);
@@ -51,7 +52,7 @@ export function CrateOpening({ crate }: { crate: NonNullable<UiState['crate']> }
           <div className="crate-track" ref={track} style={{ gap: GAP }}>
             {strip.slice(0, CRATE_STRIP_LEN).map((it, i) => (
               <div key={i} className="crate-item" style={{ width: ITEM_W, borderColor: RARITY_COLOR[it.rarity], boxShadow: `inset 0 -4px 0 ${RARITY_COLOR[it.rarity]}` }}>
-                <span className="ci-icon">{it.icon}</span><small>{it.name}</small>
+                <span className="ci-icon"><Icon emoji={it.icon} /></span><small>{it.name}</small>
               </div>
             ))}
           </div>
@@ -59,7 +60,7 @@ export function CrateOpening({ crate }: { crate: NonNullable<UiState['crate']> }
         </div>
         {done
           ? <div className="crate-result" style={{ borderColor: RARITY_COLOR[win.rarity] }}>
-            <div className="ci-icon big">{win.icon}</div>
+            <div className="ci-icon big"><Icon emoji={win.icon} /></div>
             <b style={{ color: RARITY_COLOR[win.rarity] }}>{win.name}</b>
             <small>{RARITY_NAME[win.rarity]}{crate.dupe ? ` · zaten vardı → ${fmt(crate.coins)} sikke` : crate.coins ? ` · +${fmt(crate.coins)} sikke` : ''}</small>
             <button className="btn" onClick={closeCrateUi}>Tamam <kbd>Boşluk</kbd></button>

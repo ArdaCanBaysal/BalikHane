@@ -135,6 +135,7 @@ function sanitizeGame(g: Game): Game {
 
   g.benches = intRange(g.benches, 0, 10, 0);
   g.queueLvl = intRange(g.queueLvl, 0, COST.queue.max, 0);
+  g.kulubeLvl = intRange(g.kulubeLvl, 1, COST.kulubeLvl.max, 1);
 
   g.npc.idle = Math.floor(nonNeg(g.npc.idle, 0));
   g.npc.fisher.n = Math.floor(nonNeg(g.npc.fisher.n, 0));
