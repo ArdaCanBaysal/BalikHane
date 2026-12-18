@@ -76,3 +76,13 @@ const ok = (c: boolean, m: string) => { console.log((c ? 'OK   ' : 'HATA ') + m)
   ok(need.every((x) => all.has(x)), 'kaynağı boss olan her kozmetik bir patrondan geliyor');
 }
 if (fail) { console.log(`\n${fail} test BAŞARISIZ`); process.exit(1); } else console.log('\ntüm gardırop testleri geçti');
+
+// Eski (kozmetik öncesi) dünya kaydı sunucuda açılabilmeli
+{
+  const { freshShared, loadShared } = await import('../server/split');
+  const old = JSON.parse(JSON.stringify(freshShared()));
+  delete old.meta.rodSkins; delete old.meta.rodSkin; delete old.meta.outfit; delete old.meta.boatPaints; delete old.meta.quirks; delete old.gull; delete old.event;
+  let okLoad = true; try { loadShared(JSON.stringify(old)); } catch { okLoad = false; }
+  console.log((okLoad ? 'OK   ' : 'HATA ') + 'eski dünya kaydı (kozmetik alanları yok) yüklenir');
+  if (!okLoad) process.exit(1);
+}

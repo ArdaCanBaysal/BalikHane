@@ -64,9 +64,10 @@ export function composeGame(shared: Shared, personal: Personal): Game {
   g.rod = { ...shared.rod, selected: shared.rod.owned.includes(personal.rodSelected) ? personal.rodSelected : 'standart' };
   g.meta = {
     ...shared.meta,
-    hat: shared.meta.hats.includes(personal.hat) ? personal.hat : shared.meta.hats[0],
+    // Eski kayıtlarda (kozmetik öncesi) bu alanlar yok olabilir: parseSave tamamlar, burada çökmesin.
+    hat: shared.meta.hats?.includes(personal.hat) ? personal.hat : shared.meta.hats?.[0] ?? '',
     outfit: personal.outfit,
-    rodSkin: shared.meta.rodSkins.includes(personal.rodSkin) ? personal.rodSkin : 'klasik',
+    rodSkin: shared.meta.rodSkins?.includes(personal.rodSkin) ? personal.rodSkin : 'klasik',
   };
   return g as unknown as Game;
 }
