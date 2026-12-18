@@ -60,6 +60,7 @@ const SPEC: Record<keyof typeof act, Check[]> = {
   assignFisher: [int(0, 4), step], unassignJob: [cls], assignJob: [cls], assignWorker: [oneOf(...WORKER_TASKS), step],
   buyCart: [], buyLine: [int(0, 4)], buyRailExtra: [oneOf('market', 'sorter')], railUp: [oneOf('wagons', 'speed', 'cap')],
   buyMachine: [], machineUp: [], machineSpeedUp: [],
+  upgradeHuts: [],
   setPeelMode: [oneOf('both', 'npc', 'machine')], setRule: [ruleArg],
   buyHull: [], boatUp: [oneOf('motor', 'lamp', 'winch')], buyNpcBoat: [],
   buyTalent: [oneOf(...TALENTS.map((t) => t.id))], migrate: [],
