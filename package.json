@@ -15,7 +15,8 @@
     "log-analiz": "tsx tools/log-analiz.ts",
     "fiyat-analizi": "tsx tools/fiyat-analizi.ts",
     "save-analiz": "tsx tools/save-analiz.ts",
-    "geribildirim": "tsx tools/geribildirim.ts"
+    "geribildirim": "tsx tools/geribildirim.ts",
+    "test:kayit": "tsx tools/test-kayit-kodu.ts"
   },
   "dependencies": {
     "@types/three": "^0.187.0",

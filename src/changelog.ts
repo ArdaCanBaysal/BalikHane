@@ -15,6 +15,12 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.5.1', date: '2026-12-18', title: 'Kayıt kodu düzeltmesi', changes: [
+    d('"Koddan yükle" artık her hatada "Kod geçersiz." demiyor; sebebini söylüyor (kod eksik, base64, JSON, sürüm)'),
+    d('Satır satır bölünmüş ya da boşluklu yapıştırılan kodlar açılıyor'),
+    d('Daha yeni bir sürümden alınan kodlar reddedilmiyor'),
+    g('Çevrimiçi dünyadayken "Koddan yükle" ve "Kaydı sıfırla" kapalı ve nedeni yazıyor (bu düğmeler orada zaten çalışmıyordu)'),
+  ] },
   { version: '1.5.0', date: '2026-12-18', title: 'Sürüm notları', changes: [
     e('Sol alta güncel sürümü gösteren "Sürüm Notları" düğmesi eklendi'),
     e('Yeni bir sürüm çıktığında neler değiştiğini anlatan panel kendiliğinden açılıyor'),

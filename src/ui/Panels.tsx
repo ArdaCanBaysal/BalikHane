@@ -17,7 +17,7 @@ import {
   rodCap, rodCost, rodDef, sellerRate, shoreCap, villageLevel, workerRate, workerSlots, matchesMarketDemand, boatSpeed,
 } from '../game/logic';
 import { mk, pk, stockCount, type DemandKind, type Game, type NpcClass, type Stock } from '../game/state';
-import { A, bump, doMigrate, exportSave, importSave, resetAll, save } from '../game/store';
+import { A, bump, doMigrate, exportSave, importSave, isRemote, resetAll, save } from '../game/store';
 import { bottleneck } from '../game/tick';
 import { telemetry } from '../game/telemetry';
 import { setUi, type Tab, type UiState } from '../game/ui';
@@ -678,11 +678,12 @@ function Ayarlar({ g }: { g: Game }) {
       <p className="muted">Oyun 15 saniyede bir bu tarayıcıya kaydedilir. Kapalıyken hat %{Math.round(offlineEff(g) * 100)} verimle en fazla {offlineLimit(g) / 3600} saat çalışır. Yedek için kodu kopyala.</p>
       <div className="row">
         <button className="btn" onClick={() => { setText(exportSave()); setMsg('Kod aşağıda: kopyala ve sakla.'); }}>Kayıt kodunu göster</button>
-        <button className="btn ghost" onClick={() => setMsg(importSave(text) ? 'Kayıt yüklendi.' : 'Kod geçersiz.')}>Koddan yükle</button>
+        <button className="btn ghost" disabled={isRemote()} onClick={() => setMsg(importSave(text) ?? 'Kayıt yüklendi.')}>Koddan yükle</button>
         {sure ? <><button className="btn danger" onClick={() => { resetAll(); setSure(false); setMsg('Her şey sıfırlandı.'); }}>Evet, her şeyi sil</button><button className="btn ghost" onClick={() => setSure(false)}>Vazgeç</button></>
-          : <button className="btn ghost" onClick={() => setSure(true)}>Kaydı sıfırla</button>}
+          : <button className="btn ghost" disabled={isRemote()} onClick={() => setSure(true)}>Kaydı sıfırla</button>}
       </div>
-      <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Kayıt kodu" rows={3} />
+      <textarea value={text} onChange={(e) => { setText(e.target.value); setMsg(''); }} placeholder="Kayıt kodu" rows={3} />
+      {isRemote() && <p className="muted">Çevrimiçi dünyadasın: dünyanın kaydı sunucuda durur. Kod yüklemek ya da sıfırlamak için dünyadan çıkıp tek oyunculu oyunu aç.</p>}
       {msg && <p className="muted">{msg}</p>}
       <h2 style={{ marginTop: 14 }}>Analitik kaydı</h2>
       <p className="muted">Oyunun nerede tıkandığını görmek için anonim oyun verileri bu tarayıcıda tutulur. Kişisel bilgi yok (yalnızca rastgele bir oyuncu kimliği ve oyun süresi); veri hiçbir yere otomatik gönderilmez, istersen dosya olarak dışa aktarıp paylaşırsın. Şu an {telemetry.count()} olay kayıtlı.</p>

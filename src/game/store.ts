@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import { act, ensureContractOffers, hooks } from './actions';
 import { advanceAway, type OfflineReport } from './away';
+import { decodeSave, encodeSave } from './code';
 import { parseSave } from './parse';
 import type { Remote } from '../net/remote';
 import { freshGame, type Game } from './state';
@@ -112,14 +113,13 @@ export function doMigrate() {
 export function resetAll() { if (remote) return; G = freshGame(); ensureContractOffers(G); save(); bump(); }
 export function exportSave(): string {
   save();
-  return btoa(unescape(encodeURIComponent(JSON.stringify(G))));
+  return encodeSave(G);
 }
-export function importSave(text: string): boolean {
-  if (remote) return false;
-  try {
-    const g = parseSave(decodeURIComponent(escape(atob(text.trim()))));
-    if (!g) return false;
-    G = g; save(); bump();
-    return true;
-  } catch { return false; }
+/** Kayıt kodunu yükler. Başarılıysa null, değilse sebebi döner. */
+export function importSave(text: string): string | null {
+  if (remote) return 'Çevrimiçi dünyadayken kayıt kodu yüklenemez: dünyadan çıkıp tek oyunculu oyunda yükle.';
+  const r = decodeSave(text);
+  if (!r.game) return r.error;
+  G = r.game; save(); bump();
+  return null;
 }
