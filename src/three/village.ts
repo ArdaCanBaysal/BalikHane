@@ -5,7 +5,7 @@ import { BUILDINGS, type BuildingId } from '../data/balance';
 import { villageLevel, cleanerCps } from '../game/logic';
 import type { Game } from '../game/state';
 import { ROUTE_RING } from './boatRoute';
-import { BENCHES, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_CRATE, MARKET_PATH, PIERS, PIER_Y, PORTER_ROUTE, RAIL_PATHS, SLOTS, SORTER_SLOT, SPOT, WATER_Y, groundH, type Route } from './layout';
+import { BENCHES, DOOR_R, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_CRATE, MARKET_PATH, PIERS, PIER_Y, PORTER_ROUTE, RAIL_PATHS, SLOTS, SORTER_SLOT, SPOT, WATER_Y, groundH, type Route } from './layout';
 import { isSharedGeometry, isSharedMaterial, makeBench, makeBoat, makeBuilding, makeCart, makeCharacter, makeCrate, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, type Character } from './models';
 import { getNpcLook, npcTier, type NpcKind, type WorkerVariant } from './npcVisuals';
 import type { Obstacle } from './scenery';
@@ -130,7 +130,7 @@ export class Village {
         if (id !== 'balikhane') { const top = new THREE.Box3().setFromObject(b).max.y; const l = makeLabel(def.name.toUpperCase(), 3); l.position.set(0, top + 1.5, 0); b.add(l); } // etiket binanın tepesinin 1.5 üstünde
         return b;
       }, s.x, s.z, s.ry);
-      if (lvl > 0 && s.r > 0) obs.push({ x: s.x, z: s.z, r: s.r });
+      if (lvl > 0 && s.r > 0) obs.push({ x: s.x, z: s.z, r: DOOR_R[id] ?? s.r }); // çarpışma gövdeye göre; yerleşim yarıçapı (s.r) pazarın önünü kapatıyordu
     }
     KULUBE_SLOTS.forEach((s, i) => {
       const has = i < g.build.kulube;
