@@ -44,13 +44,20 @@ export const MARKET_DEMAND = {
 };
 /**
  * Elle odun/taş toplama (4 nokta tıklamalı). Bir ağaç/kaya `need` nokta tıkı ister; Alet seviyesi ihtiyacı
- * (1 + tool × toolStep) ile böler (Alet 15'te ~%47 kısa), nokta ömrünü ve yarıçapını artırır.
+ * (1 + tool × toolStep) ile böler (Alet 15'te ~%47 kısa), nokta ömrünü/yarıçapını ve yieldTiers'a göre ödülü artırır.
  */
 export const GATHER = {
   wood: { need: 12, spotLife: 2.2, spotLifeTool: 0.08, spotR: 24, spotRTool: 1.2 },
   stone: { need: 16, spotLife: 1.9, spotLifeTool: 0.08, spotR: 22, spotRTool: 1.2 },
   spotCount: 4,
   toolStep: 0.06,
+  yieldTiers: [
+    { level: 3, amount: 2 },
+    { level: 6, amount: 4 },
+    { level: 9, amount: 8 },
+    { level: 12, amount: 16 },
+    { level: 15, amount: 32 },
+  ],
 };
 /** Balık seviyesi − bıçak seviyesi → Normal boy için tık sayısı. */
 export const CLICK_TABLE: Record<number, number> = { [-3]: 1, [-2]: 2, [-1]: 3, 0: 4, 1: 6, 2: 9, 3: 14 };

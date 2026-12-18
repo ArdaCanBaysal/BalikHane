@@ -15,6 +15,10 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.11.0', date: '2026-12-18', title: 'Balta ve kazma kademeleri', changes: [
+    e('Alet seviyesi yükseldikçe her ağaç ve kayadan daha çok odun ve taş topla'),
+    e('Alet ekranında mevcut toplama ödülünü ve sıradaki ödül kademesini gör'),
+  ] },
   { version: '1.10.0', date: '2026-12-18', title: 'Nokta tıklamalı odun ve taş', changes: [
     g('Odun ve taş toplama yenilendi: balta savurma ve taş çatlağı kaldırıldı; ağaçta ve kayada 4 tıklanabilir nokta çıkıyor'),
     g('Süresi dolan noktanın yerine yenisi geliyor, kaçırmada ceza yok; panel açıkken nokta süreleri duruyor'),

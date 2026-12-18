@@ -12,6 +12,7 @@ import { type StockName } from '../game/actions';
 import {
   boatSpeed, gatherClicks, hatDef, holdCap, holdUsed, hutCap, kovaFull, regionReqs, regionUnlocked, villageLevel,
 } from '../game/logic';
+import { gatherYield } from '../game/gatherYield';
 import { stockCount } from '../game/state';
 import { A, bump, getG, isRemote, save, setOffline, simulateAway } from '../game/store';
 import { tick } from '../game/tick';
@@ -965,8 +966,9 @@ export class World {
     if (this.gatherTimes.length > 50) this.gatherTimes.shift();
     n.hp = 0; n.hits = 0; n.t0 = -1; n.spots.length = 0; n.cd = 0;
     n.fall = 0.001;
-    A.gather(kind, 1);
-    this.float(kind === 'wood' ? '+1 odun 🪵' : '+1 taş 🪨', '#ffe9a8');
+    const amount = gatherYield(getG().knife.tool);
+    A.gather(kind, amount);
+    this.float(kind === 'wood' ? `+${amount} odun 🪵` : `+${amount} taş 🪨`, '#ffe9a8');
     audio.play(kind === 'wood' ? 'fell' : 'rock-break');
     audio.play('pop');
     if (kind === 'stone') this.burst(2, new THREE.Vector3(n.x, 0.8, n.z), 14, 5, 4);
