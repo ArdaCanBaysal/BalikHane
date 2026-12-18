@@ -23,7 +23,7 @@ import { api } from '../net/api';
 import { useNetState } from '../net/session';
 import { bottleneck } from '../game/tick';
 import { telemetry } from '../game/telemetry';
-import { setUi, type Tab, type UiState } from '../game/ui';
+import { guideHook, setUi, type Tab, type UiState } from '../game/ui';
 import { KNIFE_NAMES, ROD_NAMES } from '../three/models';
 import { FishIcon } from './FishIcon';
 import { Icon } from './Icon';
@@ -713,6 +713,7 @@ function Ayarlar({ g }: { g: Game }) {
       </div>
       <h2 style={{ marginTop: 14 }}>Kontroller</h2>
       <p className="muted">WASD yürü · Shift koş · fare bak (tıkla: kilitle, Esc: bırak) · tekerlek yakınlaş · E etkileşim · F ikinci eylem · V 1./3. şahıs · Tab yönetim · Boşluk tık/basılı tut · A/D hamle oyununda yön · Koruda: fareyi basılı tutup hızla aşağı çek (balta) · Taşlıkta: tıkla, çatlağa tekrar tıkla (kazma)</p>
+      <button className="btn ghost" onClick={guideHook.show}>Rehberi yeniden göster</button>
       <h2 style={{ marginTop: 14 }}>Kayıt</h2>
       <p className="muted">Oyun 15 saniyede bir bu tarayıcıya kaydedilir. Kapalıyken hat %{Math.round(offlineEff(g) * 100)} verimle en fazla {offlineLimit(g) / 3600} saat çalışır. Yedek için kodu kopyala.</p>
       <div className="row">

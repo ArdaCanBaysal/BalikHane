@@ -686,6 +686,10 @@ export const act = {
     const pool = TRAITS.filter((t) => t.id !== meta.trait);
     meta.trait = pool[Math.floor(Math.random() * pool.length)].id;
     const ng = freshGame(meta, g.settings);
+    ng.tutorialSeen = g.tutorialSeen;
+    ng.guideStep = g.guideStep;
+    ng.guideSeen = g.guideSeen;
+    ng.guideBase = g.guideBase;
     ng.rep = VILLAGE_REP[1];
     ensureContractOffers(ng);
     hooks.toast(`🌅 Yeni kıyıya göçtün: +${gain} deniz incisi`);

@@ -42,5 +42,8 @@ export function applySnap(g: Game, shared: Shared, personal: Personal | undefine
   const next = composeGame(shared, personal ?? toParts(g).personal);
   next.settings = g.settings;
   next.tutorialSeen = g.tutorialSeen;
+  next.guideStep = g.guideStep;
+  next.guideSeen = g.guideSeen;
+  next.guideBase = g.guideBase;
   return reset || next.meta.migrations !== g.meta.migrations ? next : Object.assign(g, next);
 }

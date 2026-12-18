@@ -54,6 +54,7 @@ export function setUi(patch: Partial<UiState>) {
 }
 /** World kendini buraya bağlar: arayüz emote'u buradan oynatır. */
 export const emoteHook: { play: (id: string) => void } = { play: () => {} };
+export const guideHook: { show: () => void } = { show: () => {} };
 
 /** Son bildirimler (Bildir penceresi teknik bilgisi için) */
 export const toastLog: string[] = [];

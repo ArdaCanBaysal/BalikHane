@@ -408,6 +408,19 @@ function sanitizeGame(g: Game): Game {
   g.settings.gfx = intRange(g.settings.gfx, 0, 2, 1);
   g.settings.seasons = g.settings.seasons !== false; // varsayılan açık
   g.settings.hideTasks = g.settings.hideTasks === true; // eski kayıtlarda yok = görev alanı açık
+  g.guideStep = intRange(g.guideStep, 0, 9, 0);
+  g.guideSeen = Array.isArray(g.guideSeen)
+    ? [...new Set(g.guideSeen.filter((id): id is string => typeof id === 'string').slice(0, 128))]
+    : [];
+  g.guideBase = {
+    caught: nonNeg(g.guideBase.caught),
+    cleaned: nonNeg(g.guideBase.cleaned),
+    sold: nonNeg(g.guideBase.sold),
+    rod: Math.max(1, nonNeg(g.guideBase.rod, 1)),
+    wood: nonNeg(g.guideBase.wood),
+    buildings: nonNeg(g.guideBase.buildings),
+    villagers: nonNeg(g.guideBase.villagers),
+  };
 
   g.seen = Math.min(Date.now(), typeof g.seen === 'number' && Number.isFinite(g.seen) && g.seen > 0 ? g.seen : Date.now());
   return g;

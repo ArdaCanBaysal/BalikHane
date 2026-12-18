@@ -20,7 +20,7 @@
 //   meta.hat      -> personal.hat            takılı şapka (görünüm)
 //   meta.outfit, meta.rodSkin -> personal    karakter renkleri ve takılı olta kaplaması (sahip olunanlar ortak: meta.hats, meta.rodSkins)
 //   maps                                     hazine haritaları (kazılmamış noktalar)
-//   settings, tutorialSeen                   ses/grafik ayarı ve öğretici: kişiye ait, dünyayı etkilemez
+//   settings, tutorialSeen, guideStep/Seen, guideBase   ses/grafik ve rehber durumu: kişiye ait
 //   (konum kalıcı değildir; MP-3'te yalnızca bellekte tutulacak)
 import { ensureContractOffers } from '../src/game/actions';
 import { parseSave } from '../src/game/parse';
@@ -32,7 +32,7 @@ export const SHARED_KEYS = [
   'boss', 'day', 'orders', 'orderT', 'orderId', 'mUsed', 'marketDemand',
   'contract', 'contractOffers', 'contractId', 'event', 'eventT', 'gull', 'acc', 'cl', 'flow', 'stats',
 ] as const satisfies readonly (keyof Game)[];
-export const PERSONAL_KEYS = ['kova', 'hold', 'bait', 'settings', 'tutorialSeen', 'maps'] as const satisfies readonly (keyof Game)[];
+export const PERSONAL_KEYS = ['kova', 'hold', 'bait', 'settings', 'tutorialSeen', 'guideStep', 'guideSeen', 'guideBase', 'maps'] as const satisfies readonly (keyof Game)[];
 /** Alt alanlarına bölünen üst düzey anahtarlar. */
 type SplitKey = 'rod' | 'meta';
 

@@ -23,17 +23,20 @@ export const isNetOnline = () => state.status === 'online';
 // Ses/grafik ayarı ve öğretici durumu cihaza aittir; yerel kayda dokunmadan ayrı anahtarda tutulur.
 const DEVICE_KEY = 'balikhane-net-cihaz';
 function persistDevice(g: Game) {
-  try { localStorage.setItem(DEVICE_KEY, JSON.stringify({ settings: g.settings, tutorialSeen: g.tutorialSeen })); } catch { /* yoksay */ }
+  try { localStorage.setItem(DEVICE_KEY, JSON.stringify({ settings: g.settings, tutorialSeen: g.tutorialSeen, guideStep: g.guideStep, guideSeen: g.guideSeen, guideBase: g.guideBase })); } catch { /* yoksay */ }
 }
 function deviceBase(): Game {
   const local = getG();
-  let settings = { ...local.settings }, tutorialSeen = local.tutorialSeen;
+  let settings = { ...local.settings }, tutorialSeen = local.tutorialSeen, guideStep = local.guideStep, guideSeen = local.guideSeen, guideBase = local.guideBase;
   try {
     const d = JSON.parse(localStorage.getItem(DEVICE_KEY) ?? 'null') as Partial<Game> | null;
     if (d?.settings) settings = { ...settings, ...d.settings };
     if (typeof d?.tutorialSeen === 'boolean') tutorialSeen = d.tutorialSeen;
+    if (typeof d?.guideStep === 'number') guideStep = d.guideStep;
+    if (Array.isArray(d?.guideSeen)) guideSeen = d.guideSeen.filter((id): id is string => typeof id === 'string');
+    if (d?.guideBase && typeof d.guideBase === 'object') guideBase = { ...guideBase, ...d.guideBase };
   } catch { /* bozuk kayıt */ }
-  return { ...local, settings, tutorialSeen };
+  return { ...local, settings, tutorialSeen, guideStep, guideSeen, guideBase };
 }
 
 const REJECTS: Record<string, string> = {

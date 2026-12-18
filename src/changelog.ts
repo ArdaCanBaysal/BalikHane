@@ -15,6 +15,10 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.18.0', date: '2026-12-19', title: 'İlk oyun rehberi', changes: [
+    e('İlk adımları hedef işaretiyle takip et; rehber yeni oyuncuya otomatik ilerler ve eski kayıtları baştan başlatmaz'),
+    e('Binalar, köylüler ve yeni özellikler ilk açıldığında kısa tanıtım penceresi gösterir; ayarlardan rehberi yeniden başlatabilirsin'),
+  ] },
   { version: '1.17.0', date: '2026-12-19', title: 'Odun ve taş toplama', changes: [
     e('Ağaca ya da kayaya yaklaş, E ile sabit toplama kipine gir; dört noktaya tıklayarak veya dokunarak dört isabette bitir'),
     d('Toplama kipinde imleç serbest, kamera ve karakter sabit; E veya Esc ile ilerlemeni kaybetmeden çık'),

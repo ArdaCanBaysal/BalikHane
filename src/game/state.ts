@@ -104,6 +104,9 @@ export interface Game {
   meta: Meta;
   settings: { master: number; sfx: number; music: number; gfx: number; hideTasks?: boolean; seasons?: boolean };
   tutorialSeen: boolean;
+  guideStep: number;
+  guideSeen: string[];
+  guideBase: { caught: number; cleaned: number; sold: number; rod: number; wood: number; buildings: number; villagers: number };
   /** hazine haritaları: kazılmamış nokta indisleri (data/crates.ts DIG_SPOTS), kişisel */
   maps: number[];
   /** köy olayı (data/events.ts) ve bir sonrakine kalan süre; yalnız oyuncu aktifken işler */
@@ -158,7 +161,9 @@ export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sf
     acc: { fish: [0, 0, 0, 0, 0], port: 0, rail: [0, 0, 0, 0, 0], mrail: 0, sell: 0, wood: 0, stone: 0, iron: 0, brick: 0, surge: 0 },
     cl: [], flow: [0, 0, 0, 0],
     stats: { caught: 0, escaped: 0, cleaned: 0, sold: 0, playTime: 0 },
-    meta, settings, tutorialSeen: false, maps: [], event: null, eventT: firstEventGap(), gull: null, seen: Date.now(),
+    meta, settings, tutorialSeen: false, guideStep: 0, guideSeen: [],
+    guideBase: { caught: 0, cleaned: 0, sold: 0, rod: 1, wood: 0, buildings: 0, villagers: 0 },
+    maps: [], event: null, eventT: firstEventGap(), gull: null, seen: Date.now(),
   };
   if (starter) g.build.kulube = 1;
   return g;
