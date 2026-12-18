@@ -15,3 +15,13 @@ Tarayıcı balık oyunu (Vite + vanilla JS/TS). Bu kurallara her zaman uyulur.
 - Her görev/prompt sonunda proje build alınabilir hale geldikten sonra build al, commit at ve Forgejo ile GitHub'a push et.
 - Build başarısız olursa önce düzelt; düzeltilemiyorsa push etme ve durumu bildir.
 - Force push yapma.
+
+## Güncelleme kuralları (ZORUNLU)
+- Projede yapılan her değişiklik, istisnasız, sitedeki sürüm notlarına işlenmelidir.
+- Her güncellemede: yeni bir sürüm numarası ver (semver: yeni özellik = minor, düzeltme = patch, büyük değişiklik = major), changelog dosyasına tarih + başlık + detaylı madde listesiyle yeni kayıt ekle.
+- Değişiklikleri oyuncunun anlayacağı sade Türkçeyle yaz; ne eklendi, ne düzeldi, ne değişti, ne kaldırıldı ayrı ayrı belirtilsin.
+- Kod değişikliği ve changelog güncellemesi aynı commit'te olsun. Commit mesajında sürüm numarası geçsin.
+- İş bitince değişiklikler GitHub'a pushlanmalı. Changelog güncellenmeden ve push yapılmadan görev tamamlanmış sayılmaz.
+- Sürüm numarası sitede butona basmalı olarak changelog'daki en üst kayıttan okunur eski sürüm notları da görülebilir, başka yere elle yazılmaz.
+
+Changelog dosyası: `src/changelog.ts` (yeni kayıt dizinin en üstüne).

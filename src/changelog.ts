@@ -1,0 +1,128 @@
+// Sürüm notlarının TEK kaynağı. En yeni kayıt en üste eklenir; güncel sürüm numarası ilk kayıttan okunur.
+
+export type ChangeKind = 'eklendi' | 'düzeldi' | 'değişti' | 'kaldırıldı';
+
+export interface Release {
+  version: string;
+  date: string; // YYYY-AA-GG
+  title: string;
+  changes: { type: ChangeKind; text: string }[];
+}
+
+const e = (text: string) => ({ type: 'eklendi' as const, text });
+const d = (text: string) => ({ type: 'düzeldi' as const, text });
+const g = (text: string) => ({ type: 'değişti' as const, text });
+const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
+
+export const CHANGELOG: Release[] = [
+  { version: '1.5.0', date: '2026-12-18', title: 'Sürüm notları', changes: [
+    e('Sol alta güncel sürümü gösteren "Sürüm Notları" düğmesi eklendi'),
+    e('Yeni bir sürüm çıktığında neler değiştiğini anlatan panel kendiliğinden açılıyor'),
+  ] },
+  { version: '1.4.1', date: '2026-12-18', title: 'Kayıt düzeltmesi', changes: [
+    d('Gardırop güncellemesinden önce kurulmuş çok oyunculu dünyalar açılırken oyunun çökmesi düzeltildi'),
+  ] },
+  { version: '1.4.0', date: '2026-12-18', title: 'Topluluk ve mevsimler', changes: [
+    e('B tuşu veya düğmeyle hata ve öneri bildirme'),
+    e('Köylülere Türkçe adlar verildi; adlarını değiştirebilirsin'),
+    e('T tuşuyla 8 farklı hareketli emote'),
+    e('Dört mevsim: yaprak, zemin ve su rengi değişiyor; yaprak, kar ve çiçek yağıyor (ayarlardan kapatılabilir)'),
+    g('Grafik akıcılığı artırıldı; oyun kasarsa düşük kaliteye kendiliğinden geçiyor'),
+  ] },
+  { version: '1.3.0', date: '2026-12-18', title: 'Ada olayları', changes: [
+    e('Hazine haritası bulup kazı yapma'),
+    e('Dönen şeritli kasa açma ekranı'),
+    e('Köy olayları: gezgin tüccar, festival, kıyıya vuran şişe ve misafir balıkçı'),
+    e('Patron balıkları ilk kez yenince kalıcı şapka, kaplama, boya veya bayrak ödülü'),
+    e('Kasandan balık aşıran martı; zamanında ürkütmesen de balığı geri getiriyor'),
+  ] },
+  { version: '1.2.0', date: '2026-12-18', title: 'Gardırop ve tekne', changes: [
+    e('Gardırop: karakter ve saç renkleri, 16 şapka ve olta kaplamaları'),
+    e('Daha değerli 6 garip balık çeşidi ve ansiklopedi kayıtları'),
+    e('Teknede balık sürüsü, yüzen sandık, fırtına uyarısı ve otomatik pilot'),
+    e('Teknene ad, boya ve bayrak seçebilirsin'),
+    k('Teknedeki yakıt ve menzil kalıntıları kaldırıldı'),
+  ] },
+  { version: '1.1.0', date: '2026-12-18', title: 'Görevler ve nişan', changes: [
+    e('G tuşu veya göz düğmesiyle görev alanını açıp kapatma'),
+    e('Olta atarken suda hedef halkası'),
+    g('Olta artık baktığın yöne atılıyor, gerekirse suya doğru düzeltiliyor'),
+    d('Köylülerin tuttuğu, soyduğu ve sattığı balıklar artık kontratları ve pazar talebini ilerletiyor'),
+  ] },
+  { version: '1.0.0', date: '2026-12-18', title: 'Çok oyunculu', changes: [
+    e('Hesapla giriş yapma ve ortak dünyalar'),
+    e('Aynı dünyadaki oyuncuları adlarıyla görme ve oyuncu listesi (en fazla 8 kişi)'),
+    e('Bağlantı koparsa kendiliğinden yeniden bağlanma'),
+  ] },
+  { version: '0.9.0', date: '2026-12-17', title: 'Oyun testi iyileştirmeleri', changes: [
+    e('Köylülerin işlerini tek alandan dağıtma'),
+    g('Yol ağı ve ray güzergâhları yeniden düzenlendi'),
+    g('Mini harita ayrıntılı hale geldi; yalnız açtığın bölgeleri, binaları ve hatları gösteriyor'),
+    g('Soyma makinesi en az bir soyucu kadar hızlı başlıyor'),
+    g('Müzeye bağış düğmesi küçültüldü'),
+    d('Ray, simge, balık akışı ve Lonca sorunları giderildi'),
+    d('Köylü balıkçılar, sen yakalamadan bölge patronunun türünü tutamıyor'),
+  ] },
+  { version: '0.8.0', date: '2026-12-17', title: 'Toplama ve üretim', changes: [
+    e('Odun ve taşı fare hareketiyle toplama'),
+    e('Fırın, tuğla ve ocakçı köylü'),
+    e('Üretimde nerede tıkanma olduğunu gösteren bilgiler'),
+    e('İstersen kapatabileceğin, dışa aktarılabilen oyun analiz kaydı'),
+    g('Köylü sınıfları artık tuğla ile açılıyor'),
+  ] },
+  { version: '0.7.0', date: '2026-12-17', title: 'Yeni balık soyma', changes: [
+    e('Hedef noktalara tıklayarak balık soyma, altın nokta ve daralan kritik halka'),
+    g('Temiz soyma artık isabetine göre hesaplanıyor'),
+    g('Oyun sekmesi arka plandayken geçen süre tam verimle kazandırıyor'),
+    d('Panel veya rehber açıkken soyma duraklıyor'),
+    d('Soyma sesleri geri getirildi'),
+    k('Sürükleyerek kesme mini oyunu kaldırıldı'),
+  ] },
+  { version: '0.6.0', date: '2026-12-17', title: 'Birinci şahıs balıkçılık', changes: [
+    e('Canlı eller ve olta, gerilen misina ve dalan şamandıra'),
+    e('Olta savurma, suya düşüş ve makara sesleri'),
+    e('Tuttuğun balık elinde çırpınıyor; su halka ve damlalarla tepki veriyor'),
+    g('Oyun artık birinci şahıs görünümle başlıyor'),
+    g('Vuruş, çekiş ve yakalama anları balığın boyuna ve nadirliğine göre daha etkileyici'),
+  ] },
+  { version: '0.5.0', date: '2026-12-17', title: 'Yeni mini oyun ve pazar talebi', changes: [
+    e('Misina gerilimi mini oyunu'),
+    e('Pazar talebi: istenen türden balık satınca daha çok kazanç'),
+    e('Nadir ve rekor balıklar için kutlama'),
+    g('Her yem farklı bir balık tutma hissi veriyor; yem artık parasını çıkarıyor'),
+    g('Alınan geliştirmeler oyunda daha belirgin hissediliyor'),
+    d('Birinci şahıs hareketi daha akıcı hale getirildi'),
+  ] },
+  { version: '0.4.0', date: '2026-12-16', title: 'Yeni görünüm', changes: [
+    g('Karakterler, köylüler, pazar ve köy binaları yeniden modellendi'),
+    g('Su, kıyı, çimen, renkler ve ışık yenilendi'),
+    g('İnsan hareketleri ve kamera tepkileri daha doğal'),
+    d('İskele, tekne ve ray uyumu ile performans sorunları giderildi'),
+  ] },
+  { version: '0.3.1', date: '2026-12-16', title: 'Açılış düzeltmeleri', changes: [
+    d('Oyunun açılmamasına yol açan hatalar giderildi'),
+    d('Eski veya bozuk kayıtla açılış güvenli hale getirildi'),
+    d('Açılış başarısız olursa siyah ekran yerine hata ekranı gösteriliyor'),
+  ] },
+  { version: '0.3.0', date: '2026-12-16', title: 'Yem ve kontratlar', changes: [
+    e('Olta sekmesi ve tükenen yemler'),
+    e('Kontratlar ve Deniz İncisi para birimi'),
+    e('İlk oyun rehberi ve yeni arayüz simgeleri'),
+    g('Köy ve ray geliştirmeleri, ilerleme temposu yeniden dengelendi'),
+    g('Oyun kapalıyken kazanç en fazla %10 verimle hesaplanıyor'),
+    d('Kayıt yükleme, tut-soy-sat akışı ve göç sonrası itibar sorunları giderildi'),
+  ] },
+  { version: '0.2.0', date: '2026-12-16', title: 'Daha canlı bir ada', changes: [
+    e('Gökyüzü, bulutlar, sis ve hava efektleri'),
+    e('Arazi, ahşap, taş ve çatı dokuları'),
+    e('Yakalama ve satışta sıçrama, parçacık ve ses efektleri'),
+    g('Gün-gece ışığı, su, mini oyunların okunabilirliği ve kamera hissi iyileştirildi'),
+  ] },
+  { version: '0.1.0', date: '2026-12-16', title: 'İlk oynanabilir sürüm', changes: [
+    e('Üç boyutlu ada: balık tut, soy ya da soyma, sat'),
+    e('5 bölgede 50 balık türü ve patron balıklar'),
+    e('Balıkçı, soyucu ve hamal köylüler; raylar, tekne ve göç'),
+  ] },
+];
+
+export const CURRENT_VERSION = CHANGELOG[0].version;

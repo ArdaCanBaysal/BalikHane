@@ -13,6 +13,7 @@ import { saleFeedback } from './three/playerFeedback';
 import { World } from './three/World';
 import { FishIcon } from './ui/FishIcon';
 import { Icon } from './ui/Icon';
+import { Changelog } from './ui/Changelog';
 import { FeedbackModal } from './ui/FeedbackModal';
 import { EmoteWheel } from './ui/EmoteWheel';
 import { CrateOpening } from './ui/CrateOpening';
@@ -281,6 +282,7 @@ export function App() {
         <StartScreen onStart={startGame} />
       )}
       <NetOverlay />
+      <Changelog />
 
       {guideOpen && (
         <div className="modal">
