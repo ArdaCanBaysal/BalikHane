@@ -1,4 +1,5 @@
 // Köy olaylarının 3B görünümü: tüccar tezgâhı, festival süsleri, kıyıdaki şişe, misafir balıkçı.
+import { borrowFxLight, releaseFxLights } from './lightPool';
 import * as THREE from 'three';
 import { eventDef, type EventId } from '../data/events';
 import type { Game } from '../game/state';
@@ -77,9 +78,9 @@ export class EventVisuals {
       const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.034, 0.05, 8), new THREE.MeshStandardMaterial({ color: 0xb8864a })); cork.position.y = 0.35; bottle.add(cork);
       const scroll = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.2, 8), new THREE.MeshStandardMaterial({ color: 0xf2e6c0 })); bottle.add(scroll);
       bottle.position.set(px, 0.12, pz); bottle.rotation.z = Math.PI / 2.4;
-      const glow = new THREE.PointLight(0xaaf0ff, 1.2, 6, 2); glow.position.set(px, 1, pz);
+      const glow = borrowFxLight(group, 0xaaf0ff, 1.2, 6, 2); glow?.position.set(px, 1, pz);
       const lb = makeLabel('🍾', 1.2); lb.position.set(px, 1.3, pz);
-      group.add(bottle, glow, lb); live.bottle = bottle;
+      group.add(bottle, lb); live.bottle = bottle;
     } else if (id === 'misafir') {
       const c = makeCharacter(getNpcLook('fisher', 1));
       c.group.position.set(px, 0, pz); c.group.rotation.y = Math.PI / 2 + 0.4;
@@ -95,6 +96,7 @@ export class EventVisuals {
   }
   clear() {
     if (!this.cur) return;
+    releaseFxLights(this.cur.group);
     this.scene.remove(this.cur.group);
     this.cur.group.traverse((o) => {
       const m = o as THREE.Mesh;

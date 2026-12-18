@@ -6,6 +6,8 @@ import { ball, box, cyl, gradientColors, lampPost, lantern, leafMat, makeCrate, 
 import { PALETTE, ROUGHNESS, std, vertexStd } from './palette';
 import { getTexture } from './textures';
 import { blocked, makeGrass } from './grass';
+import { mergeStatic } from './mergeStatic';
+import { makeSpot, type LightSpot } from './lightPool';
 import { makeHeightMap, makeWater } from './water';
 
 export interface Obstacle { x: number; z: number; r: number }
@@ -93,9 +95,28 @@ function makeTerrain() {
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.computeVertexNormals();
-  const m = mesh(geo, registerSeasonMat('ground', vertexStd({ map: getTexture('terrain', 60, 60), roughness: ROUGHNESS.matte })));
-  m.receiveShadow = true;
-  return m;
+  const mat = registerSeasonMat('ground', vertexStd({ map: getTexture('terrain', 60, 60), roughness: ROUGHNESS.matte }));
+  // Aynı köşe tamponlarını paylaşan 10×10 karo: görünüm aynı, ama kamera dışındaki karolar çizilmez (frustum culling).
+  const SEG = 500, T = 10, row = SEG + 1, src = geo.index!.array;
+  const g = new THREE.Group();
+  const box = new THREE.Box3(), v = new THREE.Vector3();
+  for (let ty = 0; ty < T; ty++) for (let tx = 0; tx < T; tx++) {
+    const x0 = Math.floor((tx * SEG) / T), x1 = Math.floor(((tx + 1) * SEG) / T), y0 = Math.floor((ty * SEG) / T), y1 = Math.floor(((ty + 1) * SEG) / T);
+    const idx = new Uint32Array((x1 - x0) * (y1 - y0) * 6);
+    let k = 0;
+    for (let iy = y0; iy < y1; iy++) { const a = (iy * SEG + x0) * 6, b = (iy * SEG + x1) * 6; idx.set(src.subarray(a, b), k); k += b - a; }
+    const tg = new THREE.BufferGeometry();
+    for (const name of Object.keys(geo.attributes)) tg.setAttribute(name, geo.attributes[name]);
+    tg.setIndex(new THREE.BufferAttribute(idx, 1));
+    box.makeEmpty();
+    for (let iy = y0; iy <= y1; iy++) for (let ix = x0; ix <= x1; ix++) box.expandByPoint(v.fromBufferAttribute(pos, iy * row + ix));
+    tg.boundingBox = box.clone(); tg.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    const m = mesh(tg, mat);
+    m.receiveShadow = true;
+    m.matrixAutoUpdate = false;
+    g.add(m);
+  }
+  return g;
 }
 
 function makePier(p: (typeof PIERS)[number], rnd: () => number) {
@@ -140,7 +161,7 @@ export interface Scenery {
   obstacles: Obstacle[];
   trees: Node3[]; stones: Node3[];
   crates: { setFill: (f: number) => void }[];
-  lights: THREE.PointLight[];
+  lights: LightSpot[];
 }
 
 export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
@@ -160,7 +181,8 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
 
   // --- iskeleler ve kıyı kasaları ---
   const crates: Scenery['crates'] = [];
-  const lights: THREE.PointLight[] = [];
+  const lights: LightSpot[] = [];
+  const crateGroups: THREE.Object3D[] = [];
   for (const p of PIERS) {
     world.add(makePier(p, rnd));
     const l = makeLabel(p.name, 2.6); l.position.set(p.x + p.dx * 2, 4.6, p.z + p.dz * 2); scene.add(l);
@@ -169,11 +191,9 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     c.group.rotation.y = Math.atan2(p.dx, p.dz);
     c.setFill(0);
     world.add(c.group);
-    crates.push(c);
+    crates.push(c); crateGroups.push(c.group);
     obstacles.push({ x: c.group.position.x, z: c.group.position.z, r: 0.8 });
-    const pl = new THREE.PointLight(PALETTE.glow.lampEmissive, 0, 16, 1.6);
-    pl.position.set(p.x + p.dx * (p.len - 0.3), 2.5, p.z + p.dz * (p.len - 0.3));
-    scene.add(pl); lights.push(pl);
+    lights.push(makeSpot(p.x + p.dx * (p.len - 0.3), 2.5, p.z + p.dz * (p.len - 0.3), PALETTE.glow.lampEmissive, 18, 16, 1.6));
   }
 
   // --- meydan: sipariş panosu, fenerler, banklar, kuyu ---
@@ -205,7 +225,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   for (const [x, z] of [[1.9, 42], [1.8, 36], [-1.8, 24], [1.8, 12], [-1.8, 4], [8, 3.8], [-10, 3.8], [-20, 3.8], [1.8, -8], [-12, -11.4], [12, -11.4], [9, 28], [-8, 37.5]]) {
     world.add(lampPost(x, z));
     obstacles.push({ x, z, r: 0.25 });
-    if (lights.length < 12) { const pl = new THREE.PointLight(PALETTE.glow.lampEmissive, 0, 15, 1.6); pl.position.set(x + 0.4, 2.5, z); scene.add(pl); lights.push(pl); }
+    if (lights.length < 12) lights.push(makeSpot(x + 0.4, 2.5, z, PALETTE.glow.lampEmissive, 18, 15, 1.6));
   }
   const well = new THREE.Group();
   well.add(cyl(0.9, 1, 0.8, PALETTE.stone.mid, 0, 0.4, 0, 14, { roughness: ROUGHNESS.matte, map: getTexture('stone', 4, 1) }), cyl(0.7, 0.7, 0.05, PALETTE.roof.blueLow, 0, 0.7, 0, 14), cyl(0.07, 0.07, 2, PALETTE.wood.dark, -0.8, 1.4, 0, 6, { map: getTexture('pier', 1, 2) }), cyl(0.07, 0.07, 2, PALETTE.wood.dark, 0.8, 1.4, 0, 6, { map: getTexture('pier', 1, 2) }));
@@ -303,6 +323,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   }
 
   shadows(world);
+  { const live = new Set<THREE.Object3D>([...trees, ...stones].map((n) => n.obj).concat(crateGroups)); mergeStatic(world, 24, (o) => live.has(o)); }
   scene.add(makeGrass([26000, 80000, 150000][gfx] ?? 80000, waterU.uTime));
 
   // --- bulutlar ---

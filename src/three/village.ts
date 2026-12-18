@@ -8,6 +8,8 @@ import { BENCHES, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_PATH, PIERS, PIER_Y, PORTE
 import { isSharedGeometry, isSharedMaterial, makeBench, makeBoat, makeBuilding, makeCart, makeCharacter, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, shadows, type Character } from './models';
 import { getNpcLook, npcTier, type NpcKind, type WorkerVariant } from './npcVisuals';
 import type { Obstacle } from './scenery';
+import { mergeStatic } from './mergeStatic';
+import { makeSpot, type LightSpot } from './lightPool';
 import { defaultNpcName } from '../data/names';
 
 const NAME_R = 9;
@@ -68,7 +70,8 @@ export class Village {
   private npcBoats: { obj: THREE.Group; ph: number; r: number }[] = [];
   private routePoint = { x: 0, z: 0, ang: 0 };
   private boatKey = '';
-  hutLights: THREE.PointLight[] = [];
+  hutSpots: LightSpot[] = [];
+  private hutSpotCache = new Map<string, LightSpot>();
   private porterSpeed = 1;
   private railSpeed = 1;
   private fisherSpeed = 1;
@@ -83,6 +86,7 @@ export class Village {
     if (cur && cur.level === level) return;
     if (cur) { this.root.remove(cur.obj); disposeTree(cur.obj); }
     const obj = make() ?? new THREE.Group();
+    mergeStatic(obj);
     obj.position.set(x, 0, z); obj.rotation.y = ry;
     this.root.add(obj);
     this.built.set(key, { level, obj });
@@ -90,9 +94,6 @@ export class Village {
 
   private hut(i: number, lvl: number) {
     const b = makeBuilding('kulube', lvl, i);
-    const pl = new THREE.PointLight(0xffc27a, 0, 7, 2);
-    pl.position.set(0, 1.75, 2.5);
-    b.add(pl); b.userData.light = pl;
     return b;
   }
 
@@ -124,10 +125,16 @@ export class Village {
       this.setBuilt('kulube' + i, shown, () => (shown > 0 ? this.hut(i, shown) : shown === -1 ? makePlot('Kulübe') : null), s.x, s.z, 0);
       if (has) obs.push({ x: s.x, z: s.z, r: 2.5 });
     });
-    this.hutLights = KULUBE_SLOTS.flatMap((_, i) => this.built.get('kulube' + i)?.obj.userData.light ?? []);
+    const spots = KULUBE_SLOTS.flatMap((s, i) => {
+      if ((this.built.get('kulube' + i)?.level ?? 0) <= 0) return [];
+      const k = 'h' + i;
+      if (!this.hutSpotCache.has(k)) this.hutSpotCache.set(k, makeSpot(s.x, 1.75, s.z + 2.5, 0xffc27a, 10, 7, 2));
+      return [this.hutSpotCache.get(k)!];
+    });
+    if (spots.length !== this.hutSpots.length || spots.some((x, i) => x !== this.hutSpots[i])) this.hutSpots = spots;
     // tezgâhlar
     while (this.benches.length < g.benches) {
-      const b = makeBench();
+      const b = makeBench(); mergeStatic(b);
       const p = BENCHES[this.benches.length];
       b.position.set(p.x, 0, p.z);
       this.root.add(b);
@@ -142,7 +149,7 @@ export class Village {
     for (const [k, t] of this.tracks) {
       if (!want.has(k)) { this.root.remove(t); disposeTree(t); this.tracks.delete(k); }
     }
-    for (const [k, route] of want) if (!this.tracks.has(k)) { const t = makeTrack(route); this.root.add(t); this.tracks.set(k, t); }
+    for (const [k, route] of want) if (!this.tracks.has(k)) { const t = makeTrack(route); mergeStatic(t, 16); this.root.add(t); this.tracks.set(k, t); }
     this.setBuilt('sorter', g.rail.sorter ? 1 : 0, () => (g.rail.sorter ? makeSorter() : null), SORTER_SLOT.x, SORTER_SLOT.z, 0);
     MACHINE_SLOTS.forEach((s, i) => {
       const shown = i < g.rail.machines ? g.rail.machineLvl : 0;

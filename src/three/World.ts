@@ -46,6 +46,7 @@ import { GULL } from '../data/gull';
 import { eventDef } from '../data/events';
 import { DIG_SPOTS, DIG_TIME } from '../data/crates';
 import { openCrateUi } from '../game/crate';
+import { LightPool, makeSpot, releaseFxLights, type LightSpot } from './lightPool';
 import { cyl, glowMats, isSharedGeometry, isSharedMaterial, makeBoat, lantern, makeCharacter, makeLabel, makeRod, windowGlass, type Character } from './models';
 import { PALETTE } from './palette';
 import { Peers } from '../net/peers3d';
@@ -214,7 +215,7 @@ export class World {
   private parts: { m: THREE.Mesh; v: THREE.Vector3; life: number }[][] = [[], [], [], []];
 
   // tekne
-  private boat: THREE.Group | null = null; private boatHull = 0; private boatLamp = 0; private boatLight: THREE.PointLight | null = null;
+  private boat: THREE.Group | null = null; private boatHull = 0; private boatLamp = 0; private boatSpot: LightSpot | null = null; private lightPool: LightPool; private poolHuts: LightSpot[] | null = null; private poolBoat: LightSpot | null = null; private lightFwd = new THREE.Vector3(); private boatCabins: THREE.Mesh[] = [];
   private boatPos = new THREE.Vector3(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z);
   private boatYaw = 0; private boatSpeed = 0;
   private rain: THREE.LineSegments;
@@ -279,6 +280,7 @@ export class World {
     this.composer.addPass(new OutputPass());
 
     this.scenery = buildScenery(s, gfx);
+    this.lightPool = new LightPool(s);
     this.village = new Village(s);
     this.regionMarkers = new RegionMarkers(s);
     this.village.sync(g);
@@ -773,7 +775,7 @@ export class World {
     if (getUi().mode === 'fishing') setUi({ mode: this.boatMode ? 'boat' : 'walk' });
     if (getUi().mode !== 'boat') this.boatMode = false;
   }
-  private clearTrophy() { if (this.trophy) { this.scene.remove(this.trophy); disposeFish(this.trophy); this.trophy = null; } }
+  private clearTrophy() { if (this.trophy) { releaseFxLights(this.trophy); this.scene.remove(this.trophy); disposeFish(this.trophy); this.trophy = null; } }
 
   /** Kıyıda aim sırasında: yön canlı olarak bakışı izler, hedef halkası gösterilir. */
   private updateShoreAim() {
@@ -1307,7 +1309,7 @@ export class World {
         this.scene.remove(this.boat);
         disposeObject(this.boat);
       }
-      this.boatHull = g.boat.hull; this.boatLamp = g.boat.lamp; this.boatLight = null;
+      this.boatHull = g.boat.hull; this.boatLamp = g.boat.lamp; this.boatSpot = null;
       this.boat = g.boat.hull > 0 ? makeBoat(g.boat.hull, { name: g.boat.name, paint: g.boat.paint, flag: g.boat.flag }) : null;
       if (this.boat) {
         if (g.boat.lamp >= 1) {
@@ -1315,12 +1317,13 @@ export class World {
           pole.add(cyl(0.03, 0.03, 0.9, PALETTE.wood.lampPost, 0, 0.25, 0, 6), lantern(0, 0.85, 0));
           pole.position.set(0, 0, 0.9);
           pole.userData.mast = true;
-          this.boatLight = new THREE.PointLight(PALETTE.glow.lampEmissive, 0, 12 + g.boat.lamp * 4, 1.6);
-          this.boatLight.position.set(0, 0.9, 0);
-          pole.add(this.boatLight);
+          const anchor = new THREE.Object3D(); anchor.position.set(0, 0.9, 0); pole.add(anchor);
+          this.boatSpot = makeSpot(0, 0, 0, PALETTE.glow.lampEmissive, 8 + g.boat.lamp * 3, 12 + g.boat.lamp * 4, 1.6);
+          this.boatSpot.anchor = anchor;
           this.boat.add(pole);
         }
-        this.boat.traverse((o) => { const m = o as THREE.Mesh; if (m.userData.cabin) m.material = (m.material as THREE.Material).clone(); });
+        this.boatCabins = [];
+        this.boat.traverse((o) => { const m = o as THREE.Mesh; if (m.userData.cabin) { m.material = (m.material as THREE.Material).clone(); this.boatCabins.push(m); } });
         this.boat.scale.setScalar(1.25); this.scene.add(this.boat);
       }
     }
@@ -1328,11 +1331,10 @@ export class World {
     const active = ui.mode === 'boat' || this.boatMode;
     const hideMast = active && ui.view === 'fp';
     this.boat.children.forEach((c) => { if (c.userData.mast) c.visible = !hideMast; });
-    this.boat.traverse((o) => {
-      if (!o.userData.cabin) return;
-      const m = (o as THREE.Mesh).material as THREE.Material;
+    for (const o of this.boatCabins) {
+      const m = o.material as THREE.Material;
       if (m.transparent !== active) { m.transparent = active; m.opacity = active ? 0.25 : 1; m.depthWrite = !active; m.needsUpdate = true; }
-    });
+    }
     this.updateStorm(dt, ui.mode === 'boat' || this.boatMode);
     if (active && ui.mode === 'boat' && (!ui.panel || this.autoReturn)) {
       const max = boatSpeed(g);
@@ -1644,9 +1646,12 @@ export class World {
     const night = 1 - D;
     for (const m of glowMats) m.emissiveIntensity = 0.3 + night * 2.0;
     windowGlass.emissiveIntensity = 0.2 + night * 0.9;
-    for (const l of sc.lights) l.intensity = night * 18;
-    for (const l of this.village.hutLights) l.intensity = night * 10;
-    if (this.boatLight) this.boatLight.intensity = night * (8 + this.boatLamp * 3);
+    if (this.poolHuts !== this.village.hutSpots || this.poolBoat !== this.boatSpot) {
+      this.poolHuts = this.village.hutSpots; this.poolBoat = this.boatSpot;
+      this.lightPool.setSpots([...sc.lights, ...this.poolHuts, ...(this.boatSpot ? [this.boatSpot] : [])]);
+    }
+    this.camera.getWorldDirection(this.lightFwd);
+    this.lightPool.update(dt, this.camera.position.x + this.lightFwd.x * 10, this.camera.position.z + this.lightFwd.z * 10, night);
     if (this.bloom?.enabled) this.bloom.strength = 0.18 + night * 0.16;
 
     for (const c of sc.clouds) { c.position.x += dt * (1.2 + st * 6) * ((c.userData.sp as number) ?? 1); if (c.position.x > 420) c.position.x = -420; }
