@@ -10,6 +10,11 @@ type BurstFn = (kind: number, at: THREE.Vector3, count: number, spread: number, 
 
 const scratch = new THREE.Vector3();
 
+function refreshGold(n: Node3) {
+  n.gold = Math.random() < GATHER.goldChance;
+  n.goldMarker.visible = n.gold;
+}
+
 function makeSpot(n: Node3, kind: 'wood' | 'stone', g: Game, excludeIdx = -1): GatherSpot {
   const life = spotLife(g, kind);
   const s = n.base;
@@ -119,7 +124,7 @@ export function updateGatherNodes(sc: Scenery, dt: number, paused: boolean, burs
       if (n.fall < 1) { o.rotation.z = -Math.pow(n.fall, 2.2) * 1.45; }
       else if (n.fall < 1.6) { o.visible = false; o.rotation.z = 0; }
       else if (n.fall < 2.4) { o.visible = true; o.scale.setScalar(n.base * (0.2 + 0.8 * (n.fall - 1.6) / 0.8)); }
-      else { n.fall = 0; o.visible = true; o.scale.setScalar(n.base); o.rotation.z = 0; }
+      else { n.fall = 0; o.visible = true; o.scale.setScalar(n.base); o.rotation.z = 0; refreshGold(n); }
       if (n.fall >= 1 && n.fall - dt / 0.7 < 1) burst(1, scratch.set(n.x, 0.4, n.z), 10, 5, 2);
       continue;
     }
@@ -135,7 +140,7 @@ export function updateGatherNodes(sc: Scenery, dt: number, paused: boolean, burs
       n.fall += dt / 0.9;
       const k = n.fall < 0.35 ? 1 - 0.45 * (n.fall / 0.35) : n.fall < 1 ? 0.55 + 0.45 * ((n.fall - 0.35) / 0.65) : 1;
       n.obj.scale.setScalar(n.base * k);
-      if (n.fall >= 1) { n.fall = 0; n.obj.scale.setScalar(n.base); }
+      if (n.fall >= 1) { n.fall = 0; n.obj.scale.setScalar(n.base); refreshGold(n); }
     }
     if (n.shake <= 0) continue;
     n.shake = Math.max(0, n.shake - dt * 4);

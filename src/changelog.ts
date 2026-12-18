@@ -15,6 +15,9 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.13.0', date: '2026-12-18', title: 'Altın ağaç ve altın kaya', changes: [
+    e('Nadiren beliren, uzaktan ALTIN işaretiyle ayırt edilen ağaç ve kayalardan 4 kat fazla odun ya da taş topla'),
+  ] },
   { version: '1.12.0', date: '2026-12-18', title: 'Ustabaşı', changes: [
     e('İlk işçini alınca Ustabaşı özelliği anlatılır; odun ya da taş toplarken yakındaki ilgili işçiler %50 daha hızlı çalışır'),
     e('Ustabaşı etkisi çalışırken ekranda görünür'),

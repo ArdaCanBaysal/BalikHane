@@ -587,9 +587,11 @@ export class World {
         for (const n of list) { if (n.fall > 0) continue; const d = Math.hypot(p.x - n.x, p.z - n.z); if (d < bd) { bd = d; best = n; } }
         if (best) {
           const n = best, pct = Math.min(99, Math.floor((n.hp / gatherClicks(g, kind)) * 100));
-          const text = kind === 'wood'
-            ? `🪓 Ağaçtaki noktalara tıkla: odun kes (%${pct})`
-            : `⛏️ Kayadaki noktalara tıkla: taş kır (%${pct})`;
+          const text = n.gold
+            ? `✨ Altın ${kind === 'wood' ? 'ağaç' : 'kaya'}: daha çok ödül (%${pct})`
+            : kind === 'wood'
+              ? `🪓 Ağaçtaki noktalara tıkla: odun kes (%${pct})`
+              : `⛏️ Kayadaki noktalara tıkla: taş kır (%${pct})`;
           e = { text, click: true, gather: { node: n, kind }, run: () => {} };
         }
       };
@@ -964,13 +966,13 @@ export class World {
   private finishNode(n: Node3, kind: 'wood' | 'stone') {
     const sec = n.t0 >= 0 ? this.t - n.t0 : 0;
     this.gatherTimes.push({ kind, sec, hits: n.hits });
-    logEvent('gather', { kind, sec: +sec.toFixed(1), hits: n.hits, tool: getG().knife.tool });
+    logEvent('gather', { kind, sec: +sec.toFixed(1), hits: n.hits, tool: getG().knife.tool, gold: n.gold });
     if (this.gatherTimes.length > 50) this.gatherTimes.shift();
     n.hp = 0; n.hits = 0; n.t0 = -1; n.spots.length = 0; n.cd = 0;
     n.fall = 0.001;
-    const amount = gatherYield(getG().knife.tool);
+    const amount = gatherYield(getG().knife.tool, n.gold);
     A.gather(kind, amount);
-    this.float(kind === 'wood' ? `+${amount} odun 🪵` : `+${amount} taş 🪨`, '#ffe9a8');
+    this.float(n.gold ? `✨ ALTIN +${amount} ${kind === 'wood' ? 'odun' : 'taş'}` : kind === 'wood' ? `+${amount} odun 🪵` : `+${amount} taş 🪨`, '#ffe9a8');
     audio.play(kind === 'wood' ? 'fell' : 'rock-break');
     audio.play('pop');
     if (kind === 'stone') this.burst(2, new THREE.Vector3(n.x, 0.8, n.z), 14, 5, 4);

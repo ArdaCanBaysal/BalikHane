@@ -58,6 +58,8 @@ export const GATHER = {
     { level: 12, amount: 16 },
     { level: 15, amount: 32 },
   ],
+  goldChance: 0.025,
+  goldMultiplier: 4,
 };
 /** Balık seviyesi − bıçak seviyesi → Normal boy için tık sayısı. */
 export const CLICK_TABLE: Record<number, number> = { [-3]: 1, [-2]: 2, [-1]: 3, 0: 4, 1: 6, 2: 9, 3: 14 };

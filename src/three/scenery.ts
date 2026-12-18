@@ -1,6 +1,7 @@
 // Sabit dünya: gökyüzü, deniz, arazi, çimen, ağaçlar, kayalar, iskeleler.
 import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
+import { GATHER } from '../data/balance';
 import { COVE, coveD, HMAP, ISLAND_SPAN, MEYDAN, hash, inSeaFront, LAKE, PIERS, PIER_Y, ROADS, SPOT, WATER_Y, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, noise, pathMask, pierAt, pierCrate, railDist } from './layout';
 import { makeTerrainDetail } from './terrainDetail';
 import { ball, box, cyl, gradientColors, lampPost, lantern, makeCrate, makeBush, makeLabel, makeLeafy, makeReedClump, makePine, makeRock, mesh, rng, roofMat, shadows } from './models';
@@ -21,8 +22,15 @@ export interface GatherSpot { dx: number; dy: number; dz: number; left: number; 
 export interface Node3 {
   x: number; z: number; obj: THREE.Object3D; hits: number; shake: number;
   hp: number; cd: number; spots: GatherSpot[]; fall: number; base: number; t0: number;
+  gold: boolean; goldMarker: THREE.Object3D;
 }
-const node3 = (x: number, z: number, obj: THREE.Object3D): Node3 => ({ x, z, obj, hits: 0, shake: 0, hp: 0, cd: 0, spots: [], fall: 0, base: obj.scale.x, t0: -1 });
+const node3 = (x: number, z: number, obj: THREE.Object3D): Node3 => {
+  const goldMarker = makeLabel('ALTIN ✦', 1.5, '#ffd24c');
+  goldMarker.position.y = 4;
+  goldMarker.visible = false;
+  obj.add(goldMarker);
+  return { x, z, obj, hits: 0, shake: 0, hp: 0, cd: 0, spots: [], fall: 0, base: obj.scale.x, t0: -1, gold: false, goldMarker };
+};
 
 const sstep = THREE.MathUtils.smoothstep;
 
@@ -297,7 +305,10 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     const t = i % 3 === 0 ? makePine(rnd) : makeLeafy(rnd, PALETTE.terrain.koruLow, PALETTE.terrain.bushHigh);
     t.scale.setScalar(1 + rnd() * 0.5); t.position.set(x, groundY(x, z), z);
     world.add(t);
-    trees.push(node3(x, z, t));
+    const n = node3(x, z, t);
+    n.gold = rnd() < GATHER.goldChance;
+    n.goldMarker.visible = n.gold;
+    trees.push(n);
     obstacles.push({ x, z, r: 0.55 });
   }
   const l3 = makeLabel('KORU', 2.4); l3.position.set(SPOT.koru.x, groundY(SPOT.koru.x, SPOT.koru.z) + 7.5, SPOT.koru.z); scene.add(l3);
@@ -308,7 +319,11 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     const k = makeRock(s, rnd, PALETTE.stone.rockMid, PALETTE.stone.light);
     k.position.set(x, groundY(x, z) + s * 0.35, z);
     world.add(k);
-    stones.push(node3(x, z, k));
+    const n = node3(x, z, k);
+    n.gold = rnd() < GATHER.goldChance;
+    n.goldMarker.position.y = 2;
+    n.goldMarker.visible = n.gold;
+    stones.push(n);
     obstacles.push({ x, z, r: s * 0.85 });
   }
   const l4 = makeLabel('TAŞLIK', 2.4); l4.position.set(SPOT.taslik.x, groundY(SPOT.taslik.x, SPOT.taslik.z) + 4.5, SPOT.taslik.z); scene.add(l4);

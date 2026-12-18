@@ -1,6 +1,6 @@
 // Oyuncu modeli: oyunu gerçek kurallarla, elle yapılan işleri sabit sürelerle temsil ederek oynar.
 // Yeni bir uğraş (gelir ya da malzeme kaynağı) eklersen burada oyuncuya da yaptır.
-import { CLEAN_QUALITY, FURNACE, TALENTS, type Mats } from '../src/data/balance';
+import { CLEAN_QUALITY, FURNACE, GATHER, TALENTS, type Mats } from '../src/data/balance';
 import { fishByLevel } from '../src/data/fish';
 import { act, ensureContractOffers } from '../src/game/actions';
 import {
@@ -40,7 +40,11 @@ export const GOALS = [0.5, 0.65, 0.8, 0.9] as const;
 const fresh = freshGame();
 export function gatherModel(g: Game, kind: 'wood' | 'stone') {
   const base = kind === 'wood' ? 8.5 : 12.0; // 4 nokta tıklamalı toplama ölçümü (tools/toplama-olcum.ts)
-  return { sec: base * gatherClicks(g, kind) / gatherClicks(fresh, kind), yield: gatherYield(g.knife.tool) };
+  const normalYield = gatherYield(g.knife.tool);
+  return {
+    sec: base * gatherClicks(g, kind) / gatherClicks(fresh, kind),
+    yield: normalYield * (1 + GATHER.goldChance * (GATHER.goldMultiplier - 1)),
+  };
 }
 
 export function play(profile: Profile, hours: number, gapLimit: number): Result {
@@ -70,7 +74,9 @@ export function play(profile: Profile, hours: number, gapLimit: number): Result 
     manual += workSec + 20;
     spend(workSec, kind);
     spend(20);
-    act.gather(g, kind, nodes * m.yield);
+    const amount = Array.from({ length: nodes }, () => gatherYield(g.knife.tool, Math.random() < GATHER.goldChance))
+      .reduce((sum, yieldAmount) => sum + yieldAmount, 0);
+    act.gather(g, kind, amount);
   }
   /** Bedelin malzemesini sağlamaya çalışır; tuğla yalnız fırından gelir. */
   function supply(c: Mats) {
