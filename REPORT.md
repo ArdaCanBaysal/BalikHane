@@ -1,16 +1,37 @@
 # Otopilot raporu — balik-oyunu
 
 - Sonuç: tüm görevler bitti
-- Yineleme: 3/10
-- Biten: 3 · başarısız: 0 · engellenen: 0 · kota bekleyen: 0 · kalan: 0
+- Yineleme: 15/10
+- Biten: 12 · başarısız: 3 · engellenen: 0 · kota bekleyen: 0 · kalan: 0
 
 ## Görevler
-- T13 [done] Soyma isabet, boş tık ve kritik halka seslerini geri getir (Coder/S)
-  Push sonucu: origin: başarılı + e93ecd1d58ef02ba4e75a97b6a62d0439379ac41
-  github: başarılı + e93ecd1d58ef02ba4e75a97b6a62d0439379ac41
-- T14 [done] Panel, modal ve rehber açıkken soymayı tamamen duraklat (Coder/M)
-  Push sonucu: origin: başarılı + ef07337416f132278af198aaae1266384278a45d
-  github: başarılı + ef07337416f132278af198aaae1266384278a45d
-- T15 [done] knife.auto ile nokta sistemi ve temiz soyma sayımını doğrula, sorun varsa düzelt (Coder/S)
-  Push sonucu: origin: başarılı + 06e5c0f8e4394d0065afaf1d2ee165c602a2df4f
-  github: başarılı + 06e5c0f8e4394d0065afaf1d2ee165c602a2df4f
+- T1 [done] Yol haritası Y1 (Coder/M)
+  Push sonucu: Push onayın bekleniyor
+- T2 [failed] Yol haritası Y2 (Coder/M) — denge: · %65 → 4.0 sa · %80 → 4.5 sa · %90 → 5.4 sa   3. tur hedefleri: %50 → 4.1 sa · %65 → 4.7 sa · %80 → 5.2 sa · %90 → 6.0 sa   göçler: 40.4 sa (+106 inci), 80.6 sa (+133 inci)  Göç kazancı (%80 i
+  Push sonucu: Push atlandı: görev başarısız oldu; push çalıştırılmadı
+- T3 [done] Yol haritası Y3 (Coder/M)
+  Push sonucu: Push onayın bekleniyor
+- T4 [done] Yol haritası Y4 (Coder/M)
+  Push sonucu: Push onayın bekleniyor
+- T5 [done] Yol haritası Y5 (Coder/M)
+  Push sonucu: Push onayın bekleniyor
+- T6 [done] Yol haritası Y6 (Coder/M)
+  Push sonucu: Push onayın bekleniyor
+- T7 [done] Yol haritası Y7 (Coder/M)
+  Push sonucu: Push onayın bekleniyor
+- T8 [done] Yol haritası Y8 (Coder/M)
+  Push sonucu: Push onayın bekleniyor
+- T11 [failed] bitti mi? (Coder/S) — değişiklik üretilmedi (hedef zaten sağlanıyor olabilir)
+  Push sonucu: Push atlandı: görev başarısız oldu; push çalıştırılmadı
+- T9 [done] Yol haritası Y9 (Coder/M)
+  Push sonucu: Push onayın bekleniyor
+- T10 [done] Yol haritası Y10 ve Y11 (Coder/L)
+  Push sonucu: Push onayın bekleniyor
+- T12 [done] Y2 eksik denetimi (Analyst/S)
+  Push sonucu: Push onayın bekleniyor
+- T14 [done] İnceleme: T12.md'ye tam Y2 denetim raporunu yaz (Coder/S)
+  Push sonucu: Push onayın bekleniyor
+- T13 [failed] Y2 eksiklerini tamamla (Coder/M) — denge: %65 → 2.7 sa · %80 → 3.7 sa · %90 → 5.3 sa   3. tur hedefleri: %50 → 1.8 sa · %65 → 2.6 sa · %80 → 3.4 sa · %90 → 5.0 sa   göçler: 40.4 sa (+133 inci), 80.9 sa (+145 inci)  Göç kazancı (%80 ile
+  Push sonucu: Push atlandı: görev başarısız oldu; push çalıştırılmadı
+- T15 [done] İnceleme: T12.md'ye denge ölçütleri, sürüm notu ve risk bölümlerini ekle (Coder/S)
+  Push sonucu: Push onayın bekleniyor
