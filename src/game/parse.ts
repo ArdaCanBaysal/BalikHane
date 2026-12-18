@@ -7,6 +7,7 @@ import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, DEFAULT_OUTFIT, ROD_SKINS } fro
 import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, FURNACE, HATS, MARKET_DEMAND, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
 import type { Behavior } from '../data/fish';
 import { ensureContractOffers } from './actions';
+import { FOREMAN_WINDOW } from './foreman';
 import { machineSpeedFloor } from './logic';
 import { BUILD_IDS, FURNACE_MAX, WORKER_TASKS, freshGame, freshMeta, mk, type Contract, type ContractKind, type DemandKind, type Game, type Order, type Stock } from './state';
 
@@ -96,6 +97,12 @@ function sanitizeGame(g: Game): Game {
   g.coins = nonNeg(g.coins, 0);
   g.rep = nonNeg(g.rep, 0);
   g.earned = nonNeg(g.earned, 0);
+  if (g.workerAssist.kind !== 'wood' && g.workerAssist.kind !== 'stone') g.workerAssist.kind = null;
+  g.workerAssist.left = Math.min(FOREMAN_WINDOW, nonNeg(g.workerAssist.left, 0));
+  if (g.workerAssist.left === 0 || g.workerAssist.kind === null) {
+    g.workerAssist.kind = null;
+    g.workerAssist.left = 0;
+  }
 
   g.rod.lvl = intRange(g.rod.lvl, 1, MAX_LEVEL, 1);
   g.rod.reel = intRange(g.rod.reel, 0, SUB_MAX, 0);

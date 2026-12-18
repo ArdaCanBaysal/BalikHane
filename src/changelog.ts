@@ -15,6 +15,10 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.12.0', date: '2026-12-18', title: 'Ustabaşı', changes: [
+    e('İlk işçini alınca Ustabaşı özelliği anlatılır; odun ya da taş toplarken yakındaki ilgili işçiler %50 daha hızlı çalışır'),
+    e('Ustabaşı etkisi çalışırken ekranda görünür'),
+  ] },
   { version: '1.11.0', date: '2026-12-18', title: 'Balta ve kazma kademeleri', changes: [
     e('Alet seviyesi yükseldikçe her ağaç ve kayadan daha çok odun ve taş topla'),
     e('Alet ekranında mevcut toplama ödülünü ve sıradaki ödül kademesini gör'),

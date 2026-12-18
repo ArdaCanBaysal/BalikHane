@@ -52,7 +52,7 @@ const SPEC: Record<keyof typeof act, Check[]> = {
   buyKnife: [oneOf('lvl', 'crit', 'auto', 'tool')], buyBench: [], buyQueue: [],
   // 2. argüman (bina tanımı) istemciden alınmaz, sunucu kendi tablosundan koyar.
   build: [oneOf(...BUILD_IDS)],
-  gather: [oneOf('wood', 'stone'), opt(int(1, 1000))], buyMat: [oneOf('wood', 'stone', 'iron'), int(1, 10_000)],
+  gather: [oneOf('wood', 'stone'), opt(int(1, 1000))], workWith: [oneOf('wood', 'stone')], buyMat: [oneOf('wood', 'stone', 'iron'), int(1, 10_000)],
   donate: [int(1, MAX_LEVEL)],
   hire: [cls], renameNpc: [cls, int(0, 999), (v) => (typeof v === 'string' && v.length <= 64 ? v : BAD)], setWorkerPolicy: [oneOf('least', ...WORKER_TASKS)],
   furnaceStart: [opt(bool)], furnaceCollect: [],

@@ -463,6 +463,8 @@ export class World {
           burst: (kind, at, count, spread, up) => this.burst(kind, at, count, spread, up),
           float: (text, color, scale) => this.float(text, color, scale),
         });
+        const workSite = SPOT[gz.kind === 'wood' ? 'koru' : 'taslik'];
+        if (res !== 'miss' && getG().npc.worker[gz.kind] > 0 && Math.hypot(this.pos.x - workSite.x, this.pos.z - workSite.z) <= workSite.r + 2) A.workWith(gz.kind);
         if (res === 'finished') this.finishNode(gz.node, gz.kind);
         return;
       }

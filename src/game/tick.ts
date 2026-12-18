@@ -9,6 +9,7 @@ import {
   rawValue, regionUnlocked, rollSize, saleMult, sellerRate, shoreCap, workerRate, workerSlots,
 } from './logic';
 import { hooks } from './actions';
+import { FOREMAN_MULTIPLIER } from './foreman';
 import { demandExtra, progressContract, quietSay, settleDemand } from './progress';
 import { mk, pk, stockAdd, stockCount, type DemandKind, type Game, type Stock } from './state';
 
@@ -210,10 +211,14 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
   // 5) işçiler
   const w = g.npc.worker, slots = workerSlots(g), wr = workerRate(g);
   for (const kind of ['wood', 'stone', 'iron'] as const) {
-    g.acc[kind] += Math.min(w[kind], slots[kind]) * wr * (kind === 'iron' ? 0.5 : 1) * dt;
+    const assisted = kind === g.workerAssist.kind && w[kind] > 0 ? Math.min(dt, g.workerAssist.left) : 0;
+    const workTime = dt + assisted * (FOREMAN_MULTIPLIER - 1);
+    g.acc[kind] += Math.min(w[kind], slots[kind]) * wr * (kind === 'iron' ? 0.5 : 1) * workTime;
     const n = Math.floor(g.acc[kind]);
     if (n > 0) { g.acc[kind] -= n; g.mats[kind] += n; }
   }
+  g.workerAssist.left = Math.max(0, g.workerAssist.left - dt);
+  if (g.workerAssist.left === 0) g.workerAssist.kind = null;
   // ocakçılar: aynı tarifle tuğla pişirir; malzeme yoksa beklerler (birikim 1 tuğlada durur)
   g.acc.brick += Math.min(w.brick, slots.brick) * brickRate(g) * dt;
   while (g.acc.brick >= 1 && g.mats.stone >= FURNACE.stone && g.mats.wood >= FURNACE.wood) {

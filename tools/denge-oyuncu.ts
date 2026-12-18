@@ -54,15 +54,22 @@ export function play(profile: Profile, hours: number, gapLimit: number): Result 
     if (len > gapLimit) res.gaps.push({ at: lastBuy, len });
   };
   const bought = () => { noteGap(); lastBuy = t; res.purchases++; };
-  const spend = (sec: number) => { for (let left = sec; left > 0; left -= 1) tick(g, Math.min(1, left)); t += sec; };
+  const spend = (sec: number, workWith?: 'wood' | 'stone') => {
+    for (let left = sec; left > 0; left -= 1) {
+      if (workWith) act.workWith(g, workWith);
+      tick(g, Math.min(1, left));
+    }
+    t += sec;
+  };
 
   function gather(kind: 'wood' | 'stone', n: number) {
     if (n <= 0) return;
     const m = gatherModel(g, kind);
     const nodes = Math.ceil(Math.min(n, 60) / m.yield);
-    const sec = nodes * m.sec + 20;
-    manual += sec;
-    spend(sec);
+    const workSec = nodes * m.sec;
+    manual += workSec + 20;
+    spend(workSec, kind);
+    spend(20);
     act.gather(g, kind, nodes * m.yield);
   }
   /** Bedelin malzemesini sağlamaya çalışır; tuğla yalnız fırından gelir. */

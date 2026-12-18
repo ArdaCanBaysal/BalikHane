@@ -56,6 +56,7 @@ export interface Meta {
 export type NpcClass = 'fisher' | 'cleaner' | 'porter' | 'seller' | 'worker';
 export interface Game {
   v: 2;
+  workerAssist: { kind: 'wood' | 'stone' | null; left: number };
   coins: number; rep: number; earned: number;
   rod: { lvl: number; reel: number; line: number; luck: number; selected: RodId; owned: RodId[] };
   bait: { selected: BaitId; counts: Partial<Record<BaitId, number>> };
@@ -127,6 +128,7 @@ export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sf
   const starter = (t.starter ?? 0) > 0;
   const g: Game = {
     v: 2,
+    workerAssist: { kind: null, left: 0 },
     coins: t.start ? 50 * Math.pow(10, t.start) : 0, rep: 0, earned: 0,
     rod: { lvl: 1, reel: 0, line: 0, luck: 0, selected: 'standart', owned: ['standart'] }, bucket: 0,
     bait: { selected: 'yemsiz', counts: { solucan: 5 } },

@@ -2,6 +2,7 @@
 // (tarayıcı dışında, örn. denge botunda, hooks boş kalır).
 import { QUIRKS } from '../data/quirks';
 import { eventReward } from './events';
+import { FOREMAN_WINDOW, type ForemanTask } from './foreman';
 import { GULL } from '../data/gull';
 import { cleanNpcName } from '../data/names';
 import { BOSS_REWARDS } from '../data/bossRewards';
@@ -438,6 +439,12 @@ export const act = {
     return done('build', { title: `Kulübe sv ${g.kulubeLvl}` });
   },
   gather(g: Game, kind: 'wood' | 'stone', n = 1) { g.mats[kind] += n; hooks.changed(); },
+  workWith(g: Game, kind: ForemanTask) {
+    if (g.npc.worker[kind] <= 0) return false;
+    g.workerAssist = { kind, left: FOREMAN_WINDOW };
+    hooks.changed();
+    return true;
+  },
   buyMat(g: Game, kind: 'wood' | 'stone' | 'iron', n: number) {
     let bought = 0;
     for (let i = 0; i < n; i++) {
@@ -460,12 +467,14 @@ export const act = {
   hire(g: Game, cls: NpcClass) {
     // kilitler (bina şartı, kulübe yeri, sikke, tuğla) tek yerde: logic.hireBlocks
     if (hireBlocks(g, cls).length > 0 || !pay(g, hireMats(g, cls))) return false;
+    const firstWorker = cls === 'worker' && g.npc.worker.n === 0;
     g.npc[cls].n++;
     if (cls === 'fisher') g.npc.fisher.assign[0]++;
     if (cls === 'worker') {
       const k = pickWorkerTask(g);
       if (k) g.npc.worker[k]++;
     }
+    if (firstWorker) hooks.toast('👷 Ustabaşı: oduncu ya da taşçıların yanında çalışırken ilgili işçiler %50 hızlanır.');
     return done('hire');
   },
   renameNpc(g: Game, cls: NpcClass, i: number, name: string) {

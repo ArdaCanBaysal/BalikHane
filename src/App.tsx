@@ -192,6 +192,7 @@ export function App() {
         <span className="chip"><Icon emoji="🎣" /> {g.rod.lvl}</span>
         <span className="chip" title={`Yem: ${bait.name}`}><Icon emoji={bait.icon} /> {bait.id === 'yemsiz' ? 'Yemsiz' : g.bait.counts[bait.id] ?? 0}</span>
         <span className="chip"><Icon emoji="🔪" /> {g.knife.lvl}</span>
+        {g.workerAssist.left > 0 && g.workerAssist.kind && g.npc.worker[g.workerAssist.kind] > 0 && <span className="chip ready" title="Yanında çalışırken ilgili işçiler %50 hızlı üretir"><Icon emoji="👷" /> Ustabaşı: {g.workerAssist.kind === 'wood' ? 'Oduncular' : 'Taşçılar'} ×1,5</span>}
         {hasMats && <span className="chip"><Icon emoji="🪵" /> {fmt(g.mats.wood)} · <Icon emoji="🪨" /> {fmt(g.mats.stone)} · <Icon emoji="⛓️" /> {fmt(g.mats.iron)}{g.build.tasOcagi > 0 || g.mats.tugla > 0 ? <> · <Icon emoji="🧱" /> {fmt(g.mats.tugla)}{g.furnace.done.some((d) => d > 0) ? ' ✅' : ''}</> : null}</span>}
         <span className="chip"><Icon emoji="🏘️" /> {villageLevel(g)}</span>
         {g.event && <span className="chip" title={eventDef(g.event.id)?.desc}><Icon emoji={eventDef(g.event.id)?.icon ?? ""} /> {eventDef(g.event.id)?.name} {Math.floor(g.event.left / 60)}:{String(Math.floor(g.event.left % 60)).padStart(2, '0')}</span>}
