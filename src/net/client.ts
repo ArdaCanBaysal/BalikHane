@@ -1,12 +1,12 @@
 // Dünya WebSocket bağlantısı: otomatik yeniden bağlanma, komut gönderme, anlık görüntü alma.
 // DOM'a ve depoya bağımlı değildir (Node testinde de çalışır). Komutlar ASLA kuyruğa alınmaz.
-import type { Outfit } from '../data/cosmetics';
+import type { Outfit, WardrobeCategory } from '../data/cosmetics';
 import type { Personal, Shared } from '../../server/split';
 import type { BoatSnapshot } from '../../server/boat';
 
 export interface Player { id: number; name: string }
 /** Başka bir oyuncunun son bildirilen duruşu: [x, y, z, yön]. */
-export interface PeerPos extends Player { hat: string; outfit?: Outfit; p: [number, number, number, number] }
+export interface PeerPos extends Player { hat: string; outfit?: Outfit; wardrobe?: Partial<Record<WardrobeCategory, string>>; p: [number, number, number, number] }
 export type ServerMsg =
   | { t: 'snap'; shared: Shared; personal?: Personal; players: Player[]; members: Player[]; boat: BoatSnapshot; seq: number; reset?: boolean }
   | { t: 'boat'; boat: BoatSnapshot; event?: { type: string; userId: number } }

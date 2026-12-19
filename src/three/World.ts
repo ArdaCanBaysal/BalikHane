@@ -36,6 +36,8 @@ import { BENCHES, COVE, coveD, ISLAND_SPAN, KULUBE_SLOTS, LAKE, MARKET_PATH, ROA
 import type { Minigame } from './minigames';
 import { INPUT_LAG, drawMinigameResult } from './minigames/shared';
 import { applyLook } from './humans';
+import { applyRodWardrobe, applyWardrobe, makeBoatFigurehead } from './wardrobeModels';
+import { makeCompanion, type Companion3D } from './wardrobeCompanions';
 import { routeTarget, steerYaw } from './boatRoute';
 import { SeaEvents } from './seaEvents';
 import { EventVisuals } from './eventVisuals';
@@ -180,6 +182,7 @@ export class World {
   private autoReturn = false; private autoT = 0; private stormRiskT = 0; private boatLookKey = '';
   private rodSkinId = '';
   private lookKey = '';
+  private companion: Companion3D | null = null;
 
   // olta
   private rod = makeRod();
@@ -373,6 +376,7 @@ export class World {
     this.monitor.dispose();
     this.seasons.dispose(this.scene);
     this.peers?.dispose();
+    this.companion?.dispose();
     cancelAnimationFrame(this.raf);
     this.cleanups.forEach((c) => c());
     this.waterEffects.dispose();
@@ -1247,7 +1251,7 @@ export class World {
       this.endFishing(); this.boatMode = false; setUi({ mode: 'walk' });
       if (shared.docked) this.pos.set(PIERS[0].x + 0.6, PIER_Y, SPOT.boat.z);
     }
-    const lookKey = `${g.boat.name}|${g.boat.paint}|${g.boat.flag}`;
+    const lookKey = `${g.boat.name}|${g.boat.paint}|${g.boat.flag}|${g.meta.wardrobeEquipped.boatFigure}`;
     if (g.boat.hull !== this.boatHull || g.boat.lamp !== this.boatLamp || lookKey !== this.boatLookKey) {
       this.boatLookKey = lookKey;
       if (this.boat) {
@@ -1257,6 +1261,10 @@ export class World {
       this.boatHull = g.boat.hull; this.boatLamp = g.boat.lamp; this.boatSpot = null;
       this.boat = g.boat.hull > 0 ? makeNamedBoat(g.boat.hull, { name: g.boat.name, paint: g.boat.paint, flag: g.boat.flag }) : null;
       if (this.boat) {
+        const boatLen = [1.8, 1.95, 2.5, 3.3, 4.6][g.boat.hull] ?? 1.95;
+        const fig = makeBoatFigurehead(g.meta.wardrobeEquipped.boatFigure);
+        fig.position.set(0, 0.24, boatLen * 1.04);
+        this.boat.add(fig);
         if (g.boat.lamp >= 1) {
           const pole = new THREE.Group();
           pole.add(cyl(0.03, 0.03, 0.9, PALETTE.wood.lampPost, 0, 0.25, 0, 6), lantern(0, 0.85, 0));
@@ -1357,6 +1365,14 @@ export class World {
     if (g.meta.hat !== this.hatId) { this.hatId = g.meta.hat; const h = hatDef(g.meta.hat); p.hat.color.setHex(h.color); p.band.color.setHex(h.band); applyLook(p, { hatStyle: h.style }); }
     const ou = g.meta.outfit, lk = `${ou.shirt}|${ou.pants}|${ou.skin}|${ou.hair}|${ou.hairStyle}`;
     if (lk !== this.lookKey) { this.lookKey = lk; applyLook(p, ou); }
+    applyWardrobe(p, g.meta.wardrobeEquipped);
+    const compId = g.meta.wardrobeEquipped.companion;
+    if (compId && this.companion?.id !== compId) {
+      this.companion?.dispose();
+      this.companion = makeCompanion(compId);
+      this.scene.add(this.companion.group);
+    }
+    this.companion?.update(dt, this.t, this.pos, this.facing);
     p.group.visible = !fp && ui.mode !== 'cleaning';
     p.group.position.copy(this.pos);
     let d = (fp ? this.smoothYaw : ui.mode === 'boat' ? this.boatYaw : this.facing) - p.group.rotation.y;
@@ -1403,6 +1419,8 @@ export class World {
     }
     if (g.meta.rodSkin !== this.rodSkinId) { this.rodSkinId = g.meta.rodSkin; this.rod.setSkin(g.meta.rodSkin); }
     this.rod.setTier(g.rod.lvl, g.rod.selected);
+    applyRodWardrobe(this.rod.rod, this.rod.stick, g.meta.wardrobeEquipped.rod);
+    if (g.meta.rodSkin !== 'klasik') this.rod.setSkin(g.meta.rodSkin);
     this.rod.rod.visible = fishing;
     const castFlex = this.phase === 'casting' ? Math.sin(Math.max(0, this.aimT - 0.28) / 0.72 * Math.PI) * 0.55 : 0;
     const fight = this.phase === 'reeling' ? this.mg?.fight : null;
@@ -1420,6 +1438,7 @@ export class World {
     this.rod.rod.rotation.z = this.phase === 'reeling' ? rodTurn : 0;
     this.firstPersonView.update({
       fishing, firstPerson: fp, phase: this.phase, rodLevel: g.rod.lvl, rodId: g.rod.selected, rodSkin: g.meta.rodSkin,
+      wardrobeRod: g.meta.wardrobeEquipped.rod,
       aimValue: this.phase === 'aim' ? this.aimValue() : 0, time: this.t,
       walkT: this.walkT, moveBlend: this.moveBlend,
       biteKick, tension, rodTurn, castRod,

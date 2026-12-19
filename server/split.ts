@@ -43,7 +43,7 @@ const _allAssigned: [Unassigned] extends [never] ? true : Unassigned = true;
 void _allAssigned;
 
 /** meta içinde kişiye ait (görünüm) alanlar */
-const PERSONAL_META = ['hat', 'outfit', 'rodSkin'] as const;
+const PERSONAL_META = ['hat', 'outfit', 'rodSkin', 'wardrobeEquipped'] as const;
 type PersonalMeta = (typeof PERSONAL_META)[number];
 
 export type Shared = Pick<Game, (typeof SHARED_KEYS)[number]> & {
@@ -55,6 +55,7 @@ export type Personal = Pick<Game, (typeof PERSONAL_KEYS)[number]> & {
   hat: string;
   outfit: Meta['outfit'];
   rodSkin: string;
+  wardrobeEquipped: Meta['wardrobeEquipped'];
 };
 
 /** Üst düzey anahtarları birleştirir. Nesne alanları referansla paylaşılır; act sonrası splitGame çağrılmalı. */
@@ -69,6 +70,7 @@ export function composeGame(shared: Shared, personal: Personal): Game {
     hat: shared.meta.hats?.includes(personal.hat) ? personal.hat : shared.meta.hats?.[0] ?? '',
     outfit: personal.outfit,
     rodSkin: shared.meta.rodSkins?.includes(personal.rodSkin) ? personal.rodSkin : 'klasik',
+    wardrobeEquipped: personal.wardrobeEquipped ?? freshPersonal().wardrobeEquipped,
   };
   return g as unknown as Game;
 }
@@ -79,13 +81,14 @@ export function splitGame(g: Game, shared: Shared, personal: Personal): void {
   for (const k of SHARED_KEYS) s[k] = g[k];
   for (const k of PERSONAL_KEYS) p[k] = g[k];
   const { selected, ...rod } = g.rod;
-  const { hat, outfit, rodSkin, ...meta } = g.meta;
+  const { hat, outfit, rodSkin, wardrobeEquipped, ...meta } = g.meta;
   shared.rod = rod;
   shared.meta = meta;
   personal.rodSelected = selected;
   personal.hat = hat;
   personal.outfit = outfit;
   personal.rodSkin = rodSkin;
+  personal.wardrobeEquipped = wardrobeEquipped;
 }
 
 export function freshPersonal(): Personal {

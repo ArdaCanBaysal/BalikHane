@@ -2,13 +2,15 @@
 import * as THREE from 'three';
 import { hatDef } from '../game/logic';
 import { applyLook, makeCharacter, type Character } from '../three/humans';
+import { applyWardrobe } from '../three/wardrobeModels';
+import { makeCompanion, type Companion3D } from '../three/wardrobeCompanions';
 import { isSharedMaterial } from '../three/palette';
 import { isSharedGeometry } from '../three/primitives';
 import type { BoatSnapshot } from '../../server/boat';
 import { passengerSeat } from '../three/sharedBoat';
 import { getPeers, reportPose, smoothToward, type Smooth } from './presence';
 
-interface Peer { c: Character; label: THREE.Sprite; s: Smooth; hat: string; walk: number; blend: number; aboard: boolean }
+interface Peer { c: Character; label: THREE.Sprite; s: Smooth; hat: string; walk: number; blend: number; aboard: boolean; companion?: Companion3D }
 const seatPosition = new THREE.Vector3();
 
 function makeLabel(name: string): THREE.Sprite {
@@ -33,6 +35,7 @@ function makeLabel(name: string): THREE.Sprite {
 }
 
 function dispose(p: Peer) {
+  p.companion?.dispose();
   p.c.group.removeFromParent();
   p.label.removeFromParent();
   p.label.material.map?.dispose();
@@ -73,6 +76,14 @@ export class Peers {
         applyLook(peer.c, { hatStyle: h.style });
       }
       if (info.outfit) applyLook(peer.c, info.outfit);
+      if (info.wardrobe) applyWardrobe(peer.c, info.wardrobe);
+      const compId = info.wardrobe?.companion;
+      if (compId && peer.companion?.id !== compId) {
+        peer.companion?.dispose();
+        peer.companion = makeCompanion(compId);
+        this.scene.add(peer.companion.group);
+      }
+      peer.companion?.update(dt, now / 1000, peer.c.group.position, peer.c.group.rotation.y);
       const seat = snapshot && boat ? passengerSeat(snapshot.passengers, info.id, hull) : null;
       if (seat && boat) {
         peer.aboard = true;

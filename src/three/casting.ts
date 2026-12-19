@@ -5,6 +5,7 @@ import { A, getG } from '../game/store';
 import { audio } from '../audio';
 import { castFeedback } from './playerFeedback';
 import { waterH } from './layout';
+import { rodWardrobeDef } from './wardrobeModels';
 
 interface CastContext {
   aim: number;
@@ -42,7 +43,9 @@ export function castFishing(ctx: CastContext & { aimSeen?: number }): { bait: Ba
   if (perfect) ctx.float('İsabetli atış!', '#7ed957');
   ctx.bobber.visible = true;
   ctx.line.visible = true;
-  ctx.bobTop.color.setHex(0xe94f37);
+  const rodStyle = rodWardrobeDef(g.meta.wardrobeEquipped.rod);
+  ctx.bobTop.color.setHex(rodStyle.floatColor);
+  (ctx.line.material as THREE.LineBasicMaterial).color.setHex(rodStyle.lineColor);
   ctx.bobTop.emissiveIntensity = 0;
   audio.play('cast-whip');
   return { bait, timer, perfect };
