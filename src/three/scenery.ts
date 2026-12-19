@@ -1,6 +1,7 @@
 // Sabit dünya: gökyüzü, deniz, arazi, çimen, ağaçlar, kayalar, iskeleler.
 import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
+import { glbModel, swapFit } from './glbModels';
 import { COVE, coveD, HMAP, ISLAND_SPAN, MEYDAN, hash, inSeaFront, LAKE, PIERS, PIER_Y, ROADS, SPOT, WATER_Y, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, noise, pathMask, pierAt, pierCrate, railDist } from './layout';
 import { makeTerrainDetail } from './terrainDetail';
 import { ball, box, cyl, gradientColors, lampPost, lantern, makeCrate, makeBush, makeLabel, makeLeafy, makeReedClump, makePine, makeRock, mesh, rng, roofMat, shadows } from './models';
@@ -134,6 +135,9 @@ function makeTerrain() {
 }
 
 export function makeWell() {
+  return swapFit(makeWellCode(), glbModel('kuyu'));
+}
+function makeWellCode() {
   const well = new THREE.Group();
   const stoneTones = [PALETTE.stone.rockMid, PALETTE.stone.base, PALETTE.stone.mid];
   for (let course = 0; course < 2; course++) for (let k = 0; k < 10; k++) {

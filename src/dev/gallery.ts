@@ -1,3 +1,4 @@
+import { loadModels } from '../three/glbModels';
 // Dev-only model galerisi: /gallery.html?only=<alt dize>&group=<ad>&cols=N&size=px
 // Tek renderer + hücre başına scissor; oyunun ışığı (gün ışığı, hemi + güneş, ACES, PMREM gökyüzü) ve paleti.
 import * as THREE from 'three';
@@ -142,6 +143,7 @@ add('fish', 'martı (gull.ts)', () => { const gl = new Gull(new THREE.Scene()); 
 for (const f of FISH) add('fish-all', `L${f.level} ${f.name} (${f.shape})`, () => makeFish(f.level, 0));
 
 // --- sahne ---
+await loadModels(); // GLB modeller varsa kod modellerinin yerine geçer
 const q = new URLSearchParams(location.search);
 const only = q.get('only')?.toLowerCase();
 const grp = q.get('group');

@@ -5,6 +5,7 @@ import type { BuildingId } from '../data/balance';
 import { lantern, makeCrate, makeLabel, rng, windowGlass } from './models';
 import { PALETTE, ROUGHNESS, glowMat, registerSharedMaterial, std, vertexStd } from './palette';
 import { mesh, shadows, sharedGeometry as sg } from './primitives';
+import { firstModel, glbModel, swapFit } from './glbModels';
 
 const Wd = PALETTE.wood;
 const St = PALETTE.stone;
@@ -369,12 +370,43 @@ export const KULUBE_WALLS = PALETTE.wall.kulube;
 export const KULUBE_ROOFS = PALETTE.roof.kulube;
 
 /** Arsa: henüz kurulmamış binanın yeri. */
+/** Arsa çiti: makePlot_arsa modelinden kesilmiş tek direk + tek halat, kare çevresine dizilir. Model yoksa false. */
+function plotFence(g: THREE.Group): boolean {
+  const post = glbModel('arsa_direk'), rope0 = glbModel('arsa_halat');
+  if (!post || !rope0) return false;
+  const H = 0.9, half = 1.6, step = 3.2 / 3;
+  const pb = new THREE.Box3().setFromObject(post);
+  const ps = H / Math.max(pb.max.y - pb.min.y, 1e-3);
+  const rb = new THREE.Box3().setFromObject(rope0), rs = rb.getSize(new THREE.Vector3());
+  const along = rs.x >= rs.z ? 'x' : 'z', len = Math.max(rs.x, rs.z), rc = rb.getCenter(new THREE.Vector3());
+  const pts: [number, number][] = [];
+  for (let i = 0; i < 12; i++) { // kare çevresinde 12 direk (kenar başına 3 aralık)
+    const e = Math.floor(i / 3), t = -half + (i % 3) * step;
+    pts.push(e === 0 ? [t, -half] : e === 1 ? [half, t] : e === 2 ? [-t, half] : [-half, -t]);
+  }
+  pts.forEach(([x, z], i) => {
+    const p = i === 0 ? post : glbModel('arsa_direk')!;
+    p.scale.setScalar(ps); p.position.set(x, 0, z); p.rotation.y = i * 1.7; g.add(p);
+    const [nx, nz] = pts[(i + 1) % pts.length];
+    const r = i === 0 ? rope0 : glbModel('arsa_halat')!;
+    const seg = Math.hypot(nx - x, nz - z), inner = r.children[0];
+    if (along === 'z') inner.rotation.y = Math.PI / 2; // uzun kenar x'e
+    inner.position.copy(rc).applyEuler(inner.rotation).negate(); // halatı kendi ortasına al
+    r.scale.set(seg / len, ps, ps);
+    r.position.set((x + nx) / 2, H * 0.62, (z + nz) / 2); r.rotation.y = -Math.atan2(nz - z, nx - x);
+    g.add(r);
+  });
+  return true;
+}
+
 export function makePlot(name: string): THREE.Group {
   const g = new THREE.Group();
-  for (const [x, z] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) {
-    g.add(cy(0.07, 0.09, 0.7, Wd.log, x, 0.35, z, 6), blob(0.1, Wd.dark, x, 0.72, z), blob(0.22, St.warm, x, 0.08, z, 1.3, 0.5, 1.3));
+  if (!plotFence(g)) {
+    for (const [x, z] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) {
+      g.add(cy(0.07, 0.09, 0.7, Wd.log, x, 0.35, z, 6), blob(0.1, Wd.dark, x, 0.72, z), blob(0.22, St.warm, x, 0.08, z, 1.3, 0.5, 1.3));
+    }
+    for (const s of [-1, 1]) g.add(bx(3.2, 0.04, 0.04, PALETTE.accent.rope, 0, 0.55, s * 1.6), bx(0.04, 0.04, 3.2, PALETTE.accent.rope, s * 1.6, 0.55, 0));
   }
-  for (const s of [-1, 1]) g.add(bx(3.2, 0.04, 0.04, PALETTE.accent.rope, 0, 0.55, s * 1.6), bx(0.04, 0.04, 3.2, PALETTE.accent.rope, s * 1.6, 0.55, 0));
   g.add(
     cy(0.06, 0.07, 1.5, Wd.dark, 0, 0.75, 1.9, 6),
     bx(1.4, 0.55, 0.08, PALETTE.accent.signboard, 0, 1.3, 1.94), bx(1.5, 0.65, 0.06, Wd.dark, 0, 1.3, 1.9),
@@ -812,5 +844,21 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
   }
   const S = SC[id] ?? 1;
   if (S !== 1) g.scale.setScalar(S);
+  const glb = firstModel(glbNames(id, lv, variant));
+  if (glb) return swapFit(g, glb) as THREE.Group; // GLB kod modelinin tabanına oturtulur (duman bacaya denk gelmediği için eklenmez)
   return shadows(g) as THREE.Group;
+}
+
+/** Bina + seviye için denenecek GLB adları: kendi seviyesi, sonra en yakın alt, sonra üst seviyeler. */
+function glbNames(id: BuildingId, lv: number, variant: number): string[] {
+  const alias: Record<string, string> = { lonca_L1: 'lonca_L2', lonca_L5: 'lonca_L4' }; // kullanıcı: kale (L5) yok, L1 de L2 binası
+  const out: string[] = [];
+  if (id === 'kulube' && lv === 3 && variant % 5) out.push(`kulube_L3_renk${variant % 5}`);
+  if (id === 'pazar' && lv >= 12) out.push('pazar_L12');
+  if (id === 'pazar' && lv >= 6) out.push(lv >= 9 ? 'pazar_L6b' : 'pazar_L6a');
+  const own = `${id}_L${lv}`;
+  if (alias[own]) out.push(alias[own]);
+  for (let l = lv; l >= 1; l--) out.push(`${id}_L${l}`);
+  for (let l = lv + 1; l <= 12; l++) out.push(`${id}_L${l}`);
+  return out.filter((n) => !alias[n]);
 }

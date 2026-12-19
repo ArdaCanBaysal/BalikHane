@@ -1,6 +1,7 @@
 // Kodla üretilen low-poly modeller: karakter, olta, tekne, binalar, tezgâh, ray, ağaç, kaya.
 import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
+import { glbModel, pickModel, swapFit } from './glbModels';
 import type { RodId } from '../data/balance';
 import { boatFlagDef, boatPaintDef, rodSkinDef, type BoatFlag } from '../data/cosmetics';
 import { groundH, hash, roadCrossings } from './layout';
@@ -79,6 +80,10 @@ const warm = (c: number, k: number) => new THREE.Color(c).multiplyScalar(k).lerp
 const fract = (x: number) => x - Math.floor(x);
 
 export function makePine(rnd: () => number) {
+  const k = rnd();
+  return swapFit(makePineCode(rnd), pickModel('agac_cam', k * 7), 'height');
+}
+function makePineCode(rnd: () => number) {
   const t = new THREE.Group();
   t.add(mesh(trunkGeo('pine-trunk2', 0.12, 0.26, 1.7, 8), trunkMat, 0, 0.85, 0));
   let r = 0;
@@ -104,6 +109,10 @@ export function makePine(rnd: () => number) {
 }
 const LEAFY_BLOBS: [number, number, number, number][] = [[0, 2.9, 0, 1.3], [0.85, 2.35, 0.3, 0.9], [-0.75, 2.5, -0.3, 0.95], [0.1, 3.65, -0.2, 0.85], [-0.2, 2.35, 0.85, 0.8], [0.45, 3.35, 0.55, 0.55]];
 export function makeLeafy(rnd: () => number, low: number = PALETTE.terrain.leafLow, high: number = PALETTE.terrain.leafHigh) {
+  const k = rnd();
+  return swapFit(makeLeafyCode(rnd, low, high), pickModel('agac_yaprakli', k * 7), 'height');
+}
+function makeLeafyCode(rnd: () => number, low: number, high: number) {
   const t = new THREE.Group();
   t.add(mesh(trunkGeo('leafy-trunk2', 0.16, 0.3, 2, 8), trunkMat, 0, 1, 0));
   for (const [x, y, z] of LEAFY_BLOBS.slice(1, 3)) {
@@ -152,6 +161,11 @@ function rockGeo(v: number, low: number, high: number) {
 }
 export function makeRock(s: number, rnd: () => number, low: number = PALETTE.stone.base, high: number = PALETTE.stone.rockHigh) {
   const r = rnd();
+  const glb = pickModel('kaya_', r * 11);
+  if (glb) return swapFit(rockCode(s, r, low, high), glb);
+  return rockCode(s, r, low, high);
+}
+function rockCode(s: number, r: number, low: number, high: number) {
   const m = mesh(rockGeo(Math.floor(r * 1000 + s * 13) % 4, warm(low, 0.3), warm(high, 0.4)), rockMat);
   m.scale.setScalar(s);
   m.rotation.y = r * 6;
@@ -159,6 +173,9 @@ export function makeRock(s: number, rnd: () => number, low: number = PALETTE.sto
 }
 /** Çalı: ana top + küçük top + (bazı varyantlarda) meyve/çiçek. variant: tam sayı. */
 export function makeBush(s: number, variant: number): THREE.Group {
+  return swapFit(makeBushCode(s, variant), pickModel('cali_', variant)) as THREE.Group;
+}
+function makeBushCode(s: number, variant: number): THREE.Group {
   const g = new THREE.Group();
   const v = ((Math.floor(variant) % 3) + 3) % 3;
   g.add(mesh(sharedGeometry(`bush:${v}`, () => {
@@ -522,6 +539,9 @@ function makeWheel(r: number, x: number, y: number, z: number, color: number = P
   return w;
 }
 export function makeBench(): THREE.Group {
+  return swapFit(makeBenchCode(), glbModel('makeBench'), 'width') as ReturnType<typeof makeBenchCode>;
+}
+function makeBenchCode(): THREE.Group {
   const b = new THREE.Group();
   const wood = getTexture('pier', 2, 1);
   const legWood = getTexture('pier', 1, 2);
@@ -657,6 +677,9 @@ export function makeCart(): { group: THREE.Group; load: THREE.Object3D } {
   return { group: g, load };
 }
 export function makeWheelbarrow(): THREE.Group {
+  return swapFit(makeWheelbarrowCode(), glbModel('makeWheelbarrow'), 'width') as ReturnType<typeof makeWheelbarrowCode>;
+}
+function makeWheelbarrowCode(): THREE.Group {
   const g = new THREE.Group();
   const wood = getTexture('pier', 1, 1);
   g.add(box(0.6, 0.3, 0.8, PALETTE.wood.log, 0, 0.5, 0.5, { map: wood }), box(0.05, 0.05, 1.5, PALETTE.wood.dark, -0.28, 0.5, -0.1, { map: wood }), box(0.05, 0.05, 1.5, PALETTE.wood.dark, 0.28, 0.5, -0.1, { map: wood }));
@@ -668,6 +691,9 @@ export function makeWheelbarrow(): THREE.Group {
 }
 /** Ayıklayıcı: ray kavşağında yönlendirme kutusu. */
 export function makeSorter(): THREE.Group {
+  return swapFit(makeSorterCode(), glbModel('makeSorter'), 'width') as ReturnType<typeof makeSorterCode>;
+}
+function makeSorterCode(): THREE.Group {
   const g = new THREE.Group();
   g.add(
     box(0.85, 0.75, 0.65, PALETTE.metal.gunmetal, 0, 0.38, 0, { metalness: 0.6, roughness: ROUGHNESS.metalBrushed }),
