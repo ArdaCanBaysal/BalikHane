@@ -23,8 +23,8 @@ export const LEVEL_ROLL = [
   { off: 2, base: 0.05, lucky: 0.12 },
 ];
 
-export const PRICE = { base: 3, growth: 1.4 };
-export const CLEAN = { mult: 2.5, tidyMult: 3, cleanCatch: 1.2 };
+export const PRICE = { base: 2, growth: 1.35 };
+export const CLEAN = { mult: 2.0, tidyMult: 2.4, cleanCatch: 1.15 };
 export const CLEAN_QUALITY = { maxEmptyClickRate: 0.25, minTargetHits: 3 };
 export const CLEAN_TARGET = {
   durationBase: 1.2, durationKnifeStep: 0.014, durationToolStep: 0.018, durationMax: 2.1,
@@ -115,10 +115,10 @@ export const COST = {
 export const MASTERY_MAX = 100;
 export type MasteryId = 'value' | 'worker' | 'gather' | 'market';
 export const MASTERY: readonly { id: MasteryId; name: string; desc: string; base: number; growth: number }[] = [
-  { id: 'value', name: 'Değer Ustalığı', desc: 'Balık satış değerini her seviyede +%3 artırır', base: 3_000_000_000_000, growth: 1.055 },
-  { id: 'worker', name: 'İşçi Ustalığı', desc: 'Köylü ve işçi hızını her seviyede +%3 artırır', base: 3_000_000_000_000, growth: 1.055 },
-  { id: 'gather', name: 'Toplama Ustalığı', desc: 'Odun ve taş toplama verimini her seviyede +%3 artırır', base: 3_000_000_000_000, growth: 1.055 },
-  { id: 'market', name: 'Pazar Ustalığı', desc: 'Pazar tam fiyat kapasitesini her seviyede +%5 artırır', base: 3_000_000_000_000, growth: 1.055 },
+  { id: 'value', name: 'Değer Ustalığı', desc: 'Balık satış değerini her seviyede +%3 artırır', base: 140_000_000_000, growth: 1.06 },
+  { id: 'worker', name: 'İşçi Ustalığı', desc: 'Köylü ve işçi hızını her seviyede +%3 artırır', base: 140_000_000_000, growth: 1.06 },
+  { id: 'gather', name: 'Toplama Ustalığı', desc: 'Odun ve taş toplama verimini her seviyede +%3 artırır', base: 140_000_000_000, growth: 1.06 },
+  { id: 'market', name: 'Pazar Ustalığı', desc: 'Pazar tam fiyat kapasitesini her seviyede +%5 artırır', base: 140_000_000_000, growth: 1.06 },
 ];
 
 export type Mats = { coins: number; wood?: number; stone?: number; iron?: number; tugla?: number };

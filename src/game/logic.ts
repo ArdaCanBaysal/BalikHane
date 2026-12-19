@@ -228,8 +228,8 @@ export const repForNext = (g: Game) => VILLAGE_REP[villageLevel(g)] ?? null;
 
 // ---------- NPC hızları ----------
 const workerMasteryMult = (g: Game) => 1 + g.mastery.worker * 0.03;
-export const fisherInterval = (g: Game) => (10 * Math.pow(0.94, g.npc.fisher.speed)) / workerMasteryMult(g);
-export const cleanerCps = (g: Game) => 0.5 * Math.pow(1.149, g.npc.cleaner.speed) * workerMasteryMult(g);
+export const fisherInterval = (g: Game) => (14 * Math.pow(0.94, g.npc.fisher.speed)) / workerMasteryMult(g);
+export const cleanerCps = (g: Game) => 0.4 * Math.pow(1.149, g.npc.cleaner.speed) * workerMasteryMult(g);
 export const machineCps = (g: Game) => 3 * Math.pow(1.149, g.rail.machineSpeed);
 export function machineSpeedFloor(g: Game) {
   const need = cleanerCps(g);
@@ -241,8 +241,8 @@ export const porterCap = (g: Game) => (2 + g.npc.porter.cap) * (g.npc.porter.car
 // T3 ölçümü: 33/53 taşıma oranı → 36 × 33/53 ≈ 22.4 sn temel süre.
 export const porterRate = (g: Game) => ((g.npc.porter.n * porterCap(g)) / (22.4 * Math.pow(0.95, g.npc.porter.speed))) * workerMasteryMult(g);
 export const railRate = (g: Game) => ((1 + g.rail.wagons) * (10 + g.rail.cap * 5)) / (30 * Math.pow(0.93, g.rail.speed));
-export const sellerRate = (g: Game) => g.npc.seller.n * 0.2 * Math.pow(1.2, g.npc.seller.speed) * workerMasteryMult(g);
-export const workerRate = (g: Game) => (1 / 30) * Math.pow(1.12, g.npc.worker.speed) * workerMasteryMult(g);
+export const sellerRate = (g: Game) => g.npc.seller.n * 0.15 * Math.pow(1.2, g.npc.seller.speed) * workerMasteryMult(g);
+export const workerRate = (g: Game) => (1 / 42) * Math.pow(1.12, g.npc.worker.speed) * workerMasteryMult(g);
 export const masteryCost = (g: Game, id: MasteryId) => pw(MASTERY.find((m) => m.id === id)!, g.mastery[id]);
 export function masteryBlocks(g: Game, id: MasteryId): Block[] {
   const def = MASTERY.find((m) => m.id === id);
