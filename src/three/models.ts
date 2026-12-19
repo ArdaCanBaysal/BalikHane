@@ -459,6 +459,7 @@ function buildDeck() {
   if ((g.attributes.normal as THREE.BufferAttribute).getY(0) < 0) { g.scale(1, 1, 1); const idx = []; for (let i = 0; i < pos.length / 3; i += 3) idx.push(i, i + 2, i + 1); g.setIndex(idx); g.computeVertexNormals(); }
   return g;
 }
+const BOAT_YAW = -Math.PI / 2;
 const hullInnerMat = std(0x6a3f22, { side: THREE.BackSide });
 export function makeBoat(tier: number, look: BoatLook = {}): THREE.Group {
   const g = new THREE.Group();
@@ -528,6 +529,19 @@ export function makeBoat(tier: number, look: BoatLook = {}): THREE.Group {
   if (look.name) { const lb = makeLabel(look.name, 1.1); lb.position.set(0, 1.1 + tier * 0.15, 0); g.add(lb); }
   // motor
   g.add(box(0.3, 0.5, 0.3, PALETTE.metal.ironDark, 0, 0.1, -L * 0.98), cyl(0.04, 0.04, 0.7, PALETTE.metal.iron, 0, -0.35, -L * 1.02, 6));
+  const glb = glbModel('makeBoat_tier' + Math.max(0, Math.min(4, tier)));
+  if (glb) { // Hunyuan teknesi: kod gövdesi kaldırılır (etiket kalır), model kod teknesinin boyuna oturtulur
+    for (const c of [...g.children]) if ((c as THREE.Mesh).isMesh) g.remove(c);
+    const inner = glb.children[0];
+    inner.rotation.y = BOAT_YAW; // model boyu X ekseninde: pruva +Z'ye
+    glb.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(glb), sz = b.getSize(new THREE.Vector3());
+    inner.scale.multiplyScalar((L * 1.95) / Math.max(sz.z, 1e-3));
+    glb.updateMatrixWorld(true);
+    const b2 = new THREE.Box3().setFromObject(glb);
+    inner.position.set(-(b2.min.x + b2.max.x) / 2, -0.55 - b2.min.y, -(b2.min.z + b2.max.z) / 2); // omurga su altında
+    g.add(glb);
+  }
   return shadows(g, true, false) as THREE.Group;
 }
 
