@@ -70,8 +70,8 @@ for (const [cls, stat] of classStats) {
   const value = (g: Game) => (g.npc[cls] as unknown as Record<string, number>)[stat];
   add({ id: `${cls}-${stat}`, covers: stat === 'haggle' ? 'COST.haggle' : 'COST.classUp', level: value, max: () => def.max, cost: (g) => (g.npc[cls].n > 0 && value(g) < Math.min(def.max, classCap(g)) ? coins(pw(def, value(g))) : null), buy: (g) => act.classUp(g, cls, stat) });
 }
-add({ id: 'balikci-ustalik', covers: 'COST.fisherMastery', level: (g) => g.npc.fisher.mastery - 1, max: () => 49, cost: (g) => (g.npc.fisher.n > 0 && g.npc.fisher.mastery < g.rod.lvl ? coins(pw(COST.fisherMastery, g.npc.fisher.mastery - 1)) : null), buy: (g) => act.classUp(g, 'fisher', 'mastery') });
-add({ id: 'soyucu-ustalik', covers: 'COST.cleanerMastery', level: (g) => g.npc.cleaner.mastery - 1, max: () => 49, cost: (g) => (g.npc.cleaner.n > 0 && g.npc.cleaner.mastery < g.knife.lvl ? coins(pw(COST.cleanerMastery, g.npc.cleaner.mastery - 1)) : null), buy: (g) => act.classUp(g, 'cleaner', 'mastery') });
+add({ id: 'balikci-ustalik', covers: 'COST.fisherMastery', level: (g) => g.npc.fisher.mastery - 1, max: () => 99, cost: (g) => (g.npc.fisher.n > 0 && g.npc.fisher.mastery < g.rod.lvl ? coins(pw(COST.fisherMastery, g.npc.fisher.mastery - 1)) : null), buy: (g) => act.classUp(g, 'fisher', 'mastery') });
+add({ id: 'soyucu-ustalik', covers: 'COST.cleanerMastery', level: (g) => g.npc.cleaner.mastery - 1, max: () => 99, cost: (g) => (g.npc.cleaner.n > 0 && g.npc.cleaner.mastery < g.knife.lvl ? coins(pw(COST.cleanerMastery, g.npc.cleaner.mastery - 1)) : null), buy: (g) => act.classUp(g, 'cleaner', 'mastery') });
 
 add({ id: 'el-arabasi', covers: 'RAIL.cart', level: (g) => (g.npc.porter.cart ? 1 : 0), max: () => 1, cost: (g) => (!g.npc.porter.cart && g.npc.porter.n > 0 ? RAIL.cart : null), buy: (g) => act.buyCart(g) });
 for (let r = 0; r < 5; r++) {

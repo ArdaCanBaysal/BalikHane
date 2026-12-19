@@ -1,7 +1,7 @@
 // Bütün denge sayıları ve tablolar burada. Oyunu hızlandırmak/yavaşlatmak için bu dosyaya dokun,
 // sonra `npm run denge` ile dönüm noktalarına bak.
 
-export const MAX_LEVEL = 50;
+export const MAX_LEVEL = 100;
 export const SUB_MAX = 20;
 
 export type SizeId = 'normal' | 'iri' | 'dev' | 'altin';
@@ -108,7 +108,7 @@ export const COST = {
   npcHire: { base: 150, growth: 2 },
   classUp: { base: 300, growth: 1.6, max: 30 },
   haggle: { base: 400, growth: 1.7, max: 15 },
-  fisherMastery: { base: 60, growth: 1.5 }, cleanerMastery: { base: 80, growth: 1.5 }, machineLevel: { base: 400, growth: 1.5 },
+  fisherMastery: { base: 60, growth: 1.25 }, cleanerMastery: { base: 80, growth: 1.25 }, machineLevel: { base: 400, growth: 1.5 },
   machineSpeed: { base: 200000, growth: 2, max: 30 },
 };
 
