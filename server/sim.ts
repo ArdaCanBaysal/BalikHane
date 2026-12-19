@@ -134,9 +134,13 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
   function drop(room: Room, ws: WebSocket) {
     const user = room.conns.get(ws);
     if (!user) return;
-    if (room.conns.size === 1) { save(room); room.conns.delete(ws); room.poses.clear(); return; } // son kişi: kaydet, uykuya geç
+    const clearForeman = () => {
+      const personal = room.personals.get(user.id);
+      if (personal) personal.workerAssist = { kind: null, left: 0 };
+    };
+    if (room.conns.size === 1) { clearForeman(); save(room); room.conns.delete(ws); room.poses.clear(); return; } // son kişi: kaydet, uykuya geç
     room.conns.delete(ws);
-    if (![...room.conns.values()].some((u) => u.id === user.id)) { room.poses.delete(user.id); room.posDirty = true; }
+    if (![...room.conns.values()].some((u) => u.id === user.id)) { clearForeman(); room.poses.delete(user.id); room.posDirty = true; }
     enforce(room.id);
   }
 
@@ -185,7 +189,18 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
       let left = (now - room.lastTick) / 1000;
       room.lastTick = now;
       const g = composeGame(room.shared, freshPersonal());
-      for (; left > 0; left -= 1) tick(g, Math.min(1, left));
+      const online = [...new Set([...room.conns.values()].map((u) => u.id))];
+      for (; left > 0;) {
+        const dt = Math.min(1, left);
+        const foremen = online.map((id) => personalOf(room, id).workerAssist);
+        tick(g, dt, undefined, false, false, foremen);
+        for (const id of online) {
+          const assist = personalOf(room, id).workerAssist;
+          assist.left = Math.max(0, assist.left - dt);
+          if (assist.left === 0) assist.kind = null;
+        }
+        left -= dt;
+      }
       g.seen = now;
       splitGame(g, room.shared, freshPersonal());
       for (const [ws, u] of room.conns) snap(room, ws, u, false);

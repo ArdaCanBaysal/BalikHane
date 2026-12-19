@@ -47,8 +47,8 @@ export const CHANGELOG: Release[] = [
     e('Nadiren beliren, uzaktan ALTIN işaretiyle ayırt edilen ağaç ve kayalardan 4 kat fazla odun ya da taş topla'),
   ] },
   { version: '1.12.0', date: '2026-12-18', title: 'Ustabaşı', changes: [
-    e('İlk işçini alınca Ustabaşı özelliği anlatılır; odun ya da taş toplarken yakındaki ilgili işçiler %50 daha hızlı çalışır'),
-    e('Ustabaşı etkisi çalışırken ekranda görünür'),
+    e('Aktif işinde ilgili köylüler %40 hızlanır; etki iş bitince 10 saniye sürer'),
+    e('Ustabaşı; balıkçıları, soyucuları, satıcıları, hamalları, toplayıcıları ve ocakçıları destekler'),
   ] },
   { version: '1.11.0', date: '2026-12-18', title: 'Balta ve kazma kademeleri', changes: [
     e('Alet seviyesi yükseldikçe her ağaç ve kayadan daha çok odun ve taş topla'),

@@ -9,7 +9,7 @@ import {
   rawValue, regionUnlocked, rollSize, saleMult, sellerRate, shoreCap, workerRate, workerSlots,
 } from './logic';
 import { hooks } from './actions';
-import { FOREMAN_MULTIPLIER } from './foreman';
+import { FOREMAN_MULTIPLIER, fisherForemanTask, foremanSeconds, foremanWorkerCount, type ForemanActivity, type ForemanTask } from './foreman';
 import { gatherYield } from './gatherYield';
 import { demandExtra, progressContract, quietSay, settleDemand } from './progress';
 import { mk, pk, stockAdd, stockCount, type DemandKind, type Game, type Stock } from './state';
@@ -110,8 +110,13 @@ export function newOrder(g: Game, rnd: () => number = Math.random) {
 }
 
 /** Simülasyonu dt saniye ilerletir. playerAtBench: oyuncu bir tezgâhı kullanıyorsa bir soyucu bekler. */
-export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playerAtBench = false, quiet = false): TickReport {
+export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playerAtBench = false, quiet = false, foremen?: readonly ForemanActivity[]): TickReport {
   const say = quiet ? quietSay : (t: string) => hooks.toast(t);
+  if (quiet) g.workerAssist = { kind: null, left: 0 };
+  const activities: ForemanActivity[] = quiet ? [] : (foremen ?? [g.workerAssist]).map(({ kind, left }) => ({ kind, left }));
+  const assisted = (task: ForemanTask) =>
+    foremanWorkerCount(g, task) > 0 ? foremanSeconds(task, dt, activities) : 0;
+  const workTime = (task: ForemanTask) => dt + assisted(task) * (FOREMAN_MULTIPLIER - 1);
   advanceMarketDemand(g, dt);
   // martı: ödünç alınan balık süre dolunca (ya da çevrimdışı geçen sürede hemen) sessizce geri döner
   if (g.gull) { g.gull.left -= quiet ? 1e9 : dt; if (g.gull.left <= 0) { stockAdd(g.shore[g.gull.r], g.gull.key, 1); g.gull = null; } }
@@ -126,7 +131,7 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
     let n = f.assign[r];
     if (r >= 3) { n = Math.min(n, boats); boats -= n; }
     if (n <= 0 || !regionUnlocked(g, r) || f.mastery < REGIONS[r].min) continue;
-    g.acc.fish[r] = Math.min(g.acc.fish[r] + (n * dt) / interval, 50);
+    g.acc.fish[r] = Math.min(g.acc.fish[r] + (n * workTime(fisherForemanTask(r))) / interval, 50);
     const cap = shoreCap(g);
     let have = stockCount(g.shore[r]);
     // Patron türü oyuncuda kalır: oyuncu bölge patronunu yakalayana kadar NPC bir alt seviyeyi tutar.
@@ -145,7 +150,7 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
 
   // 2) taşıma: önce soyulmuşlar pazara, sonra kıyıdan içeri
   const rr = railRate(g);
-  g.acc.port = Math.min(g.acc.port + porterRate(g) * dt, 400);
+  g.acc.port = Math.min(g.acc.port + porterRate(g) * workTime('porter'), 400);
   if (g.rail.market) {
     g.acc.mrail = Math.min(g.acc.mrail + rr * dt, 400);
     g.acc.mrail -= moveCleaned(g, Math.floor(g.acc.mrail));
@@ -172,7 +177,7 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
   let outN = stockCount(g.cleanOut);
   for (let i = 0; i < total; i++) {
     const slot = g.cl[i], machine = i >= workers;
-    let budget = (machine ? machineCps(g) : cps) * dt;
+    let budget = (machine ? machineCps(g) * dt : cps * workTime('cleaner'));
     for (let guard = 0; guard < 40 && budget > 0; guard++) {
       if (!slot.key) {
         // makineler her seviyeyi soyar; seviyelerinin üstündeki balıkta soyucu ustalığı gibi yavaşlar
@@ -195,7 +200,7 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
 
   // 4) satıcı
   g.mUsed = Math.max(0, g.mUsed - (300 * Math.pow(5, g.build.pazar) / 60) * dt);
-  g.acc.sell = Math.min(g.acc.sell + sellerRate(g) * dt, 400);
+  g.acc.sell = Math.min(g.acc.sell + sellerRate(g) * workTime('seller'), 400);
   while (g.acc.sell >= 1) {
     const key = bestKey(g.market);
     if (!key) { g.acc.sell = Math.min(g.acc.sell, 1); break; }
@@ -212,16 +217,15 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
   // 5) işçiler
   const w = g.npc.worker, slots = workerSlots(g), wr = workerRate(g);
   for (const kind of ['wood', 'stone', 'iron'] as const) {
-    const assisted = kind === g.workerAssist.kind && w[kind] > 0 ? Math.min(dt, g.workerAssist.left) : 0;
-    const workTime = dt + assisted * (FOREMAN_MULTIPLIER - 1);
-    g.acc[kind] += Math.min(w[kind], slots[kind]) * wr * (kind === 'iron' ? 0.5 : gatherYield(g.knife.tool)) * workTime;
+    const taskTime = kind === 'iron' ? dt : workTime(kind);
+    g.acc[kind] += Math.min(w[kind], slots[kind]) * wr * (kind === 'iron' ? 0.5 : gatherYield(g.knife.tool)) * taskTime;
     const n = Math.floor(g.acc[kind]);
     if (n > 0) { g.acc[kind] -= n; g.mats[kind] += n; }
   }
   g.workerAssist.left = Math.max(0, g.workerAssist.left - dt);
   if (g.workerAssist.left === 0) g.workerAssist.kind = null;
   // ocakçılar: aynı tarifle tuğla pişirir; malzeme yoksa beklerler (birikim 1 tuğlada durur)
-  g.acc.brick += Math.min(w.brick, slots.brick) * brickRate(g) * dt;
+  g.acc.brick += Math.min(w.brick, slots.brick) * brickRate(g) * workTime('brick');
   while (g.acc.brick >= 1 && g.mats.stone >= FURNACE.stone && g.mats.wood >= FURNACE.wood) {
     g.acc.brick -= 1;
     g.mats.stone -= FURNACE.stone; g.mats.wood -= FURNACE.wood; g.mats.tugla += 1;

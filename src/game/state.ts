@@ -5,6 +5,7 @@ import type { Behavior } from '../data/fish';
 import { firstEventGap } from '../data/events';
 import type { VillageEvent } from './events';
 import { BOAT_FLAGS, BOAT_PAINTS, DEFAULT_OUTFIT, type Outfit } from '../data/cosmetics';
+import type { ForemanTask } from './foreman';
 
 /** Balık yığını: anahtar "seviye|boy|durum|temizAv". durum: r çiğ, s soyulmuş, t temiz soyulmuş. */
 export type Stock = Record<string, number>;
@@ -58,7 +59,7 @@ export interface Meta {
 export type NpcClass = 'fisher' | 'cleaner' | 'porter' | 'seller' | 'worker';
 export interface Game {
   v: 2;
-  workerAssist: { kind: 'wood' | 'stone' | null; left: number };
+  workerAssist: { kind: ForemanTask | null; left: number };
   coins: number; rep: number; earned: number;
   rod: { lvl: number; reel: number; line: number; luck: number; selected: RodId; owned: RodId[] };
   bait: { selected: BaitId; counts: Partial<Record<BaitId, number>> };

@@ -14,6 +14,7 @@
 //   meta.* (hat, outfit, rodSkin hariç)                       inci, yetenekler, göç, özellik, müze, sahip olunan şapkalar, başarımlar, ansiklopedi, rekorlar
 //
 // KİŞİSEL (members.personal_json, her üyenin kendisi):
+//   workerAssist                            Ustabaşı etkinliği ve kalan süre
 //   kova, hold                               taşıdığı balık ve ambar
 //   bait                                     yem envanteri + seçili yem
 //   rod.selected  -> personal.rodSelected    seçili olta
@@ -27,12 +28,12 @@ import { parseSave } from '../src/game/parse';
 import { freshGame, type Game, type Meta } from '../src/game/state';
 
 export const SHARED_KEYS = [
-  'v', 'seen', 'workerAssist', 'coins', 'rep', 'earned', 'knife', 'bucket', 'benches', 'queueLvl', 'kulubeLvl',
+  'v', 'seen', 'coins', 'rep', 'earned', 'knife', 'bucket', 'benches', 'queueLvl', 'kulubeLvl',
   'shore', 'queue', 'cleanOut', 'market', 'npc', 'build', 'rail', 'boat', 'mats', 'surge', 'furnace',
   'boss', 'day', 'orders', 'orderT', 'orderId', 'mUsed', 'marketDemand',
   'contract', 'contractOffers', 'contractId', 'event', 'eventT', 'gull', 'acc', 'cl', 'flow', 'stats',
 ] as const satisfies readonly (keyof Game)[];
-export const PERSONAL_KEYS = ['kova', 'hold', 'bait', 'settings', 'tutorialSeen', 'guideStep', 'guideSeen', 'guideBase', 'maps'] as const satisfies readonly (keyof Game)[];
+export const PERSONAL_KEYS = ['workerAssist', 'kova', 'hold', 'bait', 'settings', 'tutorialSeen', 'guideStep', 'guideSeen', 'guideBase', 'maps'] as const satisfies readonly (keyof Game)[];
 /** Alt alanlarına bölünen üst düzey anahtarlar. */
 type SplitKey = 'rod' | 'meta';
 

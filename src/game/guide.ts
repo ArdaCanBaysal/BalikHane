@@ -61,7 +61,7 @@ export function guideIntros(g: Game, storm: boolean, prompt: string): GuideIntro
       id: `koylu-${id}`, title: `${title} köylüsü`, text,
       unlocked: g.npc[id].n > 0,
     })),
-    { id: 'ustabasi', title: 'Ustabaşı', text: 'Odun veya taş toplarken ilgili işçilerin üretimi hızlanır.', unlocked: g.workerAssist.left > 0 },
+    { id: 'ustabasi', title: 'Ustabaşı', text: 'Aktif çalışırken ilgili köylüler %40 hızlanır; iş bitince etki 10 saniye sürer.', unlocked: g.workerAssist.left > 0 },
     { id: 'yem', title: 'Yem', text: 'Yem seçerek balıkçılıkta farklı ek gelir ve etkiler kazanabilirsin.', unlocked: g.bait.selected !== 'yemsiz' && g.bait.selected !== 'solucan' },
     { id: 'tekne', title: 'Tekne', text: 'Tekneyle uzak balıkçılık bölgelerine ulaşabilirsin.', unlocked: g.boat.hull > 0 },
     { id: 'ray', title: 'Ray', text: 'Ray hattı, balıkları köyün istasyonları arasında taşır.', unlocked: g.rail.lines.some(Boolean) },

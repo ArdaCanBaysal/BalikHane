@@ -2,7 +2,7 @@
 // (tarayıcı dışında, örn. denge botunda, hooks boş kalır).
 import { QUIRKS } from '../data/quirks';
 import { eventReward } from './events';
-import { FOREMAN_WINDOW, type ForemanTask } from './foreman';
+import { FOREMAN_WINDOW, fisherForemanTask, foremanWorkerCount, type ForemanTask } from './foreman';
 import { GULL } from '../data/gull';
 import { cleanNpcName } from '../data/names';
 import { BOSS_REWARDS } from '../data/bossRewards';
@@ -35,6 +35,10 @@ const done = (sound = 'buy', upgradeInfo?: { title: string; sub?: string }) => {
   return true;
 };
 const coinsOnly = (g: Game, cost: number) => { if (g.coins < cost) return false; g.coins -= cost; return true; };
+function startForeman(g: Game, kind: ForemanTask) {
+  if (foremanWorkerCount(g, kind) <= 0) return;
+  g.workerAssist = { kind, left: FOREMAN_WINDOW };
+}
 
 export function award(g: Game, id: AchId) {
   if (g.meta.ach[id]) return;
@@ -176,6 +180,7 @@ export const act = {
     stockAdd(stockOf(g, target), mk(c.level, c.z, 'r', c.clean ? 1 : 0, q), 1);
     if (q) g.meta.quirks[q] = (g.meta.quirks[q] ?? 0) + 1;
     const r = regionOfLevel(c.level), def = fishByLevel(c.level);
+    startForeman(g, fisherForemanTask(r));
     const row = (g.meta.log[c.level] ??= [0, 0, 0, 0]);
     const firstSpecies = row.every((n) => n === 0);
     let bestSize = 0;
@@ -250,6 +255,7 @@ export const act = {
     const p = pk(key);
     stockAdd(s, key, -1);
     stockAdd(src === 'kova' ? g.kova : g.cleanOut, mk(p.level, p.z, tidy ? 't' : 's', p.a, p.q), 1);
+    startForeman(g, 'cleaner');
     g.stats.cleaned++;
     if (hard && p.z === 2) award(g, 'devSoy');
     progressContract(g, 'clean', 1, p.level, p.z);
@@ -279,6 +285,7 @@ export const act = {
       delete s[k];
     }
     if (n === 0) return false;
+    startForeman(g, 'seller');
     const paid = marketPay(g, total + demandExtra_);
     g.coins += paid; g.earned += paid; g.stats.sold += n;
     progressContract(g, 'sell', n);
@@ -301,7 +308,7 @@ export const act = {
       if (n <= 0) continue;
       stockAdd(a, k, -n); stockAdd(b, k, n); moved += n;
     }
-    if (moved > 0) done('pop');
+    if (moved > 0) { startForeman(g, 'porter'); done('pop'); }
     return moved;
   },
   deliver(g: Game, id: number) {
@@ -455,10 +462,14 @@ export const act = {
     hooks.toast(`🏠 Kulübeler seviye ${g.kulubeLvl}: kulübe başına ${hutCap(g)} köylü`);
     return done('build', { title: `Kulübe sv ${g.kulubeLvl}` });
   },
-  gather(g: Game, kind: 'wood' | 'stone', n = 1) { g.mats[kind] += n; hooks.changed(); },
-  workWith(g: Game, kind: ForemanTask) {
-    if (g.npc.worker[kind] <= 0) return false;
-    g.workerAssist = { kind, left: FOREMAN_WINDOW };
+  gather(g: Game, kind: 'wood' | 'stone', n = 1) {
+    g.mats[kind] += n;
+    if (n > 0) startForeman(g, kind);
+    hooks.changed();
+  },
+  workWith(g: Game, kind: 'wood' | 'stone') {
+    if (foremanWorkerCount(g, kind) <= 0) return false;
+    startForeman(g, kind);
     hooks.changed();
     return true;
   },
@@ -491,7 +502,7 @@ export const act = {
       const k = pickWorkerTask(g);
       if (k) g.npc.worker[k]++;
     }
-    if (firstWorker) hooks.toast('👷 Ustabaşı: oduncu ya da taşçıların yanında çalışırken ilgili işçiler %50 hızlanır.');
+    if (firstWorker) hooks.toast('👷 Ustabaşı: aktif işinde ilgili köylüler %40 hızlanır; iş bitince etki 10 saniye sürer.');
     return done('hire');
   },
   renameNpc(g: Game, cls: NpcClass, i: number, name: string) {
@@ -519,7 +530,9 @@ export const act = {
       f.left[i] = FURNACE.time; started++;
       if (!all) break;
     }
-    return started > 0 ? done('build') : false;
+    if (started <= 0) return false;
+    startForeman(g, 'brick');
+    return done('build');
   },
   /** Biten tuğlaları fırından alır. */
   furnaceCollect(g: Game) {
@@ -527,6 +540,7 @@ export const act = {
     for (let i = 0; i < g.furnace.done.length; i++) { n += g.furnace.done[i]; g.furnace.done[i] = 0; }
     if (n <= 0) return 0;
     g.mats.tugla += n;
+    startForeman(g, 'brick');
     hooks.toast(`🧱 +${n} tuğla`);
     done('pop');
     return n;

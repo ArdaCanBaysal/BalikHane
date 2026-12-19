@@ -1863,6 +1863,10 @@ export class World {
         this.keys.clear(); this.held = false; this.dragging = false; this.tap = false; this.dir = 0;
       }
       if (!isRemote()) tick(g, economyDt, undefined, getUi().mode === 'cleaning');
+      else if (g.workerAssist.left > 0) {
+        g.workerAssist.left = Math.max(0, g.workerAssist.left - economyDt);
+        if (g.workerAssist.left === 0) g.workerAssist.kind = null;
+      }
       this.syncT -= dt; this.bumpT -= dt;
       if (this.syncT <= 0) { this.syncT = 0.4; this.village.sync(g); }
       if (this.bumpT <= 0) { this.bumpT = 0.33; bump(); }
