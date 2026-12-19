@@ -15,6 +15,10 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.21.2', date: '2026-12-19', title: 'Ustalık satın alma arayüzü', changes: [
+    e('Köy sekmesine 4 ustalık yükseltmesi (Değer, İşçi, Toplama ve Pazar Ustalığı) seviye, fiyat ve alınabilirlik durumuyla eklendi'),
+    d('Tek oyunculu, çok oyunculu sunucu ve denge botu aynı ustalık kuralını kullanıyor'),
+  ] },
   { version: '1.21.1', date: '2026-12-19', title: 'Rehber ve tanıtım pencereleri', changes: [
     d('İlk yem seçildiğinde ve altın kaya bulunduğunda da tanıtım penceresi açılıyor; ustabaşı tanıtımı yalnızca ilgili köylü varken çıkıyor'),
     d('Rehber veya tanıtım penceresi açıkken fare kilidi ve dokunmatik hareket dahil tüm oyun girdisi durduruluyor'),

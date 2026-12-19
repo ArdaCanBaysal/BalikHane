@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import WebSocket from 'ws';
 import { startServer } from './index';
-import { BAITS } from '../src/data/balance';
+import { BAITS, MASTERY_MAX } from '../src/data/balance';
 import { SPOT } from '../src/three/layout';
 import { passengerCapacity } from './boat';
 
@@ -296,6 +296,38 @@ try {
   await checkHullCapacity(2, 3);
   await checkHullCapacity(3, 4);
   await checkHullCapacity(4, 6);
+
+  console.log('ustalık komutları');
+  const mw1 = (await api('POST', '/worlds', { name: 'Ustalik 1' }, A)).body.world.id as string;
+  const ma1 = await enter(mw1, A);
+  cmd(ma1, 'buyMastery', 'yok');
+  check('geçersiz ustalık reddedilir', !!(await until(ma1, (m) => m.t === 'reject' && m.reason === 'gecersiz')));
+  cmd(ma1, 'buyMastery', 'value');
+  check('yetersiz para ile ustalık reddedilir', !!(await until(ma1, (m) => m.t === 'reject' && m.reason === 'uygulanamadi')));
+  await leaveWs(ma1);
+
+  const mw2 = (await api('POST', '/worlds', { name: 'Ustalik 2' }, A)).body.world.id as string;
+  sql((db) => {
+    const row = db.prepare('SELECT shared_json FROM worlds WHERE id = ?').get(mw2) as { shared_json: string };
+    db.prepare('UPDATE worlds SET shared_json = ? WHERE id = ?').run(JSON.stringify({ ...JSON.parse(row.shared_json), coins: 10_000_000_000_000 }), mw2);
+  });
+  const ma2 = await enter(mw2, A);
+  cmd(ma2, 'buyMastery', 'value');
+  check('yeterli para ile ustalık alınır', !!(await until(ma2, (m) => m.t === 'snap' && m.shared.mastery?.value === 1 && m.shared.coins < 10_000_000_000_000)));
+  await leaveWs(ma2);
+
+  const mw3 = (await api('POST', '/worlds', { name: 'Ustalik 3' }, A)).body.world.id as string;
+  sql((db) => {
+    const row = db.prepare('SELECT shared_json FROM worlds WHERE id = ?').get(mw3) as { shared_json: string };
+    const shared = JSON.parse(row.shared_json);
+    shared.coins = 1e20;
+    shared.mastery.value = MASTERY_MAX;
+    db.prepare('UPDATE worlds SET shared_json = ? WHERE id = ?').run(JSON.stringify(shared), mw3);
+  });
+  const ma3 = await enter(mw3, A);
+  cmd(ma3, 'buyMastery', 'value');
+  check('tavandaki ustalık reddedilir', !!(await until(ma3, (m) => m.t === 'reject' && m.reason === 'uygulanamadi')));
+  await leaveWs(ma3);
 
   console.log('geri bildirim');
   const fb = await api('POST', '/feedback', { kind: 'hata', text: 'deneme\u0000 mesajı', info: { v: 1, coins: 5, deep: { a: { b: { c: 1 } } } } });

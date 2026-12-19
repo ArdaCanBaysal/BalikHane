@@ -5,13 +5,13 @@ import { SEASON_DAYS, seasonOf } from '../data/seasons';
 import { QUIRKS } from '../data/quirks';
 import { NPC_NAME_MAX, defaultNpcName } from '../data/names';
 import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, ROD_SKINS } from '../data/cosmetics';
-import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, FURNACE, HATS, MARKET_DEMAND, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type Mats } from '../data/balance';
+import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, FURNACE, HATS, MARKET_DEMAND, MASTERY, MASTERY_MAX, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type MasteryId, type Mats } from '../data/balance';
 import { FISH, REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import { sizeLabel, stockOf, stockRoom, type StockName } from '../game/actions';
 import { gatherYield, nextGatherTier } from '../game/gatherYield';
 import {
   autoRate, baitExtraIncome, baitTargets, basePrice, benchCost, benchSlots, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, machineCps, effLuck, fisherInterval, gatherClicks, goldSpotChance, goldSpotDuration, spotLife, spotRadius,
-  MAT_HINT, brickRate, buildBlocks, furnaceSlots, hireBlocks, hireMats, hireTugla, hutCap, hutUpBlocks, hutUpCost, payBlocks, type Block,
+  MAT_HINT, brickRate, buildBlocks, furnaceSlots, hireBlocks, hireMats, hireTugla, hutCap, hutUpBlocks, hutUpCost, masteryBlocks, masteryCost, payBlocks, type Block,
   fmt, fotdMult, holdCap, holdUsed, keyValue, knifeCap, knifeCost, kovaCap, lineCost, luckCap, marketBudget, marketCap, matPrice, npcCap,
   npcCount, offlineEff, offlineLimit, pearlsForMigrate, porterCap, porterRate, pw, queueCap, railRate, rawValue, regionComplete, regionUnlocked, regionReqs, nextRegion,
   rodCap, rodCost, rodDef, sellerRate, shoreCap, villageLevel, workerRate, workerSlots, matchesMarketDemand, boatSpeed,
@@ -278,6 +278,8 @@ function Tavanlar({ g }: { g: Game }) {
     </div>
   );
 }
+const MASTERY_ICON: Record<MasteryId, string> = { value: '🪙', worker: '⚙️', gather: '🪓', market: '🏪' };
+const MASTERY_STEP: Record<MasteryId, number> = { value: 3, worker: 3, gather: 3, market: 5 };
 function Koy({ g }: { g: Game }) {
   const vl = villageLevel(g), nextRep = VILLAGE_REP[vl];
   return (
@@ -308,6 +310,19 @@ function Koy({ g }: { g: Game }) {
                 btn={<>Kulübeleri büyüt · {costText(hutUpCost(g))}</>} disabled={hutUp.length > 0} onClick={() => A.upgradeHuts()} />
             ) : <p className="muted">10 kulübe kurulunca kulübeler büyütülebilir</p>}
           </Fragment>
+        );
+      })}
+      <h2 style={{ marginTop: 14 }}>Ustalıklar</h2>
+      <p className="muted">Geç oyunda biriken sikkeyle köyü güçlendirir; göçte sıfırlanır.</p>
+      {MASTERY.map((m) => {
+        const lvl = g.mastery[m.id], maxed = lvl >= MASTERY_MAX, cost = masteryCost(g, m.id), step = MASTERY_STEP[m.id];
+        const blocks = masteryBlocks(g, m.id);
+        return (
+          <Row key={m.id} icon={MASTERY_ICON[m.id]} name={m.name} sub={`sv ${lvl}${maxed ? '' : ` → ${lvl + 1}`} / ${MASTERY_MAX}`}
+            desc={m.desc} preview={!maxed ? `+%${lvl * step} → +%${(lvl + 1) * step}` : undefined}
+            note={maxed ? 'Son seviye' : undefined}
+            reason={!maxed && blocks.length ? <BlockList blocks={blocks} /> : undefined}
+            btn={`${fmt(cost)} 🪙`} disabled={blocks.length > 0} onClick={() => A.buyMastery(m.id)} />
         );
       })}
     </>

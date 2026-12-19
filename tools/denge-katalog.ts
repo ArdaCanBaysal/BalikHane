@@ -4,7 +4,7 @@
 import { BOAT, BUILDINGS, COST, MASTERY, MASTERY_MAX, RAIL, RODS, SUB_MAX, type Mats } from '../src/data/balance';
 import { act } from '../src/game/actions';
 import {
-  benchCost, benchSlots, buildCost, classCap, hireBlocks, hireMats, hutUpCost, knifeCap, knifeCost, lineCost, luckCap, masteryCost, pw,
+  benchCost, benchSlots, buildCost, classCap, hireBlocks, hireMats, hutUpCost, knifeCap, knifeCost, lineCost, luckCap, masteryBlocks, masteryCost, pw,
   regionUnlocked, rodCap, rodCost, villageLevel,
 } from '../src/game/logic';
 import type { Game, NpcClass } from '../src/game/state';
@@ -93,7 +93,11 @@ for (const s of ['motor', 'lamp', 'winch'] as const) {
 }
 add({ id: 'balikci-teknesi', covers: 'BOAT.npcBoat', level: (g) => g.boat.npcBoats, max: () => 6, cost: (g) => (g.build.tersane >= 2 && g.boat.npcBoats < 6 ? coins(pw(BOAT.npcBoat, g.boat.npcBoats)) : null), buy: (g) => act.buyNpcBoat(g) });
 for (const m of MASTERY) {
-  add({ id: `ustalik-${m.id}`, covers: `MASTERY.${m.id}`, level: (g) => g.mastery[m.id], max: () => MASTERY_MAX, cost: (g) => (g.mastery[m.id] < MASTERY_MAX ? coins(masteryCost(g, m.id)) : null), buy: (g) => act.buyMastery(g, m.id) });
+  add({
+    id: `ustalik-${m.id}`, covers: `MASTERY.${m.id}`, level: (g) => g.mastery[m.id], max: () => MASTERY_MAX,
+    cost: (g) => (masteryBlocks(g, m.id).some((b) => b.kind !== 'coins' && b.kind !== 'materyal') ? null : coins(masteryCost(g, m.id))),
+    buy: (g) => act.buyMastery(g, m.id),
+  });
 }
 
 export const OFFERS: readonly Offer[] = list;

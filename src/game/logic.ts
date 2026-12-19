@@ -1,6 +1,6 @@
 // Saf oyun kuralları: fiyat, zar, tavanlar, maliyetler. React ve Three'den habersizdir; denge botu da bunu kullanır.
 import {
-  ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, FISHING, FURNACE, GATHER, GOLD_SPOT, HATS, HIRE_REQ, HIRE_TUGLA, HIRE_TUGLA_GROWTH, LEVEL_ROLL, MARKET_DEMAND, MASTERY, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
+  ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, FISHING, FURNACE, GATHER, GOLD_SPOT, HATS, HIRE_REQ, HIRE_TUGLA, HIRE_TUGLA_GROWTH, LEVEL_ROLL, MARKET_DEMAND, MASTERY, MASTERY_MAX, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
   SUB_MAX, VILLAGE_REP, type BaitId, type BuildingId, type HatPassiveKind, type MasteryId, type Mats,
 } from '../data/balance';
 import { FESTIVAL_BONUS } from '../data/events';
@@ -244,6 +244,12 @@ export const railRate = (g: Game) => ((1 + g.rail.wagons) * (10 + g.rail.cap * 5
 export const sellerRate = (g: Game) => g.npc.seller.n * 0.2 * Math.pow(1.2, g.npc.seller.speed) * workerMasteryMult(g);
 export const workerRate = (g: Game) => (1 / 30) * Math.pow(1.12, g.npc.worker.speed) * workerMasteryMult(g);
 export const masteryCost = (g: Game, id: MasteryId) => pw(MASTERY.find((m) => m.id === id)!, g.mastery[id]);
+export function masteryBlocks(g: Game, id: MasteryId): Block[] {
+  const def = MASTERY.find((m) => m.id === id);
+  if (!def) return [{ kind: 'tavan', text: 'Geçersiz ustalık' }];
+  if (g.mastery[id] >= MASTERY_MAX) return [{ kind: 'tavan', text: `${def.name} son seviyede (${MASTERY_MAX})` }];
+  return payBlocks(g, { coins: masteryCost(g, id) });
+}
 export const offlineLimit = (g: Game) => (OFFLINE.baseHours + tal(g, 'offline') * 2) * 3600;
 export const offlineEff = (g: Game) => Math.min(0.1, OFFLINE.maxEff, OFFLINE.eff + tal(g, 'offline') * OFFLINE.talentEff);
 
