@@ -6,7 +6,7 @@ import type { BoatSnapshot } from '../../server/boat';
 
 export interface Player { id: number; name: string }
 /** Başka bir oyuncunun son bildirilen duruşu: [x, y, z, yön]. */
-export interface PeerPos extends Player { hat: string; outfit?: Outfit; wardrobe?: Partial<Record<WardrobeCategory, string>>; p: [number, number, number, number] }
+export interface PeerPos extends Player { hat: string; outfit?: Outfit; rodSkin?: string; wardrobe?: Partial<Record<WardrobeCategory, string>>; p: [number, number, number, number] }
 export type ServerMsg =
   | { t: 'snap'; shared: Shared; personal?: Personal; players: Player[]; members: Player[]; boat: BoatSnapshot; seq: number; reset?: boolean }
   | { t: 'boat'; boat: BoatSnapshot; event?: { type: string; userId: number } }

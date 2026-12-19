@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { hatDef } from '../game/logic';
 import { applyLook, makeCharacter, type Character } from '../three/humans';
-import { applyWardrobe } from '../three/wardrobeModels';
+import { makeRod } from '../three/models';
+import { applyRodWardrobe, applyWardrobe } from '../three/wardrobeModels';
 import { makeCompanion, type Companion3D } from '../three/wardrobeCompanions';
 import { isSharedMaterial } from '../three/palette';
 import { isSharedGeometry } from '../three/primitives';
@@ -10,8 +11,32 @@ import type { BoatSnapshot } from '../../server/boat';
 import { passengerSeat } from '../three/sharedBoat';
 import { getPeers, reportPose, smoothToward, type Smooth } from './presence';
 
-interface Peer { c: Character; label: THREE.Sprite; s: Smooth; hat: string; walk: number; blend: number; aboard: boolean; companion?: Companion3D }
+interface Peer {
+  c: Character;
+  label: THREE.Sprite;
+  s: Smooth;
+  hat: string;
+  outfitKey: string;
+  rod: ReturnType<typeof makeRod>;
+  rodKey: string;
+  walk: number;
+  blend: number;
+  aboard: boolean;
+  companion?: Companion3D;
+}
 const seatPosition = new THREE.Vector3();
+
+function disposeGroupChildren(root: THREE.Object3D, c: Character) {
+  const keep = new Set<THREE.Material>([c.hat, c.band, c.mats.shirt, c.mats.pants, c.mats.skin, c.mats.hair]);
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    if (!isSharedGeometry(m.geometry)) m.geometry.dispose();
+    for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+      if (!isSharedMaterial(mat) && !keep.has(mat)) mat.dispose();
+    }
+  });
+}
 
 function makeLabel(name: string): THREE.Sprite {
   const canvas = document.createElement('canvas');
@@ -65,23 +90,42 @@ export class Peers {
         const c = makeCharacter({ shirt: 0xc8663f, pants: 0x3a4a5a, skin: 0xf4c9a0, hat: 0xe2b85a, band: 0xd9483b });
         const label = makeLabel(info.name);
         c.group.add(label);
+        const rod = makeRod();
+        rod.rod.scale.setScalar(0.85);
+        rod.rod.rotation.set(1.55, 0, 0);
+        c.hand.add(rod.rod);
         this.scene.add(c.group);
-        peer = { c, label, s: { x: info.p[0], y: info.p[1], z: info.p[2], yaw: info.p[3] }, hat: '', walk: 0, blend: 0, aboard: false };
+        peer = { c, label, s: { x: info.p[0], y: info.p[1], z: info.p[2], yaw: info.p[3] }, hat: '', outfitKey: '', rod, rodKey: '', walk: 0, blend: 0, aboard: false };
         this.map.set(info.id, peer);
       }
       if (peer.hat !== info.hat) {
         peer.hat = info.hat;
         const h = hatDef(info.hat);
         peer.c.hat.color.setHex(h.color); peer.c.band.color.setHex(h.band);
+        if (h.style !== peer.c.hatStyle) {
+          disposeGroupChildren(peer.c.hatGroup, peer.c);
+          disposeGroupChildren(peer.c.uniform, peer.c);
+        }
         applyLook(peer.c, { hatStyle: h.style });
       }
-      if (info.outfit) applyLook(peer.c, info.outfit);
+      if (info.outfit) {
+        const ok = `${info.outfit.shirt}|${info.outfit.pants}|${info.outfit.skin}|${info.outfit.hair}|${info.outfit.hairStyle}`;
+        if (peer.outfitKey !== ok) { peer.outfitKey = ok; applyLook(peer.c, info.outfit); }
+      }
       if (info.wardrobe) applyWardrobe(peer.c, info.wardrobe);
+      const rodId = info.wardrobe?.rod ?? 'bambu', rodSkin = info.rodSkin ?? 'klasik', rk = `${rodId}|${rodSkin}`;
+      if (peer.rodKey !== rk) {
+        peer.rodKey = rk;
+        peer.rod.setSkin('klasik');
+        peer.rod.setTier(1, 'standart');
+        applyRodWardrobe(peer.rod.rod, peer.rod.stick, rodId);
+        if (rodSkin !== 'klasik') peer.rod.setSkin(rodSkin);
+      }
       const compId = info.wardrobe?.companion;
-      if (compId && peer.companion?.id !== compId) {
+      if (compId !== peer.companion?.id) {
         peer.companion?.dispose();
-        peer.companion = makeCompanion(compId);
-        this.scene.add(peer.companion.group);
+        peer.companion = compId ? makeCompanion(compId) : undefined;
+        if (peer.companion) this.scene.add(peer.companion.group);
       }
       peer.companion?.update(dt, now / 1000, peer.c.group.position, peer.c.group.rotation.y);
       const seat = snapshot && boat ? passengerSeat(snapshot.passengers, info.id, hull) : null;

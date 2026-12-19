@@ -15,6 +15,7 @@ let sentAt = -Infinity;
 let sent: Pose | null = null;
 
 export const getPeers = () => peers;
+export const getPeer = (id: number) => peers.find((p) => p.id === id);
 export function setPeers(list: readonly PeerPos[]) { peers = list; }
 export const getSharedBoat = () => boat;
 export function setSharedBoat(snapshot: BoatSnapshot | null) { boat = snapshot; }

@@ -159,7 +159,14 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
       const p = room.poses.get(u.id);
       if (!p) return [];
       const pe = personalOf(room, u.id), hat = pe.hat;
-      return [{ ...u, hat: room.shared.meta.hats.includes(hat) ? hat : room.shared.meta.hats[0], outfit: pe.outfit, wardrobe: pe.wardrobeEquipped, p }];
+      return [{
+        ...u,
+        hat: room.shared.meta.hats.includes(hat) ? hat : room.shared.meta.hats[0],
+        outfit: pe.outfit,
+        rodSkin: room.shared.meta.rodSkins.includes(pe.rodSkin) ? pe.rodSkin : 'klasik',
+        wardrobe: pe.wardrobeEquipped,
+        p,
+      }];
     });
     for (const [ws, u] of room.conns) {
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ t: 'pos', players: all.filter((x) => x.id !== u.id) }));
@@ -276,7 +283,7 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
       for (const [c, u] of room.conns) snap(room, c, u, true);
       return;
     }
-    if (cmd.name === 'setHat' || cmd.name === 'setOutfit') room.posDirty = true;
+    if (cmd.name === 'setHat' || cmd.name === 'setOutfit' || cmd.name === 'setWardrobeItem' || cmd.name === 'setRodSkin') room.posDirty = true;
     if (result === false) reject('uygulanamadi');
     // Aynı kullanıcının bütün sekmeleri kişisel durumu alır; diğerleri saniyelik yayını bekler.
     for (const [c, u] of room.conns) if (u.id === user.id) snap(room, c, u, true);

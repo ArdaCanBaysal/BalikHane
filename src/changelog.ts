@@ -15,6 +15,11 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.21.0', date: '2026-12-19', title: 'Çok oyunculuda tam görünüm', changes: [
+    e('Diğer oyuncuların kıyafet, şapka, aksesuar, olta, alet ve yoldaşları artık çevrimiçi dünyada görünüyor'),
+    e('Tekne kaptanının burun süsü, gemi boyası ve bayrağı diğer oyunculara yansıtılıyor'),
+    d('Görünüm değiştiğinde eski 3B modeller temizleniyor; sahip olunmayan kozmetikler sunucuda reddediliyor'),
+  ] },
   { version: '1.20.2', date: '2026-12-19', title: 'Ustalık fiyat dengesi', changes: [
     g('Ustalık yükseltmelerinin başlangıç fiyatı ve artış oranı geç oyundaki uzun alımsız boşlukları kapatacak biçimde ayarlandı'),
   ] },

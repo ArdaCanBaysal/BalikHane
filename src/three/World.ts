@@ -18,7 +18,7 @@ import { tick } from '../game/tick';
 import { logEvent, teleCtx } from '../game/telemetry';
 import { isNetOnline, sendBoatAction } from '../net/session';
 import { getSession } from '../net/api';
-import { getSharedBoat } from '../net/presence';
+import { getPeer, getSharedBoat } from '../net/presence';
 import { watchVisibilityAway } from './visibilityAway';
 import { emoteHook, getUi, isPaused, onUpgradeFeedback, setUi, toast, type Tab, type Weather } from '../game/ui';
 import { disposeFish, makeFish, sizeScale } from './fishMesh';
@@ -1251,7 +1251,8 @@ export class World {
       this.endFishing(); this.boatMode = false; setUi({ mode: 'walk' });
       if (shared.docked) this.pos.set(PIERS[0].x + 0.6, PIER_Y, SPOT.boat.z);
     }
-    const lookKey = `${g.boat.name}|${g.boat.paint}|${g.boat.flag}|${g.meta.wardrobeEquipped.boatFigure}`;
+    const boatFigure = (shared?.captain && shared.captain !== self ? getPeer(shared.captain)?.wardrobe?.boatFigure : undefined) ?? g.meta.wardrobeEquipped.boatFigure;
+    const lookKey = `${g.boat.name}|${g.boat.paint}|${g.boat.flag}|${boatFigure}`;
     if (g.boat.hull !== this.boatHull || g.boat.lamp !== this.boatLamp || lookKey !== this.boatLookKey) {
       this.boatLookKey = lookKey;
       if (this.boat) {
@@ -1262,7 +1263,7 @@ export class World {
       this.boat = g.boat.hull > 0 ? makeNamedBoat(g.boat.hull, { name: g.boat.name, paint: g.boat.paint, flag: g.boat.flag }) : null;
       if (this.boat) {
         const boatLen = [1.8, 1.95, 2.5, 3.3, 4.6][g.boat.hull] ?? 1.95;
-        const fig = makeBoatFigurehead(g.meta.wardrobeEquipped.boatFigure);
+        const fig = makeBoatFigurehead(boatFigure);
         fig.position.set(0, 0.24, boatLen * 1.04);
         this.boat.add(fig);
         if (g.boat.lamp >= 1) {
