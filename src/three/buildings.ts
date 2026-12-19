@@ -5,7 +5,8 @@ import type { BuildingId } from '../data/balance';
 import { lantern, makeCrate, makeLabel, rng, windowGlass } from './models';
 import { PALETTE, ROUGHNESS, glowMat, registerSharedMaterial, std, vertexStd } from './palette';
 import { mesh, shadows, sharedGeometry as sg } from './primitives';
-import { firstModel, glbModel, swapFit } from './glbModels';
+import { glbModel } from './glbModels';
+import { kitHouse, type HouseSpec } from './modular';
 
 const Wd = PALETTE.wood;
 const St = PALETTE.stone;
@@ -844,21 +845,22 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
   }
   const S = SC[id] ?? 1;
   if (S !== 1) g.scale.setScalar(S);
-  const glb = firstModel(glbNames(id, lv, variant));
-  if (glb) return swapFit(g, glb) as THREE.Group; // GLB kod modelinin tabanına oturtulur (duman bacaya denk gelmediği için eklenmez)
+  const kit = kitRecipe(id, lv, variant);
+  if (kit) { const k = kitHouse(kit); if (k) return k; } // modüler bina (parçalar yüklenene kadar kod modeli)
   return shadows(g) as THREE.Group;
 }
 
-/** Bina + seviye için denenecek GLB adları: kendi seviyesi, sonra en yakın alt, sonra üst seviyeler. */
-function glbNames(id: BuildingId, lv: number, variant: number): string[] {
-  const alias: Record<string, string> = { lonca_L1: 'lonca_L2', lonca_L5: 'lonca_L4' }; // kullanıcı: kale (L5) yok, L1 de L2 binası
-  const out: string[] = [];
-  if (id === 'kulube' && lv === 3 && variant % 5) out.push(`kulube_L3_renk${variant % 5}`);
-  if (id === 'pazar' && lv >= 12) out.push('pazar_L12');
-  if (id === 'pazar' && lv >= 6) out.push(lv >= 9 ? 'pazar_L6b' : 'pazar_L6a');
-  const own = `${id}_L${lv}`;
-  if (alias[own]) out.push(alias[own]);
-  for (let l = lv; l >= 1; l--) out.push(`${id}_L${l}`);
-  for (let l = lv + 1; l <= 12; l++) out.push(`${id}_L${l}`);
-  return out.filter((n) => !alias[n]);
+/** Modüler bina tarifleri (gerçek metre; SC ölçeği uygulanmaz). Tarifi olmayan binalar kod modeliyle çizilir. */
+function kitRecipe(id: BuildingId, lv: number, variant: number): HouseSpec | null {
+  const roof = (['kiremit', 'kiremit', 'arduvaz', 'kiremit', 'ahsap'] as const)[variant % 5]; // kulübeler arasında çatı çeşitliliği
+  switch (id) {
+    case 'kulube':
+      if (lv === 1) return { w: 2, floors: ['ahsap'], roof: 'ahsap' };
+      if (lv === 2) return { w: 3, floors: ['ahsap'], roof, baca: true };
+      if (lv === 3) return { w: 2, floors: ['catki', 'catki'], roof, cicek: true };
+      if (lv === 4) return { w: 3, floors: ['catki', 'catki'], roof, baca: true, cicek: true };
+      return { w: 3, floors: ['catki', 'catki'], roof, balkon: true, catiPencere: 1, baca: true, cicek: true };
+    default:
+      return null;
+  }
 }

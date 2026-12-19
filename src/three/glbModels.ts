@@ -6,38 +6,62 @@ import { registerSharedMaterial } from './palette';
 import { sharedGeometry } from './primitives';
 
 const cache = new Map<string, THREE.Object3D>();
+const known = new Set<string>(), pending = new Set<string>();
+const loader = new GLTFLoader();
+const base = () => import.meta.env.BASE_URL + 'models/';
+let version = 0;
+/** Yeni bir model yüklendikçe artar; köy bunu görünce binaları yeniden kurar. */
+export const modelsVersion = () => version;
 
-/** Modelleri yükler; hata olursa sessizce boş kalır (kod modelleri devrede). */
-export async function loadModels(onProgress?: (done: number, total: number) => void): Promise<void> {
-  const base = import.meta.env.BASE_URL + 'models/';
-  let names: string[];
+// Açılışta beklenenler: sahne bir kez kurulan doğa/eşya modelleri. Binalar gerektikçe arka planda gelir.
+const EAGER = /^(agac_|kaya_|cali_|arsa_|kuyu$|makeBench$|makeSorter$|makeWheelbarrow$)/;
+
+async function load(n: string) {
+  pending.add(n);
   try {
-    const r = await fetch(base + 'index.json');
-    if (!r.ok) return;
-    names = await r.json();
-  } catch { return; }
-  const loader = new GLTFLoader();
-  let done = 0;
-  await Promise.all(names.map(async (n) => {
-    try {
-      const g = await loader.loadAsync(base + n + '.glb');
-      g.scene.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (!m.isMesh) return;
-        sharedGeometry('glb:' + n + ':' + m.uuid, () => m.geometry); // sökülürken atılmasın: aynı geometri her kopyada ortak
-        const mat = m.material as THREE.MeshStandardMaterial;
-        mat.metalness = 0; mat.roughness = 0.9; mat.flatShading = true;
-        if (n.startsWith('kit_') || n.startsWith('arsa_')) mat.side = THREE.DoubleSide; // ince paneller tek yüzlü üretiliyor
-        registerSharedMaterial(mat);
-        m.castShadow = true; m.receiveShadow = true;
-      });
-      cache.set(n, g.scene);
-    } catch { /* bozuk dosya: o model kod çizimine düşer */ }
-    onProgress?.(++done, names.length);
-  }));
+    const g = await loader.loadAsync(base() + n + '.glb');
+    g.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      sharedGeometry('glb:' + n + ':' + m.uuid, () => m.geometry); // sökülürken atılmasın: aynı geometri her kopyada ortak
+      const mat = m.material as THREE.MeshStandardMaterial;
+      mat.metalness = 0; mat.roughness = 0.9;
+      if (n.startsWith('kit_') || n.startsWith('arsa_') || n.startsWith('mod/')) mat.side = THREE.DoubleSide; // ince paneller tek yüzlü üretiliyor
+      registerSharedMaterial(mat);
+      m.castShadow = true; m.receiveShadow = true;
+    });
+    cache.set(n, g.scene);
+    version++;
+  } catch { known.delete(n); /* bozuk dosya: o model kod çizimine düşer */ }
+  pending.delete(n);
+}
+
+/** Model listesini ve açılışta gereken küçük modelleri yükler; hata olursa sessizce boş kalır (kod modelleri devrede). */
+export async function loadModels(): Promise<void> {
+  try {
+    const r = await fetch(base() + 'index.json');
+    if (r.ok) for (const n of (await r.json()) as string[]) known.add(n);
+    const k = await fetch(base() + 'mod/index.json'); // modüler bina parçaları
+    if (k.ok) for (const n of (await k.json()) as string[]) known.add('mod/' + n);
+  } catch { /* liste yok: kod modelleri */ }
+  if (!known.size) return;
+  await Promise.all([...known].filter((n) => EAGER.test(n)).map(load));
 }
 
 export const hasModel = (name: string) => cache.has(name);
+/** Model listede var mı (üretilmiş mi). */
+export const isKnown = (name: string) => known.has(name);
+
+/** Önekle başlayan tüm modelleri yükler (geliştirme galerisi için). */
+export const preload = (prefix: string) => Promise.all([...known].filter((n) => n.startsWith(prefix) && !cache.has(n)).map(load));
+
+/** Model listede var ama henüz yüklenmediyse yüklemeyi başlatır; true: model var (ya da yolda). */
+export function request(name: string): boolean {
+  if (cache.has(name)) return true;
+  if (!known.has(name)) return false;
+  if (!pending.has(name)) void load(name);
+  return true;
+}
 
 /** Ortak geometri/malzemeli kopya; yoksa null. */
 export function glbModel(name: string): THREE.Group | null {
@@ -65,7 +89,7 @@ export function fitHeight(o: THREE.Object3D, height: number): THREE.Object3D {
 
 /** Ada göre ilk bulunan modeli döndürür (ör. ['lonca_L1', 'lonca_L2']). */
 export function firstModel(names: string[]): THREE.Group | null {
-  for (const n of names) { const g = glbModel(n); if (g) return g; }
+  for (const n of names) if (request(n)) return glbModel(n); // yoldaysa şimdilik kod modeli, gelince köy yeniden kurar
   return null;
 }
 

@@ -1,4 +1,5 @@
-import { loadModels } from '../three/glbModels';
+import { loadModels, preload } from '../three/glbModels';
+import { kitHouse } from '../three/modular';
 // Dev-only model galerisi: /gallery.html?only=<alt dize>&group=<ad>&cols=N&size=px
 // Tek renderer + hücre başına scissor; oyunun ışığı (gün ışığı, hemi + güneş, ACES, PMREM gökyüzü) ve paleti.
 import * as THREE from 'three';
@@ -142,8 +143,16 @@ add('fish', 'soyulmuş L5', () => makeFish(5, 0, true));
 add('fish', 'martı (gull.ts)', () => { const gl = new Gull(new THREE.Scene()); gl.group.visible = true; return gl.group; });
 for (const f of FISH) add('fish-all', `L${f.level} ${f.name} (${f.shape})`, () => makeFish(f.level, 0));
 
+// --- modüler binalar ---
+add('kit', 'kulübe ahşap 2', () => kitHouse({ w: 2, floors: ['ahsap'], roof: 'ahsap', temel: false }) ?? new THREE.Group());
+add('kit', 'kulübe arduvaz', () => kitHouse({ w: 2, floors: ['ahsap'], roof: 'arduvaz', temel: false }) ?? new THREE.Group());
+add('kit', 'kulübe ahşap 3 baca', () => kitHouse({ w: 3, floors: ['ahsap'], roof: 'kiremit', temel: false }) ?? new THREE.Group());
+add('kit', 'çatkı 2 kat', () => kitHouse({ w: 2, floors: ['catki', 'catki'], roof: 'kiremit', cicek: true }) ?? new THREE.Group());
+add('kit', 'çatkı 3 balkon', () => kitHouse({ w: 3, floors: ['catki', 'catki'], roof: 'kiremit', balkon: true, catiPencere: 1, baca: true }) ?? new THREE.Group());
+
 // --- sahne ---
 await loadModels(); // GLB modeller varsa kod modellerinin yerine geçer
+await preload('mod/');
 const q = new URLSearchParams(location.search);
 const only = q.get('only')?.toLowerCase();
 const grp = q.get('group');

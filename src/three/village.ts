@@ -1,5 +1,6 @@
 // Oyun durumuna göre değişen her şey: binalar, tezgâhlar, raylar, vagonlar, NPC'ler.
 // sync() durumu okur ve sahneyi ona uydurur; update() her karede canlandırır.
+import { modelsVersion } from './glbModels';
 import * as THREE from 'three';
 import { BUILDINGS, type BuildingId } from '../data/balance';
 import { villageLevel, cleanerCps } from '../game/logic';
@@ -57,7 +58,7 @@ interface Npc { c: Character; kind: NpcKind; ph: number; idx: number; extra?: TH
 export class Village {
   obstacles: Obstacle[] = [];
   private root = new THREE.Group();
-  private built = new Map<string, { level: number; obj: THREE.Object3D }>();
+  private built = new Map<string, { level: number; obj: THREE.Object3D; ver: number }>();
   private benches: THREE.Object3D[] = [];
   private tracks = new Map<string, THREE.Object3D>();
   private carts: { obj: THREE.Group; load: THREE.Object3D; route: Route; len: number; ph: number }[] = [];
@@ -94,15 +95,15 @@ export class Village {
   }
 
   private setBuilt(key: string, level: number, make: () => THREE.Object3D | null, x: number, z: number, ry: number) {
-    const cur = this.built.get(key);
-    if (cur && cur.level === level) return;
+    const cur = this.built.get(key), ver = modelsVersion();
+    if (cur && cur.level === level && cur.ver === ver) return; // GLB yüklendikçe (ver) yeniden kurulur
     if (cur) { this.root.remove(cur.obj); this.smokes = this.smokes.filter((s) => !cur.obj.getObjectById(s.id)); disposeTree(cur.obj); }
     const obj = make() ?? new THREE.Group();
     mergeStatic(obj);
     obj.traverse((o) => { if (o.userData.smoke) this.smokes.push(o); });
     obj.position.set(x, groundH(x, z), z); obj.rotation.y = ry;
     this.root.add(obj);
-    this.built.set(key, { level, obj });
+    this.built.set(key, { level, obj, ver });
   }
 
   private hut(i: number, lvl: number) {
