@@ -5,7 +5,7 @@ import type { Game } from '../game/state';
 import { toast } from '../game/ui';
 import { api, ApiError, getSession, wsUrl, type WorldInfo } from './api';
 import { NetClient, type NetStatus, type Player } from './client';
-import { connectPresence, setPeers } from './presence';
+import { connectPresence, setPeers, setSharedBoat } from './presence';
 import { applySnap, makeRemote } from './remote';
 
 interface SessionState { status: NetStatus | 'idle'; reason: string; players: Player[]; members: Player[]; world: WorldInfo | null }
@@ -44,6 +44,13 @@ const REJECTS: Record<string, string> = {
   'yalniz-sahip': 'Reddedildi: bunu yalnızca dünya sahibi yapabilir.',
   'yetki': 'Reddedildi: bu dünyada yetkin yok.',
 };
+const BOAT_REJECTS: Record<string, string> = {
+  'dolu': 'Gemi dolu.',
+  'iskele-degil': 'Gemiye yalnızca iskelede binebilir, yalnızca iskelede inebilirsin.',
+  'kaptan-degil': 'Gemiyi yalnızca kaptan sürebilir.',
+  'hareket-ediyor': 'İskeleye yanaşmadan inemezsin.',
+  'gemide-degil': 'Önce gemiye binmelisin.',
+};
 
 let client: NetClient | null = null;
 
@@ -55,13 +62,15 @@ export function enterWorld(world: WorldInfo): Promise<void> {
     const c: NetClient = new NetClient({
       url: () => wsUrl(world.id),
       onPos: setPeers,
-      onSnap(shared, personal, players, members, reset) {
+      onSnap(shared, personal, players, members, reset, boat) {
         set({ players, members, world });
+        if (entered && boat) setSharedBoat(boat);
         if (!entered) {
           if (!personal) return;
           entered = true;
           clearTimeout(timer);
           connectPresence((p) => c.sendPos(p));
+          if (boat) setSharedBoat(boat);
           const base = deviceBase();
           // Yeni nesne: World bunu görünce sahneyi sıfırlar; yerel G'ye dokunulmaz.
           const g = { ...applySnap({ ...base }, shared, personal) };
@@ -72,10 +81,11 @@ export function enterWorld(world: WorldInfo): Promise<void> {
         const before = getG(), next = applySnap(before, shared, personal, reset);
         if (next !== before) setRemoteGame(next); else bump();
       },
-      onReject(_name, reason) {
-        toast(REJECTS[reason] ?? 'Reddedildi: sunucu komutu kabul etmedi.');
+      onBoat: setSharedBoat,
+      onReject(name, reason) {
+        toast(name === 'boat' ? BOAT_REJECTS[reason] ?? 'Gemi işlemi reddedildi.' : REJECTS[reason] ?? 'Reddedildi: sunucu komutu kabul etmedi.');
         // Bu nedenlerde sunucu düzeltici görüntü yollamaz; tahmini atmak için tam görüntü iste.
-        if (reason !== 'uygulanamadi') c.resync();
+        if (name !== 'boat' && reason !== 'uygulanamadi') c.resync();
       },
       onStatus(status, reason) {
         if (status !== 'online') setPeers([]);
@@ -109,6 +119,11 @@ export function enterWorld(world: WorldInfo): Promise<void> {
 
 /** Dünyadan çıkış: sayfa yenilenir, böylece yerel oyun kendi kaydından temiz yüklenir. */
 export function exitWorld() {
+  setSharedBoat(null);
   client?.stop();
   window.location.reload();
+}
+
+export function sendBoatAction(action: string, coords?: { x: number; z: number }) {
+  return client?.sendBoat(action, coords) ?? false;
 }

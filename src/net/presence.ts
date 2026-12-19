@@ -1,6 +1,7 @@
 // Diğer oyuncuların konumu: session.ts doldurur ve gönderimi bağlar, peers3d.ts okur ve çizer.
 // DOM'a ve three'ye bağımlı değildir.
 import type { PeerPos } from './client';
+import type { BoatSnapshot } from '../../server/boat';
 
 type Pose = PeerPos['p'];
 
@@ -8,15 +9,19 @@ type Pose = PeerPos['p'];
 const SEND_MS = 120, IDLE_MS = 2000;
 
 let peers: readonly PeerPos[] = [];
+let boat: BoatSnapshot | null = null;
 let sender: ((p: Pose) => boolean) | null = null;
 let sentAt = -Infinity;
 let sent: Pose | null = null;
 
 export const getPeers = () => peers;
 export function setPeers(list: readonly PeerPos[]) { peers = list; }
+export const getSharedBoat = () => boat;
+export function setSharedBoat(snapshot: BoatSnapshot | null) { boat = snapshot; }
 export function connectPresence(send: ((p: Pose) => boolean) | null) {
   sender = send;
   peers = [];
+  boat = null;
   sent = null;
   sentAt = -Infinity;
 }

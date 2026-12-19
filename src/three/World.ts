@@ -16,7 +16,9 @@ import { stockCount } from '../game/state';
 import { A, bump, getG, isRemote, setOffline, simulateAway } from '../game/store';
 import { tick } from '../game/tick';
 import { logEvent, teleCtx } from '../game/telemetry';
-import { isNetOnline } from '../net/session';
+import { isNetOnline, sendBoatAction } from '../net/session';
+import { getSession } from '../net/api';
+import { getSharedBoat } from '../net/presence';
 import { watchVisibilityAway } from './visibilityAway';
 import { emoteHook, getUi, isPaused, onUpgradeFeedback, setUi, toast, type Tab, type Weather } from '../game/ui';
 import { disposeFish, makeFish, sizeScale } from './fishMesh';
@@ -56,6 +58,7 @@ import { onSaleFeedback } from './playerFeedback';
 import { buildScenery, makeSky, type Node3, type Scenery } from './scenery';
 import { clickGatherNode, drawGatherOverlay, finishGatherNode, updateGatherNodes, type GatherTime } from './gather';
 import { makeNamedBoat, updateBoatLabel } from './boatLabel';
+import { passengerSeat, SharedBoatMotion } from './sharedBoat';
 import { Village } from './village';
 import { RegionMarkers } from './regionMarkers';
 import { WaterEffects } from './waterEffects';
@@ -221,6 +224,7 @@ export class World {
   private boat: THREE.Group | null = null; private boatHull = 0; private boatLamp = 0; private boatSpot: LightSpot | null = null; private lightPool: LightPool; private poolHuts: LightSpot[] | null = null; private poolBoat: LightSpot | null = null; private lightFwd = new THREE.Vector3(); private boatCabins: THREE.Mesh[] = [];
   private boatPos = new THREE.Vector3(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z);
   private boatYaw = 0; private boatSpeed = 0;
+  private sharedBoatMotion = new SharedBoatMotion();
   private rain: THREE.LineSegments;
 
   private outline: [number, number][] = [];
@@ -638,10 +642,12 @@ export class World {
     if (ui.mode === 'boat') {
       const d = Math.hypot(this.boatPos.x, this.boatPos.z);
       const r = d >= BOAT.band5 && g.boat.hull >= 3 ? 4 : d >= BOAT.band4 ? 3 : 0;
+      const shared = getSharedBoat(), self = getSession()?.user.id;
+      const canFish = shared ? (!shared.moving || shared.captain === self) : Math.abs(this.boatSpeed) < 1.5;
       this.region = r;
-      if (Math.abs(this.boatSpeed) < 1.5) e = { text: `[E] Olta at · ${REGIONS[r].name} (sv ${REGIONS[r].min}–${REGIONS[r].max})`, run: () => this.startAim() };
+      if (canFish) e = { text: `[E] Olta at · ${REGIONS[r].name} (sv ${REGIONS[r].min}–${REGIONS[r].max})`, run: () => this.startAim() };
       if (this.sea.chestNear(this.boatPos.x, this.boatPos.z) && Math.abs(this.boatSpeed) < 2.5) e = { text: '[E] Yüzen sandığı al', run: () => this.takeFloatingChest() };
-      if (Math.hypot(this.boatPos.x - SPOT.boat.x, this.boatPos.z - SPOT.boat.z) < 9) f = { text: '[F] İskeleye yanaş', run: () => this.leaveBoat() };
+      if ((getSharedBoat()?.docked ?? Math.hypot(this.boatPos.x - SPOT.boat.x, this.boatPos.z - SPOT.boat.z) < 9)) f = { text: '[F] İskeleye yanaş', run: () => this.leaveBoat() };
       else if (d >= BOAT.band4 && !regionUnlocked(g, d >= BOAT.band5 ? 4 : 3)) { const lr = d >= BOAT.band5 ? 4 : 3; f = { text: `🔒 ${REGIONS[lr].name}: ${reqText(g, lr)}`, run: () => {} }; }
     } else {
       const pa = pierAt(p.x, p.z);
@@ -653,7 +659,7 @@ export class World {
             ? { text: `[E] Olta at · ${REGIONS[r].name} (sv ${REGIONS[r].min}–${REGIONS[r].max})`, run: () => this.startAim() }
             : { text: `🔒 ${REGIONS[r].name}: ${reqText(g, r)}`, run: () => toast(`Bu bölge kilitli: ${reqText(g, r)}`) };
         }
-        if (r === 0 && g.boat.hull > 0 && near(SPOT.boat.x - 2.6, SPOT.boat.z, 4.5)) f = { text: `[F] Tekneye bin (${BOAT.hulls[g.boat.hull].name})`, run: () => this.enterBoat() };
+        if (r === 0 && g.boat.hull > 0 && near(SPOT.boat.x, SPOT.boat.z, 5)) e = { text: '[E] Gemiye bin', run: () => { if (isRemote()) sendBoatAction('board'); else this.enterBoat(); } };
       }
       if (!f) PIERS.forEach((pier, i) => {
         const { x: cx, z: cz } = pierCrate(pier);
@@ -1089,6 +1095,7 @@ export class World {
     toast('WASD ile sür. Kıyıdan uzaklaştıkça balık seviyesi artar; durup [E] ile olta at.');
   }
   private leaveBoat() {
+    if (isRemote()) { sendBoatAction('leave'); return; }
     this.endFishing();
     this.boatMode = false;
     setUi({ mode: 'walk', stormWarn: 0 });
@@ -1233,6 +1240,13 @@ export class World {
   }
   private updateBoat(dt: number) {
     const g = getG(), ui = getUi();
+    const shared = isRemote() ? getSharedBoat() : null, self = isRemote() ? getSession()?.user.id : undefined;
+    const aboard = !!shared && self !== undefined && shared.passengers.includes(self);
+    if (shared && aboard && !this.boatMode) { this.boatMode = true; setUi({ mode: 'boat' }); this.targetDist = 11; this.vel.set(0, 0); }
+    else if (shared && !aboard && this.boatMode) {
+      this.endFishing(); this.boatMode = false; setUi({ mode: 'walk' });
+      if (shared.docked) this.pos.set(PIERS[0].x + 0.6, PIER_Y, SPOT.boat.z);
+    }
     const lookKey = `${g.boat.name}|${g.boat.paint}|${g.boat.flag}`;
     if (g.boat.hull !== this.boatHull || g.boat.lamp !== this.boatLamp || lookKey !== this.boatLookKey) {
       this.boatLookKey = lookKey;
@@ -1268,7 +1282,11 @@ export class World {
       if (m.transparent !== active) { m.transparent = active; m.opacity = active ? 0.25 : 1; m.depthWrite = !active; m.needsUpdate = true; }
     }
     this.updateStorm(dt, ui.mode === 'boat' || this.boatMode);
-    if (active && ui.mode === 'boat' && (!ui.panel || this.autoReturn)) {
+    if (shared) {
+      const captain = aboard && shared.captain === self && ui.mode === 'boat' && !ui.panel;
+      const pose = this.sharedBoatMotion.update(shared, dt, performance.now(), boatSpeed(g), captain, captain ? this.moveInput() : { x: 0, y: 0 }, (x, z) => sendBoatAction('steer', { x, z }));
+      this.boatPos.set(pose.x, this.boatPos.y, pose.z); this.boatYaw = pose.yaw; this.boatSpeed = pose.speed;
+    } else if (active && ui.mode === 'boat' && (!ui.panel || this.autoReturn)) {
       const max = boatSpeed(g);
       let wantSpeed: number;
       if (this.autoReturn) {
@@ -1304,7 +1322,10 @@ export class World {
     this.boat.rotation.order = 'YXZ';
     this.boat.position.set(this.boatPos.x, wy + 0.5, this.boatPos.z);
     this.boat.rotation.set(-Math.atan2(hBow - hStern, 3.2) * 0.85, this.boatYaw, Math.atan2(hRight - hLeft, 2.0) * 0.85);
-    if (active) this.pos.set(this.boatPos.x - sx * 0.6, wy + 0.5, this.boatPos.z - cz * 0.6);
+    if (shared && aboard && self !== undefined) {
+      const seat = passengerSeat(shared.passengers, self, g.boat.hull);
+      if (seat) { this.boat.updateMatrixWorld(true); this.pos.copy(this.boat.localToWorld(this.scratchA.set(seat.x, seat.y, seat.z))); }
+    } else if (!shared && active) this.pos.set(this.boatPos.x - sx * 0.6, wy + 0.5, this.boatPos.z - cz * 0.6);
   }
 
   // ====================================================================== oyuncu ve kamera
@@ -1878,7 +1899,7 @@ export class World {
       this.updateGull(dt);
       this.updateDig(dt);
       this.updatePlayer(dt);
-      if (isRemote()) (this.peers ??= new Peers(this.scene)).update(now, dt, this.pos, this.player.group.rotation.y);
+      if (isRemote()) (this.peers ??= new Peers(this.scene)).update(now, dt, this.pos, this.player.group.rotation.y, this.boat, getSharedBoat(), g.boat.hull);
       this.updateFishing(dt);
       this.waterEffects.update(dt, this.t, this.storm);
       if (getUi().mode === 'cleaning') this.cleaning.update(dt, this.t, this.held);

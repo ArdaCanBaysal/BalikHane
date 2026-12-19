@@ -4,9 +4,12 @@ import { hatDef } from '../game/logic';
 import { applyLook, makeCharacter, type Character } from '../three/humans';
 import { isSharedMaterial } from '../three/palette';
 import { isSharedGeometry } from '../three/primitives';
+import type { BoatSnapshot } from '../../server/boat';
+import { passengerSeat } from '../three/sharedBoat';
 import { getPeers, reportPose, smoothToward, type Smooth } from './presence';
 
-interface Peer { c: Character; label: THREE.Sprite; s: Smooth; hat: string; walk: number; blend: number }
+interface Peer { c: Character; label: THREE.Sprite; s: Smooth; hat: string; walk: number; blend: number; aboard: boolean }
+const seatPosition = new THREE.Vector3();
 
 function makeLabel(name: string): THREE.Sprite {
   const canvas = document.createElement('canvas');
@@ -47,7 +50,7 @@ export class Peers {
 
   constructor(private scene: THREE.Scene) {}
 
-  update(now: number, dt: number, pos: THREE.Vector3, yaw: number) {
+  update(now: number, dt: number, pos: THREE.Vector3, yaw: number, boat: THREE.Group | null, snapshot: BoatSnapshot | null, hull: number) {
     reportPose(now, pos.x, pos.y, pos.z, yaw);
     const list = getPeers();
     for (const [id, peer] of this.map) {
@@ -60,7 +63,7 @@ export class Peers {
         const label = makeLabel(info.name);
         c.group.add(label);
         this.scene.add(c.group);
-        peer = { c, label, s: { x: info.p[0], y: info.p[1], z: info.p[2], yaw: info.p[3] }, hat: '', walk: 0, blend: 0 };
+        peer = { c, label, s: { x: info.p[0], y: info.p[1], z: info.p[2], yaw: info.p[3] }, hat: '', walk: 0, blend: 0, aboard: false };
         this.map.set(info.id, peer);
       }
       if (peer.hat !== info.hat) {
@@ -70,6 +73,19 @@ export class Peers {
         applyLook(peer.c, { hatStyle: h.style });
       }
       if (info.outfit) applyLook(peer.c, info.outfit);
+      const seat = snapshot && boat ? passengerSeat(snapshot.passengers, info.id, hull) : null;
+      if (seat && boat) {
+        peer.aboard = true;
+        const worldPos = boat.localToWorld(seatPosition.set(seat.x, seat.y, seat.z));
+        peer.s.x = worldPos.x; peer.s.y = worldPos.y; peer.s.z = worldPos.z; peer.s.yaw = boat.rotation.y;
+        peer.c.group.position.copy(worldPos);
+        peer.c.group.rotation.y = boat.rotation.y;
+        peer.blend = 0;
+        continue;
+      }
+      if (peer.aboard) {
+        peer.aboard = false;
+      }
       const moved = smoothToward(peer.s, info.p, dt);
       const speed = dt > 0 ? moved / dt : 0;
       peer.blend += (Math.min(1, speed / 3) - peer.blend) * (1 - Math.exp(-10 * dt));

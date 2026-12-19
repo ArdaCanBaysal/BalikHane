@@ -127,3 +127,18 @@
   yapılmadı/doğrulanmadı.
   G5 kısmi; kabul ölçütleri tamamlanmadı. G2–G8 içindeki kalan işler ve
   G1 doğrulaması da eksik olduğundan bütün gece görevi **bitmedi**.
+
+## T16 G6 güncellemesi
+
+- Çevrimiçi istemci artık sunucunun tekne görüntülerini alıp gönderiyor;
+  iskelede E ile binme/ilk kaptan, kaptan sürüşü ve iskelede inme istemciye
+  bağlandı. Yolcular güvertede kapasiteye göre yerleştirilir; gemi konumu
+  yumuşatılır, yolcu görselleri yumuşatılmış gemi konumuna göre güvertede
+  güncellenir.
+- Hareketli gemide balık tutma etkileşimi sunucu durumuna göre kapatılır
+  (kaptan hariç); server tarafındaki yem/olta iadesi ve fırtına kuralları
+  mevcut uygulamasında bırakıldı.
+- İki tarayıcı oturumunda deneme **yapılamadı**; tarayıcı testi, `npm run
+  build` ve `npm run server:test` komutları çalıştırılmadığından çok oyunculu
+  görsel kabul ve derleme doğrulanmadı. Masaüstü/telefon görünümü de
+  denenmedi. Bu nedenle G6 kod değişikliği yapıldı, kabulü doğrulanmış değil.
