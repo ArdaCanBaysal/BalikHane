@@ -2,7 +2,7 @@
 import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
 import { glbModel, swapFit } from './glbModels';
-import { COVE, coveD, HMAP, ISLAND_SPAN, MEYDAN, hash, inSeaFront, LAKE, PIERS, PIER_Y, ROADS, SPOT, WATER_Y, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, noise, pathMask, pierAt, pierCrate, railDist } from './layout';
+import { COVE, coveD, HMAP, ISLAND_SPAN, MEYDAN, hash, inSeaFront, LAKE, PIERS, PIER_Y, PLAZAS, ROADS, SPOT, WATER_Y, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, noise, pathMask, pierAt, pierCrate, railDist } from './layout';
 import { makeTerrainDetail } from './terrainDetail';
 import { ball, box, cyl, gradientColors, lampPost, lantern, makeCrate, makeBush, makeLabel, makeLeafy, makeReedClump, makePine, makeRock, mesh, rng, roofMat, shadows } from './models';
 import { PALETTE, ROUGHNESS, std, vertexStd } from './palette';
@@ -68,11 +68,48 @@ function makeStars() {
 }
 
 // ---------- zemin ----------
+// Yollar: arazi köşe rengine ek olarak Gemini dokuları (arnavut kaldırımı / toprak yol), dünya XZ'sinden UV.
+const MAIN_ROADS = /^(ana-cadde|dogu-bati|lonca-yol|kulube-sokak|kulube2-sokak|pazar-yol|balik-yol|meydan-koru|fener|kuzey-yol)$/;
+function roadKind(x: number, z: number): number {
+  for (const q of PLAZAS) if (Math.abs(x - q.x) < q.hx + 1.5 && Math.abs(z - q.z) < q.hz + 1.5) return 1;
+  let best = 99, kind = 0;
+  for (const r of ROADS) {
+    const dx = r[3] - r[1], dz = r[4] - r[2], t = Math.max(0, Math.min(1, ((x - r[1]) * dx + (z - r[2]) * dz) / (dx * dx + dz * dz || 1)));
+    const d = Math.hypot(x - r[1] - dx * t, z - r[2] - dz * t) - r[5] / 2;
+    if (d < best) { best = d; kind = MAIN_ROADS.test(r[0]) ? 1 : 0; }
+  }
+  return kind;
+}
+function roadTextures(mat: THREE.MeshStandardMaterial) {
+  const u = { tCob: { value: null as THREE.Texture | null }, tDirt: { value: null as THREE.Texture | null }, uRoad: { value: 0 } };
+  const tl = new THREE.TextureLoader(), base = import.meta.env.BASE_URL + 'models/mod/doku_';
+  let n = 0;
+  const done = () => { if (++n === 2) { u.uRoad.value = 1; mat.needsUpdate = true; } };
+  for (const [k, f] of [['tCob', 'arnavut'], ['tDirt', 'toprak_yol']] as const)
+    tl.load(base + f + '.jpg', (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; u[k].value = t; done(); }, undefined, () => {}); // doku yoksa (tek dosya build) eski renk kalır
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    prev?.call(mat, sh, r);
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 road;\nvarying vec2 vRoad;\nvarying vec2 vRoadXZ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = road;\nvRoadXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tCob;\nuniform sampler2D tDirt;\nuniform float uRoad;\nvarying vec2 vRoad;\nvarying vec2 vRoadXZ;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      if (uRoad > 0.5 && vRoad.x > 0.01) {
+        vec3 cob = texture2D(tCob, vRoadXZ / 2.4).rgb, dirt = texture2D(tDirt, vRoadXZ / 3.2).rgb;
+        vec3 tc = mix(dirt, cob, step(0.5, vRoad.y));
+        diffuseColor.rgb = mix(diffuseColor.rgb, tc, vRoad.x);
+      }`);
+  };
+  mat.customProgramCacheKey = () => 'ground-road';
+}
+
 function makeTerrain() {
   const geo = new THREE.PlaneGeometry(HMAP * 2, HMAP * 2, 500, 500);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const col = new Float32Array(pos.count * 3);
+  const road = new Float32Array(pos.count * 2); // (yol ağırlığı, tür: 1 arnavut kaldırımı, 0 toprak)
   const gA = new THREE.Color(PALETTE.terrain.grassA), gB = new THREE.Color(PALETTE.terrain.grassB), gC = new THREE.Color(PALETTE.terrain.grassC);
   const path = new THREE.Color(PALETTE.terrain.path), pathEdge = new THREE.Color(PALETTE.terrain.pathEdge), sand = new THREE.Color(PALETTE.terrain.sand), wet = new THREE.Color(PALETTE.terrain.wetSand), bed = new THREE.Color(PALETTE.terrain.seaBed);
   const mud = new THREE.Color(PALETTE.terrain.mud), stone = new THREE.Color(PALETTE.stone.mid), rockMidC = new THREE.Color(PALETTE.stone.rockMid), rockBrown = new THREE.Color(0x8a7360);
@@ -94,6 +131,7 @@ function makeTerrain() {
         pc.copy(path).multiplyScalar(0.95 + noise(x * 3, z * 3) * 0.1 + (patch - 0.5) * 0.05)
           .lerp(pathEdge, sstep(pm, 0.3, 0.55) * (1 - sstep(pm, 0.65, 0.95)) * 0.6);
         c.lerp(pc, sstep(pm, 0.1, 0.5));
+        road[i * 2] = sstep(pm, 0.15, 0.55); road[i * 2 + 1] = roadKind(x, z);
       }
     }
     c.lerp(stone, sstep(7 - dc, 0, 4) * 0.5 * (h > -0.6 ? 1 : 0.4));
@@ -109,8 +147,10 @@ function makeTerrain() {
     col.set([c.r, c.g, c.b], i * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('road', new THREE.BufferAttribute(road, 2));
   geo.computeVertexNormals();
   const mat = registerSeasonMat('ground', vertexStd({ roughness: ROUGHNESS.matte }));
+  roadTextures(mat);
   // Aynı köşe tamponlarını paylaşan 10×10 karo: görünüm aynı, ama kamera dışındaki karolar çizilmez (frustum culling).
   const SEG = 500, T = 10, row = SEG + 1, src = geo.index!.array;
   const g = new THREE.Group();

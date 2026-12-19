@@ -15,6 +15,7 @@ export interface HouseSpec {
   giris?: boolean; // lonca: 2 modüllük taş giriş kemeri
   vitrin?: boolean; // dükkân: kapı dışındaki ön zemin kat modülleri vitrin
   tabela?: 'olta' | 'bicak' | 'lonca' | 'ray'; // kapı yanına asılı dükkân tabelası
+  portik?: boolean; // müze: önde sütunlu alınlık ve basamak
   baca?: boolean;
   balkon?: boolean;
   catiPencere?: number;
@@ -41,7 +42,7 @@ function ready(names: Iterable<string>): boolean {
   return ok;
 }
 
-type Put = { opt?: boolean; n: string; x: number; y: number; z: number; ry?: number; sx?: number; sy?: number; sz?: number; rx?: number; rz?: number };
+export type Put = { opt?: boolean; n: string; x: number; y: number; z: number; ry?: number; sx?: number; sy?: number; sz?: number; rx?: number; rz?: number };
 
 /** Kapalı ev: dört duvar, köşe direkleri, kat kornişleri, beşik çatı. Parça eksikse null. */
 export function kitHouse(s: HouseSpec): THREE.Group | null {
@@ -86,6 +87,10 @@ export function kitHouse(s: HouseSpec): THREE.Group | null {
     const by = y0 + FH - 0.12;
     puts.push({ opt: true, n: m('zemin_tahta'), x: 0, y: by, z: D / 2 + 0.6, sz: 0.6 }, { opt: true, n: m('korkuluk'), x: 0, y: by + 0.1, z: D / 2 + 1.15 });
   }
+  if (s.portik) {
+    puts.push({ n: m('mermer_alin_sutunlu'), x: 0, y: y0, z: D / 2 + 0.85, sx: W / 6 });
+    puts.push({ opt: true, n: m('mermer_basamak'), x: 0, y: 0, z: D / 2 + 1.9, sx: W / 2 / 1.5, sy: y0 / 0.87 + 0.05 });
+  }
   if (s.tabela) { const dx = -W / 2 + MOD / 2 + door * MOD + (s.bigDoor || s.giris ? MOD * 1.5 : MOD / 2) + 0.15; puts.push({ opt: true, n: m('tabela_' + s.tabela), x: dx, y: y0 + 2.0, z: D / 2 + 0.15 }); }
   if (s.cicek) for (let i = 0; i < s.w; i++) if (i !== door) puts.push({ opt: true, n: m('pencere_cicek'), x: -W / 2 + MOD / 2 + i * MOD, y: y0 + 0.9, z: D / 2 + 0.25 });
 
@@ -100,6 +105,21 @@ export function kitHouse(s: HouseSpec): THREE.Group | null {
   }
   g.add(...roofSlabs(W, top, s.roof));
   g.userData.kit = { w: W, d: D };
+  return g;
+}
+
+/** Serbest yerleşim (fener, pazar, kamp gibi ev olmayan yapılar): parça listesini kurar; parça eksikse null. */
+export function kitParts(list: Put[]): THREE.Group | null {
+  const use = list.filter((p) => !p.opt || isKnown(m(p.n)));
+  if (!ready(use.map((p) => m(p.n)))) return null;
+  const g = new THREE.Group();
+  for (const p of use) {
+    const o = glbModel(m(p.n))!;
+    o.position.set(p.x, p.y, p.z); o.rotation.set(p.rx ?? 0, p.ry ?? 0, p.rz ?? 0, 'YXZ');
+    o.scale.set(p.sx ?? 1, p.sy ?? 1, p.sz ?? 1);
+    g.add(o);
+  }
+  g.userData.kit = { parts: true };
   return g;
 }
 

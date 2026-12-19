@@ -6,7 +6,7 @@ import { lantern, makeCrate, makeLabel, rng, windowGlass } from './models';
 import { PALETTE, ROUGHNESS, glowMat, registerSharedMaterial, std, vertexStd } from './palette';
 import { mesh, shadows, sharedGeometry as sg } from './primitives';
 import { glbModel } from './glbModels';
-import { kitHouse, type HouseSpec } from './modular';
+import { kitHouse, kitParts, type HouseSpec, type Put } from './modular';
 
 const Wd = PALETTE.wood;
 const St = PALETTE.stone;
@@ -847,7 +847,52 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
   if (S !== 1) g.scale.setScalar(S);
   const kit = kitRecipe(id, lv, variant);
   if (kit) { const k = kitHouse(kit); if (k) return k; } // modüler bina (parçalar yüklenene kadar kod modeli)
+  const parts = kitLayout(id, lv);
+  if (parts) { const k = kitParts(parts); if (k) return k; }
   return shadows(g) as THREE.Group;
+}
+
+/** Ev olmayan modüler yapılar: parça adları mod/ öneksiz, konumlar bina yerel ekseninde (ön yüz +Z). */
+function kitLayout(id: BuildingId, lv: number): Put[] | null {
+  const P: Put[] = [];
+  switch (id) {
+    case 'denizFeneri': { // taban + seviye kadar gövde (beyaz/kırmızı) + galeri + lamba odası + kubbe
+      let y = 0;
+      P.push({ n: 'fener_taban', x: 0, y, z: 0 }); y += 2.0;
+      for (let i = 0; i < Math.min(3, Math.max(1, lv)); i++) { P.push({ n: i % 2 ? 'fener_govde_kirmizi' : 'fener_govde_beyaz', x: 0, y, z: 0 }); y += 3.0; }
+      P.push({ n: 'fener_galeri', x: 0, y: y - 0.1, z: 0 }); y += 1.1;
+      P.push({ n: 'fener_lamba_odasi', x: 0, y, z: 0 }); y += 2.0;
+      P.push({ n: 'fener_kubbe', x: 0, y: y - 0.05, z: 0 });
+      return P;
+    }
+    case 'pazar': { // her tezgâh: tente + tezgâh, satıcılar batı yanda (-X'e bakar)
+      const n = Math.min(3, Math.max(1, lv));
+      const tc = ['tente_kirmizi', 'tente_mavi', 'tente_yesil'];
+      for (let i = 0; i < n; i++) {
+        const z = (i - (n - 1) / 2) * 4.2;
+        P.push({ n: tc[i % 3], x: 0.2, y: 0, z, ry: -Math.PI / 2, sx: 1.2, sy: 1.5, sz: 1.2 }, { n: 'tezgah', x: -0.4, y: 0, z, ry: -Math.PI / 2 });
+        P.push({ opt: true, n: 'fici', x: 1.4, y: 0, z: z + 1.4, sx: 0.8, sy: 0.8, sz: 0.8 }, { opt: true, n: 'kasa_bos', x: 1.3, y: 0, z: z - 1.3 });
+      }
+      return P;
+    }
+    case 'oduncuKampi': { // ahşap sundurma + kütükler + çit
+      for (const [x, z] of [[-1.9, 1.3], [1.9, 1.3], [-1.9, -1.3], [1.9, -1.3]]) P.push({ n: 'sundurma_direk', x, y: 0, z, sx: 0.5, sz: 0.5 });
+      P.push({ n: 'sundurma_cati_ahsap', x: 0, y: 3.2, z: 0 });
+      P.push({ n: 'odun_kutugu', x: -0.8, y: 0, z: 0.2 }, { n: 'odun_kutugu', x: 0.6, y: 0, z: -0.4, ry: 1.1 });
+      if (lv >= 2) P.push({ opt: true, n: 'cit', x: 0, y: 0, z: -2.6, ry: Math.PI }, { opt: true, n: 'cit', x: -3.2, y: 0, z: -1.2, ry: Math.PI / 2 });
+      if (lv >= 3) P.push({ opt: true, n: 'odun_kutugu', x: 3.0, y: 0, z: 1.6 }, { opt: true, n: 'odun_kutugu', x: 3.2, y: 0, z: 0.6, ry: 0.5 });
+      return P;
+    }
+    case 'tasOcagi': { // vinç + taş blok yığınları
+      P.push({ n: 'vinc', x: 0, y: 0, z: 0, ry: -0.6 });
+      P.push({ n: 'tas_blok_yigini', x: 2.2, y: 0, z: 1.2 }, { n: 'tas_blok_yigini', x: -2.0, y: 0, z: 1.5, ry: 0.8 });
+      if (lv >= 2) P.push({ opt: true, n: 'tas_blok_yigini', x: 2.6, y: 0, z: -1.6, ry: 1.9 });
+      if (lv >= 3) P.push({ opt: true, n: 'kasa_bos', x: -2.4, y: 0, z: -1.2 });
+      return P;
+    }
+    default:
+      return null;
+  }
 }
 
 /** Modüler bina tarifleri (gerçek metre; SC ölçeği uygulanmaz). Tarifi olmayan binalar kod modeliyle çizilir. */
@@ -873,6 +918,8 @@ function kitRecipe(id: BuildingId, lv: number, variant: number): HouseSpec | nul
       if (lv === 2) return { w: 4, floors: ['siva'], roof: 'kiremit', door: 1, giris: true, tabela: 'lonca', baca: true };
       if (lv === 3) return { w: 4, floors: ['tas', 'siva'], roof: 'kiremit', door: 1, giris: true, tabela: 'lonca', baca: true };
       return { w: 5, floors: ['tas', 'siva'], roof: 'arduvaz', door: 1, giris: true, tabela: 'lonca', baca: true, catiPencere: 2, balkon: lv >= 5 };
+    case 'muze':
+      return { w: 3, floors: lv >= 3 ? ['mermer', 'mermer'] : ['mermer'], roof: 'arduvaz', portik: true };
     case 'rayAtolyesi':
       if (lv <= 1) return { w: 3, floors: ['tugla'], roof: 'arduvaz', door: 0, bigDoor: true, tabela: 'ray' };
       return { w: 4, floors: lv >= 3 ? ['tugla', 'tugla'] : ['tugla'], roof: 'arduvaz', door: 1, bigDoor: true, tabela: 'ray', baca: true };
