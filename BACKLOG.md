@@ -12,3 +12,9 @@
 ek-kontrol: kabul, server, ustalık, tavan, gardırop => npm run server:test
 
 ## Kullanıcı onayı gerekli
+
+## Tur 2
+- [ ] T9 | Pazar, kuyruk ve köylü yükseltme tavanlarını yükselt; yalnız tavan ve yeni seviye maliyetlerine küçük yama yap, actions.ts'te kullanılmayan import bırakma (önceki deneme `SUB_MAX` TS6133 ile kırıldı) | M | Coder | kabul: üç tavan yükselmiş, eski seviyelerin fiyat ve etkisi aynı, yeni seviyeler arayüzde, çok oyunculu komutta ve sunucu kayıt doğrulamasında (parse) kabul ediliyor, bot yalnız oyuncunun alabildiğini alıyor, ilk turda %80 en az 10 saat, tools/denge-kurallari.ts değişmemiş
+- [ ] T10 | Makara, misina ve kova tavanlarını aynı küçük yama yöntemiyle yükselt; bir sabiti yalnız kullanıldığı dosyada import et | M | Coder | kabul: üç tavan yükselmiş, eski fiyatlar aynı, arayüz, komut ve parse yeni seviyeleri kabul ediyor, ilk toplama kademesi (2 noktada 1) ve ilk turda %80 en az 10 saat korunmuş
+- [ ] T11 | Alet tavanını 15'in üstüne çıkar ve devreye giren 100 saat denge kurallarını yalnız yeni seviyelerin maliyet ve etkisini ayarlayarak geçir | L | Coder | kabul: Alet 15 üstü oyuncu tarafından alınabiliyor, 1–15 fiyatları aynı, 100 saat kuralları etkin ve geçiyor, ilk turda %80 en az 10 saat, tools/denge-kurallari.ts değişmemiş
+- [ ] T12 | docs/GECE-RAPORU.md'ye tavan yükseltme sonucunu yaz | S | Analyst | kabul: hangi tavanın kaçtan kaça çıktığı ve son denge çıktısındaki süreler yazılı, göç kazancı 1.3 hedefi ve boş saat hedefleri tutmuyorsa açıkça belirtilmiş, denenmemiş hiçbir şeye "yapıldı" denmemiş
