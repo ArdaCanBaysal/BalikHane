@@ -4,7 +4,7 @@ import { GULL } from '../data/gull';
 import { cleanNpcName } from '../data/names';
 import { EVENTS, firstEventGap } from '../data/events';
 import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, DEFAULT_OUTFIT, ROD_SKINS, WARDROBE_CATEGORIES, wardrobeItems } from '../data/cosmetics';
-import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, FURNACE, HATS, MARKET_DEMAND, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
+import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, FURNACE, HATS, MARKET_DEMAND, MASTERY, MASTERY_MAX, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
 import type { Behavior } from '../data/fish';
 import { ensureContractOffers } from './actions';
 import { machineSpeedFloor } from './logic';
@@ -140,6 +140,7 @@ function sanitizeGame(g: Game): Game {
   g.benches = intRange(g.benches, 0, 10, 0);
   g.queueLvl = intRange(g.queueLvl, 0, COST.queue.max, 0);
   g.kulubeLvl = intRange(g.kulubeLvl, 1, COST.kulubeLvl.max, 1);
+  for (const m of MASTERY) g.mastery[m.id] = intRange(g.mastery[m.id], 0, MASTERY_MAX, 0);
 
   g.npc.idle = Math.floor(nonNeg(g.npc.idle, 0));
   g.npc.fisher.n = Math.floor(nonNeg(g.npc.fisher.n, 0));

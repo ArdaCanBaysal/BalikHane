@@ -9,11 +9,11 @@ import { BOSS_REWARDS } from '../data/bossRewards';
 import { DIG_SPOTS, MAP_CHANCE, MAP_MAX } from '../data/crates';
 import { DUPE_COIN, rollCrateItem, seeded, type CrateSource } from '../data/crates';
 import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, HAIR_STYLES, ROD_SKINS, type Outfit, type WardrobeCategory } from '../data/cosmetics';
-import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MASTER_ORDER, MIGRATE_VLVL, hatBonusText, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
+import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MASTER_ORDER, MASTERY, MASTERY_MAX, MIGRATE_VLVL, hatBonusText, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type MasteryId, type Mats, type RodId } from '../data/balance';
 import { REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import {
   baitDef, basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, furnaceSlots, hireBlocks, hireMats, hireTugla, hutCap, hutUpCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
-  kovaCap, lineCost, luckCap, marketCap, marketPay, matPrice, pay, pearlsForMigrate, pw, queueCap, rawValue, regionUnlocked,
+  kovaCap, lineCost, luckCap, marketCap, marketPay, masteryCost, matPrice, pay, pearlsForMigrate, pw, queueCap, rawValue, regionUnlocked,
   rodCap, rodCost, shoreCap, villageLevel, workerSlots, machineSpeedFloor, fmt,
 } from './logic';
 import { addRep as addRepShared, demandExtra, progressContract as progressContractShared, settleDemand } from './progress';
@@ -463,9 +463,15 @@ export const act = {
     return done('build', { title: `Kulübe sv ${g.kulubeLvl}` });
   },
   gather(g: Game, kind: 'wood' | 'stone', n = 1) {
-    g.mats[kind] += n;
+    g.mats[kind] += Math.round(n * (1 + g.mastery.gather * 0.03));
     if (n > 0) startForeman(g, kind);
     hooks.changed();
+  },
+  buyMastery(g: Game, id: MasteryId) {
+    const def = MASTERY.find((m) => m.id === id);
+    if (!def || g.mastery[id] >= MASTERY_MAX || !coinsOnly(g, masteryCost(g, id))) return false;
+    g.mastery[id]++;
+    return done('upgrade', { title: `${def.name} sv ${g.mastery[id]}` });
   },
   workWith(g: Game, kind: 'wood' | 'stone') {
     if (foremanWorkerCount(g, kind) <= 0) return false;

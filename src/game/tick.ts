@@ -218,7 +218,7 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
   const w = g.npc.worker, slots = workerSlots(g), wr = workerRate(g);
   for (const kind of ['wood', 'stone', 'iron'] as const) {
     const taskTime = kind === 'iron' ? dt : workTime(kind);
-    g.acc[kind] += Math.min(w[kind], slots[kind]) * wr * (kind === 'iron' ? 0.5 : gatherYield(g.knife.tool)) * taskTime;
+    g.acc[kind] += Math.min(w[kind], slots[kind]) * wr * (kind === 'iron' ? 0.5 : gatherYield(g.knife.tool) * (1 + g.mastery.gather * 0.03)) * taskTime;
     const n = Math.floor(g.acc[kind]);
     if (n > 0) { g.acc[kind] -= n; g.mats[kind] += n; }
   }

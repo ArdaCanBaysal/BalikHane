@@ -1,5 +1,5 @@
 // Oyun durumunun şekli. Kayıt bu nesnenin JSON halidir.
-import type { BaitId, BuildingId, RodId } from '../data/balance';
+import type { BaitId, BuildingId, MasteryId, RodId } from '../data/balance';
 import { MARKET_DEMAND } from '../data/balance';
 import type { Behavior } from '../data/fish';
 import { firstEventGap } from '../data/events';
@@ -72,6 +72,7 @@ export interface Game {
   benches: number; queueLvl: number;
   /** tüm kulübelerin ortak seviyesi 1..5 (kulübe başına NPC yeri = 1 + seviye) */
   kulubeLvl: number;
+  mastery: Record<MasteryId, number>;
   npc: {
     idle: number;
     /** names: sıra numarasına göre özel ad (boş = varsayılan, data/names.ts) */
@@ -145,6 +146,7 @@ export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sf
     knife: { lvl: 1, crit: 0, auto: 0, tool: 0 },
     kova: {}, hold: {}, shore: [{}, {}, {}, {}, {}], queue: {}, cleanOut: {}, market: {},
     benches: starter ? 1 : 0, queueLvl: 0, kulubeLvl: 1,
+    mastery: { value: 0, worker: 0, gather: 0, market: 0 },
     npc: {
       idle: 0,
       fisher: { n: starter ? 1 : 0, assign: [starter ? 1 : 0, 0, 0, 0, 0], mastery: 1, speed: 0, bucket: 0, names: [] },

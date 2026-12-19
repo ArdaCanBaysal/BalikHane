@@ -1,6 +1,6 @@
 // İstemciden gelebilecek komutların beyaz listesi ve argüman doğrulaması.
 // Listede olmayan hiçbir ad çalıştırılmaz; argümanlar act.*'a ancak buradan geçtikten sonra gider.
-import { BAITS, BUILDING_BY_ID, MAX_LEVEL, RODS, SIZES, TALENTS, type BuildingId } from '../src/data/balance';
+import { BAITS, BUILDING_BY_ID, MASTERY, MAX_LEVEL, RODS, SIZES, TALENTS, type BuildingId } from '../src/data/balance';
 import { WARDROBE_CATEGORIES, type WardrobeCategory } from '../src/data/cosmetics';
 import { QUIRKS } from '../src/data/quirks';
 import { act } from '../src/game/actions';
@@ -54,6 +54,7 @@ const SPEC: Record<keyof typeof act, Check[]> = {
   // 2. argüman (bina tanımı) istemciden alınmaz, sunucu kendi tablosundan koyar.
   build: [oneOf(...BUILD_IDS)],
   gather: [oneOf('wood', 'stone'), opt(int(1, 1000))], workWith: [oneOf('wood', 'stone')], buyMat: [oneOf('wood', 'stone', 'iron'), int(1, 10_000)],
+  buyMastery: [oneOf(...MASTERY.map((m) => m.id))],
   donate: [int(1, MAX_LEVEL)],
   hire: [cls], renameNpc: [cls, int(0, 999), (v) => (typeof v === 'string' && v.length <= 64 ? v : BAD)], setWorkerPolicy: [oneOf('least', ...WORKER_TASKS)],
   furnaceStart: [opt(bool)], furnaceCollect: [],

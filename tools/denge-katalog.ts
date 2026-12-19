@@ -1,10 +1,10 @@
 // Oyunda para / malzeme / inci ile alınabilen HER ŞEY burada listelenir. Denge botu "alınacak bir şey var mı,
 // oyuncu ne kadar ilerledi" sorularını bu listeden yanıtlar. Yeni bir satın alma eklersen buraya da ekle:
 // COST / RAIL / BOAT içine girip burada karşılığı olmayan anahtar botu hata ile durdurur.
-import { BOAT, BUILDINGS, COST, RAIL, RODS, SUB_MAX, type Mats } from '../src/data/balance';
+import { BOAT, BUILDINGS, COST, MASTERY, MASTERY_MAX, RAIL, RODS, SUB_MAX, type Mats } from '../src/data/balance';
 import { act } from '../src/game/actions';
 import {
-  benchCost, benchSlots, buildCost, classCap, hireBlocks, hireMats, hutUpCost, knifeCap, knifeCost, lineCost, luckCap, pw,
+  benchCost, benchSlots, buildCost, classCap, hireBlocks, hireMats, hutUpCost, knifeCap, knifeCost, lineCost, luckCap, masteryCost, pw,
   regionUnlocked, rodCap, rodCost, villageLevel,
 } from '../src/game/logic';
 import type { Game, NpcClass } from '../src/game/state';
@@ -92,6 +92,9 @@ for (const s of ['motor', 'lamp', 'winch'] as const) {
   add({ id: `tekne-${s}`, covers: `BOAT.${s}`, level: (g) => g.boat[s], max: () => BOAT[s].max, cost: (g) => (g.boat.hull > 0 && g.boat[s] < BOAT[s].max ? coins(pw(BOAT[s], g.boat[s])) : null), buy: (g) => act.boatUp(g, s) });
 }
 add({ id: 'balikci-teknesi', covers: 'BOAT.npcBoat', level: (g) => g.boat.npcBoats, max: () => 6, cost: (g) => (g.build.tersane >= 2 && g.boat.npcBoats < 6 ? coins(pw(BOAT.npcBoat, g.boat.npcBoats)) : null), buy: (g) => act.buyNpcBoat(g) });
+for (const m of MASTERY) {
+  add({ id: `ustalik-${m.id}`, covers: `MASTERY.${m.id}`, level: (g) => g.mastery[m.id], max: () => MASTERY_MAX, cost: (g) => (g.mastery[m.id] < MASTERY_MAX ? coins(masteryCost(g, m.id)) : null), buy: (g) => act.buyMastery(g, m.id) });
+}
 
 export const OFFERS: readonly Offer[] = list;
 

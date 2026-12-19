@@ -1,7 +1,7 @@
 // Saf oyun kuralları: fiyat, zar, tavanlar, maliyetler. React ve Three'den habersizdir; denge botu da bunu kullanır.
 import {
-  ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, FISHING, FURNACE, GATHER, GOLD_SPOT, HATS, HIRE_REQ, HIRE_TUGLA, HIRE_TUGLA_GROWTH, LEVEL_ROLL, MARKET_DEMAND, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
-  SUB_MAX, VILLAGE_REP, type BaitId, type BuildingId, type HatPassiveKind, type Mats,
+  ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, FISHING, FURNACE, GATHER, GOLD_SPOT, HATS, HIRE_REQ, HIRE_TUGLA, HIRE_TUGLA_GROWTH, LEVEL_ROLL, MARKET_DEMAND, MASTERY, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
+  SUB_MAX, VILLAGE_REP, type BaitId, type BuildingId, type HatPassiveKind, type MasteryId, type Mats,
 } from '../data/balance';
 import { FESTIVAL_BONUS } from '../data/events';
 import { quirkMult } from '../data/quirks';
@@ -41,6 +41,7 @@ export function saleMult(g: Game, level: number, seller = false) {
   m *= 1 + hatPassive(g, 'sell');
   m *= 1 + tal(g, 'value') * 0.1;
   m *= 1 + Math.min(10, tal(g, 'harvest')) * 0.05;
+  m *= 1 + g.mastery.value * 0.03;
   if (regionComplete(g, regionOfLevel(level))) m *= 1.1;
   if (trait(g, 'zengin')) m *= 1.15;
   if (trait(g, 'sakin')) m *= 0.95;
@@ -60,7 +61,7 @@ export function matchesMarketDemand(kind: DemandKind, key: string, behavior: Beh
 }
 
 /** Pazarın dakikalık tam fiyat sınırı (sikke). */
-export const marketBudget = (g: Game) => 300 * Math.pow(5, g.build.pazar) * (trait(g, 'ruzgarli') ? 0.8 : 1);
+export const marketBudget = (g: Game) => 300 * Math.pow(5, g.build.pazar) * (trait(g, 'ruzgarli') ? 0.8 : 1) * (1 + g.mastery.market * 0.05);
 /** v değerinde satış için gerçekten ödenen para; bütçe aşılırsa aşan kısım yarı fiyat. */
 export function marketPay(g: Game, v: number) {
   const left = Math.max(0, marketBudget(g) - g.mUsed);
@@ -207,7 +208,7 @@ export const benchSlots = (g: Game) => Math.min(10, 1 + g.build.balikhane * 2);
 export const queueCap = (g: Game) => Math.max(1, g.benches) * (5 + g.queueLvl * 3);
 export const cleanOutCap = (g: Game) => 20 + g.benches * 10;
 export const shoreCap = (g: Game) => 20 + g.npc.fisher.bucket * 10;
-export const marketCap = (g: Game) => 40 + g.build.pazar * 40;
+export const marketCap = (g: Game) => Math.round((40 + g.build.pazar * 40) * (1 + g.mastery.market * 0.05));
 export const kovaCap = (g: Game) => 10 + g.bucket * 5 + hatPassive(g, 'kova');
 export const holdCap = (g: Game) => BOAT.hulls[g.boat.hull].hold + hatPassive(g, 'hold');
 export const holdUsed = (g: Game) => { let n = 0; for (const k in g.hold) n += g.hold[k] * (pk(k).z === 2 ? Math.max(1, 4 - g.boat.winch) : 1); return n; };
@@ -226,8 +227,9 @@ export function villageLevel(g: Game) {
 export const repForNext = (g: Game) => VILLAGE_REP[villageLevel(g)] ?? null;
 
 // ---------- NPC hızları ----------
-export const fisherInterval = (g: Game) => 10 * Math.pow(0.94, g.npc.fisher.speed);
-export const cleanerCps = (g: Game) => 0.5 * Math.pow(1.149, g.npc.cleaner.speed);
+const workerMasteryMult = (g: Game) => 1 + g.mastery.worker * 0.03;
+export const fisherInterval = (g: Game) => (10 * Math.pow(0.94, g.npc.fisher.speed)) / workerMasteryMult(g);
+export const cleanerCps = (g: Game) => 0.5 * Math.pow(1.149, g.npc.cleaner.speed) * workerMasteryMult(g);
 export const machineCps = (g: Game) => 3 * Math.pow(1.149, g.rail.machineSpeed);
 export function machineSpeedFloor(g: Game) {
   const need = cleanerCps(g);
@@ -237,10 +239,11 @@ export function machineSpeedFloor(g: Game) {
 }
 export const porterCap = (g: Game) => (2 + g.npc.porter.cap) * (g.npc.porter.cart ? 3 : 1);
 // T3 ölçümü: 33/53 taşıma oranı → 36 × 33/53 ≈ 22.4 sn temel süre.
-export const porterRate = (g: Game) => (g.npc.porter.n * porterCap(g)) / (22.4 * Math.pow(0.95, g.npc.porter.speed));
+export const porterRate = (g: Game) => ((g.npc.porter.n * porterCap(g)) / (22.4 * Math.pow(0.95, g.npc.porter.speed))) * workerMasteryMult(g);
 export const railRate = (g: Game) => ((1 + g.rail.wagons) * (10 + g.rail.cap * 5)) / (30 * Math.pow(0.93, g.rail.speed));
-export const sellerRate = (g: Game) => g.npc.seller.n * 0.2 * Math.pow(1.2, g.npc.seller.speed);
-export const workerRate = (g: Game) => (1 / 30) * Math.pow(1.12, g.npc.worker.speed);
+export const sellerRate = (g: Game) => g.npc.seller.n * 0.2 * Math.pow(1.2, g.npc.seller.speed) * workerMasteryMult(g);
+export const workerRate = (g: Game) => (1 / 30) * Math.pow(1.12, g.npc.worker.speed) * workerMasteryMult(g);
+export const masteryCost = (g: Game, id: MasteryId) => pw(MASTERY.find((m) => m.id === id)!, g.mastery[id]);
 export const offlineLimit = (g: Game) => (OFFLINE.baseHours + tal(g, 'offline') * 2) * 3600;
 export const offlineEff = (g: Game) => Math.min(0.1, OFFLINE.maxEff, OFFLINE.eff + tal(g, 'offline') * OFFLINE.talentEff);
 

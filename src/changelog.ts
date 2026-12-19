@@ -15,6 +15,10 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.20.1', date: '2026-12-19', title: 'Ustalık seviyeleri ve denge', changes: [
+    e('Değer, işçi hızı, toplama verimi ve pazar kapasitesi için 100 seviyelik ustalık yükseltmeleri eklendi'),
+    g('Geç oyun alım boşluklarını kapatmak için ustalık fiyat eğrisi dengelendi'),
+  ] },
   { version: '1.20.0', date: '2026-12-19', title: 'Ortak gemi', changes: [
     e('Çevrimiçi dünyada E ile gemiye bin; ilk yolcu kaptan olur, diğer yolcular güvertedeki ayrı yerlerinde görünür'),
     d('Gemi konumu sunucu görüntülerinden yumuşakça izlenir; yolcular gemiyle birlikte hareket eder ve yalnız kaptan sürer'),
