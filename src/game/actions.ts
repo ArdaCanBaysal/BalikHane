@@ -10,7 +10,7 @@ import { DIG_SPOTS, MAP_CHANCE, MAP_MAX } from '../data/crates';
 import { DUPE_COIN, rollCrateItem, seeded, type CrateSource } from '../data/crates';
 import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, HAIR_STYLES, ROD_SKINS, WARDROBE, type Outfit, type WardrobeCategory } from '../data/cosmetics';
 import { ACHIEVEMENT_WARDROBE, checkCollectionWardrobe, grantNextOrderWardrobe, grantWardrobeItem } from './wardrobeUnlocks';
-import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MASTER_ORDER, MASTERY, MIGRATE_VLVL, hatBonusText, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type MasteryId, type Mats, type RodId } from '../data/balance';
+import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MASTER_ORDER, MASTERY, MIGRATE_VLVL, hatBonusText, RAIL, RODS, SIZES, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type MasteryId, type Mats, type RodId } from '../data/balance';
 import { REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import {
   baitDef, basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, furnaceSlots, hireBlocks, hireMats, hireTugla, hutCap, hutUpCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
@@ -378,7 +378,7 @@ export const act = {
       if (g.rod.lvl >= rodCap(g) || !coinsOnly(g, rodCost(g))) return false;
       g.rod.lvl++;
     } else {
-      const cap = part === 'luck' ? luckCap(g) : SUB_MAX;
+      const cap = part === 'luck' ? luckCap(g) : COST[part].max;
       if (g.rod[part] >= cap || !coinsOnly(g, pw(COST[part], g.rod[part]))) return false;
       g.rod[part]++;
     }

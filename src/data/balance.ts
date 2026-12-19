@@ -98,8 +98,8 @@ export const BAITS: BaitDef[] = [
 // fiyat = base × growth^seviye
 export const COST = {
   rod: { base: 15, growth: 1.5 }, knife: { base: 20, growth: 1.5 },
-  reel: { base: 40, growth: 2.75, max: 20 }, line: { base: 40, growth: 2.75, max: 20 }, luck: { base: 60, growth: 2.75, max: 20 },
-  bucket: { base: 25, growth: 1.8, max: 30 },
+  reel: { base: 40, growth: 2.75, max: 30 }, line: { base: 40, growth: 2.75, max: 30 }, luck: { base: 60, growth: 2.75, max: 20 },
+  bucket: { base: 25, growth: 1.8, max: 50 },
   crit: { base: 50, growth: 2.75, max: 20 }, auto: { base: 80, growth: 3, max: 10 }, tool: { base: 60, growth: 2.2, max: 15 },
   queue: { base: 200, growth: 2, max: 25 },
   bench: { base: 150, growth: 3 },

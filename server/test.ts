@@ -340,6 +340,9 @@ try {
     shared.build.pazar = 12;
     shared.build.lonca = 5;
     shared.queueLvl = 10;
+    shared.rod.reel = 20;
+    shared.rod.line = 20;
+    shared.bucket = 30;
     shared.npc.fisher.n = 1;
     shared.npc.fisher.speed = 30;
     shared.npc.seller.n = 1;
@@ -357,6 +360,12 @@ try {
   check('köylü hızı 31 komutu kabul edilir', !!(await until(caCap, (m) => m.t === 'snap' && m.shared.npc.fisher.speed === 31)));
   cmd(caCap, 'classUp', 'seller', 'haggle');
   check('satıcı pazarlık 16 komutu kabul edilir', !!(await until(caCap, (m) => m.t === 'snap' && m.shared.npc.seller.haggle === 16)));
+  cmd(caCap, 'buyRod', 'reel');
+  check('makara 21 komutu kabul edilir', !!(await until(caCap, (m) => m.t === 'snap' && m.shared.rod.reel === 21)));
+  cmd(caCap, 'buyRod', 'line');
+  check('misina 21 komutu kabul edilir', !!(await until(caCap, (m) => m.t === 'snap' && m.shared.rod.line === 21)));
+  cmd(caCap, 'buyBucket');
+  check('kova 31 komutu kabul edilir', !!(await until(caCap, (m) => m.t === 'snap' && m.shared.bucket === 31)));
   await leaveWs(caCap);
 
   console.log('geri bildirim');

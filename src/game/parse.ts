@@ -103,8 +103,8 @@ function sanitizeGame(g: Game): Game {
   g.workerAssist = { kind: null, left: 0 };
 
   g.rod.lvl = intRange(g.rod.lvl, 1, MAX_LEVEL, 1);
-  g.rod.reel = intRange(g.rod.reel, 0, SUB_MAX, 0);
-  g.rod.line = intRange(g.rod.line, 0, SUB_MAX, 0);
+  g.rod.reel = intRange(g.rod.reel, 0, COST.reel.max, 0);
+  g.rod.line = intRange(g.rod.line, 0, COST.line.max, 0);
   g.rod.luck = intRange(g.rod.luck, 0, SUB_MAX, 0);
   const rodIds = new Set(RODS.map((r) => r.id as string));
   const ownedRods = Array.isArray(g.rod.owned) ? g.rod.owned.filter((id): id is RodId => typeof id === 'string' && rodIds.has(id)) : [];

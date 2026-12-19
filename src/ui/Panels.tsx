@@ -122,10 +122,10 @@ function Olta({ g }: { g: Game }) {
       <Up g={g} icon="🎣" name="Olta seviyesi" lvl={g.rod.lvl} max={rodCap(g)} cost={rodCost(g)} buy={() => A.buyRod('lvl')} capNote={g.rod.lvl >= 50 ? 'Son seviye' : 'Tavan: Olta Atölyesi kur'}
         desc="Gelen balıkların seviyesini belirler."
         preview={`sv ${currentFish.level} ${currentFish.name} (${fmt(basePrice(currentFish.level))} 🪙) → sv ${next.level} ${next.name} (${fmt(basePrice(next.level))} 🪙)`} />
-      <Up g={g} icon="🌀" name="Makara" lvl={g.rod.reel} max={SUB_MAX} cost={pw(COST.reel, g.rod.reel)} buy={() => A.buyRod('reel')}
+      <Up g={g} icon="🌀" name="Makara" lvl={g.rod.reel} max={COST.reel.max} cost={pw(COST.reel, g.rod.reel)} buy={() => A.buyRod('reel')}
         desc={<>{`Çekme %${g.rod.reel * 4} hızlı; üst seviye balıkta yeşil bölge daha az daralır.`}<SubHint g={g} lvl={g.rod.reel} effect="makara: çekme ilerlemesi (balığı ne kadar hızlı çektiğin)" /></>}
         preview={`çekme +%${g.rod.reel * 4} → +%${(g.rod.reel + 1) * 4}`} />
-      <Up g={g} icon="🧵" name="Misina" lvl={g.rod.line} max={SUB_MAX} cost={pw(COST.line, g.rod.line)} buy={() => A.buyRod('line')}
+      <Up g={g} icon="🧵" name="Misina" lvl={g.rod.line} max={COST.line.max} cost={pw(COST.line, g.rod.line)} buy={() => A.buyRod('line')}
         desc={<>{`Kırmızıda ${(0.7 + g.rod.line * 0.12).toFixed(1)} sn dayanır; ${3 + Math.floor(g.rod.line / 5)} hata hakkı.`}<SubHint g={g} lvl={g.rod.line} effect="misina: hata toleransı ve kaçırma cezası (kırmızıda dayanma, hata hakkı)" /></>}
         preview={`${(0.7 + g.rod.line * 0.12).toFixed(1)} → ${(0.7 + (g.rod.line + 1) * 0.12).toFixed(1)} sn dayanma`} />
       <Up g={g} icon="🍀" name="Şans" lvl={g.rod.luck} max={luckCap(g)} cost={pw(COST.luck, g.rod.luck)} buy={() => A.buyRod('luck')} capNote={g.rod.luck >= SUB_MAX ? 'Son seviye' : 'Tavan: Deniz Feneri'}

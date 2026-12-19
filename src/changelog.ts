@@ -15,6 +15,9 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.21.6', date: '2026-12-19', title: 'Makara, misina ve kova tavanları', changes: [
+    g('Makara (30), misina (30) ve kova (50) yükseltme tavanları eski seviyelerin fiyatı ve etkisi korunarak yükseltildi'),
+  ] },
   { version: '1.21.5', date: '2026-12-19', title: 'Pazar, kuyruk ve köylü tavanları', changes: [
     g('Pazar (18), kuyruk kapasitesi (25), Lonca (9) ve köylü sınıf/pazarlık yükseltme tavanları (50 / 25) eski seviyelerin fiyatı ve etkisi korunarak yükseltildi'),
   ] },

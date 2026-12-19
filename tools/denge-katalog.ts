@@ -1,7 +1,7 @@
 // Oyunda para / malzeme / inci ile alınabilen HER ŞEY burada listelenir. Denge botu "alınacak bir şey var mı,
 // oyuncu ne kadar ilerledi" sorularını bu listeden yanıtlar. Yeni bir satın alma eklersen buraya da ekle:
 // COST / RAIL / BOAT içine girip burada karşılığı olmayan anahtar botu hata ile durdurur.
-import { BOAT, BUILDINGS, COST, MASTERY, MASTERY_MAX, RAIL, RODS, SUB_MAX, type Mats } from '../src/data/balance';
+import { BOAT, BUILDINGS, COST, MASTERY, MASTERY_MAX, RAIL, RODS, type Mats } from '../src/data/balance';
 import { act } from '../src/game/actions';
 import {
   benchCost, benchSlots, buildCost, classCap, hireBlocks, hireMats, hutUpCost, knifeCap, knifeCost, lineCost, luckCap, masteryBlocks, masteryCost, pw,
@@ -27,7 +27,7 @@ const add = (o: Offer) => list.push(o);
 
 add({ id: 'olta', covers: 'COST.rod', level: (g) => g.rod.lvl - 1, max: () => 49, cost: (g) => (g.rod.lvl < rodCap(g) ? coins(rodCost(g)) : null), buy: (g) => act.buyRod(g, 'lvl') });
 for (const p of ['reel', 'line', 'luck'] as const) {
-  add({ id: p, covers: `COST.${p}`, level: (g) => g.rod[p], max: () => SUB_MAX, cost: (g) => (g.rod[p] < (p === 'luck' ? luckCap(g) : SUB_MAX) ? coins(pw(COST[p], g.rod[p])) : null), buy: (g) => act.buyRod(g, p) });
+  add({ id: p, covers: `COST.${p}`, level: (g) => g.rod[p], max: () => COST[p].max, cost: (g) => (g.rod[p] < (p === 'luck' ? luckCap(g) : COST[p].max) ? coins(pw(COST[p], g.rod[p])) : null), buy: (g) => act.buyRod(g, p) });
 }
 for (const r of RODS.filter((x) => x.cost > 0)) {
   add({ id: `olta-modeli-${r.id}`, covers: 'RODS', level: (g) => (g.rod.owned.includes(r.id) ? 1 : 0), max: () => 1, cost: (g) => (g.rod.owned.includes(r.id) ? null : coins(r.cost)), buy: (g) => act.buyRodModel(g, r.id) });
