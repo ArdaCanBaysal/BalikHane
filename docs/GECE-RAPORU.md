@@ -22,8 +22,8 @@
     doğrulanmadı.
   - G4: Rehber/tanıtım pencereleri uygulanmadı; yeni/eski kayıt akışı
     denenmedi.
-  - G5: Optimizasyon uygulanmadı; önce/sonra draw call, üçgen, CPU ölçümü ve
-    görüntü karşılaştırması yapılmadı.
+  - G5 (T1 anındaki durum): Optimizasyon uygulanmamıştı; T9 güncellemesi
+    aşağıdadır. Önce/sonra ölçüm ve görüntü karşılaştırması hâlâ yapılmadı.
   - G6: Ortak gemi uygulanmadı; iki tarayıcı oturumunda test edilmedi.
   - G7: Gemi adı etiketi değişikliği uygulanmadı; birinci/üçüncü şahıs
     görünümü denenmedi.
@@ -104,3 +104,26 @@
   World.ts derleme hatasının giderildiği **denenmedi/doğrulanmadı**.
 - Masaüstü ve telefon görsel denemeleri **denenmedi**. Bu nedenle G1 kabulü
   tamamlanmış/doğrulanmış sayılmıyor.
+
+## T9 G5 güncellemesi
+
+- İstenen `ardai-sonuclar/hedef.md` çalışma ağacında bulunamadı; G5 için
+  `docs/GECE-GOREVI.md` içindeki hedef esas alındı.
+- `src/three/perfMonitor.ts`: `?debug` ölçümü FPS, kare başı CPU güncelleme/
+  çizim süresi, draw call, üçgen, geometri, doku ve DPR değerlerini gösterir.
+  Otomatik kalite düşürme kaldırıldı; performans ölçümü gölgeyi, çözünürlüğü,
+  efektleri veya yoğunluğu değiştirmez. `tools/test-perf.ts` yeni ölçüm
+  arayüzüne göre güncellendi.
+- Sürüm notu: `?debug` performans göstergesi grafik kalitesini değiştirmeden
+  CPU ve çizim maliyeti değerlerini gösterir.
+- Köy, açık deniz, kalabalık köylü, gece ve fırtına için gerçek ölçüm;
+  önce/sonra değerleri ve aynı sahnelerin görsel karşılaştırması **denenmedi**.
+  Bu nedenle hiçbir önce/sonra değeri raporlanmıyor.
+- Instancing/statik birleştirme, paylaşım, görünmeyeni çizmemek, tahsissiz kare
+  güncellemesi, parçacık havuzu, seyrek uzak animasyon, gölge haritası
+  zamanlaması ve React HUD optimizasyonları bu görevde uygulanmadı.
+- Build, `server:test` ve denge **denenmedi** (komut çalıştırmama isteği).
+  Yedek etiketi, dal, commit ve remote işlemleri de komut yasağı nedeniyle
+  yapılmadı/doğrulanmadı.
+  G5 kısmi; kabul ölçütleri tamamlanmadı. G2–G8 içindeki kalan işler ve
+  G1 doğrulaması da eksik olduğundan bütün gece görevi **bitmedi**.

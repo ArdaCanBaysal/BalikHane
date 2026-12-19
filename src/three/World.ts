@@ -13,7 +13,7 @@ import {
   boatSpeed, gatherClicks, hatDef, holdCap, holdUsed, hutCap, kovaFull, regionReqs, regionUnlocked, villageLevel,
 } from '../game/logic';
 import { stockCount } from '../game/state';
-import { A, bump, getG, isRemote, save, setOffline, simulateAway } from '../game/store';
+import { A, bump, getG, isRemote, setOffline, simulateAway } from '../game/store';
 import { tick } from '../game/tick';
 import { logEvent, teleCtx } from '../game/telemetry';
 import { isNetOnline } from '../net/session';
@@ -1889,10 +1889,7 @@ export class World {
       this.drawOverlay(dt);
       this.perf[0] = p1 - p0;
       this.perf[1] = performance.now() - p1;
-      if (this.monitor.end(elapsed, this.perf, g.settings.gfx, isPaused())) {
-        this.setGraphicsQuality(0); save();
-        toast('Kasma algılandı: grafik Düşük\'e alındı (gölge, parlama, parçacık kapandı). Ayarlar\'dan değiştirebilirsin.');
-      }
+      this.monitor.end(elapsed, this.perf, g.settings.gfx);
       this.raf = requestAnimationFrame(this.loop);
     } catch (error) {
       this.raf = 0;
