@@ -5,7 +5,7 @@ import { BOAT, BUILDINGS, COST, MASTERY, MASTERY_MAX, RAIL, RODS, type Mats } fr
 import { act } from '../src/game/actions';
 import {
   benchCost, benchSlots, buildCost, classCap, hireBlocks, hireMats, hutUpCost, knifeCap, knifeCost, lineCost, luckCap, masteryBlocks, masteryCost, pw,
-  regionUnlocked, rodCap, rodCost, villageLevel,
+  regionUnlocked, rodCap, rodCost, toolCost, villageLevel,
 } from '../src/game/logic';
 import type { Game, NpcClass } from '../src/game/state';
 
@@ -35,7 +35,7 @@ for (const r of RODS.filter((x) => x.cost > 0)) {
 add({ id: 'kova', covers: 'COST.bucket', level: (g) => g.bucket, max: () => COST.bucket.max, cost: (g) => (g.bucket < COST.bucket.max ? coins(pw(COST.bucket, g.bucket)) : null), buy: (g) => act.buyBucket(g) });
 add({ id: 'bicak', covers: 'COST.knife', level: (g) => g.knife.lvl - 1, max: () => 49, cost: (g) => (g.knife.lvl < knifeCap(g) ? coins(knifeCost(g)) : null), buy: (g) => act.buyKnife(g, 'lvl') });
 for (const p of ['crit', 'auto', 'tool'] as const) {
-  add({ id: p, covers: `COST.${p}`, level: (g) => g.knife[p], max: () => COST[p].max, cost: (g) => (g.knife[p] < COST[p].max ? coins(pw(COST[p], g.knife[p])) : null), buy: (g) => act.buyKnife(g, p) });
+  add({ id: p, covers: `COST.${p}`, level: (g) => g.knife[p], max: () => COST[p].max, cost: (g) => (g.knife[p] < COST[p].max ? coins(p === 'tool' ? toolCost(g) : pw(COST[p], g.knife[p])) : null), buy: (g) => act.buyKnife(g, p) });
 }
 add({ id: 'tezgah', covers: 'COST.bench', level: (g) => g.benches, max: () => 10, cost: (g) => (g.benches < benchSlots(g) ? coins(benchCost(g)) : null), buy: (g) => act.buyBench(g) });
 add({ id: 'kuyruk', covers: 'COST.queue', level: (g) => g.queueLvl, max: () => COST.queue.max, cost: (g) => (g.benches > 0 && g.queueLvl < COST.queue.max ? coins(pw(COST.queue, g.queueLvl)) : null), buy: (g) => act.buyQueue(g) });

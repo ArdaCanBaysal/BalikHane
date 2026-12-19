@@ -1,7 +1,7 @@
 // Saf oyun kuralları: fiyat, zar, tavanlar, maliyetler. React ve Three'den habersizdir; denge botu da bunu kullanır.
 import {
   ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, FISHING, FURNACE, GATHER, GOLD_SPOT, HATS, HIRE_REQ, HIRE_TUGLA, HIRE_TUGLA_GROWTH, LEVEL_ROLL, MARKET_DEMAND, MASTERY, MASTERY_MAX, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
-  SUB_MAX, VILLAGE_REP, type BaitId, type BuildingId, type HatPassiveKind, type MasteryId, type Mats,
+  SUB_MAX, TOOL_AFTER_15, VILLAGE_REP, type BaitId, type BuildingId, type HatPassiveKind, type MasteryId, type Mats,
 } from '../data/balance';
 import { FESTIVAL_BONUS } from '../data/events';
 import { quirkMult } from '../data/quirks';
@@ -42,6 +42,7 @@ export function saleMult(g: Game, level: number, seller = false) {
   m *= 1 + tal(g, 'value') * 0.1;
   m *= 1 + Math.min(10, tal(g, 'harvest')) * 0.05;
   m *= 1 + g.mastery.value * 0.03;
+  m *= 1 + toolBonus(g) * TOOL_AFTER_15.bonusPerLvl;
   if (regionComplete(g, regionOfLevel(level))) m *= 1.1;
   if (trait(g, 'zengin')) m *= 1.15;
   if (trait(g, 'sakin')) m *= 0.95;
@@ -227,7 +228,8 @@ export function villageLevel(g: Game) {
 export const repForNext = (g: Game) => VILLAGE_REP[villageLevel(g)] ?? null;
 
 // ---------- NPC hızları ----------
-const workerMasteryMult = (g: Game) => 1 + g.mastery.worker * 0.03;
+export const toolBonus = (g: Game) => Math.max(0, g.knife.tool - TOOL_AFTER_15.baseLvl);
+const workerMasteryMult = (g: Game) => (1 + g.mastery.worker * 0.03) * (1 + toolBonus(g) * TOOL_AFTER_15.bonusPerLvl);
 export const fisherInterval = (g: Game) => (14 * Math.pow(0.94, g.npc.fisher.speed)) / workerMasteryMult(g);
 export const cleanerCps = (g: Game) => 0.4 * Math.pow(1.149, g.npc.cleaner.speed) * workerMasteryMult(g);
 export const machineCps = (g: Game) => 3 * Math.pow(1.149, g.rail.machineSpeed);
@@ -256,6 +258,10 @@ export const offlineEff = (g: Game) => Math.min(0.1, OFFLINE.maxEff, OFFLINE.eff
 // ---------- maliyetler ----------
 export const rodCost = (g: Game) => pw(COST.rod, g.rod.lvl - 1);
 export const knifeCost = (g: Game) => Math.round(pw(COST.knife, g.knife.lvl - 1) * (trait(g, 'bereketli') ? 1.3 : 1));
+export const toolCost = (g: Game) =>
+  g.knife.tool < TOOL_AFTER_15.baseLvl
+    ? pw(COST.tool, g.knife.tool)
+    : Math.round(pw(COST.tool, TOOL_AFTER_15.baseLvl - 1) * Math.pow(TOOL_AFTER_15.growth, g.knife.tool - (TOOL_AFTER_15.baseLvl - 1)));
 export const benchCost = (g: Game) => pw(COST.bench, g.benches);
 export const hireCost = (g: Game, cls: NpcClass) =>
   Math.round(pw(COST.npcHire, g.npc[cls].n) * (cls === 'seller' ? 2.5 : cls === 'worker' ? 1.5 : 1) * (trait(g, 'zengin') ? 1.25 : 1));

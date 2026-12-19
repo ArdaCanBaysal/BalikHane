@@ -57,6 +57,12 @@ export const GATHER = {
     { level: 9, amount: 16 },
     { level: 12, amount: 32 },
     { level: 15, amount: 64 },
+    { level: 18, amount: 128 },
+    { level: 21, amount: 256 },
+    { level: 24, amount: 512 },
+    { level: 27, amount: 1024 },
+    { level: 30, amount: 2048 },
+    { level: 35, amount: 4096 },
   ],
   goldChance: 0.025,
   goldMultiplier: 4,
@@ -100,7 +106,7 @@ export const COST = {
   rod: { base: 15, growth: 1.5 }, knife: { base: 20, growth: 1.5 },
   reel: { base: 40, growth: 2.75, max: 30 }, line: { base: 40, growth: 2.75, max: 30 }, luck: { base: 60, growth: 2.75, max: 20 },
   bucket: { base: 25, growth: 1.8, max: 50 },
-  crit: { base: 50, growth: 2.75, max: 20 }, auto: { base: 80, growth: 3, max: 10 }, tool: { base: 60, growth: 2.2, max: 15 },
+  crit: { base: 50, growth: 2.75, max: 20 }, auto: { base: 80, growth: 3, max: 10 }, tool: { base: 60, growth: 2.2, max: 40 },
   queue: { base: 200, growth: 2, max: 25 },
   bench: { base: 150, growth: 3 },
   /** Kulübe seviyesi (hepsine ortak, L1→L2 ilk): sikke base×growth^(sv-1); malzeme [taban, büyüme] */
@@ -111,6 +117,9 @@ export const COST = {
   fisherMastery: { base: 60, growth: 1.25 }, cleanerMastery: { base: 80, growth: 1.25 }, machineLevel: { base: 400, growth: 1.5 },
   machineSpeed: { base: 200000, growth: 2, max: 30 },
 };
+
+/** 15 sonrası alet seviyeleri: 1–15 fiyatı değişmez; 16+ daha yumuşak büyür ve satış/işçi verimini artırır. */
+export const TOOL_AFTER_15 = { baseLvl: 15, growth: 1.9, bonusPerLvl: 0.03 };
 
 export const MASTERY_MAX = 100;
 export type MasteryId = 'value' | 'worker' | 'gather' | 'market';

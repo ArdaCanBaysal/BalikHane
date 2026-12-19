@@ -15,7 +15,7 @@ import { REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import {
   baitDef, basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, furnaceSlots, hireBlocks, hireMats, hireTugla, hutCap, hutUpCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
   kovaCap, lineCost, luckCap, marketCap, marketPay, masteryBlocks, masteryCost, matPrice, pay, pearlsForMigrate, pw, queueCap, rawValue, regionUnlocked,
-  rodCap, rodCost, shoreCap, villageLevel, workerSlots, machineSpeedFloor, fmt,
+  rodCap, rodCost, shoreCap, toolCost, villageLevel, workerSlots, machineSpeedFloor, fmt,
 } from './logic';
 import { addRep as addRepShared, demandExtra, progressContract as progressContractShared, settleDemand } from './progress';
 import { WORKER_TASKS, freshGame, mk, pk, stockAdd, stockCount, type Contract, type ContractKind, type Game, type NpcClass, type Stock, type WorkerPolicy, type WorkerTask } from './state';
@@ -436,7 +436,8 @@ export const act = {
       if (g.knife.lvl >= knifeCap(g) || !coinsOnly(g, knifeCost(g))) return false;
       g.knife.lvl++;
     } else {
-      if (g.knife[part] >= COST[part].max || !coinsOnly(g, pw(COST[part], g.knife[part]))) return false;
+      const cost = part === 'tool' ? toolCost(g) : pw(COST[part], g.knife[part]);
+      if (g.knife[part] >= COST[part].max || !coinsOnly(g, cost)) return false;
       g.knife[part]++;
     }
     const names = { lvl: 'Bıçak', crit: 'Kritik tık', auto: 'Basılı tutarak soyma', tool: 'Alet' };
