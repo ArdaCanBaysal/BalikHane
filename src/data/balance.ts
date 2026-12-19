@@ -115,10 +115,10 @@ export const COST = {
 export const MASTERY_MAX = 100;
 export type MasteryId = 'value' | 'worker' | 'gather' | 'market';
 export const MASTERY: readonly { id: MasteryId; name: string; desc: string; base: number; growth: number }[] = [
-  { id: 'value', name: 'Değer Ustalığı', desc: 'Balık satış değerini her seviyede +%3 artırır', base: 6_000_000_000_000, growth: 1.05 },
-  { id: 'worker', name: 'İşçi Ustalığı', desc: 'Köylü ve işçi hızını her seviyede +%3 artırır', base: 6_000_000_000_000, growth: 1.05 },
-  { id: 'gather', name: 'Toplama Ustalığı', desc: 'Odun ve taş toplama verimini her seviyede +%3 artırır', base: 6_000_000_000_000, growth: 1.05 },
-  { id: 'market', name: 'Pazar Ustalığı', desc: 'Pazar tam fiyat kapasitesini her seviyede +%5 artırır', base: 6_000_000_000_000, growth: 1.05 },
+  { id: 'value', name: 'Değer Ustalığı', desc: 'Balık satış değerini her seviyede +%3 artırır', base: 3_000_000_000_000, growth: 1.055 },
+  { id: 'worker', name: 'İşçi Ustalığı', desc: 'Köylü ve işçi hızını her seviyede +%3 artırır', base: 3_000_000_000_000, growth: 1.055 },
+  { id: 'gather', name: 'Toplama Ustalığı', desc: 'Odun ve taş toplama verimini her seviyede +%3 artırır', base: 3_000_000_000_000, growth: 1.055 },
+  { id: 'market', name: 'Pazar Ustalığı', desc: 'Pazar tam fiyat kapasitesini her seviyede +%5 artırır', base: 3_000_000_000_000, growth: 1.055 },
 ];
 
 export type Mats = { coins: number; wood?: number; stone?: number; iron?: number; tugla?: number };

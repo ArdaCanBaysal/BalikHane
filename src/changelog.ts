@@ -15,6 +15,9 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.20.2', date: '2026-12-19', title: 'Ustalık fiyat dengesi', changes: [
+    g('Ustalık yükseltmelerinin başlangıç fiyatı ve artış oranı geç oyundaki uzun alımsız boşlukları kapatacak biçimde ayarlandı'),
+  ] },
   { version: '1.20.1', date: '2026-12-19', title: 'Ustalık seviyeleri ve denge', changes: [
     e('Değer, işçi hızı, toplama verimi ve pazar kapasitesi için 100 seviyelik ustalık yükseltmeleri eklendi'),
     g('Geç oyun alım boşluklarını kapatmak için ustalık fiyat eğrisi dengelendi'),
