@@ -201,7 +201,7 @@ export const TRAITS = [
   { id: 'bereketli', name: 'Bereketli Kıyı', desc: 'İri balık iki kat sık; bıçak maliyeti +%30' },
   { id: 'ruzgarli', name: 'Rüzgârlı Kıyı', desc: 'Isırma %30 hızlı; pazar kapasitesi −%20' },
   { id: 'zengin', name: 'Zengin Kıyı', desc: 'Fiyatlar +%15; NPC alımı +%25 pahalı' },
-  { id: 'tasli', name: 'Taşlı Kıyı', desc: 'Taş iki kat hızlı toplanır; odun yarı hızda' },
+  { id: 'tasli', name: 'Taşlı Kıyı', desc: 'Elle toplamada taş iki kat ödül verir (×2); odun yarı ödül (÷2)' },
   { id: 'sakin', name: 'Sakin Kıyı', desc: 'Çekme daha kolay; balık değeri −%5' },
 ] as const;
 export type TraitId = (typeof TRAITS)[number]['id'];

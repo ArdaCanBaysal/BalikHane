@@ -87,6 +87,12 @@ Bu rapor `ardai-sonuclar/hedef.md` ve `docs/GECE-GOREVI.md` içindeki tüm G1–
 - **Dal ve yedek akışı:** Komut çalıştırma yasağı nedeniyle `gece-2026-12-19` dalı, `yedek-gece-baslangic` etiketi, `sqlite3 .backup` ve remote push işlemleri bu oturumda çalıştırılmadı; mevcut çalışma `otopilot` dalında tutuldu.
 - **G2 seviye tavanı:** Hedefte "Olta ve bıçak 50'de kalır" ifadesi yer almasına rağmen `1.19.0` ile `MAX_LEVEL = 100` yapılarak olta, bıçak ve ilgili ustalıkların 100. seviyeye çıkması benimsendi; `1.20.1` ile 4 ustalık (`MASTERY_MAX = 100`) eklendi.
 - **Doğrulama dürüstlüğü:** Yalnızca `ardai` çıktısında görülen `npm run server:test`, `npm run test:kayit` ve `npm run denge` sonuçları raporlandı; tarayıcı, ekran görüntüsü ve `npm run build` çıktıları görülmediği için doğrulanmış sayılmadı.
+- **T21 (Elle toplama bonusları):**
+  - `src/game/logic.ts` (`gatherClicks` = 4 isabet) ve `src/game/gatherYield.ts` (`GATHER.yieldTiers`: Alet 0/3/6/9/12/15 → 2/4/8/16/32/64, altın ×4) tablosu korundu.
+  - Şapka `gather` pasifi (`hatPassive(g, 'gather')`, Madenci Başlığı +%3) ve `gather` yeteneği (`tal(g, 'gather')`, Usta Toplayıcı seviye başı +%8, en çok +%40) `src/game/logic.ts` içindeki `spotLife` formülünde elle toplama nokta ömrünü ölçülebilir biçimde uzatır; `src/data/balance.ts` açıklamaları bu etkiyle uyumludur.
+  - `tasli` kıyı özelliği (`TRAITS`) 4 isabet kuralını bozmadan `src/game/gatherYield.ts` (`gatherYield(toolLevel, gold, kind, traitId)`) ve `src/three/gather.ts` üzerinden elle toplamada taş için tam sayılı ×2 ödül, odun için tam sayılı ÷2 (en az 1) ödül verecek şekilde geri getirildi; `src/data/balance.ts` (`TRAITS`) ve `src/ui/Panels.tsx` (`Bicak` sekmesi) açıklamaları bu etkiyle uyumlu hale getirildi.
+  - İşçi/çevrimdışı üretimi (`src/game/tick.ts`) ve `tools/denge-oyuncu.ts` çağrıları 1/2 argümanlı `gatherYield(toolLevel, gold)` imzasını koruduğu için etkilenmedi.
+  - Bu görevde de komut çalıştırma yasağı nedeniyle yerel build/test çalıştırılmadı; doğrulama `ardai` kontrolüne bırakıldı.
 
 ---
 

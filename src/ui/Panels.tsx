@@ -198,6 +198,9 @@ function Bicak({ g }: { g: Game }) {
   const nextUp = clicksFor(g.rod.lvl, 0, g.knife.lvl + 1);
   const nextTool = { ...g, knife: { ...g.knife, tool: g.knife.tool + 1 } };
   const nextGather = nextGatherTier(g.knife.tool);
+  const woodYield = gatherYield(g.knife.tool, false, 'wood', g.meta.trait);
+  const stoneYield = gatherYield(g.knife.tool, false, 'stone', g.meta.trait);
+  const yieldText = woodYield === stoneYield ? `her birinden ${woodYield} kaynak alırsın` : `ağaçtan ${woodYield} odun, kayadan ${stoneYield} taş alırsın`;
   const nextCrit = { ...g, knife: { ...g.knife, crit: g.knife.crit + 1 } };
   const goldSpotInfo = (game: Game) => {
     const chance = goldSpotChance(game);
@@ -216,7 +219,7 @@ function Bicak({ g }: { g: Game }) {
         desc={g.knife.auto ? `Basılı tutunca saniyede ${autoRate(g).toFixed(1)} tık. Kombo yine elle tıklayanı ödüllendirir.` : 'Tıklamak yormasın: basılı tutunca kendisi tıklar.'}
         preview={`${autoRate(g).toFixed(1)} → ${(3 + (g.knife.auto + 1) * 0.5).toFixed(1)} tık / sn`} />
       <Up g={g} icon="🪓" name="Alet (balta ve kazma)" lvl={g.knife.tool} max={COST.tool.max} cost={pw(COST.tool, g.knife.tool)} buy={() => A.buyKnife('tool')}
-        desc={`Ağaç ve kaya dört isabette biter; her birinden ${gatherYield(g.knife.tool)} kaynak alırsın. Noktalar ağaçta ${spotLife(g, 'wood').toFixed(1)} sn, kayada ${spotLife(g, 'stone').toFixed(1)} sn kalır (isabet alanı ${Math.round(spotRadius(g, 'wood'))} / ${Math.round(spotRadius(g, 'stone'))} px). Soyma hedefi de büyür ve daha uzun kalır.`}
+        desc={`Ağaç ve kaya dört isabette biter; ${yieldText}. Noktalar ağaçta ${spotLife(g, 'wood').toFixed(1)} sn, kayada ${spotLife(g, 'stone').toFixed(1)} sn kalır (isabet alanı ${Math.round(spotRadius(g, 'wood'))} / ${Math.round(spotRadius(g, 'stone'))} px). Soyma hedefi de büyür ve daha uzun kalır.`}
         preview={`ağaç ${fmtPow(gatherClicks(g, 'wood'))} → ${fmtPow(gatherClicks(nextTool, 'wood'))} tık, kaya ${fmtPow(gatherClicks(g, 'stone'))} → ${fmtPow(gatherClicks(nextTool, 'stone'))} tık · alan ${Math.round(spotRadius(g, 'wood'))} → ${Math.round(spotRadius(nextTool, 'wood'))} px · ödül ×${gatherYield(g.knife.tool)}${nextGather ? ` → ×${nextGather.amount} (alet ${nextGather.level})` : ' · son kademe'}`} />
       <p className="muted">Odun ve taş: koruda ağaca ya da taşlıkta kayaya yaklaş; üstünde çıkan 4 noktaya tıkla veya dokun (basılı tutma saymaz). Süresi dolan noktanın yerine yenisi gelir, ceza yoktur.</p>
       <h2 style={{ marginTop: 14 }}>Tezgâhlar</h2>

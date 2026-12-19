@@ -66,7 +66,8 @@ export function finishGatherNode(
   if (gatherTimes.length > 50) gatherTimes.shift();
   n.hp = 0; n.hits = 0; n.t0 = -1; n.spots.length = 0; n.cd = 0;
   n.fall = 0.001;
-  const amount = gatherYield(getG().knife.tool, n.gold);
+  const g = getG();
+  const amount = gatherYield(g.knife.tool, n.gold, kind, g.meta.trait);
   A.gather(kind, amount);
   fx.float(n.gold ? `✨ ALTIN +${amount} ${kind === 'wood' ? 'odun' : 'taş'}` : kind === 'wood' ? `+${amount} odun 🪵` : `+${amount} taş 🪨`, '#ffe9a8');
   audio.play(kind === 'wood' ? 'fell' : 'rock-break');
