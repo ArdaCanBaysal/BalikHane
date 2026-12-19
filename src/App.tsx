@@ -109,14 +109,14 @@ export function App() {
   useEffect(() => {
     const previous = previousIntros.current;
     previousIntros.current = introFlags;
-    if (!previous) return;
+    if (!previous || !ui.started) return;
     const gained = intros.filter((intro) =>
       intro.unlocked && !previous[intro.id] && !g.guideSeen.includes(intro.id) && !announcedIntros.current.has(intro.id));
     if (gained.length) {
       gained.forEach((intro) => announcedIntros.current.add(intro.id));
       setIntroQueue((queue) => [...queue, ...gained.map((intro) => intro.id)]);
     }
-  }, [introSignature, g.guideSeen]);
+  }, [introSignature, g.guideSeen, ui.started]);
 
   useEffect(() => {
     if (!activeIntro || g.guideSeen.includes(activeIntro.id)) return;
@@ -143,6 +143,7 @@ export function App() {
     g.guideStep = 0;
     g.guideBase = currentGuideBase(g);
     g.tutorialSeen = false;
+    setUi({ panel: null });
     bump();
     save();
     setGuideOpen(true);

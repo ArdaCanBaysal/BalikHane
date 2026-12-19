@@ -1,3 +1,4 @@
+import { foremanWorkerCount } from './foreman';
 import type { Game } from './state';
 
 export interface GuideStep {
@@ -61,8 +62,8 @@ export function guideIntros(g: Game, storm: boolean, prompt: string): GuideIntro
       id: `koylu-${id}`, title: `${title} köylüsü`, text,
       unlocked: g.npc[id].n > 0,
     })),
-    { id: 'ustabasi', title: 'Ustabaşı', text: 'Aktif çalışırken ilgili köylüler %40 hızlanır; iş bitince etki 10 saniye sürer.', unlocked: g.workerAssist.left > 0 },
-    { id: 'yem', title: 'Yem', text: 'Yem seçerek balıkçılıkta farklı ek gelir ve etkiler kazanabilirsin.', unlocked: g.bait.selected !== 'yemsiz' && g.bait.selected !== 'solucan' },
+    { id: 'ustabasi', title: 'Ustabaşı', text: 'Aktif çalışırken ilgili köylüler %40 hızlanır; iş bitince etki 10 saniye sürer.', unlocked: g.workerAssist.left > 0 && g.workerAssist.kind !== null && foremanWorkerCount(g, g.workerAssist.kind) > 0 },
+    { id: 'yem', title: 'Yem', text: 'Yem seçerek balıkçılıkta farklı ek gelir ve etkiler kazanabilirsin.', unlocked: g.bait.selected !== 'yemsiz' },
     { id: 'tekne', title: 'Tekne', text: 'Tekneyle uzak balıkçılık bölgelerine ulaşabilirsin.', unlocked: g.boat.hull > 0 },
     { id: 'ray', title: 'Ray', text: 'Ray hattı, balıkları köyün istasyonları arasında taşır.', unlocked: g.rail.lines.some(Boolean) },
     { id: 'makine', title: 'Makine', text: 'Makineler balıkları otomatik olarak soyabilir.', unlocked: g.rail.machines > 0 },
@@ -71,7 +72,7 @@ export function guideIntros(g: Game, storm: boolean, prompt: string): GuideIntro
     { id: 'muze', title: 'Müze', text: 'Balık bağışlayarak koleksiyonunu tamamla.', unlocked: g.build.muze > 0 || g.meta.museum.length > 0 },
     { id: 'goc', title: 'Göç', text: 'Göçle yeni bir tura başla ve kalıcı inci yeteneklerini koru.', unlocked: g.meta.migrations > 0 },
     { id: 'firtina', title: 'Fırtına', text: 'Fırtınada iskeleye dönerek tekneni ve avını güvene al.', unlocked: storm },
-    { id: 'altin-agac', title: 'Altın ağaç', text: 'Altın ağaçtan normalden daha fazla odun toplayabilirsin.', unlocked: prompt.startsWith('✨ Altın ağaç') },
+    { id: 'altin-agac', title: 'Altın ağaç', text: 'Altın ağaç ve kayalardan normalden daha fazla odun veya taş toplayabilirsin.', unlocked: prompt.startsWith('✨ Altın ') },
   ];
   return intros;
 }

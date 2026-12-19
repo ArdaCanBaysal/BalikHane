@@ -15,6 +15,11 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.21.1', date: '2026-12-19', title: 'Rehber ve tanıtım pencereleri', changes: [
+    d('İlk yem seçildiğinde ve altın kaya bulunduğunda da tanıtım penceresi açılıyor; ustabaşı tanıtımı yalnızca ilgili köylü varken çıkıyor'),
+    d('Rehber veya tanıtım penceresi açıkken fare kilidi ve dokunmatik hareket dahil tüm oyun girdisi durduruluyor'),
+    d('Ayarlar üzerinden rehber yeniden başlatıldığında açık panel kapatılıyor ve başlangıç ekranındayken eski kayıtlar için tanıtım birikmiyor'),
+  ] },
   { version: '1.21.0', date: '2026-12-19', title: 'Çok oyunculuda tam görünüm', changes: [
     e('Diğer oyuncuların kıyafet, şapka, aksesuar, olta, alet ve yoldaşları artık çevrimiçi dünyada görünüyor'),
     e('Tekne kaptanının burun süsü, gemi boyası ve bayrağı diğer oyunculara yansıtılıyor'),

@@ -543,7 +543,7 @@ export class World {
       const fp = getUi().view === 'fp';
       this.pitch = clamp(this.pitch - e.movementY * 0.0028, fp ? -1.4 : -1.25, fp ? 1.4 : 0.35);
     });
-    on(this.canvas, 'wheel', (e: WheelEvent) => { this.targetDist = clamp(this.targetDist + Math.sign(e.deltaY) * 0.8, 3.5, 16); }, { passive: true });
+    on(this.canvas, 'wheel', (e: WheelEvent) => { if (!isPaused()) this.targetDist = clamp(this.targetDist + Math.sign(e.deltaY) * 0.8, 3.5, 16); }, { passive: true });
     on(document, 'pointerlockchange', () => { this.locked = document.pointerLockElement === this.canvas; setUi({ locked: this.locked }); });
   }
   private lock() {
@@ -1339,6 +1339,7 @@ export class World {
 
   // ====================================================================== oyuncu ve kamera
   private moveInput(): THREE.Vector2 {
+    if (isPaused()) return this.input.set(0, 0);
     const k = this.keys;
     return this.input.set(
       (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) + this.touchInput.x,
@@ -1902,6 +1903,8 @@ export class World {
 
       if (isPaused()) {
         this.keys.clear(); this.held = false; this.dragging = false; this.tap = false; this.dir = 0;
+        this.touchInput.set(0, 0);
+        if (document.pointerLockElement) this.unlock();
       }
       if (!isRemote()) tick(g, economyDt, undefined, getUi().mode === 'cleaning');
       else if (g.workerAssist.left > 0) {
