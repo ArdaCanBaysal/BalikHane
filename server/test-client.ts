@@ -156,6 +156,10 @@ try {
   a.run('setWardrobeItem', 'companion', 'kedi');
   a.run('setWardrobeItem', 'boatFigure', 'burun-balik');
   check('kozmetik değişiklikleri diğer oyuncuya iletilir', await until(() => b.peers[0]?.wardrobe?.top === 'orgu' && b.peers[0]?.wardrobe?.rod === 'sakura' && b.peers[0]?.wardrobe?.companion === 'kedi' && b.peers[0]?.wardrobe?.boatFigure === 'burun-balik' && b.peers[0]?.rodSkin === 'klasik', 2000), b.peers[0]);
+  a.run('catchFish', { level: 1, z: 3, clean: false, off: 0, toHold: false });
+  a.run('setWardrobeItem', 'hat', 'fener-baslik');
+  a.run('setBoatLook', { paint: 'lacivert', flag: 'dalga' });
+  check('kazanılan gardırop parçası ve yeni gemi boyası/bayrağı diğer oyuncuya gider', await until(() => b.peers[0]?.wardrobe?.hat === 'fener-baslik' && b.g.boat.paint === 'lacivert' && b.g.boat.flag === 'dalga', 2000), [b.peers[0]?.wardrobe, b.g.boat]);
   a.client.sendPos([1, NaN, 1, 1]);
   await sleep(350);
   check('geçersiz konum yok sayılır', b.peers[0]?.p.join() === '3.5,0,-2,1.25', b.peers);

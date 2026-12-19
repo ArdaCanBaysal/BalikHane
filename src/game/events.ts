@@ -1,5 +1,5 @@
 // Köy olayı zamanlayıcısı. Yalnızca oyuncu aktifken (tick quiet=false) olay üretir; çevrimdışı simülasyonda ilerlemez.
-import { ROD_SKINS, BOAT_FLAGS, BOAT_PAINTS, type TreasureRarity } from '../data/cosmetics';
+import { ROD_SKINS, BOAT_FLAGS, BOAT_PAINTS, WARDROBE, type TreasureRarity } from '../data/cosmetics';
 import { DIG_SPOTS, MAP_MAX } from '../data/crates';
 import { DAY_LENGTH } from '../data/balance';
 import { EVENTS, FESTIVAL_END, FESTIVAL_START, TUCCAR_OFFERS, TUCCAR_PRICE, eventDef, nextEventGap, type EventId } from '../data/events';
@@ -7,7 +7,7 @@ import { BAITS, HATS } from '../data/balance';
 import type { Game } from './state';
 import { basePrice } from './logic';
 
-export interface EventOffer { kind: 'hat' | 'skin' | 'paint' | 'flag'; ref: string; price: number; sold: boolean }
+export interface EventOffer { kind: 'hat' | 'skin' | 'paint' | 'flag' | 'wardrobe'; ref: string; price: number; sold: boolean }
 export interface VillageEvent { id: EventId; left: number; offers: EventOffer[]; done: boolean }
 
 
@@ -19,6 +19,11 @@ export function makeOffers(g: Game): EventOffer[] {
     ...ROD_SKINS.filter((s) => s.source !== 'boss' && s.source !== 'start' && !g.meta.rodSkins.includes(s.id)).map((s) => ({ kind: 'skin' as const, ref: s.id, rarity: s.rarity })),
     ...BOAT_PAINTS.filter((p) => p.source !== 'boss' && p.source !== 'start' && !g.meta.boatPaints.includes(p.id)).map((p) => ({ kind: 'paint' as const, ref: p.id, rarity: p.rarity })),
     ...BOAT_FLAGS.filter((f) => f.source !== 'boss' && f.source !== 'start' && !g.meta.boatFlags.includes(f.id)).map((f) => ({ kind: 'flag' as const, ref: f.id, rarity: f.rarity })),
+    ...WARDROBE.filter((w) => w.source === 'merchant' && !g.meta.wardrobe[w.category]?.includes(w.id)).map((w) => ({
+      kind: 'wardrobe' as const,
+      ref: w.id,
+      rarity: (w.category === 'companion' || w.category === 'rod' ? 'rare' : 'common') as TreasureRarity,
+    })),
   ];
   const out: EventOffer[] = [];
   while (out.length < TUCCAR_OFFERS && pool.length) {

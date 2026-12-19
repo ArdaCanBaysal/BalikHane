@@ -3,7 +3,8 @@ import { DIG_SPOTS, MAP_MAX } from '../data/crates';
 import { GULL } from '../data/gull';
 import { cleanNpcName } from '../data/names';
 import { EVENTS, firstEventGap } from '../data/events';
-import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, DEFAULT_OUTFIT, ROD_SKINS, WARDROBE_CATEGORIES, wardrobeItems } from '../data/cosmetics';
+import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, DEFAULT_OUTFIT, ROD_SKINS, WARDROBE, WARDROBE_CATEGORIES, wardrobeItems } from '../data/cosmetics';
+import { syncEarnedWardrobe } from './wardrobeUnlocks';
 import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, FURNACE, HATS, MARKET_DEMAND, MASTERY, MASTERY_MAX, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
 import type { Behavior } from '../data/fish';
 import { ensureContractOffers } from './actions';
@@ -374,8 +375,8 @@ function sanitizeGame(g: Game): Game {
     const ev = g.event as unknown;
     const def = isRecord(ev) ? EVENTS.find((e) => e.id === ev.id) : undefined;
     if (isRecord(ev) && def && typeof ev.left === 'number' && Number.isFinite(ev.left) && ev.left > 0) {
-      const refs: Record<string, Set<string>> = { hat: new Set(HATS.map((h) => h.id as string)), skin: new Set(ROD_SKINS.map((x) => x.id)), paint: new Set(BOAT_PAINTS.map((x) => x.id)), flag: new Set(BOAT_FLAGS.map((x) => x.id)) };
-      const offers = (Array.isArray(ev.offers) ? ev.offers : []).filter((o): o is { kind: 'hat' | 'skin' | 'paint' | 'flag'; ref: string; price: number; sold: boolean } =>
+      const refs: Record<string, Set<string>> = { hat: new Set(HATS.map((h) => h.id as string)), skin: new Set(ROD_SKINS.map((x) => x.id)), paint: new Set(BOAT_PAINTS.map((x) => x.id)), flag: new Set(BOAT_FLAGS.map((x) => x.id)), wardrobe: new Set(WARDROBE.map((w) => w.id)) };
+      const offers = (Array.isArray(ev.offers) ? ev.offers : []).filter((o): o is { kind: 'hat' | 'skin' | 'paint' | 'flag' | 'wardrobe'; ref: string; price: number; sold: boolean } =>
         isRecord(o) && typeof o.kind === 'string' && !!refs[o.kind] && typeof o.ref === 'string' && refs[o.kind].has(o.ref) && typeof o.price === 'number' && Number.isFinite(o.price) && o.price > 0 && typeof o.sold === 'boolean').slice(0, 8);
       g.event = { id: def.id, left: Math.min(def.dur, ev.left), offers: def.id === 'tuccar' ? offers : [], done: ev.done === true };
     } else g.event = null;
@@ -409,6 +410,7 @@ function sanitizeGame(g: Game): Game {
   m.records.bestFish = nonNeg(m.records.bestFish, 0);
   m.records.bestCombo = Math.floor(nonNeg(m.records.bestCombo, 0));
   m.records.totalCaught = Math.floor(nonNeg(m.records.totalCaught, 0));
+  syncEarnedWardrobe(g);
 
   g.settings.master = Math.max(0, Math.min(1, nonNeg(g.settings.master, 0.8)));
   g.settings.sfx = Math.max(0, Math.min(1, nonNeg(g.settings.sfx, 0.9)));

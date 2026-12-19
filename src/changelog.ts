@@ -15,6 +15,11 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.21.3', date: '2026-12-19', title: 'Gardırop kazanma yolları ve gemi süsleri', changes: [
+    e('Kilitli tüm gardırop parçalarının kazanma yolları (başarım, bölge patronu, kasa, gezgin tüccar, hazine, usta siparişi ve koleksiyon) bağlandı'),
+    e('Yeni gemi boyaları (Derin Lacivert, Mercan) ve gemi bayrakları (Dalga, Deniz Feneri) eklendi'),
+    d('Eski kayıtlarda önceden kazanılmış başarım, patron ve koleksiyon ödülleri gardıroba otomatik işleniyor'),
+  ] },
   { version: '1.21.2', date: '2026-12-19', title: 'Ustalık satın alma arayüzü', changes: [
     e('Köy sekmesine 4 ustalık yükseltmesi (Değer, İşçi, Toplama ve Pazar Ustalığı) seviye, fiyat ve alınabilirlik durumuyla eklendi'),
     d('Tek oyunculu, çok oyunculu sunucu ve denge botu aynı ustalık kuralını kullanıyor'),

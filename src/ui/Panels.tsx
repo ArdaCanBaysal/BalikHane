@@ -4,7 +4,7 @@ import { BOSS_REWARDS } from '../data/bossRewards';
 import { SEASON_DAYS, seasonOf } from '../data/seasons';
 import { QUIRKS } from '../data/quirks';
 import { NPC_NAME_MAX, defaultNpcName } from '../data/names';
-import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, ROD_SKINS } from '../data/cosmetics';
+import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, ROD_SKINS, WARDROBE } from '../data/cosmetics';
 import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, FURNACE, HATS, MARKET_DEMAND, MASTERY, MASTERY_MAX, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type MasteryId, type Mats } from '../data/balance';
 import { FISH, REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import { sizeLabel, stockOf, stockRoom, type StockName } from '../game/actions';
@@ -781,6 +781,7 @@ export function Yonetim({ g, ui }: { g: Game; ui: UiState }) {
 const OFFER_NAME: Record<string, (id: string) => string> = {
   hat: (id) => HATS.find((h) => h.id === id)?.name ?? id, skin: (id) => 'Olta: ' + (ROD_SKINS.find((s) => s.id === id)?.name ?? id),
   paint: (id) => 'Tekne boyası: ' + (BOAT_PAINTS.find((p) => p.id === id)?.name ?? id), flag: (id) => 'Bayrak: ' + (BOAT_FLAGS.find((f) => f.id === id)?.name ?? id),
+  wardrobe: (id) => WARDROBE.find((w) => w.id === id)?.name ?? id,
 };
 function Tuccar({ g }: { g: Game }) {
   const ev = g.event;

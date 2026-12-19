@@ -8,7 +8,8 @@ import { cleanNpcName } from '../data/names';
 import { BOSS_REWARDS } from '../data/bossRewards';
 import { DIG_SPOTS, MAP_CHANCE, MAP_MAX } from '../data/crates';
 import { DUPE_COIN, rollCrateItem, seeded, type CrateSource } from '../data/crates';
-import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, HAIR_STYLES, ROD_SKINS, type Outfit, type WardrobeCategory } from '../data/cosmetics';
+import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, HAIR_STYLES, ROD_SKINS, WARDROBE, type Outfit, type WardrobeCategory } from '../data/cosmetics';
+import { ACHIEVEMENT_WARDROBE, checkCollectionWardrobe, grantNextOrderWardrobe, grantWardrobeItem } from './wardrobeUnlocks';
 import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MASTER_ORDER, MASTERY, MIGRATE_VLVL, hatBonusText, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type MasteryId, type Mats, type RodId } from '../data/balance';
 import { REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import {
@@ -45,6 +46,11 @@ export function award(g: Game, id: AchId) {
   g.meta.ach[id] = true;
   hooks.toast(`🏆 Başarım: ${ACHIEVEMENTS.find((a) => a.id === id)!.name}`);
   hooks.sfx('fanfare');
+  const itemId = ACHIEVEMENT_WARDROBE[id];
+  if (itemId && grantWardrobeItem(g, itemId)) {
+    const item = WARDROBE.find((w) => w.id === itemId);
+    if (item) hooks.toast(`👔 Başarım ödülü: ${item.name} Gardırop'ta açıldı!`);
+  }
 }
 /** Şapkayı koleksiyona ekler (varsa false). equip: hemen tak. Kasa/boss/olay ödülleri de bunu kullanır. */
 export function grantHat(g: Game, id: string, equip = false) {
@@ -208,7 +214,7 @@ export const act = {
       if (br) {
         const got: string[] = [];
         for (const it of br.items) {
-          const ok = it.kind === 'hat' ? grantHat(g, it.ref) : it.kind === 'skin' ? grantRodSkin(g, it.ref) : it.kind === 'paint' ? grantBoatPaint(g, it.ref) : grantBoatFlag(g, it.ref);
+          const ok = it.kind === 'hat' ? grantHat(g, it.ref) : it.kind === 'skin' ? grantRodSkin(g, it.ref) : it.kind === 'paint' ? grantBoatPaint(g, it.ref) : it.kind === 'flag' ? grantBoatFlag(g, it.ref) : grantWardrobeItem(g, it.ref);
           if (ok) got.push(it.label);
         }
         addRep(g, br.rep);
@@ -216,6 +222,7 @@ export const act = {
       }
     }
     if (Object.keys(g.meta.log).length >= 50) award(g, 'elli');
+    checkCollectionWardrobe(g, hooks.toast);
     progressContract(g, 'catch', 1, c.level, c.z);
     progressContract(g, 'catch_big', 1, c.level, c.z);
     hooks.changed();
@@ -359,6 +366,7 @@ export const act = {
     g.contract = null;
     ensureContractOffers(g);
     hooks.toast(`📋 Kontrat teslim edildi: +${fmt(c.rewardCoins)} 🪙, +${c.rewardPearls} 🦪, +${c.rewardRep} itibar`);
+    if (c.tier === 'usta') grantNextOrderWardrobe(g, hooks.toast);
     const result = done('fanfare');
     hooks.persist();
     return result;
@@ -753,7 +761,7 @@ export const act = {
     else if (item.kind === 'pearl') g.meta.pearls += item.amount ?? 1;
     else if (item.kind === 'mat' && item.mat) g.mats[item.mat] += item.amount ?? 1;
     else {
-      const ok = item.kind === 'hat' ? grantHat(g, item.ref!) : item.kind === 'skin' ? grantRodSkin(g, item.ref!) : item.kind === 'paint' ? grantBoatPaint(g, item.ref!) : grantBoatFlag(g, item.ref!);
+      const ok = item.kind === 'hat' ? grantHat(g, item.ref!) : item.kind === 'skin' ? grantRodSkin(g, item.ref!) : item.kind === 'paint' ? grantBoatPaint(g, item.ref!) : item.kind === 'flag' ? grantBoatFlag(g, item.ref!) : grantWardrobeItem(g, item.ref!);
       if (!ok) { dupe = true; coins = unit * DUPE_COIN[item.rarity]; }
     }
     if (coins > 0) { g.coins += coins; g.earned += coins; }
@@ -773,7 +781,7 @@ export const act = {
   buyOffer(g: Game, idx: number) {
     const o = g.event?.id === 'tuccar' ? g.event.offers[idx] : undefined;
     if (!o || o.sold || g.coins < o.price) return false;
-    const ok = o.kind === 'hat' ? grantHat(g, o.ref) : o.kind === 'skin' ? grantRodSkin(g, o.ref) : o.kind === 'paint' ? grantBoatPaint(g, o.ref) : grantBoatFlag(g, o.ref);
+    const ok = o.kind === 'hat' ? grantHat(g, o.ref) : o.kind === 'skin' ? grantRodSkin(g, o.ref) : o.kind === 'paint' ? grantBoatPaint(g, o.ref) : o.kind === 'flag' ? grantBoatFlag(g, o.ref) : grantWardrobeItem(g, o.ref);
     if (!ok) return false;
     g.coins -= o.price; o.sold = true;
     return done('buy', { title: 'Tüccardan alındı' });

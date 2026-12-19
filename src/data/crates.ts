@@ -1,9 +1,9 @@
 // Kasa/sandık ödül havuzu (tek yer). Yeni ödül eklemek için items'a satır ekle; nadirlik ağırlıkları RARITY_WEIGHT'te.
-import { BOAT_FLAGS, BOAT_PAINTS, ROD_SKINS, type TreasureRarity } from './cosmetics';
+import { BOAT_FLAGS, BOAT_PAINTS, ROD_SKINS, WARDROBE, type TreasureRarity, type WardrobeCategory } from './cosmetics';
 import { HATS } from './balance';
 
 export type CrateSource = 'float' | 'treasure' | 'event' | 'boss' | 'gift';
-export type CrateKind = 'coins' | 'pearl' | 'mat' | 'skin' | 'hat' | 'paint' | 'flag';
+export type CrateKind = 'coins' | 'pearl' | 'mat' | 'skin' | 'hat' | 'paint' | 'flag' | 'wardrobe';
 export interface CrateItem {
   id: string; kind: CrateKind; rarity: TreasureRarity; name: string; icon: string;
   /** coins: temel fiyatın katı · pearl/mat: adet · diğer: kimlik */
@@ -18,6 +18,12 @@ export const CRATE_STRIP_LEN = 46; // şeritte görünen kutucuk sayısı
 export const CRATE_WIN_INDEX = 38; // kazanan kutucuğun şerit indisi
 
 const hatRarity = (h: (typeof HATS)[number]): TreasureRarity => (h.source === 'boss' ? 'legend' : h.source === 'treasure' ? 'epic' : 'rare');
+const WARDROBE_ICON: Record<WardrobeCategory, string> = {
+  top: '👕', bottom: '👖', shoes: '🥾', accessory: '👓', hat: '🎩', rod: '🎣', tool: '🪓', companion: '🦀', boatFigure: '⚓',
+};
+const wardrobeRarity = (cat: WardrobeCategory, src: string): TreasureRarity => (
+  cat === 'companion' || cat === 'boatFigure' ? 'epic' : src === 'treasure' || cat === 'rod' || cat === 'tool' ? 'rare' : 'common'
+);
 export const CRATE_ITEMS: readonly CrateItem[] = [
   { id: 'c-kucuk', kind: 'coins', rarity: 'common', name: 'Bir avuç sikke', icon: '🪙', amount: 15 },
   { id: 'c-orta', kind: 'coins', rarity: 'common', name: 'Sikke kesesi', icon: '💰', amount: 40 },
@@ -32,6 +38,9 @@ export const CRATE_ITEMS: readonly CrateItem[] = [
   ...HATS.filter((h) => h.source === 'treasure').map((h): CrateItem => ({ id: 'hat-' + h.id, kind: 'hat', rarity: hatRarity(h), name: h.name, icon: '🎩', ref: h.id })),
   ...BOAT_PAINTS.filter((p) => p.source === 'treasure').map((p): CrateItem => ({ id: 'paint-' + p.id, kind: 'paint', rarity: p.rarity, name: `Tekne boyası: ${p.name}`, icon: '🎨', ref: p.id })),
   ...BOAT_FLAGS.filter((f) => f.source === 'treasure').map((f): CrateItem => ({ id: 'flag-' + f.id, kind: 'flag', rarity: f.rarity, name: `Bayrak: ${f.name}`, icon: '🚩', ref: f.id })),
+  ...WARDROBE.filter((w) => w.source === 'crate' || w.source === 'treasure').map((w): CrateItem => ({
+    id: 'ward-' + w.id, kind: 'wardrobe', rarity: wardrobeRarity(w.category, w.source), name: w.name, icon: WARDROBE_ICON[w.category], ref: w.id,
+  })),
 ];
 export const crateItem = (id: string) => CRATE_ITEMS.find((x) => x.id === id);
 
