@@ -5,14 +5,15 @@ export interface BoatSeat { x: number; y: number; z: number }
 
 const CAPACITY = [0, 2, 3, 4, 6];
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
+const seatLayoutCache = new Map<number, readonly BoatSeat[]>();
 
-export function passengerSeat(passengers: readonly number[], userId: number, hull: number): BoatSeat | null {
-  const index = passengers.indexOf(userId);
-  if (index < 0) return null;
+function seatsForHull(hull: number): readonly BoatSeat[] {
+  const cached = seatLayoutCache.get(hull);
+  if (cached) return cached;
   const count = CAPACITY[hull] ?? 2;
   const side = Math.min(0.48, 0.15 + hull * 0.08);
   const fore = Math.min(0.72, 0.28 + hull * 0.1);
-  const seats: BoatSeat[] = count === 2
+  const seats: readonly BoatSeat[] = count === 2
     ? [{ x: 0, y: 0.12, z: 0.28 }, { x: 0, y: 0.12, z: -0.3 }]
     : count === 3
       ? [{ x: 0, y: 0.12, z: fore }, { x: -side, y: 0.12, z: -fore / 2 }, { x: side, y: 0.12, z: -fore / 2 }]
@@ -22,6 +23,14 @@ export function passengerSeat(passengers: readonly number[], userId: number, hul
           { x, y: 0.12, z: fore },
           { x, y: 0.12, z: -fore },
         ]);
+  seatLayoutCache.set(hull, seats);
+  return seats;
+}
+
+export function passengerSeat(passengers: readonly number[], userId: number, hull: number): BoatSeat | null {
+  const index = passengers.indexOf(userId);
+  if (index < 0) return null;
+  const seats = seatsForHull(hull);
   return seats[index] ?? seats[0];
 }
 

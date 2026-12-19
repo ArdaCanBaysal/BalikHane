@@ -73,18 +73,18 @@ const stepToward = (cur: number, target: number, rate: number, dt: number) => cl
 const MAP_DASH = [4, 4];
 const reqText = (g: ReturnType<typeof getG>, r: number) => regionReqs(g, r).map((q) => `${q.label} ${q.need > 1 ? `${q.cur}/${q.need}` : q.ok ? '✓' : '✗'}`).join(' · ');
 function disposeObject(o: THREE.Object3D) {
-  const geometries = new Set<THREE.BufferGeometry>();
-  const materials = new Set<THREE.Material>();
+  const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>();
   o.traverse((child) => {
+    if ((child as THREE.Sprite).isSprite) {
+      const sm = (child as THREE.Sprite).material;
+      if (!isSharedMaterial(sm)) { if (sm.userData.disposeOnRemoval) sm.map?.dispose(); materials.add(sm); } return;
+    }
     const m = child as THREE.Mesh;
     if (!m.isMesh) return;
     if (!isSharedGeometry(m.geometry)) geometries.add(m.geometry);
-    for (const material of Array.isArray(m.material) ? m.material : [m.material]) {
-      if (!isSharedMaterial(material)) materials.add(material);
-    }
+    for (const material of Array.isArray(m.material) ? m.material : [m.material]) if (!isSharedMaterial(material)) materials.add(material);
   });
-  geometries.forEach((geometry) => geometry.dispose());
-  materials.forEach((material) => material.dispose());
+  geometries.forEach((g) => g.dispose()); materials.forEach((m) => m.dispose());
 }
 function fillRoundRect(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   c.beginPath(); c.roundRect(x, y, w, Math.max(0, h), r); c.fill();
@@ -1373,7 +1373,7 @@ export class World {
       this.companion?.dispose();
       this.companion = makeCompanion(compId);
       this.scene.add(this.companion.group);
-    }
+    } else if (!compId && this.companion) { this.companion.dispose(); this.companion = null; }
     this.companion?.update(dt, this.t, this.pos, this.facing);
     p.group.visible = !fp && ui.mode !== 'cleaning';
     p.group.position.copy(this.pos);

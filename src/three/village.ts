@@ -7,6 +7,7 @@ import type { Game } from '../game/state';
 import { ROUTE_RING } from './boatRoute';
 import { BENCHES, DOOR_R, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_CRATE, MARKET_PATH, PIERS, PIER_Y, PORTER_ROUTE, RAIL_PATHS, SLOTS, SORTER_SLOT, SPOT, WATER_Y, groundH, type Route } from './layout';
 import { isSharedGeometry, isSharedMaterial, makeBench, makeBoat, makeBuilding, makeCart, makeCharacter, makeCrate, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, type Character } from './models';
+import { registerSharedMaterial } from './palette';
 import { getNpcLook, npcTier, type NpcKind, type WorkerVariant } from './npcVisuals';
 import type { Obstacle } from './scenery';
 import { animateSmoke } from './buildings';
@@ -55,9 +56,27 @@ function routeAt(r: Route, d: number, out: { x: number; z: number; ang: number }
 
 interface Npc { c: Character; kind: NpcKind; ph: number; idx: number; task?: ForemanTask; extra?: THREE.Object3D; label?: THREE.Sprite; labelName?: string; foremanIcon?: THREE.Sprite }
 
+let foremanIconMaterial: THREE.SpriteMaterial | null = null;
+function getForemanIconMaterial(): THREE.SpriteMaterial {
+  if (foremanIconMaterial) return foremanIconMaterial;
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.font = '800 58px system-ui, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 12; ctx.strokeStyle = 'rgba(10,30,45,0.8)'; ctx.lineJoin = 'round';
+  ctx.strokeText('👷', 256, 64);
+  ctx.fillStyle = '#ffd34f'; ctx.fillText('👷', 256, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  foremanIconMaterial = registerSharedMaterial(new THREE.SpriteMaterial({ map: tex, depthWrite: false, toneMapped: false, fog: false }));
+  return foremanIconMaterial;
+}
+
 function updateForemanIcon(group: THREE.Object3D, icon: THREE.Sprite | undefined, active: boolean) {
   if (active && !icon) {
-    icon = makeLabel('👷', 0.8, '#ffd34f');
+    icon = new THREE.Sprite(getForemanIconMaterial());
+    icon.scale.set(0.8, 0.2, 1);
     icon.position.set(0, 3, 0);
     group.add(icon);
   }

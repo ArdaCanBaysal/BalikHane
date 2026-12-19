@@ -1,8 +1,8 @@
 // Gardırop yoldaşları (yalnız peşinden gelir, güç vermez): martı, kedi, yengeç, papağan.
 import * as THREE from 'three';
 import { groundH } from './layout';
-import { isSharedMaterial, ROUGHNESS, std } from './palette';
-import { box, cyl, isSharedGeometry, mesh, shadows } from './primitives';
+import { isSharedMaterial, registerSharedMaterial, ROUGHNESS, std, type MatOpts } from './palette';
+import { box, cyl, isSharedGeometry, mesh, shadows, sharedGeometry } from './primitives';
 
 export interface Companion3D {
   id: string;
@@ -14,29 +14,42 @@ export interface Companion3D {
 
 const FLYING = new Set(['marti', 'papagan']);
 
+const compMatCache = new Map<string, THREE.MeshStandardMaterial>();
+function compMat(color: number, opts?: MatOpts): THREE.MeshStandardMaterial {
+  if (!opts) return std(color);
+  const key = `${color}:${opts.roughness ?? ''}:${opts.metalness ?? ''}`;
+  let m = compMatCache.get(key);
+  if (!m) {
+    m = registerSharedMaterial(std(color, opts));
+    compMatCache.set(key, m);
+  }
+  return m;
+}
+
 function buildSeagull(root: THREE.Group) {
   const body = new THREE.Group();
   const white = 0xf4f6f8, grey = 0x8fa1b3, beak = 0xf2b830;
   body.add(
-    mesh(new THREE.SphereGeometry(0.14, 8, 6).scale(0.85, 0.78, 1.45), std(white, { roughness: ROUGHNESS.matte })),
-    mesh(new THREE.SphereGeometry(0.09, 7, 5), std(white), 0, 0.08, 0.17),
-    mesh(new THREE.ConeGeometry(0.032, 0.14, 5).rotateX(Math.PI / 2), std(beak), 0, 0.07, 0.28),
+    mesh(sharedGeometry('companion:gull:body', () => new THREE.SphereGeometry(0.14, 8, 6).scale(0.85, 0.78, 1.45)), compMat(white, { roughness: ROUGHNESS.matte })),
+    mesh(sharedGeometry('companion:gull:head', () => new THREE.SphereGeometry(0.09, 7, 5)), std(white), 0, 0.08, 0.17),
+    mesh(sharedGeometry('companion:gull:beak', () => new THREE.ConeGeometry(0.032, 0.14, 5).rotateX(Math.PI / 2)), std(beak), 0, 0.07, 0.28),
     box(0.14, 0.025, 0.15, grey, 0, 0.02, -0.22),
   );
+  let wingL: THREE.Group | undefined;
+  let wingR: THREE.Group | undefined;
   for (const s of [-1, 1]) {
     body.add(box(0.02, 0.02, 0.02, 0x1a1a1d, s * 0.055, 0.1, 0.22));
     const wing = new THREE.Group();
     wing.position.set(s * 0.1, 0.04, 0.02);
     wing.add(box(0.28, 0.025, 0.14, white, s * 0.14, 0, 0), box(0.12, 0.02, 0.11, grey, s * 0.3, 0, -0.02));
-    wing.name = s < 0 ? 'wingL' : 'wingR';
+    if (s < 0) wingL = wing; else wingR = wing;
     body.add(wing);
   }
   root.add(body);
   return (t: number, moving: boolean) => {
     const flap = Math.sin(t * (moving ? 11 : 7)) * 0.52;
-    const wl = body.getObjectByName('wingL'), wr = body.getObjectByName('wingR');
-    if (wl) wl.rotation.z = flap;
-    if (wr) wr.rotation.z = -flap;
+    if (wingL) wingL.rotation.z = flap;
+    if (wingR) wingR.rotation.z = -flap;
     body.position.y = Math.sin(t * 3.2) * 0.06;
   };
 }
@@ -53,7 +66,7 @@ function buildCat(root: THREE.Group) {
   );
   for (const s of [-1, 1]) {
     body.add(
-      mesh(new THREE.ConeGeometry(0.045, 0.09, 4), std(fur), s * 0.065, 0.45, 0.2),
+      mesh(sharedGeometry('companion:cat:ear', () => new THREE.ConeGeometry(0.045, 0.09, 4)), std(fur), s * 0.065, 0.45, 0.2),
       box(0.024, 0.03, 0.02, dark, s * 0.045, 0.35, 0.29),
     );
   }
@@ -84,9 +97,11 @@ function buildCrab(root: THREE.Group) {
   const body = new THREE.Group();
   const shell = 0xd9483b, belly = 0xf2a36b, dark = 0x1a1a1d;
   body.add(
-    mesh(new THREE.SphereGeometry(0.18, 8, 6).scale(1.25, 0.52, 0.95), std(shell), 0, 0.13, 0),
+    mesh(sharedGeometry('companion:crab:shell', () => new THREE.SphereGeometry(0.18, 8, 6).scale(1.25, 0.52, 0.95)), std(shell), 0, 0.13, 0),
     box(0.24, 0.04, 0.18, belly, 0, 0.08, 0),
   );
+  let clawL: THREE.Group | undefined;
+  let clawR: THREE.Group | undefined;
   for (const s of [-1, 1]) {
     body.add(
       cyl(0.014, 0.014, 0.09, shell, s * 0.07, 0.23, 0.11, 5),
@@ -95,20 +110,18 @@ function buildCrab(root: THREE.Group) {
     const claw = new THREE.Group();
     claw.position.set(s * 0.18, 0.14, 0.11);
     claw.add(box(0.08, 0.06, 0.11, shell, s * 0.05, 0.03, 0.06), box(0.05, 0.04, 0.08, belly, s * 0.05, 0.06, 0.12));
-    claw.name = s < 0 ? 'clawL' : 'clawR';
+    if (s < 0) clawL = claw; else clawR = claw;
     body.add(claw);
     for (let k = 0; k < 3; k++) {
       const leg = box(0.12, 0.024, 0.028, shell, s * 0.22, 0.07, 0.05 - k * 0.07);
       leg.rotation.z = -s * 0.45;
-      leg.name = `cleg${s}_${k}`;
       body.add(leg);
     }
   }
   root.add(body);
   return (t: number, moving: boolean) => {
-    const cl = body.getObjectByName('clawL'), cr = body.getObjectByName('clawR');
-    if (cl) cl.rotation.x = Math.sin(t * 4.5) * 0.22 - 0.15;
-    if (cr) cr.rotation.x = Math.cos(t * 4.5) * 0.22 - 0.15;
+    if (clawL) clawL.rotation.x = Math.sin(t * 4.5) * 0.22 - 0.15;
+    if (clawR) clawR.rotation.x = Math.cos(t * 4.5) * 0.22 - 0.15;
     body.rotation.z = moving ? Math.sin(t * 14) * 0.08 : Math.sin(t * 2.5) * 0.03;
   };
 }
@@ -117,26 +130,27 @@ function buildParrot(root: THREE.Group) {
   const body = new THREE.Group();
   const green = 0x2ea853, red = 0xd94136, blue = 0x2a7de1, yellow = 0xf4c542;
   body.add(
-    mesh(new THREE.SphereGeometry(0.11, 8, 6).scale(0.85, 1.2, 0.9), std(green)),
-    mesh(new THREE.SphereGeometry(0.085, 7, 5), std(red), 0, 0.13, 0.04),
-    mesh(new THREE.ConeGeometry(0.035, 0.08, 5).rotateX(Math.PI * 0.65), std(yellow), 0, 0.12, 0.13),
+    mesh(sharedGeometry('companion:parrot:body', () => new THREE.SphereGeometry(0.11, 8, 6).scale(0.85, 1.2, 0.9)), std(green)),
+    mesh(sharedGeometry('companion:parrot:head', () => new THREE.SphereGeometry(0.085, 7, 5)), std(red), 0, 0.13, 0.04),
+    mesh(sharedGeometry('companion:parrot:beak', () => new THREE.ConeGeometry(0.035, 0.08, 5).rotateX(Math.PI * 0.65)), std(yellow), 0, 0.12, 0.13),
     box(0.03, 0.07, 0.06, yellow, 0, 0.22, 0.02),
     box(0.08, 0.025, 0.22, blue, 0, -0.06, -0.14).rotateX(0.35),
   );
+  let wingL: THREE.Group | undefined;
+  let wingR: THREE.Group | undefined;
   for (const s of [-1, 1]) {
     body.add(box(0.02, 0.02, 0.02, 0x1a1a1d, s * 0.05, 0.15, 0.09));
     const wing = new THREE.Group();
     wing.position.set(s * 0.08, 0.04, 0);
     wing.add(box(0.22, 0.025, 0.12, green, s * 0.11, 0, 0), box(0.1, 0.02, 0.1, blue, s * 0.22, 0, -0.02));
-    wing.name = s < 0 ? 'wingL' : 'wingR';
+    if (s < 0) wingL = wing; else wingR = wing;
     body.add(wing);
   }
   root.add(body);
   return (t: number, moving: boolean) => {
     const flap = Math.sin(t * (moving ? 14 : 9)) * 0.6;
-    const wl = body.getObjectByName('wingL'), wr = body.getObjectByName('wingR');
-    if (wl) wl.rotation.z = flap;
-    if (wr) wr.rotation.z = -flap;
+    if (wingL) wingL.rotation.z = flap;
+    if (wingR) wingR.rotation.z = -flap;
     body.position.y = Math.sin(t * 4) * 0.07;
   };
 }

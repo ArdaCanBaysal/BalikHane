@@ -7,14 +7,14 @@ import { hatDef } from '../game/logic';
 import { applyLook, makeCharacter } from '../three/humans';
 import { makeRod } from '../three/models';
 import { isSharedMaterial, std } from '../three/palette';
-import { box, isSharedGeometry, mesh } from '../three/primitives';
+import { box, isSharedGeometry, mesh, sharedGeometry } from '../three/primitives';
 import { makeCompanion, type Companion3D } from '../three/wardrobeCompanions';
 import { applyRodWardrobe, applySilhouette, applyWardrobe, makeBoatFigurehead, makeWardrobeTool } from '../three/wardrobeModels';
 
 function disposeTree(root: THREE.Object3D) {
   root.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
+    const m = o as THREE.Mesh | THREE.Line;
+    if (!('isMesh' in m && m.isMesh) && !('isLine' in m && m.isLine)) return;
     if (!isSharedGeometry(m.geometry)) m.geometry.dispose();
     for (const mat of Array.isArray(m.material) ? m.material : [m.material]) if (!isSharedMaterial(mat)) mat.dispose();
   });
@@ -70,7 +70,7 @@ export function WardrobePreview3D({ g, category, previewItem, locked }: Props) {
       const def = applyRodWardrobe(r.rod, r.stick, previewId);
       r.rod.position.set(0, -1.05, 0);
       r.rod.rotation.z = -0.25;
-      const bobber = mesh(new THREE.SphereGeometry(0.08, 12, 8), std(def.floatColor), 0.35, 0.85, 0);
+      const bobber = mesh(sharedGeometry('wardrobe:preview-bobber', () => new THREE.SphereGeometry(0.08, 12, 8)), std(def.floatColor), 0.35, 0.85, 0);
       const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0.42, 1.25, 0), new THREE.Vector3(0.35, 0.85, 0)]);
       const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: def.lineColor }));
       stage.add(r.rod, bobber, line);
@@ -138,6 +138,8 @@ export function WardrobePreview3D({ g, category, previewItem, locked }: Props) {
       cancelAnimationFrame(raf);
       companion?.dispose();
       disposeTree(stage);
+      stage.clear();
+      scene.clear();
       renderer.dispose();
     };
   }, [category, previewId, locked, outfitKey, eqKey, g.meta.hat]);

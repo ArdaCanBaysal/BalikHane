@@ -71,18 +71,22 @@ function dispose(p: Peer) {
     if (!isSharedGeometry(m.geometry)) m.geometry.dispose();
     for (const mat of Array.isArray(m.material) ? m.material : [m.material]) if (!isSharedMaterial(mat)) mat.dispose();
   });
+  p.c.group.clear();
 }
 
 export class Peers {
   private map = new Map<number, Peer>();
+  private activeIds = new Set<number>();
 
   constructor(private scene: THREE.Scene) {}
 
   update(now: number, dt: number, pos: THREE.Vector3, yaw: number, boat: THREE.Group | null, snapshot: BoatSnapshot | null, hull: number) {
     reportPose(now, pos.x, pos.y, pos.z, yaw);
     const list = getPeers();
+    this.activeIds.clear();
+    for (const x of list) this.activeIds.add(x.id);
     for (const [id, peer] of this.map) {
-      if (!list.some((x) => x.id === id)) { dispose(peer); this.map.delete(id); }
+      if (!this.activeIds.has(id)) { dispose(peer); this.map.delete(id); }
     }
     for (const info of list) {
       let peer = this.map.get(info.id);
