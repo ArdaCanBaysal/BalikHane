@@ -2,11 +2,13 @@
 // Oyun açılmadan önce models/index.json'daki hepsi yüklenir; yoksa (tek dosyalık build, file://) kod modelleri kullanılır.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { registerSharedMaterial } from './palette';
 import { sharedGeometry } from './primitives';
 
 const cache = new Map<string, THREE.Object3D>();
 const known = new Set<string>(), pending = new Set<string>();
+const anims = new Map<string, THREE.AnimationClip[]>();
 const loader = new GLTFLoader();
 const base = () => import.meta.env.BASE_URL + 'models/';
 let version = 0;
@@ -14,7 +16,7 @@ let version = 0;
 export const modelsVersion = () => version;
 
 // Açılışta beklenenler: sahne bir kez kurulan doğa/eşya modelleri. Binalar gerektikçe arka planda gelir.
-const EAGER = /^(agac_|kaya_|cali_|arsa_|olta_sap_|makeBoat_tier|kuyu$|makeBench$|makeSorter$|makeWheelbarrow$)/;
+const EAGER = /^(npc\/|agac_|kaya_|cali_|arsa_|olta_sap_|makeBoat_tier|kuyu$|makeBench$|makeSorter$|makeWheelbarrow$)/;
 
 async function load(n: string) {
   pending.add(n);
@@ -30,7 +32,7 @@ async function load(n: string) {
       registerSharedMaterial(mat);
       m.castShadow = true; m.receiveShadow = true;
     });
-    cache.set(n, g.scene);
+    cache.set(n, g.scene); if (g.animations.length) anims.set(n, g.animations);
     version++;
   } catch { known.delete(n); /* bozuk dosya: o model kod çizimine düşer */ }
   pending.delete(n);
@@ -43,6 +45,8 @@ export async function loadModels(): Promise<void> {
     if (r.ok) for (const n of (await r.json()) as string[]) known.add(n);
     const k = await fetch(base() + 'mod/index.json'); // modüler bina parçaları
     if (k.ok) for (const n of (await k.json()) as string[]) known.add('mod/' + n);
+    const c = await fetch(base() + 'npc/index.json'); // iskeletli köylüler
+    if (c.ok) for (const n of (await c.json()) as string[]) known.add('npc/' + n);
   } catch { /* liste yok: kod modelleri */ }
   if (!known.size) return;
   await Promise.all([...known].filter((n) => EAGER.test(n)).map(load));
@@ -71,6 +75,12 @@ export function glbModel(name: string): THREE.Group | null {
   g.add(src.clone(true));
   g.userData.glb = name;
   return g;
+}
+
+/** İskeletli (animasyonlu) model kopyası: iskelet de kopyalanır; yoksa null. */
+export function glbAnimated(name: string): { obj: THREE.Object3D; clips: THREE.AnimationClip[] } | null {
+  const src = cache.get(name);
+  return src ? { obj: cloneSkinned(src), clips: anims.get(name) ?? [] } : null;
 }
 
 /** Modeli taban ortası pivotla, zemindeki en geniş kenarı `width` olacak şekilde ölçekler. */

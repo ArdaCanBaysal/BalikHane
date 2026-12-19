@@ -8,6 +8,7 @@ import type { Game } from '../game/state';
 import { ROUTE_RING } from './boatRoute';
 import { BENCHES, DOOR_R, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_CRATE, MARKET_PATH, PIERS, PIER_Y, PORTER_ROUTE, RAIL_PATHS, SLOTS, SORTER_SLOT, SPOT, WATER_Y, groundH, type Route } from './layout';
 import { isSharedGeometry, isSharedMaterial, makeBench, makeBoat, makeBuilding, makeCart, makeCharacter, makeCrate, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, type Character } from './models';
+import { play, skinCharacter, type Clip, type Skin } from './npcSkin';
 import { getNpcLook, npcTier, type NpcKind, type WorkerVariant } from './npcVisuals';
 import type { Obstacle } from './scenery';
 import { animateSmoke } from './buildings';
@@ -53,7 +54,12 @@ function routeAt(r: Route, d: number, out: { x: number; z: number; ang: number }
   return out;
 }
 
-interface Npc { c: Character; kind: NpcKind; ph: number; idx: number; extra?: THREE.Object3D; label?: THREE.Sprite; labelName?: string }
+/** Köylü türü -> iskeletli model ve varsayılan animasyon. */
+const NPC_MODEL: Record<string, [string, Clip]> = {
+  fisher: ['balikci', 'Fishing_Idle'], cleaner: ['temizleyici', 'Harvesting'], porter: ['hamal', 'Walking'],
+  seller: ['satici', 'Idle'], lumber: ['oduncu', 'Harvesting'], miner: ['madenci', 'Harvesting'],
+};
+interface Npc { skin?: Skin; c: Character; kind: NpcKind; ph: number; idx: number; extra?: THREE.Object3D; label?: THREE.Sprite; labelName?: string }
 
 export class Village {
   obstacles: Obstacle[] = [];
@@ -70,7 +76,7 @@ export class Village {
   private porters: { npc: Npc; ph: number; walk: number }[] = [];
   private sellers: { npc: Npc }[] = [];
   private workers: { npc: Npc; target: THREE.Group; kind: 'lumber' | 'miner'; hit: number }[] = [];
-  private npcBoats: { obj: THREE.Group; ph: number; r: number }[] = [];
+  private npcBoats: { obj: THREE.Group; ph: number; r: number; skin?: Skin }[] = [];
   private routePoint = { x: 0, z: 0, ang: 0 };
   private boatKey = '';
   private smokes: THREE.Object3D[] = [];
@@ -223,6 +229,8 @@ export class Village {
         c.group.position.set(x, groundH(x, z), z); c.group.rotation.y = ang;
                 this.root.add(c.group);
         const n: Npc = { c, kind, ph: Math.random() * 6, idx: counts[kind] = (counts[kind] ?? -1) + 1 };
+        const [model, clip] = NPC_MODEL[kind === 'worker' ? (variant === 'miner' ? 'miner' : 'lumber') : kind];
+        n.skin = skinCharacter(c, model, clip) ?? undefined;
         this.npcs.push(n);
         return n;
       };
@@ -286,7 +294,8 @@ export class Village {
         const rod = makeRod(); rod.setTier(f.mastery);
         rod.rod.rotation.x = 1.9; rod.rod.scale.setScalar(0.85);
         c.hand.add(rod.rod); obj.add(c.group);
-        this.root.add(obj); this.npcBoats.push({ obj, ph: i * 2.1, r: ROUTE_RING + 4 + i * 22 }); }
+        const skin = skinCharacter(c, 'balikci', 'Fishing_Idle') ?? undefined;
+        this.root.add(obj); this.npcBoats.push({ obj, ph: i * 2.1, r: ROUTE_RING + 4 + i * 22, skin }); }
     }
     this.obstacles = obs;
   }
@@ -334,6 +343,9 @@ export class Village {
   }
 
   update(dt: number, t: number, flow: number[]) {
+    for (const n of this.npcs) n.skin?.mixer.update(dt);
+    for (const b of this.npcBoats) b.skin?.mixer.update(dt);
+    for (const p of this.porters) if (p.npc.skin) play(p.npc.skin, p.walk > 0.3 ? 'Walking' : 'Idle');
     for (const s of this.smokes) animateSmoke(s, t);
     for (const f of this.fishers) {
       const cyc = (t * 0.45 * this.fisherSpeed + f.npc.ph) % 3.2;
