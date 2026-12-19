@@ -223,6 +223,8 @@ export class World {
   private floats: { x: number; y: number; text: string; life: number; color: string; scale?: number }[] = [];
   private coinFlights: { x: number; y: number; delay: number; t: number; drift: number }[] = [];
   private parts: { m: THREE.Mesh; v: THREE.Vector3; life: number }[][] = [[], [], [], []];
+  private activeParts = 0;
+  private shadowFishDummy = new THREE.Object3D();
 
   // tekne
   private boat: THREE.Group | null = null; private boatHull = 0; private boatLamp = 0; private boatSpot: LightSpot | null = null; private lightPool: LightPool; private poolHuts: LightSpot[] | null = null; private poolBoat: LightSpot | null = null; private lightFwd = new THREE.Vector3(); private boatCabins: THREE.Mesh[] = [];
@@ -1499,6 +1501,7 @@ export class World {
       if (f.life > 0) continue;
       f.life = 0.5 + Math.random() * 0.5; f.m.visible = true; f.m.position.copy(at);
       f.v.set((Math.random() - 0.5) * spread, up * (0.5 + Math.random()), (Math.random() - 0.5) * spread);
+      this.activeParts++;
       if (++k >= n) break;
     }
   }
@@ -1535,7 +1538,7 @@ export class World {
   /** Dünya yazıları (bölge/bina/NPC adı): kameraya uzaklık ve sis/fırtınaya göre solar, sisin içinde gizlenir. */
   private fadeLabels(dt: number, fog: THREE.Fog, storm: number) {
     this.labelT -= dt;
-    if (this.labelT <= 0) { this.labelT = 1.5; this.labels.length = 0; this.scene.traverse((o) => { if (o.userData.label) this.labels.push(o as THREE.Sprite); }); }
+    if (this.labelT <= 0) { this.labelT = 2.5; this.labels.length = 0; this.scene.traverse((o) => { if (o.userData.label) this.labels.push(o as THREE.Sprite); }); }
     const a = fog.near * 0.5, b = fog.far * 0.75 * (1 - 0.4 * storm), k = 1 - 0.35 * storm;
     for (const l of this.labels) {
       const d = l.getWorldPosition(this.labelP).distanceTo(this.camera.position);
@@ -1641,25 +1644,32 @@ export class World {
 
     for (const c of sc.clouds) { c.position.x += dt * (1.2 + st * 6) * ((c.userData.sp as number) ?? 1); if (c.position.x > 420) c.position.x = -420; }
     for (const b of sc.birds) {
-      const a = this.t * b.sp + b.ph;
       b.g.visible = D > 0.3;
+      if (!b.g.visible) continue;
+      const a = this.t * b.sp + b.ph;
       b.g.position.set(Math.cos(a) * b.r, b.h + Math.sin(this.t * 0.5 + b.ph) * 1.5, Math.sin(a) * b.r + 10);
       b.g.rotation.y = -a + (b.sp > 0 ? Math.PI : 0);
       const flap = Math.sin(this.t * 6 + b.ph) * 0.55;
       b.wl.rotation.z = flap; b.wr.rotation.z = -flap;
     }
-    for (const s of sc.shadowFish) {
+    for (let i = 0; i < sc.shadowFish.length; i++) {
+      const s = sc.shadowFish[i];
       const a = this.t * s.sp + s.ph;
-      s.m.position.set(s.cx + Math.cos(a) * s.r, WATER_Y - 0.25, s.cz + Math.sin(a) * s.r * 0.7);
-      s.m.rotation.y = -a + (s.sp > 0 ? -Math.PI / 2 : Math.PI / 2);
+      this.shadowFishDummy.position.set(s.cx + Math.cos(a) * s.r, WATER_Y - 0.25, s.cz + Math.sin(a) * s.r * 0.7);
+      this.shadowFishDummy.rotation.set(0, -a + (s.sp > 0 ? -Math.PI / 2 : Math.PI / 2), 0);
+      this.shadowFishDummy.updateMatrix();
+      sc.shadowFishMesh.setMatrixAt(i, this.shadowFishDummy.matrix);
     }
+    if (sc.shadowFish.length > 0) sc.shadowFishMesh.instanceMatrix.needsUpdate = true;
     this.updateNodes(dt);
-    for (const pool of this.parts) for (const p of pool) {
-      if (p.life <= 0) continue;
-      p.life -= dt; p.v.y -= 9 * dt;
-      p.m.position.addScaledVector(p.v, dt);
-      p.m.rotation.x += dt * 9; p.m.rotation.y += dt * 7;
-      if (p.life <= 0) p.m.visible = false;
+    if (this.activeParts > 0) {
+      for (const pool of this.parts) for (const p of pool) {
+        if (p.life <= 0) continue;
+        p.life -= dt; p.v.y -= 9 * dt;
+        p.m.position.addScaledVector(p.v, dt);
+        p.m.rotation.x += dt * 9; p.m.rotation.y += dt * 7;
+        if (p.life <= 0) { p.m.visible = false; this.activeParts--; }
+      }
     }
     this.seasons.update(g.day, g.settings.seasons !== false, this.camera.position, this.t, 0);
     (this.rain.material as THREE.LineBasicMaterial).opacity = rn * 0.55;
@@ -1923,7 +1933,7 @@ export class World {
       this.updateFishing(dt);
       this.waterEffects.update(dt, this.t, this.storm);
       if (getUi().mode === 'cleaning') this.cleaning.update(dt, this.t, this.held);
-      this.village.update(dt, this.t, g.flow);
+      this.village.update(dt, this.t, g.flow, this.pos.x, this.pos.z);
       this.regionMarkers.update(g, this.t);
       const gui = getUi();
       this.guideArrow.update(this.t, g, {
@@ -1961,6 +1971,7 @@ export class World {
     win: () => { if (this.mg) this.mg.done = 'win'; },
     skip: () => { this.timer = 0; },
     perf: () => this.perf,
+    metrics: () => this.monitor.getSnapshot(),
     speed: (k: number) => { this.speedup = k; },
     region: (r: number) => { this.region = r; },
     setHeld: (h: boolean) => { this.held = h; },

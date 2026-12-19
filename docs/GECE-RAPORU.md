@@ -72,7 +72,7 @@ Bu rapor `ardai-sonuclar/hedef.md` ve `docs/GECE-GOREVI.md` içindeki G1–G8 ma
 | G2 | Göç ve pahalılanan seviyeler | **Kısmen yapıldı — bitti değil** | `1.19.0`, `1.20.1`, `1.20.2` kodlandı ve `ardai` `npm run denge` geçti; fakat mevcut eşya/bina/köylü tavanları artmadı (`COST.tool.max = 15`), `MAX_LEVEL = 100`, 4 ustalığın satın alma arayüzü (`Panels.tsx`) hâlâ yok; tarayıcı/telefon **denenemedi**. |
 | G3 | Ustabaşı: her istasyonda | **Kodlandı — bitti değil** | `1.12.0`, `src/game/foreman.ts`, HUD rozeti, köylü/tekne üstü `👷` simgesi ve sunucu ayrımı kodlandı; `server:test` içinde Ustabaşı senaryosu yok, tarayıcı, telefon ve iki oturumla **denenemedi**. |
 | G4 | İlk 10 dakika rehberi ve tanıtım pencereleri | **Kısmen yapıldı — bitti değil** | `1.18.0` + `1.21.1` ile sıralı adımlar, tanıtım tetikleri, tam girdi/fare kilidi durdurma ve eski kayıt koruması kodlandı; 3B dünyada hedef ok/işareti hâlâ yok (yalnız HUD'da `➡️`), tarayıcı ve telefonda **denenemedi**. |
-| G5 | FPS optimizasyonu | **Yapılmadı — bitti değil** | Yalnız `src/three/perfMonitor.ts` ve `tools/test-perf.ts` güncellendi; sahne ölçümleri (draw call, üçgen, CPU), önce/sonra ekran görüntüleri ve G5 optimizasyonları **denenemedi** / uygulanmadı. |
+| G5 | FPS optimizasyonu | **Kodlandı — tarayıcı ölçümü bekleniyor** | `perfMonitor.ts` (`PerfSnapshot` / `getSnapshot()`), `World.debug.metrics()`, bulut/nilüfer/toplanabilir ağaç-kaya `mergeStatic`, `shadowFish` `InstancedMesh`, gece martı & boş parçacık havuzu atlama ve uzak NPC seyreltme kodlandı; tarayıcıda önce/sonra ölçümü ve `test-perf.ts` / `build` / `server:test` / `denge` çalıştırması **ölçülmedi / denenemedi**. |
 | G6 | Ortak gemi (çok oyunculu) | **Kodlandı — bitti değil** | `1.20.0`, `server/boat.ts`, `server/sim.ts` ve `src/three/sharedBoat.ts` kodlandı; `ardai` `server:test` sunucu kurallarını doğruladı, ancak yerel `server:test`, `hookRecovered` istemci olta kapanışı, masaüstü/telefon ve iki canlı tarayıcı oturumu **denenemedi**. |
 | G7 | Gemi adı ekranı kapatıyor | **Kodlandı — bitti değil** | `1.19.1` ve `src/three/boatLabel.ts` kodlandı; 1. ve 3. şahıs gizlenme ve kıyıdan yaklaşınca ölçeklenme tarayıcı ve telefonda **denenemedi**. |
 | G8 | Kişiselleştirme (Gardırop büyüsün) | **Kısmen yapıldı — bitti değil** | Katalog, 3B modeller, yoldaşlar, 3B dönen önizlemeli/silüetli panel, oyun içi şamandıra/misina rengi ve `1.21.0` çok oyunculu tam görünüm + sunucu doğrulaması kodlandı; kilitli yeni parçaları açan kazanma yolları hâlâ bağlı değil, yeni gemi boyası/bayrağı eklenmedi; tarayıcı, telefon ve iki canlı oturum **denenemedi**. |
@@ -122,14 +122,31 @@ Bu rapor `ardai-sonuclar/hedef.md` ve `docs/GECE-GOREVI.md` içindeki G1–G8 ma
 - **Nasıl denendi:** `ardai` kontrolünde `npm run server:test` ve `npm run denge` geçti (ancak rehber/tanıtım akışı için otomatik test yok).
 - **Denenemeyenler:** Rehber/tanıtım için `server:test` veya tarayıcı testi **denenemedi**; masaüstü ve telefon ekranlarında yeni kayıtla 9 adımın akışı, eski kayıtla rehberin atlanıp yalnız yeni özellik pencerelerinin açılması, pencere açıkken girdinin ve fare kilidinin durması, "Rehberi yeniden göster" düğmesi **denenemedi**.
 
-### G5. FPS optimizasyonu
-- **Durum:** Yapılmadı — bitti değil (yalnız ölçüm aracı güncellendi; ölçüm ve optimizasyonlar yapılmadı).
-- **Yapılanlar:** `src/three/perfMonitor.ts` (`?debug` altında FPS, CPU güncelleme/çizim ms, draw call, üçgen, geometri, doku, DPR) ve `tools/test-perf.ts` güncellendi; otomatik kalite düşürme kaldırıldı. (Projede daha önceden bulunan `src/three/mergeStatic.ts`, `LightPool`, `World.ts` parçacık havuzu, 10×10 zemin karoları ve `mapCache` korunuyor.)
-- **Nasıl denendi:** Hiçbir performans ölçümü veya `tools/test-perf.ts` çalıştırılmadı.
-- **Denenemeyenler / Yapılmayanlar:**
-  - Köy, açık deniz, kalabalık köylü, gece ve fırtına sahnelerinde önce/sonra draw call, üçgen ve kare başı CPU süresi ölçümü **denenemedi**.
-  - Önce/sonra ekran görüntüsü karşılaştırması ve `npx tsx tools/test-perf.ts` **denenemedi**.
-  - G5 kapsamındaki yeni optimizasyonlar (ek instancing, görünmeyeni çizmeme, kare başı bellek ayırmalarını kaldırma, uzak animasyonları seyrek güncelleme, gölge haritası zamanlaması, React HUD gereksiz yeniden çizim kesintisi) uygulanmadı.
+### G5. FPS optimizasyonu (T7)
+- **Durum:** Kodlandı — tarayıcı ölçümü bekleniyor (grafik kalitesi: gölge, çözünürlük, model ayrıntısı ve görüş mesafesi düşürülmedi).
+- **Ölçüm aracı (`src/three/perfMonitor.ts`, `src/three/World.ts`, `tools/test-perf.ts`):**
+  - `PerfMonitor` (`?debug` URL parametresi) ve `window.balikhane.debug.metrics()` üzerinden aynı sahnede `fps`, `cpuUpdateMs`, `cpuRenderMs`, `cpuTotalMs`, `drawCalls` (`renderer.info.render.calls`), `triangles` (`renderer.info.render.triangles`), `geometries`, `textures`, `gfx`, `dpr` okunur.
+  - `tools/test-perf.ts` içinde `getSnapshot()` ile draw call, üçgen ve CPU kare süresi ölçümü doğrulaması eklendi.
+- **Uygulanan optimizasyonlar:**
+  - `src/three/scenery.ts`: 16 bulut grubundaki alt küreler `mergeStatic(c)` ile tek mesh'e birleştirildi; göldeki nilüfer yaprakları/çiçekleri `world` grubuna alınıp `mergeStatic` ile birleştirildi; toplanabilir ağaç ve kayaların (`trees`, `stones`) kendi iç statik parçaları `mergeStatic` ile birleştirildi (`goldMarker` sprite korunarak).
+  - `src/three/scenery.ts` & `src/three/World.ts`: Su altı balık gölgeleri (`shadowFish`) tek `THREE.InstancedMesh` (`shadowFishMesh`) ile tek draw call'a indirildi.
+  - `src/three/World.ts`: Gece görünmeyen martıların (`!b.g.visible`) animasyonu atlandı; aktif parçacık yokken (`activeParts === 0`) parçacık havuzu döngüsü atlandı; `fadeLabels` sahne tarama aralığı 2.5 sn'ye çıkarıldı.
+  - `src/three/village.ts`: Kameradan 42 m'den uzak balıkçı, soyucu ve satıcı NPC'lerin eklem animasyonları 3 karede bir güncellendi.
+- **Ölçüm adımları (önce ve sonra):**
+  1. **Önceki hâli ölçmek için:** Optimizasyon öncesi commit'e (`git checkout <onceki-commit>`) geçip `npm run dev` ile oyunu `?debug` parametresiyle açın (veya tarayıcı konsolunda `balikhane.debug.metrics()` çalıştırın).
+  2. **Sonraki hâli ölçmek için:** Güncel commit üzerinde aynı `?debug` / `balikhane.debug.metrics()` adımını tekrarlayın.
+  3. **Aynı sahnelerde karşılaştırın:** Köy (başlangıç meydanı), Açık deniz (`balikhane.debug.teleport(0, 120)`), Kalabalık köylü (köylüler tam doluyken), Gece (`balikhane.debug.time(0.8)`), Fırtına (`balikhane.debug.weather('storm')`).
+- **Önce / Sonra tablosu:** (Bu oturumda tarayıcı ve komut çalıştırma yasağı nedeniyle hiçbir değer tarayıcıda ölçülmemiştir.)
+
+| Sahne | Draw Call (Önce / Sonra) | Üçgen (Önce / Sonra) | CPU Güncelleme + Çizim ms (Önce / Sonra) | FPS (Önce / Sonra) |
+|---|---|---|---|---|
+| Köy | ölçülmedi / ölçülmedi | ölçülmedi / ölçülmedi | ölçülmedi / ölçülmedi | ölçülmedi / ölçülmedi |
+| Açık deniz | ölçülmedi / ölçülmedi | ölçülmedi / ölçülmedi | ölçülmedi / ölçülmedi | ölçülmedi / ölçülmedi |
+| Kalabalık köylü | ölçülmedi / ölçülmedi | ölçülmedi / ölçülmedi | ölçülmedi / ölçülmedi | ölçülmedi / ölçülmedi |
+| Gece | ölçülmedi / ölçülmedi | ölçülmedi / ölçülmedi | ölçülmedi / ölçülmedi | ölçülmedi / ölçülmedi |
+| Fırtına | ölçülmedi / ölçülmedi | ölçülmedi / ölçülmedi | ölçülmedi / ölçülmedi | ölçülmedi / ölçülmedi |
+
+- **Denenemeyenler:** Tarayıcıda önce/sonra ölçüm ve ekran görüntüsü karşılaştırması, `npx tsx tools/test-perf.ts`, `npm run build`, `npm run server:test` ve `npm run denge` bu oturumda komut çalıştırma yasağı nedeniyle **ölçülmedi / denenemedi**.
 
 ### G6. Ortak gemi (çok oyunculu)
 - **Durum:** Kodlandı — bitti değil (sunucu kuralları `ardai` `server:test` ile geçti; iki canlı tarayıcı oturumuyla denenmedi).

@@ -111,6 +111,7 @@ export class Village {
   private sellerSpeed = 1;
   private workerSpeed = 1;
   private cps = 0.5;
+  private frameCount = 0;
 
   private mcrate = makeCrate(1.3);
   private mfill = 0;
@@ -391,38 +392,54 @@ export class Village {
     return tg;
   }
 
-  update(dt: number, t: number, flow: number[]) {
+  private isNear(x: number, z: number, px: number | undefined, pz: number | undefined, idx: number): boolean {
+    if (px === undefined || pz === undefined) return true;
+    const dx = x - px, dz = z - pz;
+    return dx * dx + dz * dz <= 42 * 42 || (this.frameCount + idx) % 3 === 0;
+  }
+
+  update(dt: number, t: number, flow: number[], px?: number, pz?: number) {
+    this.frameCount++;
     for (const s of this.smokes) animateSmoke(s, t);
-    for (const f of this.fishers) {
+    for (let i = 0; i < this.fishers.length; i++) {
+      const f = this.fishers[i];
+      if (!this.isNear(f.x, f.z, px, pz, i)) continue;
+      const stepDt = px !== undefined && (f.x - px) ** 2 + (f.z - pz!) ** 2 > 42 * 42 ? dt * 3 : dt;
       const cyc = (t * 0.45 * this.fisherSpeed + f.npc.ph) % 3.2;
       const cast = cyc < 0.4 ? Math.sin((cyc / 0.4) * Math.PI) : 0;
       const tug = cyc > 2.4 ? Math.sin((cyc - 2.4) * 10) * 0.28 : 0;
-      poseAngle(f.npc.c.armR, 'x', -1.05 - cast * 0.85 + tug + Math.sin(t * 2 * this.fisherSpeed + f.npc.ph) * 0.04, dt);
-      poseAngle(f.npc.c.armL, 'x', -0.82 - cast * 0.35 + tug * 0.5, dt);
-      poseAngle(f.npc.c.elbowR, 'x', 0.48 + cast * 0.22, dt);
-      poseAngle(f.npc.c.elbowL, 'x', 0.4 + cast * 0.12, dt);
-      poseAngle(f.npc.c.torso, 'x', cast * -0.14 + (cyc > 2.4 ? -0.08 : 0.03) + Math.sin(t * 1.6 + f.npc.ph) * 0.012, dt);
-      poseAngle(f.npc.c.head, 'x', tug * 0.25 + Math.sin(t * 1.6 + f.npc.ph) * 0.04, dt);
+      poseAngle(f.npc.c.armR, 'x', -1.05 - cast * 0.85 + tug + Math.sin(t * 2 * this.fisherSpeed + f.npc.ph) * 0.04, stepDt);
+      poseAngle(f.npc.c.armL, 'x', -0.82 - cast * 0.35 + tug * 0.5, stepDt);
+      poseAngle(f.npc.c.elbowR, 'x', 0.48 + cast * 0.22, stepDt);
+      poseAngle(f.npc.c.elbowL, 'x', 0.4 + cast * 0.12, stepDt);
+      poseAngle(f.npc.c.torso, 'x', cast * -0.14 + (cyc > 2.4 ? -0.08 : 0.03) + Math.sin(t * 1.6 + f.npc.ph) * 0.012, stepDt);
+      poseAngle(f.npc.c.head, 'x', tug * 0.25 + Math.sin(t * 1.6 + f.npc.ph) * 0.04, stepDt);
     }
-    for (const c of this.cleaners) {
+    for (let i = 0; i < this.cleaners.length; i++) {
+      const c = this.cleaners[i], cp = c.npc.c.group.position;
+      if (!this.isNear(cp.x, cp.z, px, pz, i)) continue;
+      const stepDt = px !== undefined && (cp.x - px) ** 2 + (cp.z - pz!) ** 2 > 42 * 42 ? dt * 3 : dt;
       const rate = Math.min(18, 4 + this.cps * 2.2);
       const sw = Math.sin(t * rate + c.npc.ph);
-      poseAngle(c.npc.c.armR, 'x', -1.05 + sw * 0.48, dt);
-      poseAngle(c.npc.c.armR, 'z', -0.12 + Math.cos(t * rate + c.npc.ph) * 0.14, dt);
-      poseAngle(c.npc.c.armL, 'x', -0.85 + Math.sin(t * rate * 0.5 + c.npc.ph) * 0.08, dt);
-      poseAngle(c.npc.c.elbowR, 'x', 0.55 + Math.max(0, sw) * 0.12, dt);
-      poseAngle(c.npc.c.elbowL, 'x', 0.4, dt);
-      poseAngle(c.npc.c.torso, 'x', 0.12 + sw * 0.04 + Math.sin(t * 1.6 + c.npc.ph) * 0.012, dt);
-      poseAngle(c.npc.c.head, 'x', 0.18 + Math.abs(sw) * 0.05, dt);
+      poseAngle(c.npc.c.armR, 'x', -1.05 + sw * 0.48, stepDt);
+      poseAngle(c.npc.c.armR, 'z', -0.12 + Math.cos(t * rate + c.npc.ph) * 0.14, stepDt);
+      poseAngle(c.npc.c.armL, 'x', -0.85 + Math.sin(t * rate * 0.5 + c.npc.ph) * 0.08, stepDt);
+      poseAngle(c.npc.c.elbowR, 'x', 0.55 + Math.max(0, sw) * 0.12, stepDt);
+      poseAngle(c.npc.c.elbowL, 'x', 0.4, stepDt);
+      poseAngle(c.npc.c.torso, 'x', 0.12 + sw * 0.04 + Math.sin(t * 1.6 + c.npc.ph) * 0.012, stepDt);
+      poseAngle(c.npc.c.head, 'x', 0.18 + Math.abs(sw) * 0.05, stepDt);
     }
-    for (const s of this.sellers) {
+    for (let i = 0; i < this.sellers.length; i++) {
+      const s = this.sellers[i], sp = s.npc.c.group.position;
+      if (!this.isNear(sp.x, sp.z, px, pz, i)) continue;
+      const stepDt = px !== undefined && (sp.x - px) ** 2 + (sp.z - pz!) ** 2 > 42 * 42 ? dt * 3 : dt;
       const sw = Math.sin(t * 3.5 * this.sellerSpeed + s.npc.ph) * 0.32;
-      poseAngle(s.npc.c.armR, 'x', -0.95 + sw, dt);
-      poseAngle(s.npc.c.armL, 'x', -0.8 - sw, dt);
-      poseAngle(s.npc.c.elbowR, 'x', 0.52, dt);
-      poseAngle(s.npc.c.elbowL, 'x', 0.42, dt);
-      poseAngle(s.npc.c.torso, 'x', Math.sin(t * 1.6 + s.npc.ph) * 0.014, dt);
-      poseAngle(s.npc.c.head, 'y', Math.sin(t * 1.4 * this.sellerSpeed + s.npc.ph) * 0.18, dt);
+      poseAngle(s.npc.c.armR, 'x', -0.95 + sw, stepDt);
+      poseAngle(s.npc.c.armL, 'x', -0.8 - sw, stepDt);
+      poseAngle(s.npc.c.elbowR, 'x', 0.52, stepDt);
+      poseAngle(s.npc.c.elbowL, 'x', 0.42, stepDt);
+      poseAngle(s.npc.c.torso, 'x', Math.sin(t * 1.6 + s.npc.ph) * 0.014, stepDt);
+      poseAngle(s.npc.c.head, 'y', Math.sin(t * 1.4 * this.sellerSpeed + s.npc.ph) * 0.18, stepDt);
     }
     for (const w of this.workers) {
       // ~1,4 sn'lik döngü: kaldır (0–0,45), vur (0,45–0,58), bekle (0,58–0,8), geri al

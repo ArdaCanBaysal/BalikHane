@@ -209,7 +209,8 @@ export interface Scenery {
   waterFloorMat: THREE.MeshBasicMaterial;
   clouds: THREE.Group[]; cloudMat: THREE.MeshStandardMaterial;
   birds: { g: THREE.Group; wl: THREE.Mesh; wr: THREE.Mesh; r: number; h: number; sp: number; ph: number }[];
-  shadowFish: { m: THREE.Mesh; cx: number; cz: number; r: number; sp: number; ph: number }[];
+  shadowFish: { cx: number; cz: number; r: number; sp: number; ph: number }[];
+  shadowFishMesh: THREE.InstancedMesh;
   obstacles: Obstacle[];
   trees: Node3[]; stones: Node3[];
   crates: { setFill: (f: number) => void }[];
@@ -303,6 +304,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     const x = SPOT.koru.x + Math.cos(a) * r, z = SPOT.koru.z + Math.sin(a) * r;
     if (!isLand(x, z) || pathMask(x, z) > 0.2 || railDist(x, z) < 3) continue;
     const t = i % 3 === 0 ? makePine(rnd) : makeLeafy(rnd, PALETTE.terrain.koruLow, PALETTE.terrain.bushHigh);
+    mergeStatic(t);
     t.scale.setScalar(1 + rnd() * 0.5); t.position.set(x, groundY(x, z), z);
     world.add(t);
     const n = node3(x, z, t);
@@ -317,6 +319,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     const x = SPOT.taslik.x + Math.cos(a) * r, z = SPOT.taslik.z + Math.sin(a) * r;
     const s = 1 + rnd() * 0.8;
     const k = makeRock(s, rnd, PALETTE.stone.rockMid, PALETTE.stone.light);
+    mergeStatic(k);
     k.position.set(x, groundY(x, z) + s * 0.35, z);
     world.add(k);
     const n = node3(x, z, k);
@@ -402,8 +405,8 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     if (pierAt(x, z, 2.5)) continue;
     const pad = mesh(new THREE.CircleGeometry(0.35 + rnd() * 0.25, 9, 0.5, Math.PI * 1.8).rotateX(-Math.PI / 2), std(PALETTE.terrain.lilyPad, { side: THREE.DoubleSide }), x, WATER_Y + 0.12, z);
     pad.rotation.y = rnd() * 6;
-    scene.add(pad);
-    if (i % 4 === 0) scene.add(ball(0.09, PALETTE.accent.flowerPink, x, WATER_Y + 0.18, z));
+    world.add(pad);
+    if (i % 4 === 0) world.add(ball(0.09, PALETTE.accent.flowerPink, x, WATER_Y + 0.18, z));
   }
 
   shadows(world);
@@ -423,6 +426,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     }
     c.position.set(-400 + rnd() * 800, 60 + rnd() * 40, -400 + rnd() * 800);
     c.scale.setScalar(1.4 + rnd() * 1.6);
+    mergeStatic(c);
     c.userData.sp = 0.7 + rnd() * 0.7;
     scene.add(c);
     clouds.push(c);
@@ -442,16 +446,17 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     birds.push({ g, wl, wr: wrr, r: 40 + rnd() * 50, h: 13 + rnd() * 12, sp: (0.07 + rnd() * 0.08) * (i % 2 ? 1 : -1), ph: rnd() * 6 });
   }
 
-  // --- su altında gezinen balık gölgeleri ---
+  // --- su altında gezinen balık gölgeleri (InstancedMesh: tek draw call) ---
   const shadowFish: Scenery['shadowFish'] = [];
   const sm = new THREE.MeshBasicMaterial({ color: PALETTE.water.shadowFish, transparent: true, opacity: 0.38, depthWrite: false });
   const sg = new THREE.CircleGeometry(0.5, 10).rotateX(-Math.PI / 2).scale(1, 1, 0.3);
   for (const p of PIERS) for (let i = 0; i < 5; i++) {
-    const m = mesh(sg, sm);
-    m.renderOrder = 1;
-    scene.add(m);
-    shadowFish.push({ m, cx: p.x + p.dx * (p.len + 2 + rnd() * 5) + (rnd() - 0.5) * 6, cz: p.z + p.dz * (p.len + 2 + rnd() * 5) + (rnd() - 0.5) * 6, r: 1.5 + rnd() * 3, sp: (0.25 + rnd() * 0.4) * (i % 2 ? 1 : -1), ph: rnd() * 6 });
+    shadowFish.push({ cx: p.x + p.dx * (p.len + 2 + rnd() * 5) + (rnd() - 0.5) * 6, cz: p.z + p.dz * (p.len + 2 + rnd() * 5) + (rnd() - 0.5) * 6, r: 1.5 + rnd() * 3, sp: (0.25 + rnd() * 0.4) * (i % 2 ? 1 : -1), ph: rnd() * 6 });
   }
+  const shadowFishMesh = new THREE.InstancedMesh(sg, sm, shadowFish.length);
+  shadowFishMesh.renderOrder = 1;
+  shadowFishMesh.frustumCulled = false;
+  scene.add(shadowFishMesh);
 
-  return { sky, skyU, stars, waterU, waterFloorMat, clouds, cloudMat, birds, shadowFish, obstacles, trees, stones, crates, lights };
+  return { sky, skyU, stars, waterU, waterFloorMat, clouds, cloudMat, birds, shadowFish, shadowFishMesh, obstacles, trees, stones, crates, lights };
 }
