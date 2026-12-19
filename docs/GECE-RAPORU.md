@@ -1,142 +1,116 @@
-# Gece görevi raporu — 2026-12-19 (T28 güncellemesi, T24–T27 sonrası)
+# Gece görevi raporu — 2026-12-19 (T8 güncellemesi, `1.21.4` sonrası)
 
-Bu rapor `ardai-sonuclar/hedef.md` ve `docs/GECE-GOREVI.md` içindeki G1–G8 maddelerinin, T24–T27 döneminde tamamlanan `1.21.0` (çok oyunculuda tam görünüm) ve `1.21.1` (rehber ve tanıtım pencereleri) güncellemeleri sonrasındaki kaynak kod (`CURRENT_VERSION = 1.21.1`) ile son `ardai` kontrol çıktısına göre durumunu özetler.
+Bu rapor `ardai-sonuclar/hedef.md` içindeki **7 isteğin** ve `docs/GECE-GOREVI.md` (G1–G8) çerçevesinin, güncel kaynak kod (`CURRENT_VERSION = 1.21.4`) ile `ardai` tarafından iletilen son kontrol çıktısına (`npm run denge` ve `npm run server:test`) göre durumunu özetler.
 
 **Genel durum: Bitti DEĞİL.**
-- G5 uygulanmadı ve FPS / draw call / üçgen / CPU ölçümü **denenemedi**.
-- G1, G2, G4 ve G8'de koddaki açık eksikler sürüyor (G2 tavanlar ve 4 ustalık arayüzü, G4 3B hedef ok/işareti, G8 kilitli yeni gardırop parçalarının kazanma yolları, G1 eski kontrol açıklaması ve 2B HUD çakışma koruması).
-- G3, G6 ve G7 dahil hiçbir görsel/canlı akış tarayıcıda (masaüstü), telefonda veya iki canlı tarayıcı oturumuyla **denenemedi**.
-- Bu oturumda (T28) komut çalıştırma yasağı nedeniyle yerel `npm run server:test`, `npm run build`, `npm run denge`, `npm run test:kayit`, `npm run toplama`, `tools/test-perf.ts`, git yedek etiketleri, `gece-2026-12-19` dalı ve SQLite yedeği **denenemedi** / doğrulanamadı.
+- **İstek 2** (`yapılmadı`): Mevcut yükseltme tavanları (`COST.tool.max = 15`, `SUB_MAX = 20`, `bucket = 30`, `queue = 10`, `pazar = 12`, `classUp = 30`, `haggle = 15`, `lonca = 5`) artırılmadı; bu nedenle `tools/denge-kurallari.ts` içindeki 100 saat kuralları devreye girmedi ve `HEDEF` çıktısında 70–80 dakikalık boşluklar sürüyor.
+- **İstek 5, 6 ve 7** (`kısmen`): Kod değişiklikleri mevcut ancak otomatik test/`build` veya tarayıcı doğrulaması yapılmadı; ayrıca **İstek 6** için istenen önce/sonra draw call, üçgen ve CPU süresi ölçümü **ölçülmedi**.
+- **Tarayıcı doğrulaması:** Hiçbir görsel, kamera, HUD, telefon veya iki oyunculu canlı akış tarayıcıda **denenemedi**.
+- **Dal ve push kuralı:** Push gerekiyorsa **yalnız `"gece-2026-12-19"` dalı** kullanılacaktır; **`otopilot`** ve **`main`** dallarına **push yapılmayacaktır** (force push yoktur).
 
-> Not: Bu görevde (T28) koda dokunulmadı ve yerel shell, git, build, test, denge botu veya tarayıcı komutu çalıştırılmadı. Aşağıdaki tüm bulgular kaynak kodun doğrudan okunmasına ve görev isteminde iletilen son `ardai` kontrol çıktısına dayanır. Denenmemiş hiçbir davranış "çalışıyor" veya "bitti" olarak işaretlenmemiştir.
+> Not: Bu görevde (T8) kaynak koda dokunulmadı ve yerel shell, git, build, test, denge botu veya tarayıcı komutu çalıştırılmadı. Yalnızca `build`, `server:test` veya `denge` çıktısıyla ya da otomatik testle doğrulanan maddelere **"yapıldı"** denmiştir; denenmeyen hiçbir davranış "yapıldı" veya "çalışıyor" olarak işaretlenmemiştir.
 
 ---
 
-## Son Kontrol Çıktısı (`ardai`) ve Çalıştırılmayan Denemeler
+## 7 İsteğin Durum Özeti (`ardai-sonuclar/hedef.md`)
+
+| # | İstek | Durum | Doğrulama dayanağı ve kısa özet |
+|---|---|---|---|
+| 1 | 4 ustalık yükseltmesi için `Panels.tsx` arayüzü, çok oyunculu komutu ve bot eşleşmesi | **yapıldı** | `Panels.tsx` (`Ustalıklar`), `server/commands.ts` (`buyMastery`), `logic.ts` (`masteryBlocks`/`masteryCost`) ve `tools/denge-katalog.ts` ortak kuralı eklendi (`1.21.2`). `ardai` `npm run server:test` (`ustalık komutları` testleri) ve `npm run denge` ile doğrulandı. Tarayıcı görsel kontrolü **denenemedi**. |
+| 2 | Alet, makara, misina, kova, pazar, kuyruk ve köylü tavanlarını yükselt (Alet > 15); eski fiyatlar artmasın; 100 saat kuralları devreye girip geçsin | **yapılmadı** | `src/data/balance.ts` içinde hiçbir eski tavan artırılmadı (`COST.tool.max = 15`, `SUB_MAX = 20`, `bucket = 30`, `queue = 10`, `pazar = 12`, `classUp = 30`, `haggle = 15`, `lonca = 5`). `zorunlu().yeniSeviyeler` kapalı; `ardai` `denge` çıktısında `HEDEF` altında 21,7–23,5 sa sonrasında 70–80 dk boşluklar var. |
+| 3 | İlk turda `%80` ilerleme en az 10 saat olsun; ilk toplama kademesi (2 noktada 1) değişmesin | **yapıldı** | `ardai` `npm run denge` çıktısında ilk tur `%80` ilerleme **10,2 sa** (`4.19 kat` göç kazancı, zorunlu kurallar geçti) ölçüldü; `src/data/balance.ts` ve `src/game/gatherYield.ts` içinde Alet 0 ödülü 4 isabette 2 (2 noktada 1) olarak korundu. |
+| 4 | Kilitli yeni gardırop parçalarının kazanma yollarını bağla; yeni gemi boyası ve bayrağı ekle | **yapıldı** | Tüm kilitli gardırop kaynakları (`wardrobeUnlocks.ts`, `actions.ts`, `parse.ts`, `bossRewards.ts`, `crates.ts`, `events.ts`) bağlandı; `Derin Lacivert`, `Mercan` boyaları ile `Dalga`, `Deniz Feneri` bayrakları eklendi (`1.21.3`). `ardai` `npm run server:test` (`test-client.ts`) başarım ödülü açılımı ve yeni boya/bayrak çok oyunculu yayınını doğruladı. |
+| 5 | Rehberde 3D hedef oku, Ayarlar eski kontrol açıklaması, toplama noktalarının HUD ile çakışmaması | **kısmen** | Üçü de kodlandı (`guideArrow.ts`, `Panels.tsx`, `gather.ts` `getHudAvoidRects`/`avoidHud`, `1.21.4`), ancak `server:test` veya `denge` kapsamında otomatik testi yok; bu oturumda `build` çıktısı görülmedi ve tarayıcıda **denenemedi**. |
+| 6 | FPS optimizasyonu: grafik kalitesini düşürmeden draw call, üçgen ve CPU süresini önce/sonra ölç ve rapora yaz | **kısmen** | Optimizasyonlar ve ölçüm aracı kodlandı (`perfMonitor.ts`, `scenery.ts`, `World.ts`, `village.ts`, `tools/test-perf.ts`), ancak önce/sonra draw call, üçgen ve CPU süresi ölçümü **ölçülmedi**; `test-perf.ts`, `build` ve tarayıcı sahne ölçümleri **denenemedi**. |
+| 7 | Taş kazarken / ağaç keserken yukarıdan kamera kalksın; karakterin o anki bakış açısı değişmesin, sistem korunsun | **kısmen** | `World.ts` ve `playerCamera.ts` içinde yukarıdan/sabit toplama kamerası kaldırılarak mevcut bakış açısının korunması kodlandı ve 4 nokta sistemi tutuldu; ancak otomatik test/`build` çıktısı yok, sürüm notu eklenmemiş ve tarayıcıda **denenemedi**. |
+
+---
+
+## Son Kontrol Çıktısı (`ardai`) ve Kuralların Durumu
 
 ### `ardai` tarafından iletilen son çıktı
 - **`npm run denge`:**
-  - `✓ Zorunlu denge kuralları tuttu.` (`HEDEF (henüz zorunlu değil):` uyarı bloğu basılmadı.)
-  - Göç kazancı (`%80` ilerlemeye): `ilk tur 4.5 sa / göç sonrası en iyi ikinci tur 1.4 sa = 3.21 kat` (hedef `1.3`).
-  - Görünür son profil (`göç (40 saatte bir)`): `2722 alım · en uzun boşluk 40 dk (19.9 sa anında) · en yüksek ilerleme %93 · elle toplama 79 dk`; 1. tur `%50 → 3.9 sa · %65 → 4.3 sa · %80 → 4.5 sa · %90 → 5.8 sa`; 2. tur `%50 → 1.0 sa · %65 → 1.2 sa · %80 → 1.4 sa · %90 → 3.0 sa`; 3. tur `%50 → 1.1 sa · %65 → 1.2 sa · %80 → 1.4 sa · %90 → 3.0 sa`; göçler `40.0 sa (+128 inci), 80.4 sa (+136 inci)`.
-  - Çıktının üst bölümü istemde kesik olduğundan (yalnız 25 saatlik profilin son göç satır ucu görünüyor: `50.6 sa (+126 inci), 75.6 sa (+126 inci), 100.8 sa (+129 inci)`) göçsüz profillerin ve 15/25 saatlik göç profillerinin tek tek boşluk/ilerleme değerleri bu metinden okunamamıştır.
-  - Kod gerçeği (`tools/denge-kurallari.ts`): `zorunlu().yeniSeviyeler` koşulu `COST.tool.max > 15` kontrolüne bağlıdır; `src/data/balance.ts` içinde `COST.tool.max = 15` kaldığı için 100 saatlik boşluk ve göçsüz `%97` kuralları henüz zorunlu katmana geçmemiştir.
+  - Görünür son satırlar: `· %90 → 4.8 sa` ve `göçler: 41.1 sa (+89 inci), 81.4 sa (+107 inci)` (üst satırlar istemde kesik olduğundan tek tek profillerin ayrıntılı ilerleme satırları tam okunamamıştır).
+  - **Göç kazancı (`%80` ilerlemeye):** `ilk tur 10.2 sa / göç sonrası en iyi ikinci tur 2.4 sa = 4.19 kat (hedef 1.3)`.
+  - **`HEDEF (henüz zorunlu değil):`**
+    - `Boş saat: "göçsüz, işçiye bırakan" 23.5 sa anından sonra 70 dk hiçbir şey almadı (sınır 60 dk)`
+    - `Boş saat: "göçsüz, elle toplayan" 21.7 sa anından sonra 80 dk hiçbir şey almadı (sınır 60 dk)`
+    - `Boş saat: "göç (25 saatte bir)" 23.5 sa anından sonra 70 dk hiçbir şey almadı (sınır 60 dk)`
+    - `Boş saat: "göç (40 saatte bir)" 23.5 sa anından sonra 70 dk hiçbir şey almadı (sınır 60 dk)`
+  - **Sonuç:** `✓ Zorunlu denge kuralları tuttu.`
 - **`$ npm run server:test → geçti`:**
-  - `ardai` kontrolünde `server/test.ts` (HTTP/WS, ortak gemi sunucu kuralları) ve `server/test-client.ts` (iki oyunculu istemci mantığı + `1.21.0` sahip olunmayan kozmetik reddi ve kozmetik yayını) geçti olarak raporlandı.
-
-### Açıkça "denenemedi" olan kontroller
-- **Yerel `npm run server:test` (bu oturumda) ve eksik test kapsamı:** Bu oturumda komut çalıştırma yasağı nedeniyle `npm run server:test` yerel olarak çalıştırılamadı (**denenemedi**). Ayrıca `server/test.ts` ve `server/test-client.ts` içinde G3 Ustabaşı (kişi başına istasyon hızlandırma) ve G4 Rehber/Tanıtım için otomatik sunucu testi bulunmadığından bu davranışlar `server:test` ile de **denenemedi**.
-- **Tarayıcı (masaüstü):** Hiçbir görev (G1–G8) masaüstü tarayıcıda canlı açılarak ve ekran görüntüsü incelenerek **denenemedi**.
-- **Telefon (dar ekran / dokunmatik):** Hiçbir görev telefon boyutunda veya dokunmatik girdiyle **denenemedi**.
-- **İki canlı tarayıcı oturumu:** G6 ortak gemi, G3 oyuncu başına Ustabaşı ve G8 diğer oyuncuların tam görünümü/yoldaşları iki gerçek tarayıcı oturumuyla **denenemedi**.
-- **FPS ve sahne performans ölçümü (G5):** Köy, açık deniz, kalabalık köylü, gece ve fırtına sahnelerinde draw call, üçgen, kare başı CPU süresi ölçümü, önce/sonra ekran görüntüsü karşılaştırması ve `npx tsx tools/test-perf.ts` **denenemedi**.
-- **Diğer çalıştırılmayan yerel araçlar:** `npm run build`, `npm run test:kayit` ve `npm run toplama` bu oturumda çalıştırılmadı ve çıktısı görülmedi (**denenemedi**).
+  - `server/test.ts` (HTTP/WS, ortak gemi kuralları, yeni `ustalık komutları` bölümü) ve `server/test-client.ts` (iki oyunculu istemci, sahip olunmayan kozmetik reddi, yeni kazanılan gardırop parçası + yeni gemi boyası/bayrağı yayını) geçti.
+- **`npm run build`:** Bu görev isteminde `build` çıktısı yer almadı ve komut çalıştırma yasağı nedeniyle yerel olarak çalıştırılamadı (**denenemedi**).
+- **`tools/denge-kurallari.ts`:** Değiştirilmediği doğrulandı (`KURAL.azamiBosluk = 3600`, `KURAL.saat = 100`, `KURAL.gocKazanci = 1.3`, `KURAL.gocsuzTavan = 0.97`, `zorunlu().yeniSeviyeler = COST.tool.max > 15`).
 
 ---
 
-## T23 Sonrası Değişiklikler (T24–T27)
+## 7 İsteğin Madde Madde Ayrıntıları
 
-### `1.21.0` — Çok oyunculuda tam görünüm (G8)
-- `server/sim.ts`:
-  - `sendPoses` artık her oyuncu için `hat`, `outfit`, `rodSkin` (sahiplik doğrulamalı) ve `wardrobe` (`pe.wardrobeEquipped`) bilgisini diğer oyunculara gönderiyor.
-  - `command` içinde `setHat`, `setOutfit`, `setWardrobeItem` ve `setRodSkin` komutlarının tamamı `room.posDirty = true` işaretliyor (T23'te `setWardrobeItem` için açık bırakılan anında yayın eksiği giderildi).
-- `server/commands.ts`: `runCommand` içinde sahip olunmayan kozmetikler sunucuda reddediliyor (`setWardrobeItem`, `setHat`, `setRodSkin`, `setBoatLook.paint` ve `setBoatLook.flag` → `false`).
-- `src/net/client.ts` ve `src/net/peers3d.ts`:
-  - `PeerPos` tipine `rodSkin` ve `wardrobe` eklendi.
-  - Diğer oyuncuların 3B modeline `applyWardrobe` uygulanıyor; şapka stili değiştiğinde eski şapka/üniforma 3B modelleri `disposeGroupChildren` ile temizleniyor.
-  - Diğer oyuncuların elindeki olta (`makeRod`, `applyRodWardrobe`, `rodSkin`) ve peşinden gelen yoldaşı (`makeCompanion`, değişimde `dispose`) eklendi.
-- `src/three/World.ts`: Ortak gemide kaptanın burun süsü (`getPeer(shared.captain)?.wardrobe?.boatFigure`), tekne boyası ve bayrağı diğer oyunculara yansıtılıyor.
-- `src/three/casting.ts`: Oyun içi atışta `rodWardrobeDef(g.meta.wardrobeEquipped.rod)` ile şamandıra (`bobTop.color`) ve misina (`line.material.color`) renkleri uygulanıyor (T23 raporunda eksik sanılan bu bağlantı kodda mevcuttur).
-- `server/test-client.ts`: Sahip olunmayan kozmetiklerin sunucuda `uygulanamadi` ile reddedildiği ve sahip olunan `top`/`rod`/`companion`/`boatFigure`/`rodSkin` değişikliklerinin diğer oyuncunun `peers` listesine iletildiği otomatik entegrasyon testine eklendi.
-- `src/changelog.ts`: `1.21.0` (`Çok oyunculuda tam görünüm`) sürüm notu eklendi.
+### 1. 4 ustalık yükseltmesi için arayüz (`Panels.tsx`), çok oyunculu komutu ve bot eşleşmesi — **yapıldı**
+- **Yapılanlar (`1.21.2`):**
+  - `src/ui/Panels.tsx` (`Koy` sekmesi → `Ustalıklar`): 4 ustalık (`Değer Ustalığı`, `İşçi Ustalığı`, `Toplama Ustalığı`, `Pazar Ustalığı`) seviye (`sv X → X+1 / 100`), etki önizlemesi (`+%3` / `+%5`), fiyat (`masteryCost`), eksik kaynak metni (`masteryBlocks`) ve `A.buyMastery(m.id)` satın alma düğmesiyle eklendi.
+  - `src/game/logic.ts`, `src/game/actions.ts`, `tools/denge-katalog.ts`: Tek oyunculu (`act.buyMastery`), çok oyunculu (`server/commands.ts` `buyMastery` + `server/split.ts` `SHARED_KEYS` içinde `mastery`) ve denge botu (`OFFERS` içinde `ustalik-${m.id}`) aynı `masteryBlocks` / `masteryCost` kurallarını kullanıyor; bot oyuncunun alamadığı hiçbir şeyi almıyor.
+  - `server/test.ts` (`ustalık komutları`): Geçersiz ustalık kimliğinin (`gecersiz`), yetersiz paranın (`uygulanamadi`) ve tavandaki ustalığın (`MASTERY_MAX`) reddedildiği, yeterli parayla alımın (`mastery.value === 1`) uygulandığı test edildi.
+  - `src/changelog.ts`: `1.21.2` sürüm notu eklendi.
+- **Doğrulama:** `ardai` `npm run server:test → geçti` ve `npm run denge` geçti.
+- **Denenemeyenler:** Tarayıcıda (masaüstü ve telefon) Köy sekmesindeki `Ustalıklar` bölümünün görünümü, büyük sayı (`fmt`) okunurluğu ve canlı tıklama akışı **denenemedi**.
 
-### `1.21.1` — Rehber ve tanıtım pencereleri (G4)
-- `src/game/guide.ts`:
-  - `yem` tanıtımı artık `g.bait.selected !== 'yemsiz'` ile ilk yem seçildiğinde (`solucan` dahil) açılıyor (T23'teki açık nokta giderildi).
-  - `altin-agac` tanıtımı `prompt.startsWith('✨ Altın ')` ile hem altın ağaç hem altın kaya bulunduğunda tetikleniyor.
-  - `ustabasi` tanıtımı `g.workerAssist.left > 0 && g.workerAssist.kind !== null && foremanWorkerCount(g, g.workerAssist.kind) > 0` koşuluyla yalnızca ilgili köylü varken çıkıyor.
-- `src/App.tsx` ve `src/three/World.ts`:
-  - `useLayoutEffect` ile `pauseOverlay` (`guideOpen || activeIntro || controlsOpen || offlineReport || !ui.started || netBlocked || ui.crate || ui.feedbackOpen`) yönetiliyor; `World.ts` içinde `isPaused()` durumunda klavye tuşları, `held`, `dragging`, `tap`, `dir`, `touchInput` sıfırlanıyor ve aktif fare kilidi (`pointerLockElement`) bırakılıyor.
-  - `guideOpen` veya `activeIntro` açıkken `TouchControls` gizleniyor.
-  - Ayarlar üzerinden `guideHook.show` ("Rehberi yeniden göster") çağrıldığında `setUi({ panel: null })` ile açık panel kapatılıyor.
-  - `previousIntros` etkisi `!ui.started` iken tanıtım kuyruğuna ekleme yapmıyor (başlangıç ekranında eski kayıtlar için tanıtım birikmiyor).
-- `src/changelog.ts`: `1.21.1` (`Rehber ve tanıtım pencereleri`) sürüm notu eklendi.
+### 2. Mevcut yükseltme tavanlarının artırılması ve 100 saat kurallarının geçmesi — **yapılmadı**
+- **Kod bulguları (`src/data/balance.ts`, `src/game/parse.ts`, `tools/denge-kurallari.ts`):**
+  - Tavanlar yükseltilmedi: `COST.tool.max = 15`, `SUB_MAX = 20` (`reel`, `line`, `luck`), `COST.bucket.max = 30`, `COST.queue.max = 10`, `pazar.max = 12`, `COST.classUp.max = 30`, `COST.haggle.max = 15`, `lonca.max = 5`.
+  - `tools/denge-kurallari.ts` içindeki `zorunlu().yeniSeviyeler` (`COST.tool.max > 15`) hâlâ `false` olduğundan 100 saatlik boşluk ve göçsüz `%97` kuralları zorunlu katmana geçmedi.
+  - `ardai` `npm run denge` çıktısında 4 profilde de `21.7–23.5 sa` anından sonra `70–80 dk` alımsız boşluk oluştuğu (`HEDEF (henüz zorunlu değil)`) görülüyor; tavanlar yükseltilip 100 saat kuralı geçmeden bu istek tamamlanmaz.
+  - Ek not: `MAX_LEVEL = 100` duruyor; `Olta Atölyesi` ve `Bıçakçı` tavanı `4` olduğundan `rodCap`/`knifeCap` fiilen `50`'de sınırlı.
 
----
-
-## G1–G8 Güncel Özeti
-
-| Madde | Başlık | Durum | Özet |
-|---|---|---|---|
-| G1 | Toplama mini oyunu (odun ve taş) | **Kısmen yapıldı — bitti değil** | `1.17.0` + T21 kodlandı; Ayarlar→Kontroller metni eski, 2B HUD çakışma koruması yok; tarayıcı, telefon ve `npm run toplama` **denenemedi**. |
-| G2 | Göç ve pahalılanan seviyeler | **Kısmen yapıldı — bitti değil** | `1.19.0`, `1.20.1`, `1.20.2` kodlandı ve `ardai` `npm run denge` geçti; fakat mevcut eşya/bina/köylü tavanları artmadı (`COST.tool.max = 15`), `MAX_LEVEL = 100`, 4 ustalığın satın alma arayüzü (`Panels.tsx`) hâlâ yok; tarayıcı/telefon **denenemedi**. |
-| G3 | Ustabaşı: her istasyonda | **Kodlandı — bitti değil** | `1.12.0`, `src/game/foreman.ts`, HUD rozeti, köylü/tekne üstü `👷` simgesi ve sunucu ayrımı kodlandı; `server:test` içinde Ustabaşı senaryosu yok, tarayıcı, telefon ve iki oturumla **denenemedi**. |
-| G4 | İlk 10 dakika rehberi ve tanıtım pencereleri | **Kısmen yapıldı — bitti değil** | `1.18.0` + `1.21.1` ile sıralı adımlar, tanıtım tetikleri, tam girdi/fare kilidi durdurma ve eski kayıt koruması kodlandı; 3B dünyada hedef ok/işareti hâlâ yok (yalnız HUD'da `➡️`), tarayıcı ve telefonda **denenemedi**. |
-| G5 | FPS optimizasyonu | **Kodlandı — tarayıcı ölçümü bekleniyor** | `perfMonitor.ts` (`PerfSnapshot` / `getSnapshot()`), `World.debug.metrics()`, bulut/nilüfer/toplanabilir ağaç-kaya `mergeStatic`, `shadowFish` `InstancedMesh`, gece martı & boş parçacık havuzu atlama ve uzak NPC seyreltme kodlandı; tarayıcıda önce/sonra ölçümü ve `test-perf.ts` / `build` / `server:test` / `denge` çalıştırması **ölçülmedi / denenemedi**. |
-| G6 | Ortak gemi (çok oyunculu) | **Kodlandı — bitti değil** | `1.20.0`, `server/boat.ts`, `server/sim.ts` ve `src/three/sharedBoat.ts` kodlandı; `ardai` `server:test` sunucu kurallarını doğruladı, ancak yerel `server:test`, `hookRecovered` istemci olta kapanışı, masaüstü/telefon ve iki canlı tarayıcı oturumu **denenemedi**. |
-| G7 | Gemi adı ekranı kapatıyor | **Kodlandı — bitti değil** | `1.19.1` ve `src/three/boatLabel.ts` kodlandı; 1. ve 3. şahıs gizlenme ve kıyıdan yaklaşınca ölçeklenme tarayıcı ve telefonda **denenemedi**. |
-| G8 | Kişiselleştirme (Gardırop büyüsün) | **Kısmen yapıldı — bitti değil** | Katalog, 3B modeller, yoldaşlar, 3B dönen önizlemeli/silüetli panel, oyun içi şamandıra/misina rengi ve `1.21.0` çok oyunculu tam görünüm + sunucu doğrulaması kodlandı; kilitli yeni parçaları açan kazanma yolları hâlâ bağlı değil, yeni gemi boyası/bayrağı eklenmedi; tarayıcı, telefon ve iki canlı oturum **denenemedi**. |
-
----
-
-## Madde Madde Ayrıntılar
-
-### G1. Toplama mini oyunu (odun ve taş)
-- **Durum:** Kısmen yapıldı — bitti değil (kodlandı; metin/yerleşim eksikleri ve canlı test eksiği var).
-- **Yapılanlar:** `src/three/World.ts`, `src/three/playerCamera.ts`, `src/three/gather.ts`, `src/game/gatherYield.ts`, `src/game/logic.ts`, `src/game/tick.ts`, `src/data/balance.ts`, `src/ui/Panels.tsx` ve `src/changelog.ts` (`1.17.0`) + T21:
-  - E ile sabit toplama kipi (`mode === 'gather'`), yürümeyi kilitleme, sabit kamera ve pointer lock bırakma.
-  - Aynı anda 4 nokta (`GATHER.spotCount = 4`), basılı tutmanın saymaması, iki tık arası en az 80 ms, 4 isabet, süresi dolan noktanın yerine cezasız yenisi, panel/pencere açıkken sürelerin durması (`isPaused()`), E/Esc ile ilerlemeyi koruyan çıkış, vuruş sesi/parçacık/sarsıntı/uçan `+1`.
-  - Ödül kademeleri (`Alet 0/3/6/9/12/15 → 2/4/8/16/32/64`), altın ağaç/kaya (`×4`), işçi üretiminin `gatherYield(g.knife.tool)` ile ölçeklenmesi, şapka/inci yeteneği ile `spotLife` uzaması ve `tasli` kıyı özelliği (`×2` taş, `÷2` en az `1` odun).
-- **Koddaki açık eksikler:**
-  - `src/ui/Panels.tsx` (`Ayarlar → Kontroller`) metninde hâlâ eski "Koruda: fareyi basılı tutup hızla aşağı çek (balta) · Taşlıkta: tıkla, çatlağa tekrar tıkla (kazma)" açıklaması kalmış.
-  - `src/three/gather.ts` noktaları 3B uzaklık denetimiyle üretiyor; 2B ekran projeksiyonu sonrası HUD alanlarıyla (üst çubuk, dokunmatik düğmeler, mini harita) çakışma koruması yok.
-- **Nasıl denendi:** `ardai` kontrol çıktısında `npm run denge` ve `npm run server:test` geçti.
-- **Denenemeyenler:** Bu oturumda yerel `server:test` ve `npm run toplama` **denenemedi**; tarayıcıda masaüstü ve telefon boyutlarında kadraj, noktaların birbirine/HUD'a binmemesi, parmakla dokunma boyutu ve çıkışta kameranın eski haline dönüşü **denenemedi**.
-
-### G2. Göç ve pahalılanan seviyeler
-- **Durum:** Kısmen yapıldı — bitti değil (`ardai` `npm run denge` geçti ancak hedef kapsamından sapmalar ve arayüz eksiği sürüyor).
+### 3. İlk turda `%80` ilerleme en az 10 saat; ilk toplama kademesi (2 noktada 1) değişmesin — **yapıldı**
 - **Yapılanlar:**
-  - `src/data/balance.ts`: `MASTERY_MAX = 100` ve 4 ustalık (`value`, `worker`, `gather`, `market` — `base: 3_000_000_000_000`, `growth: 1.055`), `MAX_LEVEL = 100`, `fisherMastery` ve `cleanerMastery` (`growth: 1.25`).
-  - `src/game/state.ts`, `src/game/parse.ts`, `src/game/actions.ts`, `server/split.ts`, `server/commands.ts` (`buyMastery`), `tools/denge-katalog.ts`: `g.mastery` alanı `v: 2` kayıt sürümü korunarak eklendi, göçte `freshGame` ile sıfırlanır; göç kilidi veya "göçle açılır" yazısı eklenmedi.
-  - `src/changelog.ts`: `1.19.0`, `1.20.1`, `1.20.2` sürüm notları eklendi.
-- **Koddaki açık eksikler / hedefle farklar:**
-  - Alet, makara, misina, kova, pazar, kuyruk ve köylü sınıf yükseltmelerinin mevcut tavanları artırılmadı (`COST.tool.max = 15`, `SUB_MAX = 20`, `COST.bucket.max = 30`, `COST.queue.max = 10`, `pazar.max = 12`, `COST.classUp.max = 30`, `COST.haggle.max = 15`, `lonca.max = 5`). Bu nedenle `tools/denge-kurallari.ts` içindeki `zorunlu().yeniSeviyeler` (`COST.tool.max > 15`) hâlâ `false`.
-  - Hedefte "Olta ve bıçak 50'de kalır" denmesine karşın `MAX_LEVEL = 100` yapıldı (`1.19.0`); `Olta Atölyesi` ve `Bıçakçı` tavanı 4 olduğu için `rodCap` ve `knifeCap` fiilen 50'de duruyor (`10 + 4×10 = 50`).
-  - **Önemli eksik:** 4 yeni ustalığı (`value`, `worker`, `gather`, `market`) oyuncunun satın alabileceği bir arayüz bölümü `src/ui/Panels.tsx` içinde hâlâ yok (`buyMastery` yalnız denge botu ve sunucu komut katmanından çağrılabiliyor).
-- **Nasıl denendi:** `ardai` kontrol çıktısında `npm run denge` zorunlu kuralları geçti, `HEDEF` uyarısı çıkmadı, 40 saatte bir göç profilinde en uzun boşluk `40 dk`, en yüksek ilerleme `%93`, göç kazancı `3.21 kat` (hedef `1.3`) ölçüldü; `npm run server:test` geçti.
-- **Denenemeyenler:** Yerel `server:test` ve `test:kayit` bu oturumda **denenemedi**; `npm run denge` çıktısının kesik üst satırlarındaki diğer profillerin boşluk/ilerleme sayıları doğrulanamadı; tarayıcıda ve telefonda büyük sayıların (`fmt`) okunurluğu ile yüksek seviye mini oyunlar **denenemedi**.
+  - `src/data/balance.ts`: Oyun hızı yeniden dengelendi (`PRICE.growth = 1.35`, `CLEAN = { mult: 2.0, tidyMult: 2.4, cleanCatch: 1.15 }`, `COST.rod/knife.growth = 1.5`, `MASTERY` `base = 140_000_000_000` ve `growth = 1.06`).
+  - `src/data/balance.ts` & `src/game/gatherYield.ts`: İlk toplama kademesi korundu (`GATHER.wood.need = 4`, `GATHER.stone.need = 4`, Alet 0 ödülü `2` → 2 noktada 1; Alet 3/6/9/12/15 → 4/8/16/32/64).
+- **Doğrulama:** `ardai` `npm run denge` çıktısında ilk tur `%80` ilerleme **`10.2 sa`** (hedef ≥ 10 sa; göç sonrası en iyi ikinci tur `2.4 sa`, kazanç `4.19 kat`, `✓ Zorunlu denge kuralları tuttu.`) ve `npm run server:test → geçti`.
+- **Açık küçük notlar:**
+  - `src/ui/Panels.tsx` (satır 222) tezgâh açıklamasında hâlâ eski "Soyulmuş balık 2,5 kat, temiz soyma 3 kat eder." metni kalmış (`CLEAN` değerleri `2.0` ve `2.4`).
+  - Bu denge değişikliği için `src/changelog.ts` içine ayrı sürüm notu eklenmemiş.
+- **Denenemeyenler:** Yeni ilerleme temposu tarayıcıda oynanarak **denenemedi**; denge çıktısının kesik üst satırlarındaki tüm ara dönüm noktaları tam görülemedi.
 
-### G3. Ustabaşı: Her istasyonda
-- **Durum:** Kodlandı — bitti değil (otomatik sunucu senaryosu ve canlı doğrulama eksik).
-- **Yapılanlar:** `src/game/foreman.ts` (`FOREMAN_MULTIPLIER = 1.4`, `FOREMAN_WINDOW = 10`; `wood`, `stone`, `brick`, `cleaner`, `seller`, `porter`, `fisher-0..4`), `src/game/actions.ts` (`startForeman`), `src/game/tick.ts` (üst üste binmeme ve çevrimdışı/sessiz modda devre dışı), `src/game/parse.ts` (yüklemede sıfırlama), `src/App.tsx` (`"Ustabaşı: <istasyon> +%40"` HUD rozeti), `src/three/village.ts` (etkilenen köylülerin ve açık deniz balıkçı teknelerinin üstünde `👷` simgesi), `server/split.ts` ve `server/sim.ts` (çok oyunculuda oyuncu başına kişisel `workerAssist`, bağlantı kopunca sıfırlama) kodlandı (`1.12.0`).
-- **Nasıl denendi:** `ardai` kontrolünde `npm run denge` ve `npm run server:test` geçti; ancak `server/test.ts` içinde Ustabaşı'na özel bir test senaryosu bulunmamaktadır.
-- **Denenemeyenler:** Ustabaşı için `server:test` senaryosu **denenemedi**; tarayıcıda (masaüstü ve telefon) her istasyonun aktif işte `+%40` hızlandığı, iş bitince 10 sn sürdüğü, AFK'da çalışmadığı, köylü üstü `👷` simgesi ve iki canlı oturumda ayrı istasyon hızlandırma **denenemedi**.
+### 4. Kilitli yeni gardırop parçalarının kazanma yolları + yeni gemi boyası ve bayrağı — **yapıldı**
+- **Yapılanlar (`1.21.3`):**
+  - `src/game/wardrobeUnlocks.ts`, `src/game/actions.ts`, `src/game/parse.ts`:
+    - **Başarımlar (6 parça):** `yuz` → `yelek`, `ray` → `cizmeli`, `kombo50` → `atki`, `tekne` → `denizci-beresi`, `altin` → `fener-baslik`, `temizS2` → `gokkusagi` (`award()` içinde).
+    - **Koleksiyon dönüm noktaları (5 parça):** 10/20/30/40/50 tür → `cicek-taci`, `oduncu`, `sirt-sepeti`, `sedef-alet`, `altin-olta` (`checkCollectionWardrobe()`).
+    - **Bölge patronları (6 parça):** `src/data/bossRewards.ts` içinde 5 bölge patronuna (`yengec-taci`, `buz-olta`, `sakal`, `kaptan-ceket`, `balina-kemigi`, `lav-alet`) bağlandı.
+    - **Usta siparişleri (4 parça):** `claimContract()` içinde `tier === 'usta'` tamamlanınca `grantNextOrderWardrobe()` sıradaki kilitli sipariş parçasını (`denizci`, `sirt-cantasi`, `yaprak-sapka`, `korsan-olta`) açıyor.
+    - **Kasalar ve hazine (13 parça):** `src/data/crates.ts` (`CRATE_ITEMS`) içine `source === 'crate' || 'treasure'` olan tüm parçalar eklendi ve `act.openCrate()` içinde `grantWardrobeItem` ile bağlandı.
+    - **Gezgin tüccar (5 parça):** `src/game/events.ts` (`makeOffers`), `act.buyOffer()`, `src/game/parse.ts` ve `src/ui/Panels.tsx` (`OFFER_NAME.wardrobe`) içine bağlandı.
+    - **Eski kayıt koruması:** `parse.ts` içinde `syncEarnedWardrobe(g)` önceden kazanılmış başarım, patron ve koleksiyon ödüllerini eski kayıtlara otomatik işliyor.
+  - `src/data/cosmetics.ts`: Yeni gemi boyaları (`lacivert`: Derin Lacivert, `mercan`: Mercan) ve yeni gemi bayrakları (`dalga`: Dalga, `fener`: Deniz Feneri) eklendi.
+  - `src/changelog.ts`: `1.21.3` sürüm notu eklendi.
+- **Doğrulama:** `ardai` `npm run server:test → geçti`. `server/test-client.ts` içinde altın balık yakalama (`altin` başarımı → `fener-baslik`), gardırop kuşanma ve yeni gemi boyası (`lacivert`) + bayrağı (`dalga`) seçiminin diğer oyuncuya iletilmesi doğrudan test edildi.
+- **Denenemeyenler:** Patron, kasa, gezgin tüccar, hazine kazısı, usta siparişi ve koleksiyon yollarının her biri ayrı otomatik testle veya tarayıcıda **denenemedi**; yeni gemi boya/bayrakları ve Gardırop paneli tarayıcıda (masaüstü ve telefon) **denenemedi**.
 
-### G4. İlk 10 dakika rehberi ve tanıtım pencereleri
-- **Durum:** Kısmen yapıldı — bitti değil (`1.21.1` ile girdi/tetik eksikleri giderildi; 3B hedef işareti ve canlı test eksik).
-- **Yapılanlar:** `src/game/guide.ts`, `src/game/parse.ts`, `server/split.ts`, `src/App.tsx`, `src/three/World.ts`, `src/ui/Panels.tsx` ve `src/changelog.ts` (`1.18.0`, `1.21.1`):
-  - 9 sıralı adım (`GUIDE_STEPS`) ve tezgâh, binalar, 5 köylü türü, ustabaşı, yem, tekne, ray, makine, sipariş, kontrat, müze, göç, fırtına, altın ağaç/kaya tanıtım pencereleri.
-  - `1.21.1` ile ilk yem seçiminde (`solucan` dahil) ve altın kayada tanıtım tetiklenmesi, ustabaşı tanıtımının yalnız ilgili köylü varken çıkması, pencere açıkken fare kilidi ve dokunmatik hareket dahil tüm girdinin durdurulması (`pauseOverlay` + `isPaused()`), başlangıç ekranında eski kayıtlar için tanıtım birikmemesi ve Ayarlar'dan "Rehberi yeniden göster" basıldığında açık panelin kapatılması eklendi.
-- **Koddaki açık eksik:**
-  - Hedefteki "Hedef yerde ok/işaret" 3B sahnede hedef konumda duran bir ok/işaret olarak hâlâ yok; yalnız HUD hedef çubuğunda `➡️` işareti gösteriliyor.
-- **Nasıl denendi:** `ardai` kontrolünde `npm run server:test` ve `npm run denge` geçti (ancak rehber/tanıtım akışı için otomatik test yok).
-- **Denenemeyenler:** Rehber/tanıtım için `server:test` veya tarayıcı testi **denenemedi**; masaüstü ve telefon ekranlarında yeni kayıtla 9 adımın akışı, eski kayıtla rehberin atlanıp yalnız yeni özellik pencerelerinin açılması, pencere açıkken girdinin ve fare kilidinin durması, "Rehberi yeniden göster" düğmesi **denenemedi**.
+### 5. Rehberde 3D hedef oku, Ayarlar kontrol açıklaması, toplama noktalarının HUD çakışma koruması — **kısmen**
+- **Kodlananlar (`1.21.4`):**
+  - `src/three/guideArrow.ts` & `src/three/World.ts`: Etkin rehber adımının (`guideStep` 0, 1, 2, 3, 4, 6) 3B dünya hedefinde süzülen ok ve zemin halkası (`GuideArrow`, `resolveGuideTarget`) eklendi; adım tamamlanınca, panel açıkken veya fiziksel hedefi olmayan adımlarda gizleniyor ve `dispose()` temizliği bağlı.
+  - `src/ui/Panels.tsx` (`Ayarlar → Kontroller`, satır 685) ve `src/App.tsx`: Eski balta savurma/çatlak açıklaması kaldırıldı; gerçek tuşlar (`G`, `B`, `T`, `E` ile 4 nokta toplama kipi ve telefon kontrolleri) yazıldı.
+  - `src/three/gather.ts`: `getHudAvoidRects` ve `avoidHud` eklendi; 4 toplama noktası ve ilerleme çubuğu `.hud`, `.prompts`, `.touch-controls` ve mini harita alanlarının dışına itiliyor; çizim (`drawGatherOverlay`) ve tıklama (`clickGatherNode`) aynı projeksiyonu kullanıyor.
+  - `src/changelog.ts`: `1.21.4` sürüm notu eklendi.
+- **Neden "kısmen":** Bu üç değişiklik istemci 3B/2B/React katmanındadır; `server:test` veya `npm run denge` kapsamında doğrulayan bir test yoktur, bu görevde `npm run build` çıktısı görülmemiştir ve hiçbiri tarayıcıda (masaüstü veya telefon) **denenemedi**.
 
-### G5. FPS optimizasyonu (T7)
-- **Durum:** Kodlandı — tarayıcı ölçümü bekleniyor (grafik kalitesi: gölge, çözünürlük, model ayrıntısı ve görüş mesafesi düşürülmedi).
-- **Ölçüm aracı (`src/three/perfMonitor.ts`, `src/three/World.ts`, `tools/test-perf.ts`):**
-  - `PerfMonitor` (`?debug` URL parametresi) ve `window.balikhane.debug.metrics()` üzerinden aynı sahnede `fps`, `cpuUpdateMs`, `cpuRenderMs`, `cpuTotalMs`, `drawCalls` (`renderer.info.render.calls`), `triangles` (`renderer.info.render.triangles`), `geometries`, `textures`, `gfx`, `dpr` okunur.
-  - `tools/test-perf.ts` içinde `getSnapshot()` ile draw call, üçgen ve CPU kare süresi ölçümü doğrulaması eklendi.
-- **Uygulanan optimizasyonlar:**
-  - `src/three/scenery.ts`: 16 bulut grubundaki alt küreler `mergeStatic(c)` ile tek mesh'e birleştirildi; göldeki nilüfer yaprakları/çiçekleri `world` grubuna alınıp `mergeStatic` ile birleştirildi; toplanabilir ağaç ve kayaların (`trees`, `stones`) kendi iç statik parçaları `mergeStatic` ile birleştirildi (`goldMarker` sprite korunarak).
-  - `src/three/scenery.ts` & `src/three/World.ts`: Su altı balık gölgeleri (`shadowFish`) tek `THREE.InstancedMesh` (`shadowFishMesh`) ile tek draw call'a indirildi.
-  - `src/three/World.ts`: Gece görünmeyen martıların (`!b.g.visible`) animasyonu atlandı; aktif parçacık yokken (`activeParts === 0`) parçacık havuzu döngüsü atlandı; `fadeLabels` sahne tarama aralığı 2.5 sn'ye çıkarıldı.
-  - `src/three/village.ts`: Kameradan 42 m'den uzak balıkçı, soyucu ve satıcı NPC'lerin eklem animasyonları 3 karede bir güncellendi.
-- **Ölçüm adımları (önce ve sonra):**
-  1. **Önceki hâli ölçmek için:** Optimizasyon öncesi commit'e (`git checkout <onceki-commit>`) geçip `npm run dev` ile oyunu `?debug` parametresiyle açın (veya tarayıcı konsolunda `balikhane.debug.metrics()` çalıştırın).
-  2. **Sonraki hâli ölçmek için:** Güncel commit üzerinde aynı `?debug` / `balikhane.debug.metrics()` adımını tekrarlayın.
-  3. **Aynı sahnelerde karşılaştırın:** Köy (başlangıç meydanı), Açık deniz (`balikhane.debug.teleport(0, 120)`), Kalabalık köylü (köylüler tam doluyken), Gece (`balikhane.debug.time(0.8)`), Fırtına (`balikhane.debug.weather('storm')`).
-- **Önce / Sonra tablosu:** (Bu oturumda tarayıcı ve komut çalıştırma yasağı nedeniyle hiçbir değer tarayıcıda ölçülmemiştir.)
+### 6. FPS optimizasyonu ve önce/sonra ölçüm — **kısmen**
+- **Kodlananlar (grafik kalitesi: gölge, çözünürlük, model ayrıntısı ve görüş mesafesi düşürülmedi):**
+  - `src/three/perfMonitor.ts`, `src/three/World.ts`, `tools/test-perf.ts`: `?debug` göstergesi, `PerfSnapshot` (`getSnapshot()`) ve `window.balikhane.debug.metrics()` üzerinden `fps`, `cpuUpdateMs`, `cpuRenderMs`, `cpuTotalMs`, `drawCalls`, `triangles`, `geometries`, `textures`, `gfx`, `dpr` ölçüm altyapısı eklendi.
+  - `src/three/scenery.ts`: 16 bulut grubundaki alt küreler `mergeStatic(c)` ile, göldeki nilüferler `world` grubunda `mergeStatic` ile, toplanabilir ağaç ve kayaların iç statik parçaları `mergeStatic` ile birleştirildi (`goldMarker` korunarak); su altı balık gölgeleri (`shadowFish`) tek `THREE.InstancedMesh` (`shadowFishMesh`) ile tek draw call'a indirildi.
+  - `src/three/World.ts`: Gece görünmeyen martıların (`!b.g.visible`) animasyonu atlandı; aktif parçacık yokken (`activeParts === 0`) parçacık havuzu döngüsü atlandı; `fadeLabels` sahne tarama aralığı `2.5 sn`'ye çıkarıldı.
+  - `src/three/village.ts`: Oyuncudan 42 m'den uzak balıkçı, soyucu ve satıcı NPC eklem animasyonları 3 karede bir güncellendi.
+- **Neden "kısmen" — FPS ölçümünün durumu:**
+  - İstenen **önce/sonra draw call, üçgen ve CPU süresi ölçümü HİÇ YAPILMADI** (`ölçülmedi`).
+  - `npx tsx tools/test-perf.ts` ve `npm run build` bu oturumda çalıştırılmadı / çıktısı görülmedi.
+  - Aynı 5 sahnede önce/sonra ekran görüntüsü karşılaştırması **denenemedi**.
+
+#### FPS ölçüm adımları ve tablo (önce / sonra)
+1. **Önceki hâl:** Optimizasyon öncesi commit'te `npm run dev` ile oyunu `?debug` ile açıp `balikhane.debug.metrics()` çıktısını al.
+2. **Sonraki hâl:** Güncel commit'te aynı sahnelerde `balikhane.debug.metrics()` çıktısını al.
+3. **Test sahneleri:** Köy (başlangıç meydanı), Açık deniz (`balikhane.debug.teleport(0, 120)`), Kalabalık köylü (köylüler doluyken), Gece (`balikhane.debug.time(0.8)`), Fırtına (`balikhane.debug.weather('storm')`).
 
 | Sahne | Draw Call (Önce / Sonra) | Üçgen (Önce / Sonra) | CPU Güncelleme + Çizim ms (Önce / Sonra) | FPS (Önce / Sonra) |
 |---|---|---|---|---|
@@ -146,71 +120,63 @@ Bu rapor `ardai-sonuclar/hedef.md` ve `docs/GECE-GOREVI.md` içindeki G1–G8 ma
 | Gece | ölçülmedi / ölçülmedi | ölçülmedi / ölçülmedi | ölçülmedi / ölçülmedi | ölçülmedi / ölçülmedi |
 | Fırtına | ölçülmedi / ölçülmedi | ölçülmedi / ölçülmedi | ölçülmedi / ölçülmedi | ölçülmedi / ölçülmedi |
 
-- **Denenemeyenler:** Tarayıcıda önce/sonra ölçüm ve ekran görüntüsü karşılaştırması, `npx tsx tools/test-perf.ts`, `npm run build`, `npm run server:test` ve `npm run denge` bu oturumda komut çalıştırma yasağı nedeniyle **ölçülmedi / denenemedi**.
-
-### G6. Ortak gemi (çok oyunculu)
-- **Durum:** Kodlandı — bitti değil (sunucu kuralları `ardai` `server:test` ile geçti; iki canlı tarayıcı oturumuyla denenmedi).
-- **Yapılanlar:** `server/boat.ts`, `server/sim.ts`, `src/three/sharedBoat.ts`, `src/three/World.ts`, `src/net/peers3d.ts` ve `src/changelog.ts` (`1.20.0`):
-  - İskelede `[E] Gemiye bin`, ilk binenin kaptan olması ve sürmesi, gövdeye göre `2/3/4/6` yolcu kapasitesi.
-  - Hareket ederken kaptan olmayan olta atamaz; atılmış oltası balık ve yem kaybettirmeden sunucuda toplanır (`refundHooks` + `hookRecovered`). Gemi durunca güverteden olta atılabilir.
-  - Güvertede `passengerSeat` yerleşimi ve `SharedBoatMotion` yumuşatması; iniş yalnız iskelede; kaptan kopunca gemi iskeleye döner ve yolcu/balık korunur; `stormLoss` tüm yolculara uygulanır.
-- **Koddaki dikkat notu:** `src/net/client.ts` (`msg.t === 'boat'`) `msg.event` (`hookRecovered`) bilgisini `onBoat` geri çağrısına iletmiyor; sunucu yemi iade edip yakalamayı reddediyor ancak hareket başladığında istemcideki açık olta fazının görsel kapanışı canlı oturumda doğrulanmadı.
-- **Nasıl denendi:** `ardai` kontrolünde `npm run server:test` geçti (`server/test.ts` kapasite `2/3/4/6`, kaptanlık/sürüş yetkisi, iskele dışı ret, harekette olta/yem iadesi ve balık korunması, durunca yolcu atışı, kaptan kopunca dönüş ve fırtınanın herkese uygulanmasını doğruladı).
-- **Denenemeyenler:** Bu oturumda yerel `server:test` **denenemedi**; iki gerçek tarayıcı oturumuyla canlı 3B test (güvertede yerleşim, titremesiz hareket, hareket başlayınca istemci olta fazı, kaptan kopması, masaüstü ve telefon arayüzü) **denenemedi**.
-
-### G7. Gemi adı ekranı kapatıyor
-- **Durum:** Kodlandı — bitti değil (görsel doğrulama eksik).
-- **Yapılanlar:** `src/three/boatLabel.ts`, `src/three/World.ts` ve `src/changelog.ts` (`1.19.1`): gemideyken (1. ve 3. şahısta `active` iken) kendi teknenin ad etiketi gizlenir; dışarıdayken görünür kalır ve `Math.min(1, distance / 5)` ölçeğiyle yaklaşınca ekranı kapatacak kadar büyümez.
-- **Nasıl denendi:** Görsel doğrulama yapılmadı (`ardai` `server:test` görsel kontrol sağlamaz).
-- **Denenemeyenler:** Masaüstü ve telefon tarayıcıda 1. ve 3. şahıs kamerada tekne içinden gizlenme ve kıyıdan yaklaşınca etiketin ekranı kaplamadığı **denenemedi**.
-
-### G8. Kişiselleştirme (Gardırop büyüsün)
-- **Durum:** Kısmen yapıldı — bitti değil (3B modeller, panel ve `1.21.0` çok oyunculu görünüm + sunucu doğrulaması kodlandı; kilit açma yolları ve canlı doğrulama eksik).
-- **Yapılanlar:**
-  - `src/data/cosmetics.ts`: 8 üst, 5 alt, 4 ayakkabı, 8 aksesuar, 10 şapka, 10 olta görünümü (kendi şamandıra ve misina rengiyle), 5 balta/kazma görünümü, 4 yoldaş (`marti`, `kedi`, `yengec`, `papagan`) ve 3 gemi burun süsü (`boatFigure`); her kategoriden 2 parça `source: 'start'` ile başlangıçta bedava açık. Mevcut pasifli şapkalar (`HATS`), olta kaplamaları, gemi boyaları ve bayrakları korundu.
-  - `src/three/wardrobeModels.ts`, `src/three/wardrobeCompanions.ts`, `src/three/World.ts`, `src/three/firstPersonView.ts`, `src/three/casting.ts`: tüm low-poly 3B modeller, belde/önizlemede aletler, peşinden gelen yoldaşlar, gemi burun süsü ve oyun içi şamandıra/misina renkleri kodlandı.
-  - `src/ui/WardrobePanel.tsx` ve `src/ui/WardrobePreview3D.tsx`: kategorili arayüz, sürüklenip dönen 3B önizleme, kilitli parçada koyu silüet (`applySilhouette`) ve "Nasıl açılır" metni.
-  - `1.21.0` (`server/sim.ts`, `server/commands.ts`, `src/net/client.ts`, `src/net/peers3d.ts`, `src/three/World.ts`, `server/test-client.ts`): çok oyunculuda diğer oyuncuların kıyafet, şapka, aksesuar, olta, alet, yoldaş ve kaptan gemi burun süsü/boya/bayrağının görünmesi, `posDirty` anında yayını, eski 3B modellerin temizlenmesi ve sahip olunmayan kozmetiklerin sunucuda reddedilmesi eklendi.
-- **Koddaki açık eksikler:**
-  - Yeni `WARDROBE` kataloğundaki kilitli parçaları başarımlar, patronlar, kasalar, gezgin tüccar, hazine, usta siparişleri ve koleksiyon dönüm noktalarından açan dağıtım fonksiyonu (`grantWardrobeItem` vb.) `src/game/actions.ts`, `src/data/crates.ts`, `src/data/bossRewards.ts` ve `src/game/events.ts` içinde hâlâ yok (yalnız başlangıçtaki her kategoriden 2 parça açık; mevcut `HATS` / `ROD_SKINS` / `BOAT_PAINTS` / `BOAT_FLAGS` kazanma yolları korunuyor).
-  - Hedefte geçen "Gemi: yeni boya, bayrak ve burun süsü" maddesinde 3 burun süsü (`boatFigure`) eklendi, ancak `BOAT_PAINTS` ve `BOAT_FLAGS` listelerine yeni boya/bayrak eklenmedi.
-- **Nasıl denendi:** `ardai` kontrolünde `npm run server:test` geçti (`server/test-client.ts` sahip olunmayan kozmetik reddini ve kozmetik değişikliklerinin diğer oyuncuya iletimini doğruladı).
-- **Denenemeyenler:** Bu oturumda yerel `server:test` **denenemedi**; masaüstü ve telefon tarayıcıda Gardırop paneli, 3B dönen önizleme, kilitli silüetler, oyun içi şamandıra/misina renkleri, yoldaş takibi ve iki canlı tarayıcı oturumunda diğer oyuncuların tam görünümü ile kaptan gemi süsü **denenemedi**.
+### 7. Toplama kipinde yukarıdan kameranın kaldırılması, mevcut bakış açısının korunması — **kısmen**
+- **Kodlananlar:**
+  - `src/three/playerCamera.ts` & `src/three/World.ts`: Toplama kipine (`mode === 'gather'`) girerken eski yukarıdan/sabit toplama kamerası geçişi tamamen kaldırıldı; `PlayerCamera.update` toplama kipinde kamera konumunu, bakış yönünü (`yaw`/`pitch`), uzaklığını veya 1./3. şahıs görünümünü değiştirmiyor.
+  - Toplama sistemi korundu: `enterGather()` yürüyüşü kilitler (`stationaryMode`), fare kilidini bırakır (`this.unlock()`), toplama sırasında fare/dokunmatik kamera dönüşünü ve `V` görünüm değişimini engeller; 4 noktaya tıklama ve `E`/`Esc` ile ilerlemeyi koruyarak çıkış aynen kalır.
+- **Neden "kısmen":** İstemci 3B/kamera davranışı olduğu için `server:test` veya `npm run denge` tarafından doğrulanmıyor; bu görevde `npm run build` çıktısı görülmedi, `src/changelog.ts` kaydı eklenmedi ve tarayıcıda 1./3. şahıs ağaç/kaya toplama akışı **denenemedi**.
 
 ---
 
-## Denenemeyenler Özeti
+## Tarayıcıda Denenmeyenler ve Diğer Çalıştırılmayan Kontroller
 
-Komut ve tarayıcı çalıştırma yasağı nedeniyle aşağıdaki denemelerin **hiçbiri** bu oturumda yapılmamıştır (**denenemedi**):
-- **`server:test` (yerel ve eksik kapsam):** Bu oturumda yerel `npm run server:test` çalıştırılamadı (**denenemedi**; yalnızca `ardai`'nin önceki çıktısında geçtiği bildirildi). Ayrıca G3 Ustabaşı ve G4 Rehber/Tanıtım için `server:test` içinde otomatik test senaryosu bulunmadığından bu alanlar `server:test` ile **denenemedi**.
-- **Tarayıcı (masaüstü):** G1 toplama kamerası/noktaları/HUD yerleşimi, G2 büyük sayı okunurluğu ve yüksek seviye mini oyunlar, G3 Ustabaşı rozet ve `👷` simgeleri, G4 yeni/eski kayıt rehber/tanıtım ve girdi durdurma akışı, G5 sahne ölçümleri ve ekran görüntüsü karşılaştırması, G7 gemi adı etiketi (1. ve 3. şahıs), G8 Gardırop 3B önizleme/silüet/yoldaşlar/şamandıra-misina renkleri **denenemedi**.
-- **Telefon (dar ekran / dokunmatik):** G1 nokta dokunma büyüklüğü ve HUD çakışması, G4 tanıtım pencereleri ve dokunmatik girdi durdurma, G6/G7 tekne görünümü, G8 Gardırop düzeni ve genel dar ekran yerleşimi **denenemedi**.
-- **İki canlı tarayıcı oturumu:** G6 ortak gemiye binme/sürme/güvertede titremesiz hareket/olta toplama/kaptan kopması/fırtına görsel akışı, G3 oyuncu başına istasyon hızlandırma, G8 diğer oyuncuların tam görünümü, yoldaşları ve kaptan gemi süsü **denenemedi**.
-- **FPS ve sahne performans ölçümü:** Köy, açık deniz, kalabalık köylü, gece ve fırtına sahnelerinde draw call, üçgen ve kare başı CPU süresi ölçümü, önce/sonra ekran görüntüleri ve `npx tsx tools/test-perf.ts` **denenemedi**.
-- **Diğer araçlar:** `npm run build`, `npm run test:kayit` ve `npm run toplama` bu oturumda **denenemedi**.
+### Tarayıcıda (masaüstü) denenmeyenler
+- **İstek 1 (Ustalık arayüzü):** Köy sekmesindeki 4 ustalık satırının yerleşimi, büyük sayı (`fmt`) okunurluğu, yetersiz para/son seviye düğme durumları.
+- **İstek 3 (Yeni oyun temposu):** Yeni hız dengesinin oynanış hissi ve `Panels.tsx` tezgâh metni.
+- **İstek 4 (Gardırop ve gemi süsleri):** Kilitli gardırop parçalarının başarım, patron, kasa, gezgin tüccar, hazine, usta siparişi ve koleksiyon akışlarıyla açılması; Gardırop 3B dönen önizleme/silüetler; `Derin Lacivert` ve `Mercan` boyaları ile `Dalga` ve `Deniz Feneri` bayraklarının 3B tekne görünümü; yoldaşlar ve şamandıra/misina renkleri.
+- **İstek 5 (3B hedef oku, Ayarlar, HUD çakışma):** Rehber adımlarında 3B süzülen okun ve zemin halkasının görünümü/gizlenmesi; Ayarlar→Kontroller metni; 1. ve 3. şahısta toplama noktalarının ve ilerleme çubuğunun üst HUD, ipuçları ve mini haritayla çakışmadığı.
+- **İstek 6 (FPS ve görsel eşitlik):** Köy, açık deniz, kalabalık köylü, gece ve fırtına sahnelerinde `balikhane.debug.metrics()` ile önce/sonra draw call, üçgen, CPU süresi ölçümü ve grafik kalitesinin düşmediğinin ekran görüntüsüyle doğrulanması.
+- **İstek 7 (Toplama kamerası):** Ağaç keserken ve taş kazarken (hem 1. hem 3. şahısta) karakterin mevcut bakış açısının gerçekten değişmediği, 4 noktanın o açıdan rahat tıklandığı ve çıkışta kameranın sorunsuz devam ettiği.
+- **Önceki G3, G4, G6, G7 görsel akışları:** Ustabaşı HUD rozeti ve köylü/tekne üstü `👷` simgeleri, tanıtım pencerelerinin girdi/fare kilidi durdurması, gemideyken tekne ad etiketinin gizlenmesi ve kıyıdan ölçeklenmesi.
+
+### Telefonda (dar ekran / dokunmatik) denenmeyenler
+- Toplama noktalarının parmakla dokunulabilir büyüklüğü ve dokunmatik düğmelerle (`.touch-controls`) çakışmaması.
+- Ustalık listesi, Gardırop 3B önizleme, rehber/tanıtım pencereleri, tekne sürüşü ve genel dar ekran yerleşimi.
+
+### İki canlı tarayıcı oturumunda denenmeyenler
+- Ortak gemide güverte yerleşimi, kaptan sürüşü, hareket başlayınca istemci olta kapanışı (`hookRecovered`), kaptan kopunca iskeleye dönüş ve fırtına akışı.
+- Diğer oyuncuların kıyafet, şapka, olta, yoldaş ve yeni gemi boya/bayrak/burun süsü görünümleri.
+- Oyuncu başına ayrı istasyonda Ustabaşı hızlandırması.
+
+### Bu oturumda yerel çalıştırılmayan araç ve testler
+- `npm run build` (**denenemedi** — bu görev isteminde çıktısı yok, yerel komut yasağı var).
+- Yerel `npm run server:test` ve `npm run denge` (yalnız `ardai`'nin ilettiği son çıktıya dayanıldı; ayrıca `server:test` içinde G3 Ustabaşı, G4/İstek 5 Rehber 3B oku, İstek 4'ün patron/kasa/tüccar/sipariş/koleksiyon tekil yolları ve İstek 7 toplama kamerası için test yok).
+- `npx tsx tools/test-perf.ts`, `npm run test:kayit`, `npm run toplama` (**denenemedi**).
 
 ---
 
-## Verilen Kararlar
+## Dal, Push ve Yedek Kuralları
 
-- **Dal ve yedek akışı:** Komut çalıştırma yasağı nedeniyle `gece-2026-12-19` dalı açılmadı, `yedek-gece-baslangic` veya görev başı yedek etiketleri oluşturulmadı, `sqlite3 .backup` alınmadı ve remote push yapılmadı; çalışma `otopilot` dalında kaldı.
-- **G8 çok oyunculu güvenlik ve temizlik (`1.21.0`):** Sahip olunmayan kozmetikler sunucu komut katmanında (`server/commands.ts`) reddedildi; `setWardrobeItem` ve `setRodSkin` için `posDirty` anında yayını eklendi; diğer oyuncuların eski şapka/üniforma ve yoldaş 3B modelleri değişim sırasında `dispose` ile temizlendi. Kilitli yeni parçaların kazanma yolları henüz kodlanmadığından G8 "kısmen yapıldı" olarak bırakıldı.
-- **G4 girdi durdurma ve tetik düzeltmeleri (`1.21.1`):** Rehber/tanıtım pencereleri açıkken fare kilidinin bırakılması, dokunmatik ve klavye girdisinin sıfırlanması, başlangıç ekranında eski kayıtlar için tanıtım birikmemesi ve Ayarlar'dan yeniden başlatmada açık panelin kapanması uygulandı. 3B dünyada hedef ok/işareti bulunmadığından G4 "kısmen yapıldı" olarak bırakıldı.
-- **G2 seviye ve ustalık yaklaşımı:** `1.20.2` ustalık fiyat eğrisi (`base: 3_000_000_000_000`, `growth: 1.055`) korundu; eski tavanların artırılması ve 4 ustalığın arayüze (`Panels.tsx`) eklenmesi yapılmadığından G2 "kısmen yapıldı" olarak bırakıldı.
-- **Dürüst raporlama ilkesi:** Yalnızca kaynak kodda doğrudan görülenler ve `ardai`'nin ilettiği son `npm run denge` + `npm run server:test` sonuçları yazıldı; eksik kalan hiçbir madde "bitti" gösterilmedi ve çalıştırılmayan tüm denemeler açıkça "denenemedi" diye belirtildi.
+- **Push kuralı (zorunlu):** Push gerekiyorsa **yalnız `"gece-2026-12-19"` dalı** kullanılacaktır. **`otopilot`** ve **`main`** dallarına **push yapılmayacaktır** (force push kesinlikle yasaktır).
+- **Mevcut oturum durumu (T8):** Bu oturumda komut çalıştırma yasağı nedeniyle hiçbir git komutu çalıştırılmadı; `"gece-2026-12-19"` dalına geçiş/push, yedek etiketi (`yedek-*`) oluşturma veya `sqlite3 .backup` alma işlemleri yapılmadı (çalışma yerel `otopilot` dalında kaldı).
+- **Referans yedek ve geri dönüş komutları (çalıştırılmadı):**
+  - Dal ve etiket durumunu kontrol et: `git status --short --branch && git tag -l 'yedek-*'`
+  - Yalnız gece dalına geçip push et (gerektiğinde, `otopilot` ve `main` hariç): `git switch -c gece-2026-12-19` (veya `git switch gece-2026-12-19`) → `git push -u <remote> gece-2026-12-19`
+  - Veritabanı yedeği: `sqlite3 ~/.local/share/balikhane-mp/balikhane.db ".backup ~/.local/share/balikhane-mp/balikhane-$(date +%Y%m%d-%H%M%S).db"`
+  - Son commit'i geri al (force push olmadan): `git revert HEAD`
+  - Bir yedek etiketinden kurtarma dalı aç: `git switch -c kurtarma yedek-gece-baslangic`
 
 ---
 
-## Yedek Etiketleri ve Geri Dönüş Komutları
+## G1–G8 Genel Çerçeve Özeti (`docs/GECE-GOREVI.md` referansı)
 
-- **Oluşturulan / doğrulanan yedek etiketleri:** Bu oturumda komut çalıştırma yasağı nedeniyle yeni yedek etiketi oluşturulmadı ve depodaki mevcut `yedek-*` etiketleri ya da commit hash'leri sorgulanamadı (**denenemedi**).
-- **Hedeflenen başlangıç yedeği ve veritabanı yedeği (referans — çalıştırılmadı):**
-  - `git tag yedek-gece-baslangic && git push <forgejo-remote> yedek-gece-baslangic`
-  - `sqlite3 ~/.local/share/balikhane-mp/balikhane.db ".backup ~/.local/share/balikhane-mp/balikhane-<YYYYMMDD-HHMMSS>.db"`
-- **Geri dönüş komutları (referans — çalıştırılmadı):**
-  - Mevcut yedek etiketlerini ve dal durumunu görmek: `git tag -l 'yedek-*' && git status --short --branch`
-  - Son commit geçmişini görmek: `git log --oneline -n 20`
-  - Son commit'i geri almak (force push olmadan): `git revert HEAD`
-  - Belirli bir görevin commit'ini geri almak: `git revert <commit-hash>`
-  - Çalışma ağacında yalnız bu raporu son commit haline döndürmek: `git checkout -- docs/GECE-RAPORU.md`
-  - Bir yedek etiketinden kurtarma dalı açmak: `git switch -c kurtarma yedek-gece-baslangic`
+| Madde | Başlık | Güncel durum | Kısa not |
+|---|---|---|---|
+| G1 | Toplama mini oyunu | **kısmen** | 4 nokta, 2 noktada 1 ilk kademe, Ayarlar kontrol metni, HUD çakışma koruması (`1.21.4`) ve mevcut bakış açısını koruyan kamera (İstek 7) kodlandı; tarayıcı/telefon ve `npm run toplama` **denenemedi**. |
+| G2 | Göç ve pahalılanan seviyeler | **kısmen** | 4 ustalık arayüzü + sunucu komutu + bot eşleşmesi (`1.21.2`) ve ilk tur `%80` = `10.2 sa` hız ayarı (`denge` geçti) yapıldı; ancak eski yükseltme tavanları artırılmadı (`COST.tool.max = 15`) ve 100 saat kuralları devreye girmedi (İstek 2 **yapılmadı**). |
+| G3 | Ustabaşı: her istasyonda | **kısmen** | Kodlandı (`1.12.0`); `server:test` senaryosu ve tarayıcı/iki oturum doğrulaması **denenemedi**. |
+| G4 | İlk 10 dakika rehberi ve tanıtımlar | **kısmen** | Adımlar, tanıtımlar, girdi durdurma (`1.21.1`) ve 3B hedef oku (`1.21.4`) kodlandı; otomatik test ve tarayıcı/telefon **denenemedi**. |
+| G5 | FPS optimizasyonu | **kısmen** | Optimizasyonlar ve `PerfMonitor` kodlandı; önce/sonra draw call, üçgen ve CPU ölçümü **ölçülmedi**; `test-perf.ts` ve tarayıcı **denenemedi**. |
+| G6 | Ortak gemi (çok oyunculu) | **kısmen** | Sunucu kuralları `ardai` `server:test` ile geçti (`1.20.0`); iki canlı tarayıcı oturumu ve `hookRecovered` istemci olta kapanışı **denenemedi**. |
+| G7 | Gemi adı ekranı kapatıyor | **kısmen** | Kodlandı (`1.19.1`); tarayıcıda 1./3. şahıs görsel doğrulama **denenemedi**. |
+| G8 | Kişiselleştirme (Gardırop) | **kısmen** | Katalog, 3B modeller, çok oyunculu görünüm (`1.21.0`), tüm kilitli kazanma yolları + yeni gemi boyaları/bayrakları (`1.21.3`) kodlandı ve `server:test` temel doğrulamayı geçti; tekil diğer kazanma yolları ve tarayıcı/telefon/iki canlı oturum **denenemedi**. |
