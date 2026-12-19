@@ -868,10 +868,11 @@ function kitLayout(id: BuildingId, lv: number): Put[] | null {
     case 'pazar': { // her tezgâh: tente + tezgâh, satıcılar batı yanda (-X'e bakar)
       const n = Math.min(3, Math.max(1, lv));
       const tc = ['tente_kirmizi', 'tente_mavi', 'tente_yesil'];
+      // yerel x = satıcı sırası (village: dünya z'si boyunca 4.2 aralık), satıcı z = -0.8'de +z'ye (müşteriye) bakar
       for (let i = 0; i < n; i++) {
-        const z = (i - (n - 1) / 2) * 4.2;
-        P.push({ n: tc[i % 3], x: 0.2, y: 0, z, ry: -Math.PI / 2, sx: 1.2, sy: 1.5, sz: 1.2 }, { n: 'tezgah', x: -0.4, y: 0, z, ry: -Math.PI / 2 });
-        P.push({ opt: true, n: 'fici', x: 1.4, y: 0, z: z + 1.4, sx: 0.8, sy: 0.8, sz: 0.8 }, { opt: true, n: 'kasa_bos', x: 1.3, y: 0, z: z - 1.3 });
+        const x = (i - (n - 1) / 2) * 4.2;
+        P.push({ n: tc[i % 3], x, y: 0, z: -0.7, sx: 1.25, sy: 1.5, sz: 1.3 }, { n: 'tezgah', x, y: 0, z: 0.15 });
+        P.push({ opt: true, n: 'fici', x: x + 1.5, y: 0, z: -1.6, sx: 0.8, sy: 0.8, sz: 0.8 }, { opt: true, n: 'kasa_bos', x: x - 1.5, y: 0, z: -1.7 });
       }
       return P;
     }

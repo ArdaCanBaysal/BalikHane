@@ -6,6 +6,25 @@ import { makeRock, rng } from './models';
 import { PALETTE, ROUGHNESS, vertexStd } from './palette';
 
 const mat = vertexStd({ roughness: ROUGHNESS.matte, flatShading: true });
+// taş dokusu: köşe rengi korunur, üç düzlemli izdüşümle arnavut taşı ayrıntısı bindirilir (basamak, istinat duvarı)
+{
+  const u = { tStone: { value: null as THREE.Texture | null }, uOn: { value: 0 } };
+  new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'models/mod/doku_arnavut.jpg', (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; u.tStone.value = t; u.uOn.value = 1; }, undefined, () => {});
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTW;\nvarying vec3 vTN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvTN = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tStone;\nuniform float uOn;\nvarying vec3 vTW;\nvarying vec3 vTN;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      if (uOn > 0.5) {
+        vec3 bw = pow(abs(vTN), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);
+        vec3 t = texture2D(tStone, vTW.zy / 1.6).rgb * bw.x + texture2D(tStone, vTW.xz / 1.6).rgb * bw.y + texture2D(tStone, vTW.xy / 1.6).rgb * bw.z;
+        float l = dot(t, vec3(0.333));
+        diffuseColor.rgb *= mix(1.0, l * 2.4, 0.75);
+      }`);
+  };
+  mat.customProgramCacheKey = () => 'terrain-detail-stone';
+}
 const tone = (hex: number, k: number) => new THREE.Color(hex).multiplyScalar(k);
 
 /** Kutuya köşe rengi verir (alt koyu, üst açık). */

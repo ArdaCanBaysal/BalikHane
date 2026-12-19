@@ -81,24 +81,32 @@ function roadKind(x: number, z: number): number {
   return kind;
 }
 function roadTextures(mat: THREE.MeshStandardMaterial) {
-  const u = { tCob: { value: null as THREE.Texture | null }, tDirt: { value: null as THREE.Texture | null }, uRoad: { value: 0 } };
+  const u = { tCob: { value: null as THREE.Texture | null }, tDirt: { value: null as THREE.Texture | null }, tGrass: { value: null as THREE.Texture | null }, uRoad: { value: 0 } };
   const tl = new THREE.TextureLoader(), base = import.meta.env.BASE_URL + 'models/mod/doku_';
   let n = 0;
-  const done = () => { if (++n === 2) { u.uRoad.value = 1; mat.needsUpdate = true; } };
-  for (const [k, f] of [['tCob', 'arnavut'], ['tDirt', 'toprak_yol']] as const)
+  const done = () => { if (++n === 3) { u.uRoad.value = 1; mat.needsUpdate = true; } };
+  for (const [k, f] of [['tCob', 'arnavut'], ['tDirt', 'toprak_yol'], ['tGrass', 'cimen_cicekli']] as const)
     tl.load(base + f + '.jpg', (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; u[k].value = t; done(); }, undefined, () => {}); // doku yoksa (tek dosya build) eski renk kalır
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     prev?.call(mat, sh, r);
     Object.assign(sh.uniforms, u);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 road;\nvarying vec2 vRoad;\nvarying vec2 vRoadXZ;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 road;\nvarying vec3 vRoad;\nvarying vec2 vRoadXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = road;\nvRoadXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tCob;\nuniform sampler2D tDirt;\nuniform float uRoad;\nvarying vec2 vRoad;\nvarying vec2 vRoadXZ;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tCob;\nuniform sampler2D tDirt;\nuniform sampler2D tGrass;\nuniform float uRoad;\nvarying vec3 vRoad;\nvarying vec2 vRoadXZ;')
       .replace('#include <color_fragment>', `#include <color_fragment>
       if (uRoad > 0.5 && vRoad.x > 0.01) {
         vec3 cob = texture2D(tCob, vRoadXZ / 2.4).rgb, dirt = texture2D(tDirt, vRoadXZ / 3.2).rgb;
         vec3 tc = mix(dirt, cob, step(0.5, vRoad.y));
-        diffuseColor.rgb = mix(diffuseColor.rgb, tc, vRoad.x);
+        diffuseColor.rgb = mix(diffuseColor.rgb, tc * diffuse, vRoad.x);
+      }
+      if (uRoad > 0.5 && vRoad.z > 0.01) { // çimen: iki ölçekte (tekrar izi kırılsın), köşe renginin tonu korunur
+        vec2 q = vRoadXZ;
+        vec3 g1 = texture2D(tGrass, q / 4.5).rgb, g2 = texture2D(tGrass, vec2(q.y, -q.x) / 11.0 + 0.37).rgb;
+        vec3 gt = mix(g1, g2, 0.4);
+        vec3 base = diffuseColor.rgb;
+        vec3 tinted = gt * (base / max(dot(base, vec3(0.333)), 0.05)) * dot(gt, vec3(0.333)) * 0.55 + gt * 0.45;
+        diffuseColor.rgb = mix(base, tinted * diffuse * 1.05, vRoad.z * 0.9);
       }`);
   };
   mat.customProgramCacheKey = () => 'ground-road';
@@ -109,7 +117,7 @@ function makeTerrain() {
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const col = new Float32Array(pos.count * 3);
-  const road = new Float32Array(pos.count * 2); // (yol ağırlığı, tür: 1 arnavut kaldırımı, 0 toprak)
+  const road = new Float32Array(pos.count * 3); // (yol ağırlığı, tür: 1 arnavut kaldırımı / 0 toprak, çimen ağırlığı)
   const gA = new THREE.Color(PALETTE.terrain.grassA), gB = new THREE.Color(PALETTE.terrain.grassB), gC = new THREE.Color(PALETTE.terrain.grassC);
   const path = new THREE.Color(PALETTE.terrain.path), pathEdge = new THREE.Color(PALETTE.terrain.pathEdge), sand = new THREE.Color(PALETTE.terrain.sand), wet = new THREE.Color(PALETTE.terrain.wetSand), bed = new THREE.Color(PALETTE.terrain.seaBed);
   const mud = new THREE.Color(PALETTE.terrain.mud), stone = new THREE.Color(PALETTE.stone.mid), rockMidC = new THREE.Color(PALETTE.stone.rockMid), rockBrown = new THREE.Color(0x8a7360);
@@ -131,7 +139,7 @@ function makeTerrain() {
         pc.copy(path).multiplyScalar(0.95 + noise(x * 3, z * 3) * 0.1 + (patch - 0.5) * 0.05)
           .lerp(pathEdge, sstep(pm, 0.3, 0.55) * (1 - sstep(pm, 0.65, 0.95)) * 0.6);
         c.lerp(pc, sstep(pm, 0.1, 0.5));
-        road[i * 2] = sstep(pm, 0.15, 0.55); road[i * 2 + 1] = roadKind(x, z);
+        road[i * 3] = sstep(pm, 0.15, 0.55); road[i * 3 + 1] = roadKind(x, z);
       }
     }
     c.lerp(stone, sstep(7 - dc, 0, 4) * 0.5 * (h > -0.6 ? 1 : 0.4));
@@ -142,12 +150,13 @@ function makeTerrain() {
       pc.copy(rockMidC).lerp(rockBrown, noise(x * 0.25 + 4, z * 0.25) * 0.8).multiplyScalar(0.8 + rp * 0.35);
       c.lerp(pc, Math.max(rk, cwl * 0.7));
     }
+    road[i * 3 + 2] = (1 - Math.max(0, beach)) * (1 - Math.max(rk, cwl)) * (1 - road[i * 3]) * (1 - sstep(7 - dc, 0, 4) * 0.8) * (1 - sstep(SPOT.taslik.r + 1 - dt, 0, 3)) * sstep(h, -0.3, 0.05);
     c.lerp(wet, sstep(-h, 0.45, 0.7) * 0.8);
     c.lerp(bed, sstep(-h, 0.9, 2.3));
     col.set([c.r, c.g, c.b], i * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  geo.setAttribute('road', new THREE.BufferAttribute(road, 2));
+  geo.setAttribute('road', new THREE.BufferAttribute(road, 3));
   geo.computeVertexNormals();
   const mat = registerSeasonMat('ground', vertexStd({ roughness: ROUGHNESS.matte }));
   roadTextures(mat);
