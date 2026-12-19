@@ -30,7 +30,6 @@ export interface PlayerCameraContext {
   camBlend: number;
   boatMode: boolean;
   cleaning: { benchIndex: number };
-  gatherTarget: THREE.Vector3 | null;
 }
 
 const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp;
@@ -152,17 +151,6 @@ export class PlayerCamera {
 
   update(world: PlayerCameraContext, dt: number, fovNarrowing = 0): void {
     const ui = getUi();
-    if (ui.mode === 'gather' && world.gatherTarget) {
-      const target = this.cameraTarget.copy(world.gatherTarget);
-      const side = this.scratchA.set(world.pos.x - target.x, 0, world.pos.z - target.z);
-      if (side.lengthSq() < 0.01) side.set(0, 0, 1);
-      side.normalize();
-      const eye = this.desiredEye.copy(target).addScaledVector(side, -5.2);
-      eye.y += 2.8;
-      world.camera.position.copy(eye);
-      world.camera.lookAt(target);
-      return;
-    }
     const angK = cameraEase(dt, 24);
     const dy = Math.atan2(Math.sin(world.yaw - world.smoothYaw), Math.cos(world.yaw - world.smoothYaw));
     world.smoothYaw += dy * angK;

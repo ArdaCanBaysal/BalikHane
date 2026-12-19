@@ -172,7 +172,6 @@ export class World {
   private touchPointer = new THREE.Vector2();
   private mouse = { x: 0, y: 0 };
   private lastGatherClickAt = -Infinity;
-  private gatherTarget = new THREE.Vector3();
   /** son toplama süreleri (sn), ölçüm ve analiz için */
   gatherTimes: GatherTime[] = [];
   private zoneE: Zone | null = null; private zoneF: Zone | null = null;
@@ -615,11 +614,6 @@ export class World {
     this.unlock();
     this.keys.clear();
     this.held = false; this.dragging = false; this.touchInput.set(0, 0);
-    this.gatherTarget.set(
-      target.node.obj.position.x,
-      target.node.obj.position.y + (target.kind === 'wood' ? 1.1 : 0.7) * target.node.base,
-      target.node.obj.position.z,
-    );
     setUi({ mode: 'gather', locked: false, prompt: 'Dört noktaya tıkla · E / Esc: çık', prompt2: '' });
   }
   private leaveGather() {
@@ -1485,7 +1479,6 @@ export class World {
         get camBlend() { return world.camBlend; }, set camBlend(value) { world.camBlend = value; },
         get boatMode() { return world.boatMode; }, set boatMode(value) { world.boatMode = value; },
         cleaning: this.cleaning,
-        get gatherTarget() { return getUi().mode === 'gather' ? world.gatherTarget : null; },
       };
     }
     return this.cameraContext;
