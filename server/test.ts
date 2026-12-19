@@ -239,14 +239,63 @@ try {
   cmd(ba, 'catchFish', { level: 1, z: 0, clean: false, off: 0, toHold: true });
   await until(bb, (m) => m.t === 'snap' && m.personal?.hold['1|0|r|0'] === 2);
   await until(ba, (m) => m.t === 'snap' && m.personal?.hold['1|0|r|0'] === 1);
+  cmd(bb, 'catchFish', { level: 1, z: 0, clean: false, off: 0, toHold: false });
+  cmd(bc, 'catchFish', { level: 1, z: 0, clean: false, off: 0, toHold: false });
+  await until(bb, (m) => m.t === 'snap' && m.personal?.kova['1|0|r|0'] === 1);
+  await until(bc, (m) => m.t === 'snap' && m.personal?.kova['1|0|r|0'] === 1);
   cmd(bb, 'stormLoss');
-  const stormB = await until(bb, (m) => m.t === 'snap' && m.personal?.hold['1|0|r|0'] === undefined);
+  const stormB = await until(bb, (m) => m.t === 'snap' && m.personal?.hold['1|0|r|0'] === undefined && m.personal?.kova['1|0|r|0'] === 1);
   const stormA = await until(ba, (m) => m.t === 'snap' && m.personal?.hold['1|0|r|0'] === undefined);
-  check('fırtına tüm gemi yolcularının balığını etkiler', !!stormA && !!stormB);
-  await leaveWs(ba);
+  cmd(bc, 'escaped');
+  const stormShore = await until(bc, (m) => m.t === 'snap' && m.personal?.kova['1|0|r|0'] === 1);
+  check('fırtına tüm gemi yolcularının ambarını etkiler, kovayı ve kıyıdakini etkilemez', !!stormA && !!stormB && !!stormShore);
+
+  boatCmd(bb, 'leave');
+  await until(bb, (m) => m.t === 'boat' && m.boat.passengers.length === 1);
+  await sleep(1200);
+  boatCmd(ba, 'steer', { x: SPOT.boat.x + 10, z: SPOT.boat.z });
+  await until(bc, (m) => m.t === 'boat' && !m.boat.docked);
+  bc.msgs.length = 0;
+  ba.ws.close();
+  await ba.closed;
+  const dockSeenByShore = await until(bc, (m) => m.t === 'boat' && m.boat.docked && m.boat.captain === null && m.boat.passengers.length === 0);
+  check('tek kaptan kopunca kıyıdaki de geminin iskeleye döndüğünü görür', !!dockSeenByShore);
+
   await leaveWs(bb);
   await leaveWs(bc);
   await leaveWs(bd);
+
+  const e = await api('POST', '/register', { username: 'oyuncuE', password: 'parola-e' });
+  const f = await api('POST', '/register', { username: 'oyuncuF', password: 'parola-f' });
+  const g = await api('POST', '/register', { username: 'oyuncuG', password: 'parola-g' });
+  const allTokens = [A, B, C, D, e.body.token as string, f.body.token as string, g.body.token as string];
+  async function checkHullCapacity(hull: number, cap: number) {
+    const madeHull = await api('POST', '/worlds', { name: `Gemi gövde ${hull}` }, allTokens[0]);
+    const wid = madeHull.body.world.id as string;
+    for (const token of allTokens.slice(1, cap + 1)) await api('POST', '/worlds/join', { code: madeHull.body.world.inviteCode }, token);
+    sql((db) => {
+      const row = db.prepare('SELECT shared_json FROM worlds WHERE id = ?').get(wid) as { shared_json: string };
+      const shared = JSON.parse(row.shared_json);
+      shared.boat.hull = hull;
+      db.prepare('UPDATE worlds SET shared_json = ? WHERE id = ?').run(JSON.stringify(shared), wid);
+    });
+    const clients = await Promise.all(allTokens.slice(0, cap + 1).map((token) => enter(wid, token)));
+    for (const cl of clients) cl.ws.send(JSON.stringify({ t: 'pos', p: [SPOT.boat.x, 0, SPOT.boat.z, 0] }));
+    await sleep(150);
+    let boardedOk = true;
+    for (let i = 0; i < cap; i++) {
+      boatCmd(clients[i], 'board');
+      const m = await until(clients[i], (x) => x.t === 'boat' && x.boat.passengers.length === i + 1);
+      if (!m) boardedOk = false;
+    }
+    boatCmd(clients[cap], 'board');
+    const rejected = await until(clients[cap], (x) => x.t === 'reject' && x.reason === 'dolu');
+    check(`gövde ${hull} kapasitesi ${cap} uygulanır`, boardedOk && !!rejected);
+    for (const cl of clients) await leaveWs(cl);
+  }
+  await checkHullCapacity(2, 3);
+  await checkHullCapacity(3, 4);
+  await checkHullCapacity(4, 6);
 
   console.log('geri bildirim');
   const fb = await api('POST', '/feedback', { kind: 'hata', text: 'deneme\u0000 mesajı', info: { v: 1, coins: 5, deep: { a: { b: { c: 1 } } } } });

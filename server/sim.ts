@@ -212,8 +212,9 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
       clearForeman();
       room.poses.delete(user.id);
       room.posDirty = true;
+      const wasOnBoat = room.boat.passengers.includes(user.id);
       const recovered = refundHooks(room, captainDisconnected(room.boat, user.id));
-      if (room.boat.passengers.length || room.boat.captain !== null) broadcastBoat(room);
+      if (wasOnBoat) broadcastBoat(room);
       notifyRecoveredHooks(room, recovered);
     }
     if (room.conns.size === 0) { save(room); room.poses.clear(); return; } // son kişi: kaydet, uykuya geç
