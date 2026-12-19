@@ -15,6 +15,9 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.19.1', date: '2026-12-19', title: 'Tekne adı etiketi', changes: [
+    d('Teknedeyken kendi teknenin adı gizlenir; kıyıdan yaklaşınca etiket ekranda aşırı büyümez'),
+  ] },
   { version: '1.19.0', date: '2026-12-19', title: 'Ustalık ve alet seviyeleri', changes: [
     g('Olta ve bıçak 100. seviyeye kadar yükseltilebilir; balıkçı ve soyucu ustalıkları da bu seviyelere ulaşabilir'),
     g('Balıkçı ve soyucu ustalığı fiyatları her seviyede ×1,25 artar'),

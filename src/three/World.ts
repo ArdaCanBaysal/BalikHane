@@ -55,7 +55,7 @@ import { PlayerCamera, RUN, WALK, type PlayerCameraContext } from './playerCamer
 import { onSaleFeedback } from './playerFeedback';
 import { buildScenery, makeSky, type Node3, type Scenery } from './scenery';
 import { clickGatherNode, drawGatherOverlay, finishGatherNode, updateGatherNodes, type GatherTime } from './gather';
-import { makeNamedBoat } from './boatLabel';
+import { makeNamedBoat, updateBoatLabel } from './boatLabel';
 import { Village } from './village';
 import { RegionMarkers } from './regionMarkers';
 import { WaterEffects } from './waterEffects';
@@ -1262,6 +1262,7 @@ export class World {
     const active = ui.mode === 'boat' || this.boatMode;
     const hideMast = active && ui.view === 'fp';
     this.boat.children.forEach((c) => { if (c.userData.mast) c.visible = !hideMast; });
+    updateBoatLabel(this.boat, this.camera, active);
     for (const o of this.boatCabins) {
       const m = o.material as THREE.Material;
       if (m.transparent !== active) { m.transparent = active; m.opacity = active ? 0.25 : 1; m.depthWrite = !active; m.needsUpdate = true; }
