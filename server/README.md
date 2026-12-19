@@ -41,9 +41,11 @@ WebSocket `/ws?world=ID&token=T` (401: oturum yok, 403: üye değil ya da sahip 
 - istemci → `{t:'cmd', name, args}`; adlar ve argümanlar `server/commands.ts` beyaz listesinden geçer.
   `build` yalnızca bina id'si alır; `transfer`'in 4. argümanı fonksiyon yerine `'raw'` olabilir.
 - istemci → `{t:'pos', p:[x, y, z, yon]}`; ~8 Hz, yalnızca bellekte tutulur.
+- istemci → `{t:'boat', action:'board'|'leave'}` veya kaptan için `{t:'boat', action:'steer', x, z}`; iskele, kaptanlık, gövde kapasitesi ve seyir hızı sunucuda doğrulanır.
 - sunucu → `{t:'pos', players:[{id, name, hat, p}]}`; alıcı dışındaki oyuncular, en fazla 100 ms'de bir birleştirilerek.
-- sunucu → `{t:'snap', shared, players, members, seq, personal?}`; `players` bağlı olanlar, `members` tüm üyeler; `personal` girişte ve kullanıcının kendi komutundan sonra gelir.
-- sunucu → `{t:'reject', name, reason}`; reason: `gecersiz`, `yetki`, `yalniz-sahip`, `uygulanamadi`, `hata`.
+- sunucu → `{t:'snap', shared, players, members, boat, seq, personal?}`; `players` bağlı olanlar, `members` tüm üyeler, `boat` ortak gemi durumu; `personal` girişte ve kullanıcının kendi komutundan sonra gelir.
+- sunucu → `{t:'boat', boat, event?}`; `hookRecovered` olayı hareket sırasında yolcu oltasının yem kaybı olmadan toplandığını bildirir.
+- sunucu → `{t:'reject', name, reason}`; reason: `gecersiz`, `yetki`, `yalniz-sahip`, `uygulanamadi`, `hata` ve gemi için `dolu`, `iskele-degil`, `kaptan-degil`, `hareket-ediyor`, `gemide-degil`.
 - kapanış kodları: `4001` üyelik bitti, `4003` sahip yok, `4004` dünya dolu (8 oyuncu), `1001` sunucu kapanıyor.
 
 `POST /api/feedback` (oturumsuz, yalnız bu yol): `{kind:'hata'|'oneri', text ≤1000, info}` → `feedback/oneriler.jsonl` (`FEEDBACK_DIR` ile değişir, 600 izinli, git'e girmez). Gövde ≤8 KB, IP başına dakikada 3 kabul. Raporları okumak: `npm run geribildirim` (son 20).

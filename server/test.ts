@@ -6,6 +6,9 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import WebSocket from 'ws';
 import { startServer } from './index';
+import { BAITS } from '../src/data/balance';
+import { SPOT } from '../src/three/layout';
+import { passengerCapacity } from './boat';
 
 const dir = mkdtempSync(join(tmpdir(), 'balikhane-test-'));
 const dbPath = join(dir, 'test.db');
@@ -54,6 +57,10 @@ function cmd(c: Client, name: string, ...args: unknown[]) {
   c.msgs.length = 0;
   c.ws.send(JSON.stringify({ t: 'cmd', name, args }));
 }
+function boatCmd(c: Client, action: string, args: Record<string, unknown> = {}) {
+  c.msgs.length = 0;
+  c.ws.send(JSON.stringify({ t: 'boat', action, ...args }));
+}
 async function leaveWs(c: Client) { c.ws.close(); await c.closed; await sleep(150); }
 function sql(fn: (db: DatabaseSync) => void) {
   const db = new DatabaseSync(dbPath);
@@ -65,8 +72,9 @@ try {
   const a = await api('POST', '/register', { username: 'oyuncuA', password: 'parola-a' });
   const b = await api('POST', '/register', { username: 'oyuncuB', password: 'parola-b' });
   const c = await api('POST', '/register', { username: 'oyuncuC', password: 'parola-c' });
-  check('iki (+1) kullanıcı kaydı', a.status === 201 && b.status === 201 && c.status === 201);
-  const [A, B, C] = [a, b, c].map((x) => x.body.token as string);
+  const d = await api('POST', '/register', { username: 'oyuncuD', password: 'parola-d' });
+  check('dört kullanıcı kaydı', a.status === 201 && b.status === 201 && c.status === 201 && d.status === 201);
+  const [A, B, C, D] = [a, b, c, d].map((x) => x.body.token as string);
   check('aynı ad ikinci kez alınamaz', (await api('POST', '/register', { username: 'OYUNCUA', password: 'parola-x' })).status === 409);
   check('yanlış parola reddedilir', (await api('POST', '/login', { username: 'oyuncuA', password: 'yanlis-parola' })).status === 401);
   check('doğru parola ile giriş', (await api('POST', '/login', { username: 'oyuncuA', password: 'parola-a' })).status === 200);
@@ -159,6 +167,86 @@ try {
   ca = await enter(W, A);
   const woke = await until(ca, (m) => m.t === 'snap' && m.personal);
   check('uyanışta geçen süre simüle edilir', woke && (woke.shared.day.t !== back.shared.day.t || woke.shared.day.n > back.shared.day.n), [back?.shared.day, woke?.shared.day]);
+
+  console.log('ortak gemi sunucu kuralları');
+  check('gövde kapasitesi 2/3/4/6', [1, 2, 3, 4].map(passengerCapacity).join('/') === '2/3/4/6');
+  const madeBoat = await api('POST', '/worlds', { name: 'Gemi test' }, A);
+  const boatWorld = madeBoat.body.world.id as string;
+  for (const token of [B, C, D]) await api('POST', '/worlds/join', { code: madeBoat.body.world.inviteCode }, token);
+  sql((db) => {
+    const row = db.prepare('SELECT shared_json FROM worlds WHERE id = ?').get(boatWorld) as { shared_json: string };
+    const shared = JSON.parse(row.shared_json);
+    shared.boat.hull = 1;
+    shared.coins = 1_000_000;
+    db.prepare('UPDATE worlds SET shared_json = ? WHERE id = ?').run(JSON.stringify(shared), boatWorld);
+  });
+  let ba = await enter(boatWorld, A), bb = await enter(boatWorld, B);
+  const bc = await enter(boatWorld, C), bd = await enter(boatWorld, D);
+  for (const client of [ba, bb, bc, bd]) client.ws.send(JSON.stringify({ t: 'pos', p: [SPOT.boat.x, 0, SPOT.boat.z, 0] }));
+  await sleep(150);
+  boatCmd(ba, 'board');
+  const boardedA = await until(ba, (m) => m.t === 'boat');
+  check('ilk binen kaptan olur', boardedA?.boat.captain === a.body.user.id && boardedA.boat.passengers.length === 1);
+  boatCmd(bb, 'board');
+  await until(bb, (m) => m.t === 'boat');
+  boatCmd(bc, 'board');
+  check('gövde kapasitesi sunucuda uygulanır', !!(await until(bc, (m) => m.t === 'reject' && m.reason === 'dolu')));
+  boatCmd(bb, 'steer', { x: SPOT.boat.x + 1, z: SPOT.boat.z });
+  check('yalnız kaptan sürebilir', !!(await until(bb, (m) => m.t === 'reject' && m.reason === 'kaptan-degil')));
+  bd.ws.send(JSON.stringify({ t: 'pos', p: [0, 0, 40, 0] }));
+  await sleep(120);
+  boatCmd(bd, 'board');
+  check('iskele dışında gemiye binilemez', !!(await until(bd, (m) => m.t === 'reject' && m.reason === 'iskele-degil')));
+
+  cmd(bb, 'buyBait', BAITS[1].id);
+  const baitBought = await until(bb, (m) => m.t === 'snap' && m.personal);
+  const baitCount = baitBought?.personal.bait.counts[BAITS[1].id] ?? 0;
+  cmd(bb, 'catchFish', { level: 1, z: 0, clean: false, off: 0, toHold: true });
+  const fishKept = await until(bb, (m) => m.t === 'snap' && m.personal?.hold['1|0|r|0'] === 1);
+  cmd(bb, 'consumeBait');
+  const baitCast = await until(bb, (m) => m.t === 'snap' && m.personal?.bait.counts[BAITS[1].id] === baitCount - 1);
+  await sleep(1200);
+  boatCmd(ba, 'steer', { x: SPOT.boat.x + 10, z: SPOT.boat.z });
+  const underway = await until(ba, (m) => m.t === 'boat' && m.boat.moving);
+  const recoveredHook = await until(bb, (m) => m.t === 'boat' && m.event?.type === 'hookRecovered');
+  const baitRecovered = await until(bb, (m) => m.t === 'snap' && m.personal?.bait.counts[BAITS[1].id] === baitCount);
+  check('harekette yolcu oltası/yemi kayıpsız toplanır', !!baitCast && !!underway && recoveredHook?.event.userId === b.body.user.id && !!baitRecovered);
+  check('tutulmuş balık hareketle kaybolmaz', !!fishKept && bb.msgs.some((m) => m.t === 'snap' && m.personal?.hold['1|0|r|0'] === 1));
+  cmd(bb, 'consumeBait');
+  check('hareketli yolcu olta atamaz', !!(await until(bb, (m) => m.t === 'reject' && m.reason === 'uygulanamadi')) && baitRecovered?.personal.bait.counts[BAITS[1].id] === baitCount);
+  boatCmd(bb, 'leave');
+  check('yalnız iskelede inilir', !!(await until(bb, (m) => m.t === 'reject' && m.reason === 'hareket-ediyor')));
+  boatCmd(ba, 'steer', { x: SPOT.boat.x + 10, z: SPOT.boat.z });
+  const stoppedAtSea = await until(ba, (m) => m.t === 'boat' && !m.boat.moving && !m.boat.docked);
+  cmd(bb, 'consumeBait');
+  const stationaryCast = await until(bb, (m) => m.t === 'snap' && m.personal?.bait.counts[BAITS[1].id] === baitCount - 1);
+  check('gemi durunca yolcu olta atabilir', !!stoppedAtSea && !!stationaryCast);
+  boatCmd(bb, 'leave');
+  check('durmuş olsa da yalnız iskelede inilir', !!(await until(bb, (m) => m.t === 'reject' && m.reason === 'iskele-degil')));
+  ba.ws.close();
+  await ba.closed;
+  const returned = await until(bb, (m) => m.t === 'boat' && m.boat.docked);
+  const captainPromoted = returned?.boat.captain === b.body.user.id && returned.boat.passengers.length === 1;
+  cmd(bb, 'consumeBait');
+  const fishAfterDisconnect = await until(bb, (m) => m.t === 'snap' && m.personal?.hold['1|0|r|0'] === 1);
+  check('kaptan kopunca gemi iskeleye döner, yolcu ve balığı korunur', !!returned && captainPromoted && !!fishAfterDisconnect);
+  ba = await enter(boatWorld, A);
+  ba.ws.send(JSON.stringify({ t: 'pos', p: [SPOT.boat.x, 0, SPOT.boat.z, 0] }));
+  await sleep(150);
+  boatCmd(ba, 'board');
+  await until(ba, (m) => m.t === 'boat');
+  cmd(bb, 'catchFish', { level: 1, z: 0, clean: false, off: 0, toHold: true });
+  cmd(ba, 'catchFish', { level: 1, z: 0, clean: false, off: 0, toHold: true });
+  await until(bb, (m) => m.t === 'snap' && m.personal?.hold['1|0|r|0'] === 2);
+  await until(ba, (m) => m.t === 'snap' && m.personal?.hold['1|0|r|0'] === 1);
+  cmd(bb, 'stormLoss');
+  const stormB = await until(bb, (m) => m.t === 'snap' && m.personal?.hold['1|0|r|0'] === undefined);
+  const stormA = await until(ba, (m) => m.t === 'snap' && m.personal?.hold['1|0|r|0'] === undefined);
+  check('fırtına tüm gemi yolcularının balığını etkiler', !!stormA && !!stormB);
+  await leaveWs(ba);
+  await leaveWs(bb);
+  await leaveWs(bc);
+  await leaveWs(bd);
 
   console.log('geri bildirim');
   const fb = await api('POST', '/feedback', { kind: 'hata', text: 'deneme\u0000 mesajı', info: { v: 1, coins: 5, deep: { a: { b: { c: 1 } } } } });
