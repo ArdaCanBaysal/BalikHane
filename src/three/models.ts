@@ -162,7 +162,7 @@ function rockGeo(v: number, low: number, high: number) {
 export function makeRock(s: number, rnd: () => number, low: number = PALETTE.stone.base, high: number = PALETTE.stone.rockHigh) {
   const r = rnd();
   const glb = pickModel('kaya_', r * 11);
-  if (glb) return swapFit(rockCode(s, r, low, high), glb);
+  if (glb) { const o = swapFit(rockCode(1, r, low, high), glb); o.scale.setScalar(s); return o; } // kod kayası gibi: boyut dış ölçekte, çağıranlar onu değiştirebilir
   return rockCode(s, r, low, high);
 }
 function rockCode(s: number, r: number, low: number, high: number) {

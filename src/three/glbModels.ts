@@ -77,9 +77,14 @@ export function swapFit<T extends THREE.Object3D>(code: T, glb: THREE.Group | nu
   if (!glb) return code;
   code.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(code), s = b.getSize(new THREE.Vector3());
-  if (by === 'width') fitWidth(glb, Math.max(s.x, s.z)); else fitHeight(glb, s.y);
+  // ölçek iç düğüme: çağıran kodlar dış grubun scale'ini (ör. ağaç boyu çeşitlemesi) setScalar ile ezebiliyor
+  const inner = glb.children[0];
+  const gb0 = new THREE.Box3().setFromObject(glb), g0 = gb0.getSize(new THREE.Vector3());
+  const f = by === 'width' ? Math.max(s.x, s.z) / Math.max(g0.x, g0.z, 1e-3) : s.y / Math.max(g0.y, 1e-3);
+  inner.scale.multiplyScalar(f);
+  glb.updateMatrixWorld(true);
   const gb = new THREE.Box3().setFromObject(glb); // tabanı kod modelinin tabanına hizala (ör. çalılar ortadan konumlanıyor)
-  glb.children[0].position.y += (b.min.y - code.position.y - gb.min.y) / glb.scale.y;
+  inner.position.y += b.min.y - code.position.y - gb.min.y;
   glb.position.copy(code.position); glb.rotation.copy(code.rotation);
   glb.userData = { ...code.userData, glb: glb.userData.glb };
   return glb;
