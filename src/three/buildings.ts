@@ -884,8 +884,8 @@ function kitLayout(id: BuildingId, lv: number): Put[] | null {
       // yerel x = satıcı sırası (village: dünya z'si boyunca 4.2 aralık), satıcı z = -0.8'de +z'ye (müşteriye) bakar
       for (let i = 0; i < n; i++) {
         const x = (i - (n - 1) / 2) * 4.2;
-        P.push({ n: tc[i % 3], x, y: 0, z: -0.7, sx: 1.25, sy: 1.5, sz: 1.3 }, { n: 'tezgah', x, y: 0, z: 0.15 });
-        P.push({ opt: true, n: 'fici', x: x + 1.5, y: 0, z: -1.6, sx: 0.8, sy: 0.8, sz: 0.8 }, { opt: true, n: 'kasa_bos', x: x - 1.5, y: 0, z: -1.7 });
+        P.push({ n: tc[i % 3], x, y: 0, z: -0.6, sx: 1.6, sy: 1.7, sz: 1.6 }, { n: 'tezgah', x, y: 0, z: 0.4, sx: 1.45, sy: 1.1, sz: 1.2 }); // satıcı (1,72 m) tentenin altında ayakta durabilsin
+        P.push({ opt: true, n: 'fici', x: x + 1.0, y: 0, z: -2.3, sx: 0.8, sy: 0.8, sz: 0.8 }, { opt: true, n: 'kasa_bos', x: x - 1.0, y: 0, z: -2.3 });
       }
       return P;
     }
