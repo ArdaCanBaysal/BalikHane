@@ -12,6 +12,89 @@ type BurstFn = (kind: number, at: THREE.Vector3, count: number, spread: number, 
 export type GatherTime = { kind: 'wood' | 'stone'; sec: number; hits: number };
 
 const scratch = new THREE.Vector3();
+const clamp = THREE.MathUtils.clamp;
+
+export interface HudRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** Ekrandaki HUD panelleri, dokunmatik düğmeler ve mini harita için kaçınma dikdörtgenlerini döndürür. */
+export function getHudAvoidRects(W: number, H: number): HudRect[] {
+  const rects: HudRect[] = [
+    { left: Math.max(0, W - 144), top: Math.max(0, H - 172), right: W - 12, bottom: H - 40 },
+  ];
+  if (typeof document !== 'undefined') {
+    const gameEl = document.querySelector('.game');
+    const base = gameEl?.getBoundingClientRect();
+    const ox = base?.left ?? 0;
+    const oy = base?.top ?? 0;
+    const nodes = document.querySelectorAll('.game > .hud, .game > .prompts, .game > .touch-controls');
+    nodes.forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        rects.push({
+          left: r.left - ox,
+          top: r.top - oy,
+          right: r.right - ox,
+          bottom: r.bottom - oy,
+        });
+      }
+    });
+    return rects;
+  }
+  rects.push(
+    { left: 0, top: 0, right: W, bottom: 135 },
+    { left: Math.max(0, W - 210), top: 0, right: W, bottom: 220 },
+    { left: 0, top: Math.max(0, H - 96), right: W, bottom: H },
+  );
+  return rects;
+}
+
+/** Verilen 2B merkez noktasını HUD dikdörtgenlerinin ve ekran kenarlarının dışına iter. */
+export function avoidHud(
+  x: number,
+  y: number,
+  padX: number,
+  padY: number,
+  W: number,
+  H: number,
+  rects: HudRect[],
+): { x: number; y: number } {
+  const minX = padX + 4;
+  const maxX = Math.max(minX, W - padX - 4);
+  const minY = padY + 4;
+  const maxY = Math.max(minY, H - padY - 4);
+  let cx = clamp(x, minX, maxX);
+  let cy = clamp(y, minY, maxY);
+
+  for (let pass = 0; pass < 3; pass++) {
+    let moved = false;
+    for (const r of rects) {
+      const l = r.left - padX;
+      const ri = r.right + padX;
+      const t = r.top - padY;
+      const b = r.bottom + padY;
+      if (cx > l && cx < ri && cy > t && cy < b) {
+        const candidates: { nx: number; ny: number; d: number }[] = [];
+        if (l >= minX) candidates.push({ nx: l, ny: cy, d: Math.abs(cx - l) });
+        if (ri <= maxX) candidates.push({ nx: ri, ny: cy, d: Math.abs(ri - cx) });
+        if (t >= minY) candidates.push({ nx: cx, ny: t, d: Math.abs(cy - t) });
+        if (b <= maxY) candidates.push({ nx: cx, ny: b, d: Math.abs(b - cy) });
+        if (candidates.length > 0) {
+          candidates.sort((a, other) => a.d - other.d);
+          cx = candidates[0].nx;
+          cy = candidates[0].ny;
+          moved = true;
+        }
+      }
+    }
+    if (!moved) break;
+  }
+  return { x: clamp(cx, minX, maxX), y: clamp(cy, minY, maxY) };
+}
 
 function refreshGold(n: Node3) {
   n.gold = Math.random() < GATHER.goldChance;
@@ -79,10 +162,20 @@ function spotWorldPos(n: Node3, s: GatherSpot, out: THREE.Vector3): THREE.Vector
   return out.set(n.obj.position.x + s.dx, n.obj.position.y + s.dy, n.obj.position.z + s.dz);
 }
 
-function projectSpot(n: Node3, s: GatherSpot, camera: THREE.Camera, W: number, H: number) {
+function projectSpot(
+  n: Node3,
+  s: GatherSpot,
+  camera: THREE.Camera,
+  W: number,
+  H: number,
+  r: number,
+  rects: HudRect[],
+) {
   const p = spotWorldPos(n, s, scratch).project(camera);
   if (p.z < -1 || p.z > 1) return null;
-  return { x: (p.x * 0.5 + 0.5) * W, y: (-p.y * 0.5 + 0.5) * H };
+  const rawX = (p.x * 0.5 + 0.5) * W;
+  const rawY = (-p.y * 0.5 + 0.5) * H;
+  return avoidHud(rawX, rawY, r + 6, r + 6, W, H, rects);
 }
 
 export function clickGatherNode(
@@ -100,10 +193,11 @@ export function clickGatherNode(
   const g = getG();
   ensureSpots(n, kind, g);
   const r = spotRadius(g, kind);
+  const rects = getHudAvoidRects(W, H);
   let hitIdx = -1;
   let bestD = r;
   for (let i = 0; i < n.spots.length; i++) {
-    const sp = projectSpot(n, n.spots[i], camera, W, H);
+    const sp = projectSpot(n, n.spots[i], camera, W, H, r, rects);
     if (!sp) continue;
     const d = Math.hypot(clickX - sp.x, clickY - sp.y);
     if (d <= bestD) {
@@ -189,20 +283,24 @@ export function drawGatherOverlay(
   const sx = (p.x * 0.5 + 0.5) * W;
   const sy = (-p.y * 0.5 + 0.5) * H;
 
+  const r = spotRadius(g, kind);
+  const rects = getHudAvoidRects(W, H);
   const need = gatherClicks(g, kind);
   const k = Math.max(0, Math.min(1, n.hp / need));
-  const bx = onScreen ? sx - 34 : W / 2 - 34;
-  const by = onScreen ? sy - 64 : H * 0.6;
+  const rawBx = onScreen ? sx - 34 : W / 2 - 34;
+  const rawBy = onScreen ? sy - 64 : H * 0.6;
+  const barPos = avoidHud(rawBx + 34, rawBy + 3, 38, 8, W, H, rects);
+  const bx = barPos.x - 34;
+  const by = barPos.y - 3;
   c.fillStyle = 'rgba(8,30,44,0.75)';
   c.beginPath(); c.roundRect(bx - 2, by - 2, 72, 10, 5); c.fill();
   c.fillStyle = kind === 'wood' ? '#c98a4b' : '#b9c2c9';
   c.beginPath(); c.roundRect(bx, by, 68 * k, 6, 3); c.fill();
 
-  const r = spotRadius(g, kind);
   const fill = kind === 'wood' ? 'rgba(255,211,77,0.30)' : 'rgba(130,220,255,0.28)';
   const stroke = kind === 'wood' ? '#ffd34d' : '#8ae0ff';
   for (const s of n.spots) {
-    const sp = projectSpot(n, s, camera, W, H);
+    const sp = projectSpot(n, s, camera, W, H, r, rects);
     if (!sp) continue;
     const left = Math.max(0, Math.min(1, s.left / s.life));
     c.beginPath(); c.arc(sp.x, sp.y, r, 0, Math.PI * 2);

@@ -730,7 +730,7 @@ function Ayarlar({ g }: { g: Game }) {
         <span className="off">Yalnız görsel (yaprak rengi, kar, düşen yaprak). Düşük grafikte parçacık yok.</span>
       </div>
       <h2 style={{ marginTop: 14 }}>Kontroller</h2>
-      <p className="muted">WASD yürü · Shift koş · fare bak (tıkla: kilitle, Esc: bırak) · tekerlek yakınlaş · E etkileşim · F ikinci eylem · V 1./3. şahıs · Tab yönetim · Boşluk tık/basılı tut · A/D hamle oyununda yön · Koruda: fareyi basılı tutup hızla aşağı çek (balta) · Taşlıkta: tıkla, çatlağa tekrar tıkla (kazma)</p>
+      <p className="muted">WASD (veya oklar) yürü / tekne · Shift koş · fare bak (tıkla: kilitle, Esc: bırak) · tekerlek yakınlaş · E etkileşim · F ikinci eylem · V 1./3. şahıs · Tab yönetim · G görevler · B bildir · T emote (1–8) · Boşluk / tıkla mini oyun · A/D hamle oyununda yön · Toplama (ağaç/kaya): E ile gir, 4 noktaya tıkla (E/Esc: çık) · Telefonda yön çubuğu, kaydırma ve Etkileş / F / Tut düğmeleri</p>
       <button className="btn ghost" onClick={guideHook.show}>Rehberi yeniden göster</button>
       <h2 style={{ marginTop: 14 }}>Kayıt</h2>
       <p className="muted">Oyun 15 saniyede bir bu tarayıcıya kaydedilir. Kapalıyken hat %{Math.round(offlineEff(g) * 100)} verimle en fazla {offlineLimit(g) / 3600} saat çalışır. Yedek için kodu kopyala.</p>

@@ -394,6 +394,7 @@ export function App() {
             <p><kbd>E</kbd> etkileşim · <kbd>F</kbd> ikinci eylem · <kbd>Tab</kbd> yönetim paneli</p>
             <p><kbd>V</kbd> kamera değiştir · <kbd>G</kbd> görev alanını aç/kapat · <kbd>B</kbd> hata/öneri bildir · <kbd>T</kbd> emote (1–8) · tekerlek yakınlaş · <kbd>Esc</kbd> fare kilidini bırak</p>
             <p><kbd>Boşluk</kbd> / tıkla mini oyun · hamle oyununda <kbd>A</kbd>/<kbd>D</kbd> yön</p>
+            <p>Toplama (ağaç/kaya): <kbd>E</kbd> ile gir, dört noktaya tıkla (<kbd>E</kbd>/<kbd>Esc</kbd>: çık)</p>
             <p>Telefonda yön çubuğuyla yürü, oyun alanını kaydırarak bak; Etkileş, F ve Tut / soy düğmelerini kullan.</p>
             <button className="btn" onClick={() => setControlsOpen(false)}>Kapat</button>
           </div>

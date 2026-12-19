@@ -15,6 +15,11 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.21.4', date: '2026-12-19', title: 'Rehber 3B hedef oku ve toplama HUD düzeni', changes: [
+    e('Etkin rehber adımının hedefi 3B sahnede süzülen ok ve zemin halkasıyla gösteriliyor; adım bitince veya hedef yoksa kayboluyor'),
+    d('Ayarlar sekmesindeki kontrol açıklaması gerçek tuşlarla (G, B, T ve yeni toplama kipi) güncellendi'),
+    d('Toplama noktaları ve ilerleme çubuğu 1. ve 3. şahısta HUD panelleri ve mini haritanın üstüne binmeyecek şekilde hizalandı'),
+  ] },
   { version: '1.21.3', date: '2026-12-19', title: 'Gardırop kazanma yolları ve gemi süsleri', changes: [
     e('Kilitli tüm gardırop parçalarının kazanma yolları (başarım, bölge patronu, kasa, gezgin tüccar, hazine, usta siparişi ve koleksiyon) bağlandı'),
     e('Yeni gemi boyaları (Derin Lacivert, Mercan) ve gemi bayrakları (Dalga, Deniz Feneri) eklendi'),

@@ -63,6 +63,7 @@ import { makeNamedBoat, updateBoatLabel } from './boatLabel';
 import { passengerSeat, SharedBoatMotion } from './sharedBoat';
 import { Village } from './village';
 import { RegionMarkers } from './regionMarkers';
+import { GuideArrow } from './guideArrow';
 import { WaterEffects } from './waterEffects';
 
 type Phase = 'idle' | 'aim' | 'casting' | 'waiting' | 'bite' | 'reeling' | 'caught' | 'escaped';
@@ -117,6 +118,7 @@ export class World {
   private scenery: Scenery;
   private village: Village;
   private regionMarkers: RegionMarkers;
+  private guideArrow: GuideArrow;
   private sun: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
   private seasons!: Seasons;
@@ -293,6 +295,7 @@ export class World {
     this.lightPool = new LightPool(s);
     this.village = new Village(s);
     this.regionMarkers = new RegionMarkers(s);
+    this.guideArrow = new GuideArrow(s);
     this.village.sync(g);
 
     this.player = makeCharacter({ shirt: 0x2f7fb0, pants: 0x3a4a5a, skin: 0xf4c9a0, hat: 0xe2b85a, band: 0x2f6fb0 });
@@ -382,6 +385,7 @@ export class World {
     this.waterEffects.dispose();
     if (this.boat) disposeObject(this.boat);
     this.regionMarkers.dispose(this.scene);
+    this.guideArrow.dispose();
     this.gull.dispose(); this.sea.clear(); this.eventVis.clear();
     this.renderer.dispose();
   }
@@ -1928,6 +1932,15 @@ export class World {
       if (getUi().mode === 'cleaning') this.cleaning.update(dt, this.t, this.held);
       this.village.update(dt, this.t, g.flow);
       this.regionMarkers.update(g, this.t);
+      const gui = getUi();
+      this.guideArrow.update(this.t, g, {
+        started: gui.started,
+        panelOpen: !!gui.panel,
+        mode: gui.mode,
+        trees: this.scenery.trees,
+        playerPos: this.pos,
+        cameraPos: this.camera.position,
+      });
       this.village.updateLabels(g, this.pos.x, this.pos.z);
       this.updateCamera(dt);
       this.updateEnv(dt);
