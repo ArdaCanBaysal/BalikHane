@@ -6,7 +6,7 @@ import { lantern, makeCrate, makeLabel, rng, windowGlass } from './models';
 import { PALETTE, ROUGHNESS, glowMat, registerSharedMaterial, std, vertexStd } from './palette';
 import { mesh, shadows, sharedGeometry as sg } from './primitives';
 import { glbModel } from './glbModels';
-import { kitHouse, kitParts, type HouseSpec, type Put } from './modular';
+import { kitHouse, kitParts, kitShed, type HouseSpec, type Put } from './modular';
 
 const Wd = PALETTE.wood;
 const St = PALETTE.stone;
@@ -697,16 +697,20 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
       if (lv === 1) {
         g.add(bx(0.18, 3.6, 0.18, Wd.dark, 0.0, 1.8, -1.0), bx(0.18, 3.6, 0.18, Wd.dark, 3.2, 1.8, -1.0), bx(3.4, 0.18, 0.18, Wd.dark, 1.6, 3.6, -1.0), link(new THREE.Vector3(0, 2.6, -1), new THREE.Vector3(0.9, 3.6, -1), 0.1, Wd.oakDark), link(new THREE.Vector3(3.2, 2.6, -1), new THREE.Vector3(2.3, 3.6, -1), 0.1, Wd.oakDark), bx(0.03, 1.2, 0.03, PALETTE.accent.rope, 1.6, 3.0, -1.0), blob(0.14, Mt.ironDark, 1.6, 2.4, -1.0));
       } else {
+        const crane = kitParts([{ n: 'vinc', x: 4.5, y: 0, z: -0.6, ry: Math.PI / 2 }, ...[0, 1, 2, 3].map((k): Put => ({ n: 'iskele', x: 4.5, y: 0, z: 0.2 - k * 2, ry: Math.PI / 2, sx: 0.7 }))]);
+        if (crane) g.add(crane); else {
         g.add(bx(0.4, 5.6, 0.4, Wd.timber, 4.5, 2.8, -0.6), bx(3.2, 0.2, 0.2, Wd.dark, 2.9, 5.4, -0.6), link(new THREE.Vector3(4.5, 4.2, -0.6), new THREE.Vector3(1.9, 5.4, -0.6), 0.14, Wd.oakDark), bx(0.03, 2.6, 0.03, PALETTE.accent.rope, 1.9, 4.0, -0.6), rot(arcM(0.14, 0.04, Math.PI * 1.4, Mt.ironDark, 1.9, 2.6, -0.6), 0, 0, Math.PI * 0.8));
         g.add(bx(1.4, 0.14, 7.5, Wd.plank, 4.5, 0.3, -2.6), bx(1.5, 0.1, 0.12, Wd.dark, 4.5, 0.42, -6.3));
         for (let i = 0; i < 5; i++) g.add(bx(0.14, 0.9, 0.14, Wd.dark, 3.85, 0.1, 0.6 - i * 1.7), bx(0.14, 0.9, 0.14, Wd.dark, 5.15, 0.1, 0.6 - i * 1.7));
         for (let i = 0; i < 14; i++) g.add(bx(1.4, 0.03, 0.1, Wd.light, 4.5, 0.4, 0.9 - i * 0.55));
         g.add(lantern(5.1, 1.6, -1.8), bx(0.1, 1.5, 0.1, Wd.dark, 5.1, 0.95, -1.8));
+        }
       }
       if (lv >= 3) g.add(blob(0.5, Wd.cedar, 4.5, 0.55, -7.0, 0.9, 0.45, 2.4), blob(0.4, Wd.light, 4.5, 0.65, -7.0, 0.75, 0.3, 2.0), bx(0.9, 0.06, 0.1, Wd.dark, 4.5, 0.75, -7.1));
       if (lv >= 2) {
-        const hs = house({ w: 3.6, d: 3, h: 2.4, wall: PALETTE.wall.ship, lo: (lv >= 3 ? TILE : SLATE)[0], hi: (lv >= 3 ? TILE : SLATE)[1], shutters: true, trim: Wd.walnut, chimney: lv >= 3 });
-        hs.scale.setScalar(1.25);
+        const hk = kitHouse({ w: 2, floors: ['siva'], roof: lv >= 3 ? 'kiremit' : 'arduvaz', door: 0, baca: lv >= 3, cicek: true });
+        const hs = hk ?? house({ w: 3.6, d: 3, h: 2.4, wall: PALETTE.wall.ship, lo: (lv >= 3 ? TILE : SLATE)[0], hi: (lv >= 3 ? TILE : SLATE)[1], shutters: true, trim: Wd.walnut, chimney: lv >= 3 });
+        if (!hk) hs.scale.setScalar(1.25);
         hs.position.set(-3.6, 0, 1.2);
         g.add(hs, signPost(-1.0, 3.4, 1.3, 1.0, PALETTE.roof.harborLow, iconAnchor(), -1, 3.2), crate(-1.0, 1.0), barrel(-0.9, 2.0));
       } else g.add(bx(2.4, 1.6, 1.8, Wd.plank, -3.0, 0.8, 1.4), rot(bx(2.8, 0.1, 2.2, WOODR[0], -3.0, 1.9, 1.4), 0, 0, 0.12), crate(-1.4, 1.0));
@@ -847,6 +851,15 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
   if (S !== 1) g.scale.setScalar(S);
   const kit = kitRecipe(id, lv, variant);
   if (kit) { const k = kitHouse(kit); if (k) return k; } // modüler bina (parçalar yüklenene kadar kod modeli)
+  if (id === 'balikhane') { // uzun açık sundurma; kasa/fıçı/tezgâh kod modelindeki yerlerinde
+    const ex: Put[] = [{ n: 'kasa_bos', x: -8.4, y: 0, z: 4.4 }, { n: 'kasa_bos', x: -8.4, y: 0.62, z: 4.4, ry: 0.3 }, { n: 'kasa_bos', x: -7.5, y: 0, z: 4.9, ry: 1.2 }, { n: 'kasa_bos', x: 6.8, y: 0, z: 4.5, ry: 0.4 }];
+    if (lv >= 2) ex.push({ n: 'kasa_bos', x: 7.7, y: 0, z: 4.4 }, { n: 'kasa_bos', x: 8.4, y: 0, z: 4.9 });
+    if (lv >= 3) for (const [x, z] of [[8.8, 3.4], [8.0, 2.6], [-8.8, 3.4], [-8.2, 2.6], [-9.0, 2.2]]) ex.push({ n: 'fici', x, y: 0, z, sx: 0.8, sy: 0.8, sz: 0.8 });
+    if (lv >= 4) ex.push({ n: 'tezgah', x: -4.6, y: 0, z: 3.6 }, { n: 'tezgah', x: 4.6, y: 0, z: 3.6 });
+    if (lv >= 5) ex.push({ n: 'tezgah', x: 0, y: 0, z: 3.6 });
+    const k = kitShed(20, 10.4, 4.0 + lv * 0.1, 'kiremit', 24, ex.map((e) => ({ ...e, opt: true })));
+    if (k) return k;
+  }
   const parts = kitLayout(id, lv);
   if (parts) { const k = kitParts(parts); if (k) return k; }
   return shadows(g) as THREE.Group;

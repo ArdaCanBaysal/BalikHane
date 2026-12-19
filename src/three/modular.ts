@@ -108,6 +108,18 @@ export function kitHouse(s: HouseSpec): THREE.Group | null {
   return g;
 }
 
+/** Açık sundurma (balıkhane): çatallı direkler, uzun kenarda kirişler, şekilli beşik çatı; parça eksikse null. */
+export function kitShed(w: number, d: number, h: number, roof: RoofKind, pitchDeg: number, extra: Put[] = []): THREE.Group | null {
+  const P: Put[] = [];
+  const nx = Math.round(w / 4);
+  for (let i = 0; i <= nx; i++) for (const z of [-d / 2, d / 2]) P.push({ n: 'sundurma_direk', x: -w / 2 + (i * w) / nx, y: 0, z, sx: 0.45, sy: h / 3.5, sz: 0.45 });
+  for (let i = 0; i < nx; i++) for (const z of [-d / 2, d / 2]) P.push({ n: 'sundurma_kiris', x: -w / 2 + ((i + 0.5) * w) / nx, y: h - 0.3, z, sx: w / nx / 4 });
+  const g = kitParts([...P, ...extra]);
+  if (!g) return null;
+  g.add(...roofSlabs(w, h, roof, d, (pitchDeg * Math.PI) / 180));
+  return g;
+}
+
 /** Serbest yerleşim (fener, pazar, kamp gibi ev olmayan yapılar): parça listesini kurar; parça eksikse null. */
 export function kitParts(list: Put[]): THREE.Group | null {
   const use = list.filter((p) => !p.opt || isKnown(m(p.n)));
@@ -146,7 +158,7 @@ function roofMaterial(kind: RoofKind): THREE.MeshStandardMaterial {
 }
 
 /** Bir çatı yüzü (ön eğim); s: saçaktan mahyaya eğim boyunca, n: yüzey normali yönünde kabarma. */
-function roofSideGeometry(L: number, SL: number, kind: RoofKind): THREE.BufferGeometry {
+function roofSideGeometry(L: number, SL: number, kind: RoofKind, P = PITCH): THREE.BufferGeometry {
   const c = ROOF[kind], pitch = c.rep / c.rows;
   const voff = 1 - c.derz / 2000; // s=0 (saçak) bir sıra derzine denk gelsin
   const nx = c.wave ? Math.ceil(L / (c.rep / 12) * 8) : Math.ceil(L * 2);
@@ -169,7 +181,6 @@ function roofSideGeometry(L: number, SL: number, kind: RoofKind): THREE.BufferGe
   strip(0, -0.07, 0, c.lip, voff - 0.01, voff); // saçak alın yüzü
   const g = new THREE.BufferGeometry();
   // yerel (x, s, n) -> ön eğim: s=0 saçak, s=SL mahya; mahya noktası orijin
-  const P = PITCH;
   for (let i = 0; i < pos.length; i += 3) {
     const sv = pos[i + 1], nv = pos[i + 2];
     pos[i + 1] = -(SL - sv) * Math.sin(P) + nv * Math.cos(P);
@@ -182,9 +193,10 @@ function roofSideGeometry(L: number, SL: number, kind: RoofKind): THREE.BufferGe
   return g;
 }
 
-function roofSlabs(W: number, top: number, kind: RoofKind): THREE.Mesh[] {
-  const SL = D / 2 / Math.cos(PITCH) + OVER, L = W + OVER * 2;
-  const geo = roofSideGeometry(L, SL, kind), mat = roofMaterial(kind);
+function roofSlabs(W: number, top: number, kind: RoofKind, DD = D, PITCH_ = PITCH): THREE.Mesh[] {
+  const PITCH = PITCH_, RIDGE = (DD / 2) * Math.tan(PITCH);
+  const SL = DD / 2 / Math.cos(PITCH) + OVER, L = W + OVER * 2;
+  const geo = roofSideGeometry(L, SL, kind, PITCH), mat = roofMaterial(kind);
   const under = new THREE.PlaneGeometry(L, SL);
   return [1, -1].flatMap((side) => {
     const me = new THREE.Mesh(geo, mat);
