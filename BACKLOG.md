@@ -25,3 +25,7 @@ ek-kontrol: kayıt, ustalık, gardırop, rehber => npm run test:kayit
 
 ## Claude incelemesi
 - [ ] T21 | İnceleme: Elle toplama bonuslarını geri getir | S | Coder | kabul: `src/game/logic.ts`, `src/game/gatherYield.ts` ve gerekiyorsa `src/three/gather.ts` içinde 4 isabet ve Alet 0/3/6/9/12/15 → 2/4/8/16/32/64 tablosu korunur; şapka `gather` pasifi, `gather` yeteneği ve `tasli` (odun cezası, taş avantajı) elle toplamada ölçülebilir etki yapar (ör. nokta ömrü/yarıçapı ya da tam sayılı ek ödül), oyundaki açıklamalar bu etkiyle uyuşur ve karar `docs/GECE-RAPORU.md`'ye yazılır.
+
+## Tur 3
+- [ ] T22 | G2: "göçsüz, elle toplayan" botunda 21,4. saatteki 63 dk'lık alımsız boşluğu kapat (ustalık fiyat eğrisinde ya da ek seviyelerde küçük ayar; T21'de geri gelen elle toplama bonusları korunsun, tools/denge-kurallari.ts ve botun davranışı değişmesin, mevcut seviye fiyatları artmasın, sürüm notu ekle) | S | Coder | kabul: npm run denge hiçbir oyuncu tipinde 60 dk'yı aşan boşluk bildirmiyor, göçsüz oyuncu her şeyi bitiremiyor, göç hızlanması en az 1,3 kat ve inci sınırları tutuyor
+- [ ] T23 | docs/GECE-RAPORU.md'yi son duruma getir (T21 ve boşluk ayarı; G1–G8 için yapıldı/yapılmadı, neyin nasıl denendiği, tarayıcıda, telefonda ve iki oturumla denenemeyenler, verilen kararlar, yedek etiketleri ve geri dönüş komutları) | S | Analyst | kabul: rapor koddaki son durum ve son denge çıktısıyla tutarlı, denenmemiş hiçbir şey "çalışıyor" diye yazılmamış
