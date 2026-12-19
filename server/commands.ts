@@ -1,6 +1,7 @@
 // İstemciden gelebilecek komutların beyaz listesi ve argüman doğrulaması.
 // Listede olmayan hiçbir ad çalıştırılmaz; argümanlar act.*'a ancak buradan geçtikten sonra gider.
 import { BAITS, BUILDING_BY_ID, MAX_LEVEL, RODS, SIZES, TALENTS, type BuildingId } from '../src/data/balance';
+import { WARDROBE_CATEGORIES, type WardrobeCategory } from '../src/data/cosmetics';
 import { QUIRKS } from '../src/data/quirks';
 import { act } from '../src/game/actions';
 import { BUILD_IDS, WORKER_TASKS, pk, type Game, type NpcClass } from '../src/game/state';
@@ -33,7 +34,7 @@ const ruleArg: Check = (v) => {
   const fields: Record<string, Check> = { rawBelow: int(1, MAX_LEVEL), normalRaw: bool, npcToMarket: bool };
   const out: Record<string, unknown> = {};
   for (const [k, x] of Object.entries(v)) {
-    if (!Object.hasOwn(fields, k) || fields[k](x) === BAD) return BAD;
+    if (!Object.prototype.hasOwnProperty.call(fields, k) || fields[k](x) === BAD) return BAD;
     out[k] = x;
   }
   return out;
@@ -65,6 +66,7 @@ const SPEC: Record<keyof typeof act, Check[]> = {
   buyHull: [], boatUp: [oneOf('motor', 'lamp', 'winch')], buyNpcBoat: [],
   buyTalent: [oneOf(...TALENTS.map((t) => t.id))], migrate: [],
   setHat: [(v) => (typeof v === 'string' && v.length <= 64 ? v : BAD)],
+  setWardrobeItem: [oneOf(...WARDROBE_CATEGORIES), (v) => (typeof v === 'string' && v.length <= 64 ? v : BAD)],
   setOutfit: [(v) => {
     if (!isRecord(v)) return BAD;
     const out: Record<string, unknown> = {};
@@ -95,7 +97,7 @@ const CLASS_STATS: Record<NpcClass, string[]> = {
 
 export type Parsed = { name: keyof typeof act; args: unknown[] };
 export function parseCommand(name: unknown, rawArgs: unknown): Parsed | null {
-  if (typeof name !== 'string' || !Object.hasOwn(SPEC, name)) return null;
+  if (typeof name !== 'string' || !Object.prototype.hasOwnProperty.call(SPEC, name)) return null;
   const spec = SPEC[name as keyof typeof act];
   const input = rawArgs ?? [];
   if (!Array.isArray(input) || input.length > spec.length) return null;
@@ -109,6 +111,17 @@ export function parseCommand(name: unknown, rawArgs: unknown): Parsed | null {
 export function runCommand(g: Game, c: Parsed): unknown {
   const fns = act as unknown as Record<string, (g: Game, ...a: unknown[]) => unknown>;
   if (c.name === 'build') return act.build(g, c.args[0] as BuildingId, BUILDING_BY_ID[c.args[0] as BuildingId]);
+  if (c.name === 'setWardrobeItem') {
+    const category = c.args[0] as WardrobeCategory;
+    if (!g.meta.wardrobe[category]?.includes(c.args[1] as string)) return false;
+  }
+  if (c.name === 'setHat' && !g.meta.hats.includes(c.args[0] as string)) return false;
+  if (c.name === 'setRodSkin' && !g.meta.rodSkins.includes(c.args[0] as string)) return false;
+  if (c.name === 'setBoatLook') {
+    const look = c.args[0] as { paint?: string; flag?: string };
+    if (look.paint !== undefined && !g.meta.boatPaints.includes(look.paint)) return false;
+    if (look.flag !== undefined && !g.meta.boatFlags.includes(look.flag)) return false;
+  }
   if (c.name === 'transfer') {
     const filter = c.args[3] === 'raw' ? (k: string) => pk(k).k === 'r' : undefined;
     return fns.transfer(g, c.args[0], c.args[1], c.args[2], filter);

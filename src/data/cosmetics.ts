@@ -12,6 +12,70 @@ export const HAIR_PALETTE: readonly number[] = [
 export const SKIN_TONES: readonly number[] = [0xfbdcc0, 0xf4c9a0, 0xe0a97a, 0xc68863, 0xa56b45, 0x7a4a2f, 0x56331f, 0x3b2314];
 export const HAIR_STYLES = ['Kel', 'Kısa', 'Uzun', 'Tepe'] as const;
 
+export type WardrobeCategory = 'top' | 'bottom' | 'shoes' | 'accessory' | 'hat' | 'rod' | 'tool' | 'companion' | 'boatFigure';
+export interface WardrobeItem { id: string; name: string; category: WardrobeCategory; source: 'start' | 'achievement' | 'boss' | 'crate' | 'merchant' | 'treasure' | 'order' | 'collection'; unlock: string; rodColor?: number; floatColor?: number; lineColor?: number }
+export const WARDROBE: readonly WardrobeItem[] = [
+  { id: 'yagmur', name: 'Sarı yağmurluk', category: 'top', source: 'start', unlock: 'Başlangıç' },
+  { id: 'orgu', name: 'Örgü kazak', category: 'top', source: 'start', unlock: 'Başlangıç' },
+  { id: 'yelek', name: 'Balıkçı yeleği', category: 'top', source: 'achievement', unlock: 'Başarım' },
+  { id: 'denizci', name: 'Denizci çizgili', category: 'top', source: 'order', unlock: 'Usta siparişi' },
+  { id: 'kapuson', name: 'Kapüşonlu', category: 'top', source: 'crate', unlock: 'Kasa' },
+  { id: 'oduncu', name: 'Oduncu gömleği', category: 'top', source: 'collection', unlock: 'Koleksiyon dönüm noktası' },
+  { id: 'ascı', name: 'Aşçı önlüğü', category: 'top', source: 'merchant', unlock: 'Gezgin tüccar' },
+  { id: 'kaptan-ceket', name: 'Kaptan ceketi', category: 'top', source: 'boss', unlock: 'Patron ödülü' },
+  { id: 'salopet', name: 'Salopet', category: 'bottom', source: 'start', unlock: 'Başlangıç' },
+  { id: 'sort', name: 'Şort', category: 'bottom', source: 'start', unlock: 'Başlangıç' },
+  { id: 'kargo', name: 'Kargo pantolon', category: 'bottom', source: 'treasure', unlock: 'Hazine' },
+  { id: 'cizmeli', name: 'Çizmeye sokulan pantolon', category: 'bottom', source: 'achievement', unlock: 'Başarım' },
+  { id: 'etek', name: 'Etek', category: 'bottom', source: 'crate', unlock: 'Kasa' },
+  { id: 'lastik-cizme', name: 'Lastik çizme', category: 'shoes', source: 'start', unlock: 'Başlangıç' },
+  { id: 'bot', name: 'Bot', category: 'shoes', source: 'start', unlock: 'Başlangıç' },
+  { id: 'sandalet', name: 'Sandalet', category: 'shoes', source: 'merchant', unlock: 'Gezgin tüccar' },
+  { id: 'palet', name: 'Palet', category: 'shoes', source: 'treasure', unlock: 'Hazine' },
+  { id: 'yuvarlak-gozluk', name: 'Yuvarlak gözlük', category: 'accessory', source: 'start', unlock: 'Başlangıç' },
+  { id: 'gunes-gozlugu', name: 'Güneş gözlüğü', category: 'accessory', source: 'start', unlock: 'Başlangıç' },
+  { id: 'sirt-sepeti', name: 'Sırt sepeti', category: 'accessory', source: 'collection', unlock: 'Koleksiyon dönüm noktası' },
+  { id: 'atki', name: 'Atkı', category: 'accessory', source: 'achievement', unlock: 'Başarım' },
+  { id: 'sakal', name: 'Sakal', category: 'accessory', source: 'boss', unlock: 'Patron ödülü' },
+  { id: 'biyik', name: 'Bıyık', category: 'accessory', source: 'crate', unlock: 'Kasa' },
+  { id: 'kabuk-kolye', name: 'Deniz kabuğu kolye', category: 'accessory', source: 'treasure', unlock: 'Hazine' },
+  { id: 'sirt-cantasi', name: 'Sırt çantası', category: 'accessory', source: 'order', unlock: 'Usta siparişi' },
+  { id: 'balik-sapkasi', name: 'Balık şapka', category: 'hat', source: 'start', unlock: 'Başlangıç' },
+  { id: 'ahtapot-sapkasi', name: 'Ahtapot şapka', category: 'hat', source: 'start', unlock: 'Başlangıç' },
+  { id: 'kurbaga-bere', name: 'Kurbağa bere', category: 'hat', source: 'crate', unlock: 'Kasa' },
+  { id: 'dalgic-maskesi', name: 'Dalgıç maskesi', category: 'hat', source: 'treasure', unlock: 'Hazine' },
+  { id: 'cicek-taci', name: 'Çiçek tacı', category: 'hat', source: 'collection', unlock: 'Koleksiyon dönüm noktası' },
+  { id: 'denizci-beresi', name: 'Denizci beresi', category: 'hat', source: 'achievement', unlock: 'Başarım' },
+  { id: 'kulaklik', name: 'Kulaklık', category: 'hat', source: 'merchant', unlock: 'Gezgin tüccar' },
+  { id: 'yaprak-sapka', name: 'Yaprak şapka', category: 'hat', source: 'order', unlock: 'Usta siparişi' },
+  { id: 'yengec-taci', name: 'Yengeç taç', category: 'hat', source: 'boss', unlock: 'Patron ödülü' },
+  { id: 'fener-baslik', name: 'Fener başlık', category: 'hat', source: 'achievement', unlock: 'Başarım' },
+  { id: 'bambu', name: 'Bambu olta', category: 'rod', source: 'start', unlock: 'Başlangıç', rodColor: 0x9b7138, floatColor: 0xe84545, lineColor: 0xf3e7c9 },
+  { id: 'sakura', name: 'Sakura olta', category: 'rod', source: 'start', unlock: 'Başlangıç', rodColor: 0xc6537a, floatColor: 0xffc7dc, lineColor: 0xf4e8f0 },
+  { id: 'mercan', name: 'Mercan olta', category: 'rod', source: 'treasure', unlock: 'Hazine', rodColor: 0xe36b52, floatColor: 0xffd166, lineColor: 0xffb49d },
+  { id: 'buz-olta', name: 'Buz olta', category: 'rod', source: 'boss', unlock: 'Patron ödülü', rodColor: 0x9cd9f2, floatColor: 0xffffff, lineColor: 0xc7efff },
+  { id: 'lav', name: 'Lav olta', category: 'rod', source: 'crate', unlock: 'Kasa', rodColor: 0x4b2220, floatColor: 0xff7b24, lineColor: 0xe84a2a },
+  { id: 'neon', name: 'Neon olta', category: 'rod', source: 'merchant', unlock: 'Gezgin tüccar', rodColor: 0x24233b, floatColor: 0x53ffbc, lineColor: 0xec5cff },
+  { id: 'gokkusagi', name: 'Gökkuşağı olta', category: 'rod', source: 'achievement', unlock: 'Başarım', rodColor: 0x8e5bd0, floatColor: 0xf2d14b, lineColor: 0x56c8ed },
+  { id: 'korsan-olta', name: 'Korsan olta', category: 'rod', source: 'order', unlock: 'Usta siparişi', rodColor: 0x242329, floatColor: 0xd9483b, lineColor: 0xe7d9b8 },
+  { id: 'altin-olta', name: 'Altın olta', category: 'rod', source: 'collection', unlock: 'Koleksiyon dönüm noktası', rodColor: 0xf2c14e, floatColor: 0xfff0a3, lineColor: 0xf6d779 },
+  { id: 'balina-kemigi', name: 'Balina kemiği olta', category: 'rod', source: 'boss', unlock: 'Patron ödülü', rodColor: 0xe8dfce, floatColor: 0x3d7e9c, lineColor: 0xb5dce7 },
+  { id: 'balta-kazma', name: 'Balta-kazma', category: 'tool', source: 'start', unlock: 'Başlangıç' },
+  { id: 'bakir-alet', name: 'Bakır alet görünümü', category: 'tool', source: 'start', unlock: 'Başlangıç' },
+  { id: 'deniz-celigi', name: 'Deniz çeliği görünümü', category: 'tool', source: 'treasure', unlock: 'Hazine' },
+  { id: 'lav-alet', name: 'Lav alet görünümü', category: 'tool', source: 'boss', unlock: 'Patron ödülü' },
+  { id: 'sedef-alet', name: 'Sedef alet görünümü', category: 'tool', source: 'collection', unlock: 'Koleksiyon dönüm noktası' },
+  { id: 'marti', name: 'Martı yoldaş', category: 'companion', source: 'start', unlock: 'Başlangıç' },
+  { id: 'kedi', name: 'Kedi yoldaş', category: 'companion', source: 'start', unlock: 'Başlangıç' },
+  { id: 'yengec', name: 'Yengeç yoldaş', category: 'companion', source: 'crate', unlock: 'Kasa' },
+  { id: 'papagan', name: 'Papağan yoldaş', category: 'companion', source: 'merchant', unlock: 'Gezgin tüccar' },
+  { id: 'burun-capa', name: 'Çapa burun süsü', category: 'boatFigure', source: 'start', unlock: 'Başlangıç' },
+  { id: 'burun-balik', name: 'Balık burun süsü', category: 'boatFigure', source: 'start', unlock: 'Başlangıç' },
+  { id: 'burun-kabuk', name: 'Deniz kabuğu burun süsü', category: 'boatFigure', source: 'treasure', unlock: 'Hazine' },
+];
+export const WARDROBE_CATEGORIES: readonly WardrobeCategory[] = ['top', 'bottom', 'shoes', 'accessory', 'hat', 'rod', 'tool', 'companion', 'boatFigure'];
+export const wardrobeItems = (category: WardrobeCategory) => WARDROBE.filter((item) => item.category === category);
+
 export type RodPattern = 'plain' | 'stripe' | 'dots' | 'spiral';
 export type TreasureRarity = 'common' | 'rare' | 'epic' | 'legend';
 export interface RodSkin { id: string; name: string; color: number; accent: number; pattern: RodPattern; pat: number; source: 'start' | 'treasure' | 'boss' | 'event'; rarity: TreasureRarity }

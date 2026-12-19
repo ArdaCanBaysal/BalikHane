@@ -8,7 +8,7 @@ import { cleanNpcName } from '../data/names';
 import { BOSS_REWARDS } from '../data/bossRewards';
 import { DIG_SPOTS, MAP_CHANCE, MAP_MAX } from '../data/crates';
 import { DUPE_COIN, rollCrateItem, seeded, type CrateSource } from '../data/crates';
-import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, HAIR_STYLES, ROD_SKINS, type Outfit } from '../data/cosmetics';
+import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, HAIR_STYLES, ROD_SKINS, type Outfit, type WardrobeCategory } from '../data/cosmetics';
 import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MASTER_ORDER, MIGRATE_VLVL, hatBonusText, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
 import { REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import {
@@ -711,6 +711,12 @@ export const act = {
     return ng;
   },
   setHat(g: Game, id: string) { if (g.meta.hats.includes(id)) { g.meta.hat = id; hooks.changed(); } },
+  setWardrobeItem(g: Game, category: WardrobeCategory, id: string) {
+    if (!g.meta.wardrobe[category]?.includes(id)) return false;
+    g.meta.wardrobeEquipped[category] = id;
+    hooks.changed();
+    return true;
+  },
   /** Gardırop: karakter renkleri. Yalnız verilen alanlar değişir; değerler 0..0xffffff / saç modeli 0..3. */
   setOutfit(g: Game, part: Partial<Outfit>) {
     const o = g.meta.outfit;

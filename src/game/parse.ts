@@ -3,7 +3,7 @@ import { DIG_SPOTS, MAP_MAX } from '../data/crates';
 import { GULL } from '../data/gull';
 import { cleanNpcName } from '../data/names';
 import { EVENTS, firstEventGap } from '../data/events';
-import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, DEFAULT_OUTFIT, ROD_SKINS } from '../data/cosmetics';
+import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, DEFAULT_OUTFIT, ROD_SKINS, WARDROBE_CATEGORIES, wardrobeItems } from '../data/cosmetics';
 import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, FURNACE, HATS, MARKET_DEMAND, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
 import type { Behavior } from '../data/fish';
 import { ensureContractOffers } from './actions';
@@ -350,6 +350,18 @@ function sanitizeGame(g: Game): Game {
   };
   m.boatPaints = keepIds(m.boatPaints, BOAT_PAINTS);
   m.boatFlags = keepIds(m.boatFlags, BOAT_FLAGS);
+  for (const category of WARDROBE_CATEGORIES) {
+    const items = wardrobeItems(category);
+    const valid = new Set(items.map((item) => item.id));
+    const saved = isRecord(m.wardrobe) && Array.isArray(m.wardrobe[category]) ? m.wardrobe[category] : [];
+    const owned = saved.filter((id): id is string => typeof id === 'string' && valid.has(id));
+    for (const item of items) if (item.source === 'start' && !owned.includes(item.id)) owned.push(item.id);
+    m.wardrobe[category] = [...new Set(owned)];
+    const equipped = isRecord(m.wardrobeEquipped) ? m.wardrobeEquipped[category] : undefined;
+    m.wardrobeEquipped[category] = typeof equipped === 'string' && m.wardrobe[category].includes(equipped)
+      ? equipped
+      : m.wardrobe[category][0];
+  }
   g.boat.name = typeof g.boat.name === 'string' ? g.boat.name.replace(/[\u0000-\u001f<>]/g, '').slice(0, BOAT_NAME_MAX) : '';
   if (typeof g.boat.paint !== 'string' || !m.boatPaints.includes(g.boat.paint)) g.boat.paint = 'varsayilan';
   if (typeof g.boat.flag !== 'string' || !m.boatFlags.includes(g.boat.flag)) g.boat.flag = 'duz';
