@@ -860,6 +860,22 @@ function kitRecipe(id: BuildingId, lv: number, variant: number): HouseSpec | nul
       if (lv === 3) return { w: 2, floors: ['catki', 'catki'], roof, cicek: true };
       if (lv === 4) return { w: 3, floors: ['catki', 'catki'], roof, baca: true, cicek: true };
       return { w: 3, floors: ['catki', 'catki'], roof, balkon: true, catiPencere: 1, baca: true, cicek: true };
+    case 'oltaAtolyesi':
+      if (lv <= 1) return { w: 2, floors: ['ahsap'], roof: 'ahsap', tabela: 'olta' };
+      if (lv === 2) return { w: 3, floors: ['catki'], roof: 'kiremit', vitrin: true, tabela: 'olta', cicek: true };
+      return { w: 3, floors: ['tas', 'catki'], roof: 'kiremit', vitrin: true, tabela: 'olta', baca: true, cicek: true, catiPencere: lv >= 4 ? 1 : 0 };
+    case 'bicakci':
+      if (lv <= 1) return { w: 2, floors: ['tas'], roof: 'arduvaz', tabela: 'bicak' };
+      if (lv === 2) return { w: 3, floors: ['tas'], roof: 'arduvaz', vitrin: true, tabela: 'bicak', baca: true };
+      return { w: 3, floors: ['tas', 'catki'], roof: 'arduvaz', vitrin: true, tabela: 'bicak', baca: true, catiPencere: lv >= 4 ? 1 : 0 };
+    case 'lonca':
+      if (lv <= 1) return { w: 3, floors: ['siva'], roof: 'kiremit', door: 0, giris: true, tabela: 'lonca' };
+      if (lv === 2) return { w: 4, floors: ['siva'], roof: 'kiremit', door: 1, giris: true, tabela: 'lonca', baca: true };
+      if (lv === 3) return { w: 4, floors: ['tas', 'siva'], roof: 'kiremit', door: 1, giris: true, tabela: 'lonca', baca: true };
+      return { w: 5, floors: ['tas', 'siva'], roof: 'arduvaz', door: 1, giris: true, tabela: 'lonca', baca: true, catiPencere: 2, balkon: lv >= 5 };
+    case 'rayAtolyesi':
+      if (lv <= 1) return { w: 3, floors: ['tugla'], roof: 'arduvaz', door: 0, bigDoor: true, tabela: 'ray' };
+      return { w: 4, floors: lv >= 3 ? ['tugla', 'tugla'] : ['tugla'], roof: 'arduvaz', door: 1, bigDoor: true, tabela: 'ray', baca: true };
     default:
       return null;
   }

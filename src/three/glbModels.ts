@@ -14,7 +14,7 @@ let version = 0;
 export const modelsVersion = () => version;
 
 // Açılışta beklenenler: sahne bir kez kurulan doğa/eşya modelleri. Binalar gerektikçe arka planda gelir.
-const EAGER = /^(agac_|kaya_|cali_|arsa_|kuyu$|makeBench$|makeSorter$|makeWheelbarrow$)/;
+const EAGER = /^(agac_|kaya_|cali_|arsa_|olta_sap_|kuyu$|makeBench$|makeSorter$|makeWheelbarrow$)/;
 
 async function load(n: string) {
   pending.add(n);

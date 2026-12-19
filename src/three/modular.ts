@@ -12,6 +12,9 @@ export interface HouseSpec {
   roof: 'kiremit' | 'arduvaz' | 'ahsap';
   door?: number; // kapının ön cephedeki modül sırası (varsayılan orta)
   bigDoor?: boolean; // tuğla atölye: 2 modüllük büyük kapı
+  giris?: boolean; // lonca: 2 modüllük taş giriş kemeri
+  vitrin?: boolean; // dükkân: kapı dışındaki ön zemin kat modülleri vitrin
+  tabela?: 'olta' | 'bicak' | 'lonca' | 'ray'; // kapı yanına asılı dükkân tabelası
   baca?: boolean;
   balkon?: boolean;
   catiPencere?: number;
@@ -26,7 +29,7 @@ const m = (n: string) => 'mod/' + n;
 /** Kat malzemesine göre duvar parçası adı (mermerde pencere yok: düz duvar). */
 function wall(mat: Mat, kind: 'duvar' | 'duvar_pencere' | 'duvar_kapi' | 'kose') {
   if (mat === 'mermer') return m(kind === 'duvar_kapi' ? 'mermer_kapi' : kind === 'kose' ? 'siva_kose' : 'mermer_duvar');
-  if (mat === 'tugla' && kind === 'kose') return m('tas_kose');
+  if (mat === 'tugla' && kind === 'kose') return m(isKnown(m('tugla_kose')) ? 'tugla_kose' : 'tas_kose');
   if (mat === 'tugla' && kind === 'duvar_kapi') return m('tugla_duvar_pencere');
   return m(`${mat}_${kind}`);
 }
@@ -45,14 +48,17 @@ export function kitHouse(s: HouseSpec): THREE.Group | null {
   const W = s.w * MOD, puts: Put[] = [];
   const y0 = s.temel !== false ? TEMEL : 0;
   const door = s.door ?? Math.floor((s.w - 1) / 2);
-  const roofMat = s.floors[s.floors.length - 1] === 'ahsap' ? 'ahsap' : 'catki';
+  const topMat = s.floors[s.floors.length - 1];
+  const roofMat = topMat === 'ahsap' ? 'ahsap' : 'catki';
   s.floors.forEach((mat, k) => {
     const y = y0 + k * FH;
     for (let i = 0; i < s.w; i++) {
       const x = -W / 2 + MOD / 2 + i * MOD;
-      const isDoor = k === 0 && (i === door || (s.bigDoor && i === door + 1));
-      if (isDoor && s.bigDoor) { if (i === door) puts.push({ n: m('tugla_duvar_buyuk_kapi'), x: x + MOD / 2, y, z: D / 2 }); }
-      else puts.push({ n: wall(mat, isDoor ? 'duvar_kapi' : k > 0 || i % 2 ? 'duvar_pencere' : 'duvar'), x, y, z: D / 2 });
+      const wide = s.bigDoor || s.giris;
+      const isDoor = k === 0 && (i === door || (wide && i === door + 1));
+      const vit = k === 0 && s.vitrin && (mat === 'catki' || mat === 'tas') && isKnown(m(`${mat}_duvar_vitrin`));
+      if (isDoor && wide) { if (i === door) puts.push({ n: m(s.giris ? 'lonca_giris' : 'tugla_duvar_buyuk_kapi'), x: x + MOD / 2, y, z: D / 2 }); }
+      else puts.push({ n: isDoor ? wall(mat, 'duvar_kapi') : vit ? m(`${mat}_duvar_vitrin`) : wall(mat, k > 0 || i % 2 ? 'duvar_pencere' : 'duvar'), x, y, z: D / 2 });
       puts.push({ n: wall(mat, i % 2 ? 'duvar' : 'duvar_pencere'), x, y, z: -D / 2, ry: Math.PI });
     }
     for (const sx of [-1, 1]) for (let j = 0; j < 2; j++) puts.push({ n: wall(mat, k > 0 && j === 0 ? 'duvar_pencere' : 'duvar'), x: (sx * W) / 2, y, z: -D / 2 + MOD / 2 + j * MOD, ry: (sx * Math.PI) / 2 });
@@ -66,16 +72,21 @@ export function kitHouse(s: HouseSpec): THREE.Group | null {
   if (s.temel !== false) for (const sx of [-1, 1]) for (let j = 0; j < 2; j++) puts.push({ n: m('temel'), x: (sx * W) / 2, y: -0.6, z: -D / 2 + MOD / 2 + j * MOD, ry: (sx * Math.PI) / 2, sy: (TEMEL + 0.6) / TEMEL });
   // çatı
   const top = y0 + s.floors.length * FH;
-  const alin = m(`${roofMat}_alin`);
+  const alinMat = topMat === 'mermer' ? 'siva' : topMat; // alın üçgeni üst katın malzemesinden (yoksa çatkı)
+  const alin = m(isKnown(m(`${alinMat}_alin`)) ? `${alinMat}_alin` : `${roofMat}_alin`);
   for (const sx of [-1, 1]) puts.push({ n: alin, x: (sx * W) / 2, y: top, z: 0, ry: (sx * Math.PI) / 2 });
-  const ridge = m(s.roof === 'arduvaz' && isKnown(m('cati_arduvaz_mahya')) ? 'cati_arduvaz_mahya' : `${roofMat}_cati_mahya`), kenar = m(`${roofMat}_cati_kenar`);
+  const ridge = m(s.roof === 'arduvaz' && isKnown(m('cati_arduvaz_mahya')) ? 'cati_arduvaz_mahya' : `${roofMat}_cati_mahya`), kenar = m('ahsap_cati_kenar'); // çatkı kenarı Hunyuan'dan eğik çıktı (1,65 m yüksek): düz tahta olan ahşabı kullan
   for (let i = 0; i < s.w; i++) puts.push({ n: ridge, x: -W / 2 + MOD / 2 + i * MOD, y: top + RIDGE - 0.05, z: 0 });
   // alın kenar tahtaları: çatı eğimi boyunca, iki uçta iki yön
   const SL = D / 2 / Math.cos(PITCH);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) puts.push({ n: kenar, x: sx * (W / 2 + OVER - 0.05), y: top + RIDGE / 2 - 0.12, z: (sz * (D / 2 + OVER)) / 2, ry: Math.PI / 2, rz: sz * PITCH, sx: (SL + OVER) / 2.61 });
   if (s.baca) puts.push({ opt: true, n: m('baca'), x: W / 2 - 1, y: top + RIDGE * 0.4, z: -D / 4 });
   if (s.catiPencere) for (let i = 0; i < s.catiPencere; i++) puts.push({ opt: true, n: m(s.roof === 'arduvaz' ? 'cati_pencere_arduvaz' : 'cati_pencere_kiremit'), x: -W / 2 + W * ((i + 1) / (s.catiPencere + 1)), y: top + 0.2, z: D / 4 });
-  if (s.balkon && s.floors.length > 1) puts.push({ opt: true, n: m('balkon'), x: 0, y: y0 + FH - 0.1, z: D / 2 + 0.6 });
+  if (s.balkon && s.floors.length > 1) { // tahta döşeme + korkuluk (üretilen 'balkon' parçası bank gibi çıktı)
+    const by = y0 + FH - 0.12;
+    puts.push({ opt: true, n: m('zemin_tahta'), x: 0, y: by, z: D / 2 + 0.6, sz: 0.6 }, { opt: true, n: m('korkuluk'), x: 0, y: by + 0.1, z: D / 2 + 1.15 });
+  }
+  if (s.tabela) { const dx = -W / 2 + MOD / 2 + door * MOD + (s.bigDoor || s.giris ? MOD * 1.5 : MOD / 2) + 0.15; puts.push({ opt: true, n: m('tabela_' + s.tabela), x: dx, y: y0 + 2.0, z: D / 2 + 0.15 }); }
   if (s.cicek) for (let i = 0; i < s.w; i++) if (i !== door) puts.push({ opt: true, n: m('pencere_cicek'), x: -W / 2 + MOD / 2 + i * MOD, y: y0 + 0.9, z: D / 2 + 0.25 });
 
   const use = puts.filter((p) => !p.opt || isKnown(p.n)); // süs parçası henüz üretilmediyse atlanır

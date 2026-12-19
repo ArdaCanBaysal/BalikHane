@@ -315,6 +315,8 @@ export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.
   stripes.visible = dots.visible = spiral.visible = false;
   rod.add(stripes, dots, spiral);
   let skinColor = 0;
+  const gripGlb = new THREE.Group(); rod.add(gripGlb);
+  const codeGrip = rod.children.filter((c, i) => i === 1 || c === reel || c === gripBand || c === tierReel);
   const setSkin = (id: string) => {
     const k = rodSkinDef(id);
     skinColor = k.color;
@@ -341,6 +343,28 @@ export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.
     tierReel.visible = t >= 2;
     bend.scale.y = 1 + t * 0.035;
     accent.color.setHex(skinAccent || modelColors[model]);
+    // Hunyuan sap + makara (olta_sap_1..4): varsa kod sapı/makarası gizlenir; kamış ve uç kodda kalır (eğilebilsin)
+    const n = 'olta_sap_' + [1, 1, 2, 3, 4][t];
+    if (gripGlb.userData.n !== n) {
+      gripGlb.clear(); gripGlb.userData.n = n;
+      const o = glbModel(n);
+      if (o) {
+        o.rotation.z = -Math.PI / 2; // görselde boyun solda (-X): kamış yönüne (+Y) çevir
+        o.updateMatrixWorld(true);
+        const b = new THREE.Box3().setFromObject(o), sz = b.getSize(new THREE.Vector3());
+        o.scale.multiplyScalar(0.62 / Math.max(sz.y, 1e-3)); // sap boyu 0,62 m
+        o.updateMatrixWorld(true);
+        const b2 = new THREE.Box3().setFromObject(o);
+        // eksen: makara bir yana sarktığı için kutu ortası değil, sapın dip ucunun (alt %10, makara hiç oraya inmiyor) ortası
+        const top = new THREE.Box3(), v = new THREE.Vector3(), yCut = b2.min.y + (b2.max.y - b2.min.y) * 0.1;
+        o.traverse((m) => { const g = (m as THREE.Mesh).geometry; if (!g) return; const pa = g.attributes.position;
+          for (let i = 0; i < pa.count; i += 3) { v.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld); if (v.y < yCut) top.expandByPoint(v); } });
+        const c = top.isEmpty() ? b2.getCenter(new THREE.Vector3()) : top.getCenter(new THREE.Vector3());
+        o.position.set(-c.x, -0.12 - b2.min.y, -c.z);
+        gripGlb.add(o);
+      }
+    }
+    for (const c of codeGrip) c.visible = !gripGlb.children.length;
   };
   return { rod, tip, bend, stick, setTier, setSkin };
 }
