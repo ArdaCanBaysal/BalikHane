@@ -147,26 +147,26 @@ function sanitizeGame(g: Game): Game {
   g.npc.fisher.n = Math.floor(nonNeg(g.npc.fisher.n, 0));
   g.npc.fisher.assign = fixNumArr(g.npc.fisher.assign, 5, 0).map(Math.floor);
   g.npc.fisher.mastery = intRange(g.npc.fisher.mastery, 1, MAX_LEVEL, 1);
-  g.npc.fisher.speed = Math.floor(nonNeg(g.npc.fisher.speed, 0));
-  g.npc.fisher.bucket = Math.floor(nonNeg(g.npc.fisher.bucket, 0));
+  g.npc.fisher.speed = intRange(g.npc.fisher.speed, 0, COST.classUp.max, 0);
+  g.npc.fisher.bucket = intRange(g.npc.fisher.bucket, 0, COST.classUp.max, 0);
 
   g.npc.cleaner.n = Math.floor(nonNeg(g.npc.cleaner.n, 0));
   g.npc.cleaner.mastery = intRange(g.npc.cleaner.mastery, 1, MAX_LEVEL, 1);
-  g.npc.cleaner.speed = Math.floor(nonNeg(g.npc.cleaner.speed, 0));
+  g.npc.cleaner.speed = intRange(g.npc.cleaner.speed, 0, COST.classUp.max, 0);
 
   g.npc.porter.n = Math.floor(nonNeg(g.npc.porter.n, 0));
-  g.npc.porter.speed = Math.floor(nonNeg(g.npc.porter.speed, 0));
-  g.npc.porter.cap = Math.floor(nonNeg(g.npc.porter.cap, 0));
+  g.npc.porter.speed = intRange(g.npc.porter.speed, 0, COST.classUp.max, 0);
+  g.npc.porter.cap = intRange(g.npc.porter.cap, 0, COST.classUp.max, 0);
 
   g.npc.seller.n = Math.floor(nonNeg(g.npc.seller.n, 0));
-  g.npc.seller.speed = Math.floor(nonNeg(g.npc.seller.speed, 0));
-  g.npc.seller.haggle = Math.floor(nonNeg(g.npc.seller.haggle, 0));
+  g.npc.seller.speed = intRange(g.npc.seller.speed, 0, COST.classUp.max, 0);
+  g.npc.seller.haggle = intRange(g.npc.seller.haggle, 0, COST.haggle.max, 0);
 
   g.npc.worker.n = Math.floor(nonNeg(g.npc.worker.n, 0));
   g.npc.worker.wood = Math.floor(nonNeg(g.npc.worker.wood, 0));
   g.npc.worker.stone = Math.floor(nonNeg(g.npc.worker.stone, 0));
   g.npc.worker.iron = Math.floor(nonNeg(g.npc.worker.iron, 0));
-  g.npc.worker.speed = Math.floor(nonNeg(g.npc.worker.speed, 0));
+  g.npc.worker.speed = intRange(g.npc.worker.speed, 0, COST.classUp.max, 0);
   g.npc.worker.brick = Math.floor(nonNeg(g.npc.worker.brick, 0));
   for (const c of ['fisher', 'cleaner', 'porter', 'seller', 'worker'] as const) {
     const raw = (g.npc[c] as { names?: unknown }).names;

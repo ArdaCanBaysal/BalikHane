@@ -329,6 +329,36 @@ try {
   check('tavandaki ustalık reddedilir', !!(await until(ma3, (m) => m.t === 'reject' && m.reason === 'uygulanamadi')));
   await leaveWs(ma3);
 
+  console.log('yeni tavanlar');
+  const cw = (await api('POST', '/worlds', { name: 'Tavanlar' }, A)).body.world.id as string;
+  sql((db) => {
+    const row = db.prepare('SELECT shared_json FROM worlds WHERE id = ?').get(cw) as { shared_json: string };
+    const shared = JSON.parse(row.shared_json);
+    shared.coins = 1e20;
+    shared.rep = 5000;
+    shared.mats = { wood: 1e6, stone: 1e6, iron: 1e6, tugla: 1e6 };
+    shared.build.pazar = 12;
+    shared.build.lonca = 5;
+    shared.queueLvl = 10;
+    shared.npc.fisher.n = 1;
+    shared.npc.fisher.speed = 30;
+    shared.npc.seller.n = 1;
+    shared.npc.seller.haggle = 15;
+    db.prepare('UPDATE worlds SET shared_json = ? WHERE id = ?').run(JSON.stringify(shared), cw);
+  });
+  const caCap = await enter(cw, A);
+  cmd(caCap, 'build', 'pazar');
+  check('pazar 13 komutu kabul edilir', !!(await until(caCap, (m) => m.t === 'snap' && m.shared.build.pazar === 13)));
+  cmd(caCap, 'buyQueue');
+  check('kuyruk 11 komutu kabul edilir', !!(await until(caCap, (m) => m.t === 'snap' && m.shared.queueLvl === 11)));
+  cmd(caCap, 'build', 'lonca');
+  check('lonca 6 komutu kabul edilir', !!(await until(caCap, (m) => m.t === 'snap' && m.shared.build.lonca === 6)));
+  cmd(caCap, 'classUp', 'fisher', 'speed');
+  check('köylü hızı 31 komutu kabul edilir', !!(await until(caCap, (m) => m.t === 'snap' && m.shared.npc.fisher.speed === 31)));
+  cmd(caCap, 'classUp', 'seller', 'haggle');
+  check('satıcı pazarlık 16 komutu kabul edilir', !!(await until(caCap, (m) => m.t === 'snap' && m.shared.npc.seller.haggle === 16)));
+  await leaveWs(caCap);
+
   console.log('geri bildirim');
   const fb = await api('POST', '/feedback', { kind: 'hata', text: 'deneme\u0000 mesajı', info: { v: 1, coins: 5, deep: { a: { b: { c: 1 } } } } });
   check('oturumsuz gönderilir', fb.status === 201, fb);

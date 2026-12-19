@@ -15,6 +15,9 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.21.5', date: '2026-12-19', title: 'Pazar, kuyruk ve köylü tavanları', changes: [
+    g('Pazar (18), kuyruk kapasitesi (25), Lonca (9) ve köylü sınıf/pazarlık yükseltme tavanları (50 / 25) eski seviyelerin fiyatı ve etkisi korunarak yükseltildi'),
+  ] },
   { version: '1.21.4', date: '2026-12-19', title: 'Rehber 3B hedef oku ve toplama HUD düzeni', changes: [
     e('Etkin rehber adımının hedefi 3B sahnede süzülen ok ve zemin halkasıyla gösteriliyor; adım bitince veya hedef yoksa kayboluyor'),
     d('Ayarlar sekmesindeki kontrol açıklaması gerçek tuşlarla (G, B, T ve yeni toplama kipi) güncellendi'),
