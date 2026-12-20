@@ -120,6 +120,50 @@ export function kitShed(w: number, d: number, h: number, roof: RoofKind, pitchDe
   return g;
 }
 
+/** Pazar tentesi (kod): dört köşe direği (Hunyuan kirişinden), hafif kavisli çizgili bez ve dilimli saçak; önde orta direk yok. */
+const AWN = new Map<number, THREE.MeshStandardMaterial>();
+function awningMat(color: number): THREE.MeshStandardMaterial {
+  let mm = AWN.get(color);
+  if (mm) return mm;
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const x = c.getContext('2d')!;
+  const col = '#' + color.toString(16).padStart(6, '0');
+  for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#f4efe2' : col; x.fillRect(i * 64, 0, 64, 128); }
+  // bez dokusu: hafif dikey kıvrım gölgesi
+  for (let i = 0; i < 512; i++) { x.fillStyle = `rgba(0,0,0,${0.05 + 0.05 * Math.sin((i / 64) * Math.PI * 2)})`; x.fillRect(i, 0, 1, 128); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping;
+  mm = registerSharedMaterial(new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, side: THREE.DoubleSide }));
+  AWN.set(color, mm);
+  return mm;
+}
+export function makeAwning(color: number, w: number, d: number, h: number): THREE.Group | null {
+  const post = 'mod/sundurma_kiris';
+  if (!request(post) || !hasModel(post)) return null;
+  const g = new THREE.Group(), mat = awningMat(color);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { // direk: 4 m kiriş dikine, kesiti 0,13 m
+    const ph = h + (sz < 0 ? 0.29 : 0.02), o = glbModel(post)!; // kiriş pivotu boyunun ortasında: dikine çevirince yarısı yere girmesin
+    o.rotation.z = Math.PI / 2; o.scale.set(ph / 4, 0.3, 0.3);
+    o.position.set(sx * (w / 2 - 0.04), ph / 2, sz * (d / 2 - 0.1)); g.add(o);
+  }
+  // bez: arkada yüksek, önde alçak; enine hafif kavis (çizgiler önden arkaya)
+  const nx = 16, nz = 6, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+    const u = i / nx, v = j / nz, X = (u - 0.5) * (w + 0.3), Z = (0.5 - v) * (d + 0.4);
+    pos.push(X, h + 0.35 * v + 0.12 * Math.sin(Math.PI * u) - 0.04 * Math.sin(Math.PI * v), Z); uv.push(u * 2, v);
+  }
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i; idx.push(a, a + 1, a + nx + 2, a, a + nx + 2, a + nx + 1); }
+  const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); cg.setIndex(idx); cg.computeVertexNormals();
+  const cloth = new THREE.Mesh(cg, mat); cloth.castShadow = true; g.add(cloth);
+  // saçak: önde dilimli şerit
+  const sc: number[] = [], su: number[] = [], si: number[] = [], N = 16, fz = (d + 0.4) / 2, top = h;
+  for (let i = 0; i <= N * 4; i++) { const u = i / (N * 4), X = (u - 0.5) * (w + 0.3), yb = top - 0.22 - 0.07 * Math.abs(Math.sin(u * N * Math.PI)); sc.push(X, top + 0.12 * Math.sin(Math.PI * u), fz, X, yb, fz); su.push(u * 2, 1, u * 2, 0.6); }
+  for (let i = 0; i < N * 4; i++) { const a = i * 2; si.push(a, a + 1, a + 3, a, a + 3, a + 2); }
+  const vg = new THREE.BufferGeometry(); vg.setAttribute('position', new THREE.Float32BufferAttribute(sc, 3)); vg.setAttribute('uv', new THREE.Float32BufferAttribute(su, 2)); vg.setIndex(si); vg.computeVertexNormals();
+  g.add(new THREE.Mesh(vg, mat));
+  g.traverse((o) => { o.userData.dynamic = true; });
+  return g;
+}
+
 /** Serbest yerleşim (fener, pazar, kamp gibi ev olmayan yapılar): parça listesini kurar; parça eksikse null. */
 export function kitParts(list: Put[]): THREE.Group | null {
   const use = list.filter((p) => !p.opt || isKnown(m(p.n)));

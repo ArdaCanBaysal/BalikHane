@@ -6,7 +6,7 @@ import { lantern, makeCrate, makeLabel, rng, windowGlass } from './models';
 import { PALETTE, ROUGHNESS, glowMat, registerSharedMaterial, std, vertexStd } from './palette';
 import { mesh, shadows, sharedGeometry as sg } from './primitives';
 import { glbModel } from './glbModels';
-import { kitHouse, kitParts, kitShed, type HouseSpec, type Put } from './modular';
+import { kitHouse, kitParts, kitShed, makeAwning, type HouseSpec, type Put } from './modular';
 
 const Wd = PALETTE.wood;
 const St = PALETTE.stone;
@@ -861,7 +861,14 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
     if (k) return k;
   }
   const parts = kitLayout(id, lv);
-  if (parts) { const k = kitParts(parts); if (k) return k; }
+  if (parts) {
+    const k = kitParts(parts);
+    if (k && id === 'pazar') { // tenteler: satıcı z=-0,8'de, tezgâh önde
+      const n = Math.min(3, Math.max(1, lv)), cols = [0xb8322c, 0x2f63b0, 0x2e7d5b];
+      for (let i = 0; i < n; i++) { const a = makeAwning(cols[i % 3], 3.1, 2.4, 2.45); if (!a) return shadows(g) as THREE.Group; a.position.set((i - (n - 1) / 2) * 4.2, 0, -0.4); k.add(a); }
+    }
+    if (k) return k;
+  }
   return shadows(g) as THREE.Group;
 }
 
@@ -880,11 +887,10 @@ function kitLayout(id: BuildingId, lv: number): Put[] | null {
     }
     case 'pazar': { // her tezgâh: tente + tezgâh, satıcılar batı yanda (-X'e bakar)
       const n = Math.min(3, Math.max(1, lv));
-      const tc = ['tente_kirmizi', 'tente_mavi', 'tente_yesil'];
       // yerel x = satıcı sırası (village: dünya z'si boyunca 4.2 aralık), satıcı z = -0.8'de +z'ye (müşteriye) bakar
       for (let i = 0; i < n; i++) {
         const x = (i - (n - 1) / 2) * 4.2;
-        P.push({ n: tc[i % 3], x, y: 0, z: -0.6, sx: 1.6, sy: 1.7, sz: 1.6 }, { n: 'tezgah', x, y: 0, z: 0.4, sx: 1.45, sy: 1.1, sz: 1.2 }); // satıcı (1,72 m) tentenin altında ayakta durabilsin
+        P.push({ n: 'tezgah', x, y: 0, z: 0.4, sx: 1.45, sy: 1.1, sz: 1.2 }); // tente kodla (makeAwning): önde orta direk olmasın
         P.push({ opt: true, n: 'fici', x: x + 1.0, y: 0, z: -2.3, sx: 0.8, sy: 0.8, sz: 0.8 }, { opt: true, n: 'kasa_bos', x: x - 1.0, y: 0, z: -2.3 });
       }
       return P;
