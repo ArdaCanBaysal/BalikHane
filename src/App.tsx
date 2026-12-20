@@ -11,6 +11,7 @@ import { useNetBlocked } from './net/session';
 import { NetOverlay, StartScreen } from './net/ui';
 import { emitUpgradeFeedback, guideHook, isPaused, pushFx, setUi, toast, useUi } from './game/ui';
 import { saleFeedback } from './three/playerFeedback';
+import { loadModels } from './three/glbModels';
 import { World } from './three/World';
 import { FishIcon } from './ui/FishIcon';
 import { Icon } from './ui/Icon';
@@ -159,15 +160,19 @@ export function App() {
 
     const handleContextLost = () => setStartupError(new Error('WebGL bağlamı kayboldu.'));
     canvasElement.addEventListener('webglcontextlost', handleContextLost);
-    let w: World | null = null;
-    try {
-      w = new World(canvasElement, overlayElement, (error) => setStartupError(asError(error)));
-      world.current = w;
-      (window as unknown as { balikhane: World }).balikhane = w;
-    } catch (error) {
-      setStartupError(asError(error));
-    }
+    let w: World | null = null, cancelled = false;
+    void loadModels().finally(() => { // GLB modeller (varsa) dünya kurulmadan önce yüklenir
+      if (cancelled) return;
+      try {
+        w = new World(canvasElement, overlayElement, (error) => setStartupError(asError(error)));
+        world.current = w;
+        (window as unknown as { balikhane: World }).balikhane = w;
+      } catch (error) {
+        setStartupError(asError(error));
+      }
+    });
     return () => {
+      cancelled = true;
       canvasElement.removeEventListener('webglcontextlost', handleContextLost);
       w?.dispose();
       world.current = null;

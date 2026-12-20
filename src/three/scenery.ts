@@ -2,9 +2,10 @@
 import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
 import { GATHER } from '../data/balance';
-import { COVE, coveD, HMAP, ISLAND_SPAN, MEYDAN, hash, inSeaFront, LAKE, PIERS, PIER_Y, ROADS, SPOT, WATER_Y, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, noise, pathMask, pierAt, pierCrate, railDist } from './layout';
+import { glbModel, swapFit } from './glbModels';
+import { COVE, coveD, HMAP, ISLAND_SPAN, MEYDAN, hash, inSeaFront, LAKE, PIERS, PIER_Y, PLAZAS, ROADS, SPOT, WATER_Y, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, LAMPS, nearWork, noise, offWork, pathMask, pierAt, pierCrate, railDist } from './layout';
 import { makeTerrainDetail } from './terrainDetail';
-import { ball, box, cyl, gradientColors, lampPost, lantern, makeCrate, makeBush, makeLabel, makeLeafy, makeReedClump, makePine, makeRock, mesh, rng, roofMat, shadows } from './models';
+import { ball, box, cyl, gradientColors, lampPost, hangLantern, lantern, makeCrate, makeBush, makeLabel, makeLeafy, makeReedClump, makePine, makeRock, seatRock, mesh, rng, roofMat, shadows } from './models';
 import { PALETTE, ROUGHNESS, std, vertexStd } from './palette';
 import { getTexture } from './textures';
 import { blocked, coastSd, makeGrass } from './grass';
@@ -75,11 +76,56 @@ function makeStars() {
 }
 
 // ---------- zemin ----------
+// Yollar: arazi köşe rengine ek olarak Gemini dokuları (arnavut kaldırımı / toprak yol), dünya XZ'sinden UV.
+const MAIN_ROADS = /^(ana-cadde|dogu-bati|lonca-yol|kulube-sokak|kulube2-sokak|pazar-yol|balik-yol|meydan-koru|fener|kuzey-yol)$/;
+function roadKind(x: number, z: number): number {
+  for (const q of PLAZAS) if (Math.abs(x - q.x) < q.hx + 1.5 && Math.abs(z - q.z) < q.hz + 1.5) return 1;
+  let best = 99, kind = 0;
+  for (const r of ROADS) {
+    const dx = r[3] - r[1], dz = r[4] - r[2], t = Math.max(0, Math.min(1, ((x - r[1]) * dx + (z - r[2]) * dz) / (dx * dx + dz * dz || 1)));
+    const d = Math.hypot(x - r[1] - dx * t, z - r[2] - dz * t) - r[5] / 2;
+    if (d < best) { best = d; kind = MAIN_ROADS.test(r[0]) ? 1 : 0; }
+  }
+  return kind;
+}
+function roadTextures(mat: THREE.MeshStandardMaterial) {
+  const u = { tCob: { value: null as THREE.Texture | null }, tDirt: { value: null as THREE.Texture | null }, tGrass: { value: null as THREE.Texture | null }, uRoad: { value: 0 } };
+  const tl = new THREE.TextureLoader(), base = import.meta.env.BASE_URL + 'models/mod/doku_';
+  let n = 0;
+  const done = () => { if (++n === 3) { u.uRoad.value = 1; mat.needsUpdate = true; } };
+  for (const [k, f] of [['tCob', 'arnavut'], ['tDirt', 'toprak_yol'], ['tGrass', 'cimen_cicekli']] as const)
+    tl.load(base + f + '.jpg', (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; u[k].value = t; done(); }, undefined, () => {}); // doku yoksa (tek dosya build) eski renk kalır
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    prev?.call(mat, sh, r);
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 road;\nvarying vec3 vRoad;\nvarying vec2 vRoadXZ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = road;\nvRoadXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tCob;\nuniform sampler2D tDirt;\nuniform sampler2D tGrass;\nuniform float uRoad;\nvarying vec3 vRoad;\nvarying vec2 vRoadXZ;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      if (uRoad > 0.5 && vRoad.x > 0.01) {
+        vec3 cob = texture2D(tCob, vRoadXZ / 2.4).rgb, dirt = texture2D(tDirt, vRoadXZ / 3.2).rgb;
+        vec3 tc = mix(dirt, cob, step(0.5, vRoad.y));
+        diffuseColor.rgb = mix(diffuseColor.rgb, tc * diffuse, vRoad.x);
+      }
+      if (uRoad > 0.5 && vRoad.z > 0.01) { // çimen: iki ölçekte (tekrar izi kırılsın), köşe renginin tonu korunur
+        vec2 q = vRoadXZ;
+        vec3 g1 = texture2D(tGrass, q / 4.5).rgb, g2 = texture2D(tGrass, vec2(q.y, -q.x) / 11.0 + 0.37).rgb;
+        vec3 gt = mix(g1, g2, 0.4);
+        vec3 base = diffuseColor.rgb;
+        vec3 tinted = gt * (base / max(dot(base, vec3(0.333)), 0.05)) * dot(gt, vec3(0.333)) * 0.55 + gt * 0.45;
+        diffuseColor.rgb = mix(base, tinted * diffuse * 1.05, vRoad.z * 0.9);
+      }`);
+  };
+  mat.customProgramCacheKey = () => 'ground-road';
+}
+
 function makeTerrain() {
   const geo = new THREE.PlaneGeometry(HMAP * 2, HMAP * 2, 500, 500);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const col = new Float32Array(pos.count * 3);
+  const road = new Float32Array(pos.count * 3); // (yol ağırlığı, tür: 1 arnavut kaldırımı / 0 toprak, çimen ağırlığı)
   const gA = new THREE.Color(PALETTE.terrain.grassA), gB = new THREE.Color(PALETTE.terrain.grassB), gC = new THREE.Color(PALETTE.terrain.grassC);
   const path = new THREE.Color(PALETTE.terrain.path), pathEdge = new THREE.Color(PALETTE.terrain.pathEdge), sand = new THREE.Color(PALETTE.terrain.sand), wet = new THREE.Color(PALETTE.terrain.wetSand), bed = new THREE.Color(PALETTE.terrain.seaBed);
   const mud = new THREE.Color(PALETTE.terrain.mud), stone = new THREE.Color(PALETTE.stone.mid), rockMidC = new THREE.Color(PALETTE.stone.rockMid), rockBrown = new THREE.Color(0x8a7360);
@@ -101,6 +147,7 @@ function makeTerrain() {
         pc.copy(path).multiplyScalar(0.95 + noise(x * 3, z * 3) * 0.1 + (patch - 0.5) * 0.05)
           .lerp(pathEdge, sstep(pm, 0.3, 0.55) * (1 - sstep(pm, 0.65, 0.95)) * 0.6);
         c.lerp(pc, sstep(pm, 0.1, 0.5));
+        road[i * 3] = sstep(pm, 0.15, 0.55); road[i * 3 + 1] = roadKind(x, z);
       }
     }
     c.lerp(stone, sstep(7 - dc, 0, 4) * 0.5 * (h > -0.6 ? 1 : 0.4));
@@ -111,13 +158,16 @@ function makeTerrain() {
       pc.copy(rockMidC).lerp(rockBrown, noise(x * 0.25 + 4, z * 0.25) * 0.8).multiplyScalar(0.8 + rp * 0.35);
       c.lerp(pc, Math.max(rk, cwl * 0.7));
     }
+    road[i * 3 + 2] = (1 - Math.max(0, beach)) * (1 - Math.max(rk, cwl)) * (1 - road[i * 3]) * (1 - sstep(7 - dc, 0, 4) * 0.8) * (1 - sstep(SPOT.taslik.r + 1 - dt, 0, 3)) * sstep(h, -0.3, 0.05);
     c.lerp(wet, sstep(-h, 0.45, 0.7) * 0.8);
     c.lerp(bed, sstep(-h, 0.9, 2.3));
     col.set([c.r, c.g, c.b], i * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('road', new THREE.BufferAttribute(road, 3));
   geo.computeVertexNormals();
   const mat = registerSeasonMat('ground', vertexStd({ roughness: ROUGHNESS.matte }));
+  roadTextures(mat);
   // Aynı köşe tamponlarını paylaşan 10×10 karo: görünüm aynı, ama kamera dışındaki karolar çizilmez (frustum culling).
   const SEG = 500, T = 10, row = SEG + 1, src = geo.index!.array;
   const g = new THREE.Group();
@@ -142,6 +192,9 @@ function makeTerrain() {
 }
 
 export function makeWell() {
+  return swapFit(makeWellCode(), glbModel('kuyu'));
+}
+function makeWellCode() {
   const well = new THREE.Group();
   const stoneTones = [PALETTE.stone.rockMid, PALETTE.stone.base, PALETTE.stone.mid];
   for (let course = 0; course < 2; course++) for (let k = 0; k < 10; k++) {
@@ -191,7 +244,9 @@ export function makePier(p: (typeof PIERS)[number], rnd: () => number) {
   }
   for (const x of [-0.18, 0.18]) g.add(box(0.04, 1.5, 0.04, PALETTE.wood.oakDark, -p.halfW - 0.1 + x * 0.0 + x * 0.5, PIER_Y - 0.55, p.len - 2.0 + x));
   for (let k = 0; k < 4; k++) g.add(box(0.04, 0.04, 0.4, PALETTE.wood.oakDark, -p.halfW - 0.1, PIER_Y - 0.1 - k * 0.3, p.len - 2.0));
-  g.add(cyl(0.06, 0.07, 2.6, PALETTE.wood.lampPost, p.halfW, 1.5, p.len - 0.3, 8), box(0.5, 0.06, 0.06, PALETTE.wood.lampPost, p.halfW - 0.22, 2.75, p.len - 0.3), lantern(p.halfW - 0.42, 2.48, p.len - 0.3));
+  const hang = hangLantern(0.85);
+  if (hang) { hang.position.set(p.halfW - 0.08, 2.75, p.len - 0.3); hang.rotation.y = Math.PI; g.add(hang, box(0.16, 2.7, 0.16, PALETTE.wood.oakDark, p.halfW, 1.55, p.len - 0.3, { map: pileMap }), box(0.22, 0.06, 0.22, PALETTE.wood.oakDark, p.halfW, 2.92, p.len - 0.3, { map: pileMap })); }
+  else g.add(cyl(0.06, 0.07, 2.6, PALETTE.wood.lampPost, p.halfW, 1.5, p.len - 0.3, 8), box(0.5, 0.06, 0.06, PALETTE.wood.lampPost, p.halfW - 0.22, 2.75, p.len - 0.3), lantern(p.halfW - 0.42, 2.48, p.len - 0.3));
   if (p.region === 0) {
     const ring = mesh(new THREE.TorusGeometry(0.3, 0.09, 10, 22), std(PALETTE.accent.buoy), -p.halfW - 0.05, 0.75, p.len - 4.6);
     ring.rotation.y = Math.PI / 2;
@@ -272,25 +327,19 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     box(1.64, 0.1, 0.8, PALETTE.wood.dark, 0, 2.15, 0),
   );
   dolap.position.set(SPOT.dolap.x, groundY(SPOT.dolap.x, SPOT.dolap.z), SPOT.dolap.z); dolap.rotation.y = -Math.PI / 2;
-  world.add(dolap);
+  const dolapGlb = glbModel('gardirop');
+  if (dolapGlb) { dolapGlb.children[0].scale.multiplyScalar(1.2); dolapGlb.position.copy(dolap.position); dolapGlb.rotation.y = dolap.rotation.y; }
+  world.add(dolapGlb ?? dolap);
   obstacles.push({ x: SPOT.dolap.x, z: SPOT.dolap.z, r: 0.95 });
   const lw = makeLabel('GARDIROP', 1.8); lw.position.set(SPOT.dolap.x, groundY(SPOT.dolap.x, SPOT.dolap.z) + 3.0, SPOT.dolap.z); scene.add(lw);
   const l2 = makeLabel('PANO', 1.8); l2.position.set(SPOT.pano.x, groundY(SPOT.pano.x, SPOT.pano.z) + 3.3, SPOT.pano.z); scene.add(l2);
-  for (const [x, z] of [[1.9, 42], [1.8, 33.8], [-1.8, 24], [1.8, 12], [-1.8, 4], [8, 3.8], [-10, 3.8], [-20, 3.8], [11.5, -3], [-9.5, -3], [14, -1], [6.5, 34], [-8, 37.5], [-1.9, 52], [-1.9, 62], [-1.9, 72]]) {
-    const lp = lampPost(x, z);
-    // fener kolu en yakın yola baksın (yollar layout'tan çalışma anında okunur)
-    let best = 1e9, tx = x + 1, tz = z;
-    for (const r of ROADS) {
-      const [, ax, az, bx, bz] = r, vx = bx - ax, vz = bz - az, u = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1)));
-      const px = ax + vx * u, pz = az + vz * u, d = Math.hypot(px - x, pz - z);
-      if (d < best) { best = d; tx = px; tz = pz; }
-    }
-    const ang = best < 1e8 && best > 0.01 ? Math.atan2(-(tz - z), tx - x) : 0;
+  for (const { x, z, ang } of LAMPS) { // kol yola bakar
+    const lp = lampPost(x, z), head: THREE.Vector3 = lp.userData.head ?? new THREE.Vector3(0.42, 2.9, 0);
     lp.rotation.y = ang;
     lp.position.y = groundY(x, z);
-    world.add(lp);
+    world.add(shadows(lp));
     obstacles.push({ x, z, r: 0.25 });
-    if (lights.length < 12) lights.push(makeSpot(x + Math.cos(ang) * 0.42, groundY(x, z) + 2.9, z - Math.sin(ang) * 0.42, PALETTE.glow.lampEmissive, 18, 15, 1.6));
+    if (lights.length < 12) lights.push(makeSpot(x + Math.cos(ang) * head.x, groundY(x, z) + head.y, z - Math.sin(ang) * head.x, PALETTE.glow.lampEmissive, 18, 15, 1.6));
   }
   const well = makeWell();
   well.position.set(-7, groundY(-7, 30), 30);
@@ -301,7 +350,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   const trees: Node3[] = [], stones: Node3[] = [];
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2 + rnd() * 0.3, r = 2.5 + rnd() * (SPOT.koru.r - 2.5);
-    const x = SPOT.koru.x + Math.cos(a) * r, z = SPOT.koru.z + Math.sin(a) * r;
+    const [x, z] = offWork(SPOT.koru.x + Math.cos(a) * r, SPOT.koru.z + Math.sin(a) * r, 2.6);
     if (!isLand(x, z) || pathMask(x, z) > 0.2 || railDist(x, z) < 3) continue;
     const t = i % 3 === 0 ? makePine(rnd) : makeLeafy(rnd, PALETTE.terrain.koruLow, PALETTE.terrain.bushHigh);
     mergeStatic(t);
@@ -316,11 +365,11 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   const l3 = makeLabel('KORU', 2.4); l3.position.set(SPOT.koru.x, groundY(SPOT.koru.x, SPOT.koru.z) + 7.5, SPOT.koru.z); scene.add(l3);
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2, r = 1.5 + rnd() * (SPOT.taslik.r - 2.5);
-    const x = SPOT.taslik.x + Math.cos(a) * r, z = SPOT.taslik.z + Math.sin(a) * r;
     const s = 1 + rnd() * 0.8;
+    const [x, z] = offWork(SPOT.taslik.x + Math.cos(a) * r, SPOT.taslik.z + Math.sin(a) * r, s + 0.8);
     const k = makeRock(s, rnd, PALETTE.stone.rockMid, PALETTE.stone.light);
+    seatRock(k, x, z, 0.05);
     mergeStatic(k);
-    k.position.set(x, groundY(x, z) + s * 0.35, z);
     world.add(k);
     const n = node3(x, z, k);
     n.gold = rnd() < GATHER.goldChance;
@@ -335,7 +384,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   let placed = 0;
   for (let tries = 0; placed < 220 && tries < 9000; tries++) {
     const x = (rnd() - 0.5) * ISLAND_SPAN * 2, z = (rnd() - 0.5) * ISLAND_SPAN * 2;
-    if (!isLand(x, z) || groundH(x, z) < -0.01 || pathMask(x, z) > 0 || railDist(x, z) < 3 || blocked(x, z, 2.2)) continue;
+    if (!isLand(x, z) || groundH(x, z) < -0.01 || pathMask(x, z) > 0 || railDist(x, z) < 3 || blocked(x, z, 2.2) || nearWork(x, z, 2.8)) continue;
     if (Math.abs(x) < 4 && z > 0) continue; // ana yol
     if (z > MEYDAN.z0 && z < MEYDAN.z1 && x > MEYDAN.x0 && x < MEYDAN.x1) continue; // meydan
     if (inSeaFront(x, z, 1)) continue; // tersane / fener önü
@@ -351,7 +400,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   }
   for (let i = 0; i < 260; i++) {
     const x = (rnd() - 0.5) * ISLAND_SPAN * 2, z = (rnd() - 0.5) * ISLAND_SPAN * 2;
-    if (!isLand(x, z) || inSeaFront(x, z, 0.5) || pathMask(x, z) > 0 || railDist(x, z) < 1.2 || blocked(x, z, 0.6) || slopeAt(x, z) > 0.55 || obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.6)) continue;
+    if (!isLand(x, z) || inSeaFront(x, z, 0.5) || pathMask(x, z) > 0 || railDist(x, z) < 1.2 || blocked(x, z, 0.6) || nearWork(x, z, 1.2) || slopeAt(x, z) > 0.55 || obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.6)) continue;
     const s = 0.3 + rnd() * 0.35;
     const b = makeBush(s, Math.floor(hash(x * 3.1, z * 1.7) * 3));
     b.position.set(x, groundY(x, z) + s * 0.6, z); b.rotation.y = rnd() * 6;
@@ -366,9 +415,10 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     else { const a = rnd() * Math.PI * 2, r = islandR(a) - 4 + rnd() * 14; x = Math.cos(a) * r; z = Math.sin(a) * r; }
     const h = groundH(x, z);
     if (h < -1.7 || inSeaFront(x, z, 1) || pathMask(x, z) > 0 || railDist(x, z) < 2 || pierAt(x, z, 2.5) || false) continue;
-    const s = (cove ? 0.8 : 0.45) + rnd() * (cove ? 1.9 : 1.2);
+    const s = (cove ? 0.5 : 0.4) + rnd() * 0.7;
+    if (railDist(x, z) < 1.4 + s || slopeAt(x, z) > 0.6) continue;
     const k = makeRock(s, rnd);
-    k.position.set(x, h + s * 0.25, z);
+    seatRock(k, x, z);
     world.add(k);
     if (h > -0.1) obstacles.push({ x, z, r: s * 0.9 });
   }
@@ -380,9 +430,10 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
       const a = a0 + (rnd() - 0.5) * 0.14, r = islandR(a) + (rnd() - 0.4) * 3.5, x = Math.cos(a) * r, z = Math.sin(a) * r;
       const h = groundH(x, z);
       if (inSeaFront(x, z, 1) || pathMask(x, z) > 0 || railDist(x, z) < 2 || pierAt(x, z, 3.5) || coveD(x, z) < 6) continue;
-      const s = j === 0 ? 2 + rnd() * 0.9 : 0.8 + rnd() * 1.3;
+      const s = j === 0 ? 1.3 + rnd() * 0.5 : 0.6 + rnd() * 0.7;
+      if (railDist(x, z) < 1.4 + s) continue;
       const k = makeRock(s, rnd);
-      k.position.set(x, h + s * 0.3, z);
+      seatRock(k, x, z);
       world.add(k);
       if (h > -0.1) obstacles.push({ x, z, r: s * 0.9 });
     }

@@ -52,15 +52,16 @@ import { eventDef } from '../data/events';
 import { DIG_SPOTS, DIG_TIME } from '../data/crates';
 import { openCrateUi } from '../game/crate';
 import { LightPool, makeSpot, releaseFxLights, type LightSpot } from './lightPool';
-import { cyl, glowMats, isSharedGeometry, isSharedMaterial, lantern, makeCharacter, makeLabel, makeRod, windowGlass, type Character } from './models';
+import { cyl, glowMats, isSharedGeometry, isSharedMaterial, boatBow, boatStand, lantern, makeCharacter, makeLabel, makeRod, windowGlass, type Character } from './models';
 import { PALETTE } from './palette';
 import { Peers } from '../net/peers3d';
+import { skinPlayer, type PlayerSkin } from './playerSkin';
 import { PlayerCamera, RUN, WALK, type PlayerCameraContext } from './playerCamera';
 import { onSaleFeedback } from './playerFeedback';
 import { buildScenery, makeSky, type Node3, type Scenery } from './scenery';
 import { clickGatherNode, drawGatherOverlay, finishGatherNode, updateGatherNodes, type GatherTime } from './gather';
 import { makeNamedBoat, updateBoatLabel } from './boatLabel';
-import { passengerSeat, SharedBoatMotion } from './sharedBoat';
+import { deckSeat, SharedBoatMotion } from './sharedBoat';
 import { Village } from './village';
 import { RegionMarkers } from './regionMarkers';
 import { GuideArrow } from './guideArrow';
@@ -187,6 +188,7 @@ export class World {
 
   // olta
   private rod = makeRod();
+  private playerSkin: PlayerSkin | null = null;
   private firstPersonView: FirstPersonView;
   private bobber: THREE.Group; private bobTop: THREE.MeshStandardMaterial;
   private line: THREE.Line;
@@ -303,6 +305,7 @@ export class World {
     s.add(this.player.group);
     this.rod.rod.rotation.x = 1.9; this.rod.rod.visible = false;
     this.player.hand.add(this.rod.rod);
+    this.playerSkin = skinPlayer(this.player);
     s.add(this.camera);
     this.firstPersonView = new FirstPersonView(this.camera);
 
@@ -1262,9 +1265,9 @@ export class World {
       this.boatHull = g.boat.hull; this.boatLamp = g.boat.lamp; this.boatSpot = null;
       this.boat = g.boat.hull > 0 ? makeNamedBoat(g.boat.hull, { name: g.boat.name, paint: g.boat.paint, flag: g.boat.flag }) : null;
       if (this.boat) {
-        const boatLen = [1.8, 1.95, 2.5, 3.3, 4.6][g.boat.hull] ?? 1.95;
+        const bow = boatBow(this.boat);
         const fig = makeBoatFigurehead(boatFigure);
-        fig.position.set(0, 0.24, boatLen * 1.04);
+        fig.position.copy(bow).add(this.scratchA.set(0, -0.06, -0.04));
         this.boat.add(fig);
         if (g.boat.lamp >= 1) {
           const pole = new THREE.Group();
@@ -1332,9 +1335,9 @@ export class World {
     this.boat.position.set(this.boatPos.x, wy + 0.5, this.boatPos.z);
     this.boat.rotation.set(-Math.atan2(hBow - hStern, 3.2) * 0.85, this.boatYaw, Math.atan2(hRight - hLeft, 2.0) * 0.85);
     if (shared && aboard && self !== undefined) {
-      const seat = passengerSeat(shared.passengers, self, g.boat.hull);
+      const seat = deckSeat(boatStand(this.boat), shared.passengers, self, g.boat.hull);
       if (seat) { this.boat.updateMatrixWorld(true); this.pos.copy(this.boat.localToWorld(this.scratchA.set(seat.x, seat.y, seat.z))); }
-    } else if (!shared && active) this.pos.set(this.boatPos.x - sx * 0.6, wy + 0.5, this.boatPos.z - cz * 0.6);
+    } else if (!shared && active) { const [ox, oy, oz] = boatStand(this.boat).map((v) => v * 1.25); this.pos.set(this.boatPos.x + ox * cz + oz * sx, wy + 0.5 + oy, this.boatPos.z - ox * sx + oz * cz); }
   }
 
   // ====================================================================== oyuncu ve kamera
@@ -1438,6 +1441,7 @@ export class World {
       : lerp(-0.55 - rodTier * 0.08, 0.2 + rodTier * 0.06, (this.aimT - 0.28) / 0.72);
     this.rod.rod.rotation.x = 1.9 + castRod + (this.phase === 'reeling' ? 0.1 + tension * 0.1 : 0) + biteKick * 0.18;
     this.rod.rod.rotation.z = this.phase === 'reeling' ? rodTurn : 0;
+    if (p.group.visible) this.playerSkin?.update(dt, { speed: canMove ? speed : 0, arms: this.swing > 0 ? 1 : 0, fishing: this.fishingBlend, whole: !!this.emote, rod: fishing ? this.rod.rod : undefined });
     this.firstPersonView.update({
       fishing, firstPerson: fp, phase: this.phase, rodLevel: g.rod.lvl, rodId: g.rod.selected, rodSkin: g.meta.rodSkin,
       wardrobeRod: g.meta.wardrobeEquipped.rod,

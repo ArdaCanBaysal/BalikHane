@@ -22,6 +22,13 @@ type Effects = {
 const CRIT_RING_DURATION = 0.8;
 const CRIT_PERFECT_REMAINING = [0.12, 0.22];
 
+/** Soyma ekranındaki bıçak: sap oyuncuda, uç balıkta, ağız aşağıda; lift = vuruşta ucun kalkması. */
+export function poseKnife(k: THREE.Object3D, lift: number, side = 0) {
+  const y = new THREE.Vector3(0.3 + side, -0.28 + lift, -0.9).normalize(), z = new THREE.Vector3(0.75, -0.65, 0);
+  z.addScaledVector(y, -z.dot(y)).normalize();
+  k.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y, z), y, z));
+}
+
 export class Cleaning {
   readonly holder = new THREE.Group();
   private bench = -1;
@@ -155,14 +162,14 @@ export class Cleaning {
       this.removeKnife();
       this.knifeTier = tier;
       this.knife = makeKnife(tier);
-      this.knife.position.set(-0.45, 0.27, 0.32);
+      this.knife.position.set(-0.42, 0.32, 0.6);
       this.holder.add(this.knife);
     }
     this.slash = Math.max(0, this.slash - dt * (8 + tier * 0.8));
     if (this.knife) {
       this.knife.visible = getUi().mode === 'cleaning';
-      this.knife.position.y = 0.27 + this.slash * (0.16 + tier * 0.025);
-      this.knife.rotation.set(Math.PI / 2 - this.slash * (0.55 + tier * 0.08), 0, -0.5 + this.slash * (0.3 + tier * 0.05));
+      this.knife.position.y = 0.32 + this.slash * (0.16 + tier * 0.025);
+      poseKnife(this.knife, this.slash * (0.55 + tier * 0.08), this.slash * 0.12);
     }
     const target = this.benchTarget();
     const key = target ? target.src + target.key : '';

@@ -2,9 +2,11 @@
 // Düz renk + vertex color tonları (doku yok); malzemeler ve geometriler modül düzeyinde paylaşılır.
 import * as THREE from 'three';
 import type { BuildingId } from '../data/balance';
-import { lantern, makeCrate, makeLabel, rng, windowGlass } from './models';
+import { lantern, makeBoat, makeCrate, makeLabel, rng, windowGlass } from './models';
 import { PALETTE, ROUGHNESS, glowMat, registerSharedMaterial, std, vertexStd } from './palette';
 import { mesh, shadows, sharedGeometry as sg } from './primitives';
+import { glbModel } from './glbModels';
+import { kitHouse, kitParts, kitShed, makeAwning, type HouseSpec, type Put } from './modular';
 
 const Wd = PALETTE.wood;
 const St = PALETTE.stone;
@@ -369,12 +371,43 @@ export const KULUBE_WALLS = PALETTE.wall.kulube;
 export const KULUBE_ROOFS = PALETTE.roof.kulube;
 
 /** Arsa: henüz kurulmamış binanın yeri. */
+/** Arsa çiti: makePlot_arsa modelinden kesilmiş tek direk + tek halat, kare çevresine dizilir. Model yoksa false. */
+function plotFence(g: THREE.Group): boolean {
+  const post = glbModel('arsa_direk'), rope0 = glbModel('arsa_halat');
+  if (!post || !rope0) return false;
+  const H = 0.9, half = 1.6, step = 3.2 / 3;
+  const pb = new THREE.Box3().setFromObject(post);
+  const ps = H / Math.max(pb.max.y - pb.min.y, 1e-3);
+  const rb = new THREE.Box3().setFromObject(rope0), rs = rb.getSize(new THREE.Vector3());
+  const along = rs.x >= rs.z ? 'x' : 'z', len = Math.max(rs.x, rs.z), rc = rb.getCenter(new THREE.Vector3());
+  const pts: [number, number][] = [];
+  for (let i = 0; i < 12; i++) { // kare çevresinde 12 direk (kenar başına 3 aralık)
+    const e = Math.floor(i / 3), t = -half + (i % 3) * step;
+    pts.push(e === 0 ? [t, -half] : e === 1 ? [half, t] : e === 2 ? [-t, half] : [-half, -t]);
+  }
+  pts.forEach(([x, z], i) => {
+    const p = i === 0 ? post : glbModel('arsa_direk')!;
+    p.scale.setScalar(ps); p.position.set(x, 0, z); p.rotation.y = i * 1.7; g.add(p);
+    const [nx, nz] = pts[(i + 1) % pts.length];
+    const r = i === 0 ? rope0 : glbModel('arsa_halat')!;
+    const seg = Math.hypot(nx - x, nz - z), inner = r.children[0];
+    if (along === 'z') inner.rotation.y = Math.PI / 2; // uzun kenar x'e
+    inner.position.copy(rc).applyEuler(inner.rotation).negate(); // halatı kendi ortasına al
+    r.scale.set(seg / len, ps, ps);
+    r.position.set((x + nx) / 2, H * 0.62, (z + nz) / 2); r.rotation.y = -Math.atan2(nz - z, nx - x);
+    g.add(r);
+  });
+  return true;
+}
+
 export function makePlot(name: string): THREE.Group {
   const g = new THREE.Group();
-  for (const [x, z] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) {
-    g.add(cy(0.07, 0.09, 0.7, Wd.log, x, 0.35, z, 6), blob(0.1, Wd.dark, x, 0.72, z), blob(0.22, St.warm, x, 0.08, z, 1.3, 0.5, 1.3));
+  if (!plotFence(g)) {
+    for (const [x, z] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) {
+      g.add(cy(0.07, 0.09, 0.7, Wd.log, x, 0.35, z, 6), blob(0.1, Wd.dark, x, 0.72, z), blob(0.22, St.warm, x, 0.08, z, 1.3, 0.5, 1.3));
+    }
+    for (const s of [-1, 1]) g.add(bx(3.2, 0.04, 0.04, PALETTE.accent.rope, 0, 0.55, s * 1.6), bx(0.04, 0.04, 3.2, PALETTE.accent.rope, s * 1.6, 0.55, 0));
   }
-  for (const s of [-1, 1]) g.add(bx(3.2, 0.04, 0.04, PALETTE.accent.rope, 0, 0.55, s * 1.6), bx(0.04, 0.04, 3.2, PALETTE.accent.rope, s * 1.6, 0.55, 0));
   g.add(
     cy(0.06, 0.07, 1.5, Wd.dark, 0, 0.75, 1.9, 6),
     bx(1.4, 0.55, 0.08, PALETTE.accent.signboard, 0, 1.3, 1.94), bx(1.5, 0.65, 0.06, Wd.dark, 0, 1.3, 1.9),
@@ -646,11 +679,25 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
     case 'tersane': {
       // yerel −z yönü denize bakar: kızak, iskele ve vinç −z'ye uzanır (su çizilmez); +z kara tarafı
       const cX = 1.6, cY = 1.18;
-      const ramp = bx(3.2, 0.2, 9.4, Wd.cedar, cX, 0.12, -2.0);
+      const deck = kitParts([...[0, 1, 2, 3, 4].flatMap((k): Put[] => [-0.8, 0.8].map((x) => ({ n: 'zemin_tahta', x: cX + x, y: -0.06, z: 1.76 - k * 1.88, sx: 0.8, sz: 0.94 }))),
+        { n: 'kasa_bos', x: -1.0, y: 0, z: 1.0, ry: 0.3 }, { n: 'fici', x: -0.9, y: 0, z: 2.0, sx: 0.8, sy: 0.8, sz: 0.8 }]);
+      if (deck) g.add(deck);
+      const ramp = bx(3.2, 0.2, 9.4, Wd.cedar, cX, 0.12, -2.0); ramp.visible = !deck;
       g.add(ramp, bx(0.14, 0.14, 9.2, Wd.dark, 0.3, 0.26, -2.0), bx(0.14, 0.14, 9.2, Wd.dark, 2.9, 0.26, -2.0));
-      for (let i = 0; i < 11; i++) g.add(bx(3.2, 0.1, 0.16, Wd.timber, cX, 0.25, 2.2 - i * 0.9));
+      if (!deck) for (let i = 0; i < 11; i++) g.add(bx(3.2, 0.1, 0.16, Wd.timber, cX, 0.25, 2.2 - i * 0.9));
+      // yapılan tekne: seviyeye göre Hunyuan teknesi, kızağın üstünde takozlarda (yoksa kod iskeleti)
+      const ship = glbModel('makeBoat_tier' + Math.min(4, lv));
+      if (ship) {
+        const bt = makeBoat(Math.min(4, lv)), L0 = [0, 5.0, 5.6, 6.4, 7.0][Math.min(4, lv)];
+        bt.updateMatrixWorld(true);
+        const b0 = new THREE.Box3().setFromObject(bt), k = L0 / (b0.max.z - b0.min.z);
+        bt.scale.setScalar(k); bt.rotation.y = Math.PI; // pruva denize (-z)
+        bt.position.set(cX, 0.42 - b0.min.y * k, -2.0); g.add(bt);
+        for (const z of [-3.6, -0.6]) for (const sx of [-1, 1]) g.add(rot(bx(0.14, 1.1, 0.14, Wd.timber, cX + sx * 0.95, 0.7, z), 0, 0, sx * 0.45));
+      }
       const prof = (z: number) => 0.95 * Math.sqrt(Math.max(0.12, 1 - Math.pow((z + 1.0) / 3.4, 2)));
       const pt = (j: number, th: number) => { const z = 1.0 - 0.6 * j, R0 = prof(z); return new THREE.Vector3(cX + Math.cos(th) * R0, cY - Math.sin(th) * R0 * 0.95, z); };
+      if (!ship) {
       const last = lv === 1 ? 6 : 8, THS = [0, Math.PI * 0.25, Math.PI * 0.5, Math.PI * 0.75, Math.PI];
       for (let j = 0; j <= last; j++) for (let k = 0; k < 4; k++) g.add(link(pt(j, THS[k]), pt(j, THS[k + 1]), 0.1, Wd.plank));
       for (let j = 0; j < last; j++) {
@@ -660,25 +707,34 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
         if (lv >= 3) for (const th of [Math.PI * 0.125, Math.PI * 0.375, Math.PI * 0.625, Math.PI * 0.875]) g.add(link(pt(j, th), pt(j + 1, th), 0.1, Wd.cedar));
       }
       if (lv >= 3) g.add(cy(0.06, 0.07, 3.8, Wd.timber, cX, 2.9, -0.5, 7), bx(0.05, 2.2, 1.4, PALETTE.wall.cream, cX, 3.3, 0.2));
+      }
       // L1: çatkı portal vinç; L2+: yüksek ahşap vinç + iskele
-      if (lv === 1) {
+      const vinc1 = lv === 1 ? kitParts([{ n: 'vinc', x: 4.2, y: 0, z: -0.6, ry: Math.PI / 2 }]) : null;
+      if (vinc1) g.add(vinc1);
+      else if (lv === 1) {
         g.add(bx(0.18, 3.6, 0.18, Wd.dark, 0.0, 1.8, -1.0), bx(0.18, 3.6, 0.18, Wd.dark, 3.2, 1.8, -1.0), bx(3.4, 0.18, 0.18, Wd.dark, 1.6, 3.6, -1.0), link(new THREE.Vector3(0, 2.6, -1), new THREE.Vector3(0.9, 3.6, -1), 0.1, Wd.oakDark), link(new THREE.Vector3(3.2, 2.6, -1), new THREE.Vector3(2.3, 3.6, -1), 0.1, Wd.oakDark), bx(0.03, 1.2, 0.03, PALETTE.accent.rope, 1.6, 3.0, -1.0), blob(0.14, Mt.ironDark, 1.6, 2.4, -1.0));
       } else {
+        const crane = kitParts([{ n: 'vinc', x: 4.5, y: 0, z: -0.6, ry: Math.PI / 2 }, ...[0, 1, 2, 3].map((k): Put => ({ n: 'iskele', x: 4.5, y: 0, z: 0.2 - k * 1.94, ry: Math.PI / 2 }))]);
+        if (crane) g.add(crane); else {
         g.add(bx(0.4, 5.6, 0.4, Wd.timber, 4.5, 2.8, -0.6), bx(3.2, 0.2, 0.2, Wd.dark, 2.9, 5.4, -0.6), link(new THREE.Vector3(4.5, 4.2, -0.6), new THREE.Vector3(1.9, 5.4, -0.6), 0.14, Wd.oakDark), bx(0.03, 2.6, 0.03, PALETTE.accent.rope, 1.9, 4.0, -0.6), rot(arcM(0.14, 0.04, Math.PI * 1.4, Mt.ironDark, 1.9, 2.6, -0.6), 0, 0, Math.PI * 0.8));
         g.add(bx(1.4, 0.14, 7.5, Wd.plank, 4.5, 0.3, -2.6), bx(1.5, 0.1, 0.12, Wd.dark, 4.5, 0.42, -6.3));
         for (let i = 0; i < 5; i++) g.add(bx(0.14, 0.9, 0.14, Wd.dark, 3.85, 0.1, 0.6 - i * 1.7), bx(0.14, 0.9, 0.14, Wd.dark, 5.15, 0.1, 0.6 - i * 1.7));
         for (let i = 0; i < 14; i++) g.add(bx(1.4, 0.03, 0.1, Wd.light, 4.5, 0.4, 0.9 - i * 0.55));
         g.add(lantern(5.1, 1.6, -1.8), bx(0.1, 1.5, 0.1, Wd.dark, 5.1, 0.95, -1.8));
+        }
       }
-      if (lv >= 3) g.add(blob(0.5, Wd.cedar, 4.5, 0.55, -7.0, 0.9, 0.45, 2.4), blob(0.4, Wd.light, 4.5, 0.65, -7.0, 0.75, 0.3, 2.0), bx(0.9, 0.06, 0.1, Wd.dark, 4.5, 0.75, -7.1));
+      if (lv >= 3 && !deck) g.add(blob(0.5, Wd.cedar, 4.5, 0.55, -7.0, 0.9, 0.45, 2.4), blob(0.4, Wd.light, 4.5, 0.65, -7.0, 0.75, 0.3, 2.0), bx(0.9, 0.06, 0.1, Wd.dark, 4.5, 0.75, -7.1));
+      const kulube1 = lv === 1 ? kitHouse({ w: 2, floors: ['ahsap'], roof: 'ahsap', door: 0 }) : null;
       if (lv >= 2) {
-        const hs = house({ w: 3.6, d: 3, h: 2.4, wall: PALETTE.wall.ship, lo: (lv >= 3 ? TILE : SLATE)[0], hi: (lv >= 3 ? TILE : SLATE)[1], shutters: true, trim: Wd.walnut, chimney: lv >= 3 });
-        hs.scale.setScalar(1.25);
+        const hk = kitHouse({ w: 2, floors: ['siva'], roof: lv >= 3 ? 'kiremit' : 'arduvaz', door: 0, baca: lv >= 3, cicek: true });
+        const hs = hk ?? house({ w: 3.6, d: 3, h: 2.4, wall: PALETTE.wall.ship, lo: (lv >= 3 ? TILE : SLATE)[0], hi: (lv >= 3 ? TILE : SLATE)[1], shutters: true, trim: Wd.walnut, chimney: lv >= 3 });
+        if (!hk) hs.scale.setScalar(1.25);
         hs.position.set(-3.6, 0, 1.2);
-        g.add(hs, signPost(-1.0, 3.4, 1.3, 1.0, PALETTE.roof.harborLow, iconAnchor(), -1, 3.2), crate(-1.0, 1.0), barrel(-0.9, 2.0));
-      } else g.add(bx(2.4, 1.6, 1.8, Wd.plank, -3.0, 0.8, 1.4), rot(bx(2.8, 0.1, 2.2, WOODR[0], -3.0, 1.9, 1.4), 0, 0, 0.12), crate(-1.4, 1.0));
-      for (let i = 1; i < lv; i++) g.add(logPile(-1.6, -0.4 - i * 0.9, 2));
-      if (lv >= 4) g.add(banner(PALETTE.accent.red, -1.4, 0, 2.6, 2.6), crate(5.3, 0.6), barrel(5.5, -0.4), bx(0.2, 0.9, 0.2, Wd.dark, 3.4, 0.45, -6.4), bx(0.2, 0.9, 0.2, Wd.dark, 5.6, 0.45, -6.4));
+        g.add(hs); if (!hk) g.add(signPost(-1.0, 3.4, 1.3, 1.0, PALETTE.roof.harborLow, iconAnchor(), -1, 3.2)); if (!deck) g.add(crate(-1.0, 1.0), barrel(-0.9, 2.0));
+      } else if (kulube1) { kulube1.position.set(-3.6, 0, 1.2); g.add(kulube1); } else g.add(bx(2.4, 1.6, 1.8, Wd.plank, -3.0, 0.8, 1.4), rot(bx(2.8, 0.1, 2.2, WOODR[0], -3.0, 1.9, 1.4), 0, 0, 0.12), crate(-1.4, 1.0));
+      const logs = glbModel('odun_yigini');
+      if (logs) { if (lv >= 2) { logs.position.set(-2.2, 0, -2.6); logs.rotation.y = 0.2; g.add(logs); } } else for (let i = 1; i < lv; i++) g.add(logPile(-1.6, -0.4 - i * 0.9, 2));
+      if (lv >= 4 && !deck) g.add(banner(PALETTE.accent.red, -1.4, 0, 2.6, 2.6), bx(0.2, 0.9, 0.2, Wd.dark, 3.4, 0.45, -6.4), bx(0.2, 0.9, 0.2, Wd.dark, 5.6, 0.45, -6.4));
       break;
     }
     case 'denizFeneri': {
@@ -812,5 +868,99 @@ export function makeBuilding(id: BuildingId, level: number, variant = 0): THREE.
   }
   const S = SC[id] ?? 1;
   if (S !== 1) g.scale.setScalar(S);
+  const kit = kitRecipe(id, lv, variant);
+  if (kit) { const k = kitHouse(kit); if (k) return k; } // modüler bina (parçalar yüklenene kadar kod modeli)
+  if (id === 'balikhane') { // uzun açık sundurma; kasa/fıçı/tezgâh kod modelindeki yerlerinde
+    const ex: Put[] = [{ n: 'kasa_bos', x: -8.4, y: 0, z: 4.4 }, { n: 'kasa_bos', x: -7.5, y: 0, z: 4.9, ry: 1.2 }, { n: 'kasa_bos', x: 6.8, y: 0, z: 4.5, ry: 0.4 }];
+    if (lv >= 2) ex.push({ n: 'kasa_bos', x: 7.7, y: 0, z: 4.4 }, { n: 'kasa_bos', x: 8.4, y: 0, z: 4.9 });
+    if (lv >= 3) for (const [x, z] of [[8.8, 3.4], [8.0, 2.6], [-8.8, 3.4], [-8.2, 2.6], [-9.0, 2.2]]) ex.push({ n: 'fici', x, y: 0, z, sx: 0.8, sy: 0.8, sz: 0.8 });
+    const k = kitShed(20, 10.4, 4.0 + lv * 0.1, 'kiremit', 24, ex.map((e) => ({ ...e, opt: true })));
+    if (k) return k;
+  }
+  const parts = kitLayout(id, lv);
+  if (parts) {
+    const k = kitParts(parts);
+    if (k && id === 'pazar') { // tenteler: satıcı z=-0,8'de, tezgâh önde
+      const n = Math.min(3, Math.max(1, lv)), cols = [0xb8322c, 0x2f63b0, 0x2e7d5b];
+      for (let i = 0; i < n; i++) { const a = makeAwning(cols[i % 3], 3.1, 2.4, 2.45); if (!a) return shadows(g) as THREE.Group; a.position.set((i - (n - 1) / 2) * 4.2, 0, -0.4); k.add(a); }
+    }
+    if (k) return k;
+  }
   return shadows(g) as THREE.Group;
+}
+
+/** Ev olmayan modüler yapılar: parça adları mod/ öneksiz, konumlar bina yerel ekseninde (ön yüz +Z). */
+function kitLayout(id: BuildingId, lv: number): Put[] | null {
+  const P: Put[] = [];
+  switch (id) {
+    case 'denizFeneri': { // taban + seviye kadar gövde (beyaz/kırmızı) + galeri + lamba odası + kubbe
+      let y = 0;
+      P.push({ n: 'fener_taban', x: 0, y, z: 0 }); y += 2.0;
+      for (let i = 0; i < Math.min(3, Math.max(1, lv)); i++) { P.push({ n: i % 2 ? 'fener_govde_kirmizi' : 'fener_govde_beyaz', x: 0, y, z: 0 }); y += 3.0; }
+      P.push({ n: 'fener_galeri', x: 0, y: y - 0.1, z: 0 }); y += 1.1;
+      P.push({ n: 'fener_lamba_odasi', x: 0, y, z: 0 }); y += 2.0;
+      P.push({ n: 'fener_kubbe', x: 0, y: y - 0.05, z: 0 });
+      return P;
+    }
+    case 'pazar': { // her tezgâh: tente + tezgâh, satıcılar batı yanda (-X'e bakar)
+      const n = Math.min(3, Math.max(1, lv));
+      // yerel x = satıcı sırası (village: dünya z'si boyunca 4.2 aralık), satıcı z = -0.8'de +z'ye (müşteriye) bakar
+      for (let i = 0; i < n; i++) {
+        const x = (i - (n - 1) / 2) * 4.2;
+        P.push({ n: 'tezgah', x, y: 0, z: 0.4, sx: 1.45, sy: 1.1, sz: 1.2 }); // tente kodla (makeAwning): önde orta direk olmasın
+        P.push({ opt: true, n: 'fici', x: x + 1.0, y: 0, z: -2.3, sx: 0.8, sy: 0.8, sz: 0.8 }, { opt: true, n: 'kasa_bos', x: x - 1.0, y: 0, z: -2.3 });
+      }
+      return P;
+    }
+    case 'oduncuKampi': { // ahşap sundurma + kütükler + çit
+      for (const [x, z] of [[-1.9, 1.3], [1.9, 1.3], [-1.9, -1.3], [1.9, -1.3]]) P.push({ n: 'sundurma_direk', x, y: 0, z, sx: 0.5, sz: 0.5 });
+      P.push({ n: 'sundurma_cati_ahsap', x: 0, y: 3.2, z: 0 });
+      P.push({ n: 'odun_kutugu', x: -0.8, y: 0, z: 0.2 }, { n: 'odun_kutugu', x: 0.6, y: 0, z: -0.4, ry: 1.1 });
+      if (lv >= 2) P.push({ opt: true, n: 'cit', x: 0, y: 0, z: -2.6, ry: Math.PI }, { opt: true, n: 'cit', x: -3.2, y: 0, z: -1.2, ry: Math.PI / 2 });
+      if (lv >= 3) P.push({ opt: true, n: 'odun_kutugu', x: 3.0, y: 0, z: 1.6 }, { opt: true, n: 'odun_kutugu', x: 3.2, y: 0, z: 0.6, ry: 0.5 });
+      return P;
+    }
+    case 'tasOcagi': { // vinç + taş blok yığınları
+      P.push({ n: 'vinc', x: 0, y: 0, z: 0, ry: -0.6 });
+      P.push({ n: 'tas_blok_yigini', x: 2.2, y: 0, z: 1.2 }, { n: 'tas_blok_yigini', x: -2.0, y: 0, z: 1.5, ry: 0.8 });
+      if (lv >= 2) P.push({ opt: true, n: 'tas_blok_yigini', x: 2.6, y: 0, z: -1.6, ry: 1.9 });
+      if (lv >= 3) P.push({ opt: true, n: 'kasa_bos', x: -2.4, y: 0, z: -1.2 });
+      return P;
+    }
+    default:
+      return null;
+  }
+}
+
+/** Modüler bina tarifleri (gerçek metre; SC ölçeği uygulanmaz). Tarifi olmayan binalar kod modeliyle çizilir. */
+function kitRecipe(id: BuildingId, lv: number, variant: number): HouseSpec | null {
+  const roof = (['kiremit', 'kiremit', 'arduvaz', 'kiremit', 'ahsap'] as const)[variant % 5]; // kulübeler arasında çatı çeşitliliği
+  switch (id) {
+    case 'kulube':
+      if (lv === 1) return { w: 2, floors: ['ahsap'], roof: 'ahsap' };
+      if (lv === 2) return { w: 3, floors: ['ahsap'], roof, baca: true };
+      if (lv === 3) return { w: 2, floors: ['catki', 'catki'], roof, cicek: true };
+      if (lv === 4) return { w: 3, floors: ['catki', 'catki'], roof, baca: true, cicek: true };
+      return { w: 3, floors: ['catki', 'catki'], roof, balkon: true, catiPencere: 1, baca: true, cicek: true };
+    case 'oltaAtolyesi':
+      if (lv <= 1) return { w: 2, floors: ['ahsap'], roof: 'ahsap', tabela: 'olta' };
+      if (lv === 2) return { w: 3, floors: ['catki'], roof: 'kiremit', vitrin: true, tabela: 'olta', cicek: true };
+      return { w: 3, floors: ['tas', 'catki'], roof: 'kiremit', vitrin: true, tabela: 'olta', baca: true, cicek: true, catiPencere: lv >= 4 ? 1 : 0 };
+    case 'bicakci':
+      if (lv <= 1) return { w: 2, floors: ['tas'], roof: 'arduvaz', tabela: 'bicak' };
+      if (lv === 2) return { w: 3, floors: ['tas'], roof: 'arduvaz', vitrin: true, tabela: 'bicak', baca: true };
+      return { w: 3, floors: ['tas', 'catki'], roof: 'arduvaz', vitrin: true, tabela: 'bicak', baca: true, catiPencere: lv >= 4 ? 1 : 0 };
+    case 'lonca':
+      if (lv <= 1) return { w: 2, floors: ['siva'], roof: 'kiremit', door: 0, giris: true }; // giriş 2 modül: kapı yola (x=0) ortalansın diye genişlik hep çift
+      if (lv === 2) return { w: 4, floors: ['siva'], roof: 'kiremit', door: 1, giris: true, tabela: 'lonca', baca: true };
+      if (lv === 3) return { w: 4, floors: ['tas', 'siva'], roof: 'kiremit', door: 1, giris: true, tabela: 'lonca', baca: true };
+      return { w: 6, floors: ['tas', 'siva'], roof: 'arduvaz', door: 2, giris: true, tabela: 'lonca', baca: true, catiPencere: 2, balkon: lv >= 5 };
+    case 'muze':
+      return { w: 3, floors: lv >= 3 ? ['mermer', 'mermer'] : ['mermer'], roof: 'arduvaz', portik: true };
+    case 'rayAtolyesi':
+      if (lv <= 1) return { w: 3, floors: ['tugla'], roof: 'arduvaz', door: 0, bigDoor: true, tabela: 'ray' };
+      return { w: 4, floors: lv >= 3 ? ['tugla', 'tugla'] : ['tugla'], roof: 'arduvaz', door: 1, bigDoor: true, tabela: 'ray', baca: true };
+    default:
+      return null;
+  }
 }

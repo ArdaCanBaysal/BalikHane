@@ -80,7 +80,8 @@ async function main() {
     if (g < 1) bad('tezgâh', `${rn} tezgâha ${g.toFixed(2)}`);
   });
   for (const road of roads) for (const p of samples([road.a, road.b])) {
-    for (const c of circ) { const d = Math.hypot(p.x - c.x, p.z - c.z) - c.rd; if (d < -0.6) { bad('yol-bina', `${road.id} ${c.n} içinden geçiyor (${d.toFixed(2)})`); break; } }
+    // binanın kendi yolu (bu dairede biten) ön cepheye kadar girer: gövde yarı derinliği 2 m, oduncu kampı açık sundurma
+    for (const c of circ) { const own = Math.hypot(road.b[0] - c.x, road.b[1] - c.z) < c.rd + 0.5, d = Math.hypot(p.x - c.x, p.z - c.z) - (own ? Math.min(c.rd - 0.6, c.n === 'oduncuKampi' ? 1.5 : 2.2) : c.rd); if (d < (own ? 0 : -0.6)) { bad('yol-bina', `${road.id} ${c.n} içinden geçiyor (${d.toFixed(2)})`); break; } }
     L.KULUBE_SLOTS.forEach((s: any, k: number) => { if (hutD(p.x, p.z, s) < -0.1) { bad('yol-kulübe', `${road.id} kulube${k} içinden geçiyor`); } });
     if (rectD(p.x, p.z, sb.x - SH.hx + 0.5, sb.x + SH.hx - 0.5, sb.z - SH.hz + 0.5, sb.z + SH.hz - 0.5) === 0) { bad('yol-balıkhane', `${road.id} balıkhane gövdesinden geçiyor`); break; }
   }
@@ -219,7 +220,13 @@ async function main() {
     console.log(`  en dik ray eğimi %${(maxG * 100).toFixed(2)}`);
   }
   if (L.EVENT_SPOTS) {
-    head('9. olay yerleri (tüccar/festival/şişe/misafir): kara, yol/ray/bina/iskele dışı, düz');
+    head('lambalar: yolun dışında ama kenarında, bina ve raydan uzak');
+for (const l of L.LAMPS) {
+  const n = `lamba ${l.road} (${l.x.toFixed(1)}, ${l.z.toFixed(1)})`, g = roadGap(l.x, l.z);
+  if (g < 0.4 || g > 1) bad(n, 'yola uzaklık ' + g.toFixed(2) + ' (0,4-1 olmalı)');
+  if (L.railDist(l.x, l.z) < 1.2) bad(n, 'raya ' + L.railDist(l.x, l.z).toFixed(1));
+}
+head('9. olay yerleri (tüccar/festival/şişe/misafir): kara, yol/ray/bina/iskele dışı, düz');
     const spots: [string, number, number, number][] = [ // ad, x, z, yarıçap (ayak izi)
       ['tuccar', L.EVENT_SPOTS.tuccar[0], L.EVENT_SPOTS.tuccar[1], 1.3], ['tuccar-tezgah', L.EVENT_SPOTS.tuccar[0] + 1.3, L.EVENT_SPOTS.tuccar[1], 1.3],
       ['sise', L.EVENT_SPOTS.sise[0], L.EVENT_SPOTS.sise[1], 0.5], ['misafir', L.EVENT_SPOTS.misafir[0], L.EVENT_SPOTS.misafir[1], 0.6], ['hediye', L.EVENT_SPOTS.misafir[0] + 1.6, L.EVENT_SPOTS.misafir[1] + 0.3, 0.4],

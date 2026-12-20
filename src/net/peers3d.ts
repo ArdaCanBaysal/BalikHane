@@ -2,17 +2,19 @@
 import * as THREE from 'three';
 import { hatDef } from '../game/logic';
 import { applyLook, makeCharacter, type Character } from '../three/humans';
-import { makeRod } from '../three/models';
+import { skinPlayer, type PlayerSkin } from '../three/playerSkin';
+import { boatStand, makeRod } from '../three/models';
 import { applyRodWardrobe, applyWardrobe } from '../three/wardrobeModels';
 import { makeCompanion, type Companion3D } from '../three/wardrobeCompanions';
 import { isSharedMaterial } from '../three/palette';
 import { isSharedGeometry } from '../three/primitives';
 import type { BoatSnapshot } from '../../server/boat';
-import { passengerSeat } from '../three/sharedBoat';
+import { deckSeat } from '../three/sharedBoat';
 import { getPeers, reportPose, smoothToward, type Smooth } from './presence';
 
 interface Peer {
   c: Character;
+  skin: PlayerSkin | null;
   label: THREE.Sprite;
   s: Smooth;
   hat: string;
@@ -92,14 +94,14 @@ export class Peers {
       let peer = this.map.get(info.id);
       if (!peer) {
         const c = makeCharacter({ shirt: 0xc8663f, pants: 0x3a4a5a, skin: 0xf4c9a0, hat: 0xe2b85a, band: 0xd9483b });
-        const label = makeLabel(info.name);
+        const skin = skinPlayer(c), label = makeLabel(info.name);
         c.group.add(label);
         const rod = makeRod();
         rod.rod.scale.setScalar(0.85);
         rod.rod.rotation.set(1.55, 0, 0);
         c.hand.add(rod.rod);
         this.scene.add(c.group);
-        peer = { c, label, s: { x: info.p[0], y: info.p[1], z: info.p[2], yaw: info.p[3] }, hat: '', outfitKey: '', rod, rodKey: '', walk: 0, blend: 0, aboard: false };
+        peer = { c, skin, label, s: { x: info.p[0], y: info.p[1], z: info.p[2], yaw: info.p[3] }, hat: '', outfitKey: '', rod, rodKey: '', walk: 0, blend: 0, aboard: false };
         this.map.set(info.id, peer);
       }
       if (peer.hat !== info.hat) {
@@ -132,7 +134,7 @@ export class Peers {
         if (peer.companion) this.scene.add(peer.companion.group);
       }
       peer.companion?.update(dt, now / 1000, peer.c.group.position, peer.c.group.rotation.y);
-      const seat = snapshot && boat ? passengerSeat(snapshot.passengers, info.id, hull) : null;
+      const seat = snapshot && boat ? deckSeat(boatStand(boat), snapshot.passengers, info.id, hull) : null;
       if (seat && boat) {
         peer.aboard = true;
         const worldPos = boat.localToWorld(seatPosition.set(seat.x, seat.y, seat.z));
@@ -140,6 +142,7 @@ export class Peers {
         peer.c.group.position.copy(worldPos);
         peer.c.group.rotation.y = boat.rotation.y;
         peer.blend = 0;
+        peer.skin?.update(dt, { speed: 0 });
         continue;
       }
       if (peer.aboard) {
@@ -156,6 +159,7 @@ export class Peers {
       c.armL.rotation.x = -sw * 0.7; c.armR.rotation.x = sw * 0.7;
       c.kneeL.rotation.x = Math.max(0, -Math.sin(peer.walk)) * 0.7 * peer.blend;
       c.kneeR.rotation.x = Math.max(0, Math.sin(peer.walk)) * 0.7 * peer.blend;
+      peer.skin?.update(dt, { speed });
     }
   }
 

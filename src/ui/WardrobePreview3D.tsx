@@ -8,6 +8,7 @@ import { applyLook, makeCharacter } from '../three/humans';
 import { makeRod } from '../three/models';
 import { isSharedMaterial, std } from '../three/palette';
 import { box, isSharedGeometry, mesh, sharedGeometry } from '../three/primitives';
+import { skinPlayer, type PlayerSkin } from '../three/playerSkin';
 import { makeCompanion, type Companion3D } from '../three/wardrobeCompanions';
 import { applyRodWardrobe, applySilhouette, applyWardrobe, makeBoatFigurehead, makeWardrobeTool } from '../three/wardrobeModels';
 
@@ -63,7 +64,7 @@ export function WardrobePreview3D({ g, category, previewItem, locked }: Props) {
 
     const stage = new THREE.Group();
     scene.add(stage);
-    let companion: Companion3D | null = null;
+    let companion: Companion3D | null = null, skin: PlayerSkin | null = null;
 
     if (category === 'rod' && previewId) {
       const r = makeRod();
@@ -112,6 +113,7 @@ export function WardrobePreview3D({ g, category, previewItem, locked }: Props) {
       const h = hatDef(g.meta.hat);
       const ch = makeCharacter({ ...g.meta.outfit, hat: h.color, band: h.band, hatStyle: h.style });
       applyLook(ch, g.meta.outfit);
+      skin = skinPlayer(ch);
       const eq = { ...g.meta.wardrobeEquipped };
       if (category !== 'colors' && previewId) eq[category] = previewId;
       applyWardrobe(ch, eq);
@@ -124,11 +126,13 @@ export function WardrobePreview3D({ g, category, previewItem, locked }: Props) {
 
     let raf = 0;
     const t0 = performance.now();
+    let last = t0;
     const render = (now: number) => {
       const t = (now - t0) / 1000;
       if (!dragRef.current.active) yawRef.current += 0.012;
       stage.rotation.y = yawRef.current;
       companion?.animatePreview(t);
+      skin?.update(Math.min(0.1, Math.max(0, now - last) / 1000), { speed: 0 }); last = now;
       renderer.render(scene, camera);
       raf = requestAnimationFrame(render);
     };

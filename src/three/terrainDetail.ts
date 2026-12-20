@@ -1,11 +1,30 @@
 // Arazi ayrıntıları: istinat duvarları, rampa merdivenleri, falez/koy kayaları ve deniz kayalıkları (hepsi sabit, tek malzeme).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { coveD, groundH, hash, islandR, cliffW, PIERS, pierAt, rampSegs, STAIR_GRADE, type Ramp, slopeAt, WATER_Y } from './layout';
-import { makeRock, rng } from './models';
+import { groundH, hash, islandR, cliffW, pathMask, PIERS, pierAt, railDist, rampSegs, STAIR_GRADE, type Ramp, WATER_Y } from './layout';
+import { makeRock, rng, seatRock } from './models';
 import { PALETTE, ROUGHNESS, vertexStd } from './palette';
 
 const mat = vertexStd({ roughness: ROUGHNESS.matte, flatShading: true });
+// taş dokusu: köşe rengi korunur, üç düzlemli izdüşümle arnavut taşı ayrıntısı bindirilir (basamak, istinat duvarı)
+{
+  const u = { tStone: { value: null as THREE.Texture | null }, uOn: { value: 0 } };
+  new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'models/mod/doku_arnavut.jpg', (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; u.tStone.value = t; u.uOn.value = 1; }, undefined, () => {});
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTW;\nvarying vec3 vTN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvTN = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tStone;\nuniform float uOn;\nvarying vec3 vTW;\nvarying vec3 vTN;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      if (uOn > 0.5) {
+        vec3 bw = pow(abs(vTN), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);
+        vec3 t = texture2D(tStone, vTW.zy / 1.6).rgb * bw.x + texture2D(tStone, vTW.xz / 1.6).rgb * bw.y + texture2D(tStone, vTW.xy / 1.6).rgb * bw.z;
+        float l = dot(t, vec3(0.333));
+        diffuseColor.rgb *= mix(1.0, l * 2.4, 0.75);
+      }`);
+  };
+  mat.customProgramCacheKey = () => 'terrain-detail-stone';
+}
 const tone = (hex: number, k: number) => new THREE.Color(hex).multiplyScalar(k);
 
 /** Kutuya köşe rengi verir (alt koyu, üst açık). */
@@ -55,18 +74,17 @@ function buildStairs(r: Ramp): THREE.BufferGeometry[] {
     }
   }
   // yan yanaklar (taş) ya da kirişler (tahta): rampa boyunca eğik
-  const len = Math.hypot(L, dh), pitch = -Math.atan2(dh, L), midY = hAt(0.5), ch = r.wood ? 0.3 : 0.7;
+  const len = Math.hypot(L, dh), pitch = -Math.atan2(dh, L), midY = hAt(0.5), ch = r.wood ? 0.3 : n >= 8 ? 0.7 : 0.45;
   for (const sd of [-1, 1]) {
     const x = sd * (w / 2 - 0.08), xc = sd * (w / 2);
     if (r.wood) { box(0.1, ch, len, x, midY - 0.18, L / 2, PALETTE.wood.cedar, 0.85, pitch); box(0.4, 0.7, len, xc + sd * 0.1, midY - 0.1, L / 2, stone[0], 0.85, pitch); }
     else box(0.4, ch, len, x, midY + 0.02, L / 2, stone[(sd + 3) % 3], 0.68, pitch);
-    const nP = r.wood || n >= 8 ? Math.max(2, Math.round(L / 1.8) + 1) : 0;
+    const nP = Math.max(2, Math.round(L / 1.8) + 1);
     for (let i = 0; i < nP; i++) {
       const u = i / (nP - 1), y = hAt(u);
       box(0.08, 1.0, 0.08, x, y + 0.42, L * u, PALETTE.wood.cedar, 0.85);
     }
-    if (nP) box(0.035, 0.035, len, x, midY + 0.88, L / 2, ROPE, 0.9, pitch);
-    if (!nP) { for (const u of [0, 1]) box(0.3, 0.3, 0.3, x, hAt(u) + 0.62, L * u, PALETTE.stone.mid, 1.0); }
+    box(0.035, 0.035, len, x, midY + 0.88, L / 2, ROPE, 0.9, pitch);
   }
   return out;
 }
@@ -75,21 +93,7 @@ export function makeTerrainDetail(): THREE.Group {
   const out = new THREE.Group();
   const rnd = rng(33);
   const geos: THREE.BufferGeometry[] = [];
-  const m4 = new THREE.Matrix4(), ex = new THREE.Vector3(), ez = new THREE.Vector3(), n = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), pp = new THREE.Vector3();
-  const stones = [PALETTE.stone.mid, PALETTE.stone.rockMid, PALETTE.stone.base, PALETTE.stone.rockHigh];
 
-  // --- istinat duvarları: eğim > ~35° olan kara hücrelerine eğime yaslı taş blok ---
-  for (let x = -96; x <= 96; x += 1.5) for (let z = -96; z <= 96; z += 1.5) {
-    const px = x + (hash(x, z) - 0.5) * 0.5, pz = z + (hash(z, x) - 0.5) * 0.5, h = groundH(px, pz);
-    if (h < 0.1 || cliffW(px, pz) > 0.35 || coveD(px, pz) < 5 || pierAt(px, pz, 2) || slopeAt(px, pz) < 0.7) continue;
-    const gx = (groundH(px + 0.4, pz) - groundH(px - 0.4, pz)) / 0.8, gz = (groundH(px, pz + 0.4) - groundH(px, pz - 0.4)) / 0.8;
-    n.set(-gx, 1, -gz).normalize();
-    ex.crossVectors(up, n).normalize(); ez.crossVectors(ex, n);
-    const sl = Math.min(2.4, 1.2 + Math.hypot(gx, gz) * 0.5);
-    m4.makeBasis(ex, n, ez).setPosition(pp.set(px, h, pz).addScaledVector(n, 0.1));
-    const k = 0.88 + hash(px * 3, pz * 3) * 0.2, base = stones[Math.floor(hash(px, pz * 2) * 4)];
-    geos.push(colored(new THREE.BoxGeometry(1.7, 0.32, sl), tone(base, k * 0.82), tone(base, k * 1.05)).applyMatrix4(m4));
-  }
   // --- rampa merdivenleri: yürüme yüzeyi düz rampa kalır; basamaklar rampanın ortasında oturur (ayak <= ~0.1 yüksekte/gömülü) ---
   for (const r of rampSegs()) if (r.grade >= STAIR_GRADE) geos.push(...buildStairs(r));
   if (geos.length) { const w = new THREE.Mesh(mergeGeometries(geos.map((g) => g.toNonIndexed()))!, mat); w.name = 'terrainDetail'; w.userData.dynamic = true; w.castShadow = true; w.receiveShadow = true; out.add(w); }
@@ -101,9 +105,11 @@ export function makeTerrainDetail(): THREE.Group {
     const cove = rnd() < 0.3, cx = 52 + rnd() * 18, cz = 50.7 + (rnd() < 0.5 ? -1 : 1) * (6 + rnd() * 2.5);
     const px = cove ? cx : x, pz = cove ? cz : z, h = groundH(px, pz);
     if ((!cove && cliffW(px, pz) < 0.5) || h < -1.2 || h > 6.5 || pierAt(px, pz, 3)) continue;
-    const s = 0.9 + rnd() * 1.6, k = makeRock(s, rnd, brown[placed % 3], PALETTE.stone.rockHigh);
+    const s = 0.5 + rnd() * 0.8;
+    if (railDist(px, pz) < 1.6 + s * 1.4 || pathMask(px, pz) > 0) continue;
+    const k = makeRock(s, rnd, brown[placed % 3], PALETTE.stone.rockHigh);
     k.scale.set(s * (0.9 + rnd() * 0.5), s * (0.8 + rnd() * 0.9), s * (0.9 + rnd() * 0.5));
-    k.position.set(px, Math.max(h, WATER_Y - 0.2) + s * 0.15, pz);
+    seatRock(k, px, pz);
     out.add(k); placed++;
   }
   const stacks: [number, number][] = [];
@@ -112,8 +118,9 @@ export function makeTerrainDetail(): THREE.Group {
   for (const [x, z] of stacks) {
     if (groundH(x, z) > -1.2 || PIERS.some((p) => Math.hypot(x - p.x, z - p.z) < 10)) continue;
     const s = 1.3 + rnd() * 0.9, k = makeRock(s, rnd, brown[Math.floor(rnd() * 3)], PALETTE.stone.rockHigh);
-    k.scale.set(s * 0.85, s * (2.2 + rnd() * 1.6), s * 0.85);
-    k.position.set(x, WATER_Y + s * 1.25, z);
+    k.scale.set(s * 1.3, s * (1.5 + rnd() * 0.8), s * 1.3);
+    seatRock(k, x, z);
+    k.position.y = Math.max(k.position.y, WATER_Y - s * 0.5); // tepesi su üstünde kalsın
     out.add(k);
   }
   return out;

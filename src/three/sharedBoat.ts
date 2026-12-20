@@ -91,3 +91,10 @@ export class SharedBoatMotion {
     return { x: this.x, z: this.z, yaw: this.yaw, speed: this.speed };
   }
 }
+
+/** Yolcunun güvertedeki yeri: oturma düzeni, modelin ayakta durulan noktasının (boatStand) çevresine kurulur. */
+export function deckSeat(stand: readonly [number, number, number], passengers: readonly number[], userId: number, hull: number): BoatSeat | null {
+  const seat = passengerSeat(passengers, userId, hull);
+  // kamaralı teknelerde (3+) arka sıra kamaranın önünde kalsın diye ayakta durma noktasına, ön sıra pruvaya doğru
+  return seat && { x: stand[0] + seat.x, y: stand[1], z: stand[2] + (hull < 3 ? seat.z : seat.z > 0 ? 0.65 : 0) };
+}
