@@ -4,6 +4,3 @@ dist
 server/data/
 *.bak*
 feedback/
-
-# Hunyuan GLB modelleri (büyük ikili dosyalar; ~/BalikHane-modeller/araclar/isle_hepsi.sh ile üretilir)
-public/models/
