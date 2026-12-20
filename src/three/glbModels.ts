@@ -16,7 +16,7 @@ let version = 0;
 export const modelsVersion = () => version;
 
 // Açılışta beklenenler: doğa/eşya modelleri ve modüler bina parçaları (yoksa köy önce eski kod modelleriyle görünüp sonra değişiyor).
-const EAGER = /^(npc\/|mod\/(?!tente_)|agac_|kaya_|cali_|arsa_|olta_sap_|makeBoat_tier|kuyu$|makeBench$|makeSorter$|makeWheelbarrow$)/;
+const EAGER = /^(npc\/|mod\/(?!tente_)|agac_|kaya_|cali_|arsa_|olta_sap_|makeBoat_tier|kuyu$|makeBench$|makeSorter$|makeWheelbarrow$|makeKnife_|makeWorkTool_|makeCart_vagon$|ray_hafif$|kutuk$|gardirop$|odun_yigini$|makeMachine_|makeCrate_|iskele_L5|gol_L15|kayalik_koy_L25|acik_deniz_L35|derin_cukur_L45|patron_)/;
 
 async function load(n: string) {
   pending.add(n);

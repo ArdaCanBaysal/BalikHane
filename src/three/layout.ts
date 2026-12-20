@@ -129,7 +129,7 @@ export type Road = [string, number, number, number, number, number];
 const HZ = PIERS[0].z, LZ = PIERS[1].z, CX = PIERS[2].x; // ana/göl iskele başı z; koy yolu x (koyun doğu yakası iskelesine iner)
 export const ROADS: Road[] = [
   ['ana-cadde', 0, HZ, 0, 2, 3.2],
-  ['lonca-yol', 0, 2, 0, SLOTS.lonca.z + SLOTS.lonca.r, 2.2],
+  ['lonca-yol', 0, 2, 0, SLOTS.lonca.z + 2.4, 2.2],
   ['kuzey-yol', 12.3, 2, 12.3, SOK1, 2.6],
   ['dogu-bati', -58, 2, CX, 2, 3.2],
   ['fener', -58, 2, SLOTS.denizFeneri.x + rd('denizFeneri') + 0.4, 2, 2.6],
@@ -141,16 +141,16 @@ export const ROADS: Road[] = [
   ['koy-yol', CX, 2, CX, PIERS[2].z, 2.6],
   ['kulube2-yol', 6.5, SOK1, 6.5, SOK2, 2.6],
   ['kulube2-sokak', -13, SOK2, 13, SOK2, 2.6],
-  ['tas-ocagi', 40, 2, 40, SLOTS.tasOcagi.z + SLOTS.tasOcagi.r, 2.2],
+  ['tas-ocagi', 40, 2, 40, SLOTS.tasOcagi.z + 2.4, 2.2],
   ['taslik-yol', 50, SOK1, 50, SPOT.taslik.z + SPOT.taslik.r, 2.6],
   ['tersane-yol', 0, SLOTS.tersane.z - 3.4, SLOTS.tersane.x + 3.6, SLOTS.tersane.z - 3.4, 2.6], // kapı (kuzey, doğu uç) tarafına
-  ...HUT_ROW1_X.map((x): Road => ['kulube-' + x, x, SOK1, x, HZ1 + HUT.hz, 1.8]),
-  ...HUT_ROW2_X.map((x): Road => ['kulube2-' + x, x, SOK2, x, HZ2 + HUT.hz, 1.8]),
-  ['muze-yol', -52, 2, -52, SLOTS.muze.z + SLOTS.muze.r, 2],
-  ['bicakci-yol', -36, 2, -36, SLOTS.bicakci.z + SLOTS.bicakci.r, 2],
-  ['olta-yol', -19, 2, -19, SLOTS.oltaAtolyesi.z + SLOTS.oltaAtolyesi.r, 2],
-  ['ray-yol', 22, 2, 22, SLOTS.rayAtolyesi.z + SLOTS.rayAtolyesi.r, 2],
-  ['oduncu-yol', -29, 2, -29, SLOTS.oduncuKampi.z - SLOTS.oduncuKampi.r, 2],
+  ...HUT_ROW1_X.map((x): Road => ['kulube-' + x, x, SOK1, x, HZ1 + 2.4, 1.8]),
+  ...HUT_ROW2_X.map((x): Road => ['kulube2-' + x, x, SOK2, x, HZ2 + 2.4, 1.8]),
+  ['muze-yol', -52, 2, -52, SLOTS.muze.z + 3.6, 2],
+  ['bicakci-yol', -36, 2, -36, SLOTS.bicakci.z + 2.4, 2],
+  ['olta-yol', -19, 2, -19, SLOTS.oltaAtolyesi.z + 2.4, 2],
+  ['ray-yol', 22, 2, 22, SLOTS.rayAtolyesi.z + 2.4, 2],
+  ['oduncu-yol', -29, 2, -29, SLOTS.oduncuKampi.z - 1.6, 2],
 ];
 /** Yol gibi düz zeminler (balıkhane zemini, pazar zemini). rect: merkez + yarı ölçüler; circle: yarıçap hx. */
 export type Zone = { id: string; kind: 'rect' | 'circle'; x: number; z: number; hx: number; hz: number };
@@ -405,4 +405,23 @@ function buildTerrain() {
   const hm = new Float32Array(GRID * GRID);
   for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) hm[j * GRID + i] = rawH(-HMAP + i * GSTEP, -HMAP + j * GSTEP, rb);
   HM = hm;
+}
+
+/** Oduncu / madencinin durduğu yer (i. işçi); ry: baktığı yön. */
+export const workSpot = (kind: 'lumber' | 'miner', i: number): { x: number; z: number; ry: number } => kind === 'lumber'
+  ? { x: SPOT.koru.x + 3 + i * 1.6, z: SPOT.koru.z - 6.5 + i * 0.8, ry: 2.6 }
+  : { x: SPOT.taslik.x - 5.5 + i * 1.4, z: SPOT.taslik.z + 5 - i * 0.6, ry: 0.9 };
+// işçinin kendisi ve önündeki kütük/taş: buralara ağaç, kaya, çalı konmaz
+const WORK_CLEAR = (['lumber', 'miner'] as const).flatMap((k) => [0, 1, 2, 3].flatMap((i) => {
+  const s = workSpot(k, i);
+  return [[s.x, s.z], [s.x + Math.sin(s.ry) * 1.35, s.z + Math.cos(s.ry) * 1.35]];
+}));
+export const nearWork = (x: number, z: number, r: number): boolean => WORK_CLEAR.some(([a, b]) => Math.hypot(a - x, b - z) < r);
+/** Noktayı işçilerden en az r uzağa, en yakın boş yere kaydırır. */
+export function offWork(x: number, z: number, r: number): [number, number] {
+  for (let d = 0; d < 12; d += 0.4) for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2, nx = x + Math.cos(a) * d, nz = z + Math.sin(a) * d;
+    if (!nearWork(nx, nz, r)) return [nx, nz];
+  }
+  return [x, z];
 }

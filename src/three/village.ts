@@ -1,14 +1,15 @@
 // Oyun durumuna göre değişen her şey: binalar, tezgâhlar, raylar, vagonlar, NPC'ler.
 // sync() durumu okur ve sahneyi ona uydurur; update() her karede canlandırır.
-import { modelsVersion } from './glbModels';
+import { glbModel, modelsVersion } from './glbModels';
 import * as THREE from 'three';
 import { BUILDINGS, type BuildingId } from '../data/balance';
 import { villageLevel, cleanerCps } from '../game/logic';
 import type { Game } from '../game/state';
 import { ROUTE_RING } from './boatRoute';
-import { BENCHES, DOOR_R, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_CRATE, MARKET_PATH, PIERS, PIER_Y, PORTER_ROUTE, RAIL_PATHS, SLOTS, SORTER_SLOT, SPOT, WATER_Y, groundH, type Route } from './layout';
+import { BENCHES, DOOR_R, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_CRATE, MARKET_PATH, PIERS, PIER_Y, PORTER_ROUTE, RAIL_PATHS, SLOTS, SORTER_SLOT, WATER_Y, groundH, workSpot, type Route } from './layout';
 import { isSharedGeometry, isSharedMaterial, makeBench, makeBoat, boatStand, makeBuilding, makeCart, makeCharacter, makeCrate, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, type Character } from './models';
-import { play, skinCharacter, type Clip, type Skin, holdLoad } from './npcSkin';
+import { play, skinCharacter, type Clip, type Skin, holdLoad, reach, aimTool } from './npcSkin';
+import { makeFish } from './fishMesh';
 import { getNpcLook, npcTier, type NpcKind, type WorkerVariant } from './npcVisuals';
 import type { Obstacle } from './scenery';
 import { animateSmoke } from './buildings';
@@ -55,11 +56,32 @@ function routeAt(r: Route, d: number, out: { x: number; z: number; ang: number }
 }
 
 /** Köylü türü -> iskeletli model ve varsayılan animasyon. */
+/** Oltayı iki elle, ucu ileri-yukarı tutar (hafif salınım). */
+function holdRod(c: Character, s: Skin, t: number) {
+  const k = Math.sin(t * 1.3) * 0.02, up: [number, number, number] = [0, 0.5 + k, 0.86];
+  reach(c, s, 'Right', -0.1, 1.0 + k, 0.3); aimTool(c, s, up, [0, -0.86, 0.5]);
+  reach(c, s, 'Left', -0.04, 1.12 + k, 0.5);
+}
 const NPC_MODEL: Record<string, [string, Clip]> = {
-  fisher: ['balikci', 'Fishing_Idle'], cleaner: ['temizleyici', 'Harvesting'], porter: ['hamal', 'Walking'],
-  seller: ['satici', 'Idle'], lumber: ['oduncu', 'Harvesting'], miner: ['madenci', 'Harvesting'],
+  fisher: ['balikci', 'Fishing_Idle'], cleaner: ['temizleyici', 'Idle'], porter: ['hamal', 'Walking'],
+  seller: ['satici', 'Idle'], lumber: ['oduncu', 'Idle'], miner: ['madenci', 'Idle'],
 };
 interface Npc { skin?: Skin; c: Character; kind: NpcKind; ph: number; idx: number; extra?: THREE.Object3D; label?: THREE.Sprite; labelName?: string }
+
+/** Binanın çarpışma daireleri: gövdeye (kit ölçüsüne) oturan küçük daireler; eskiden süsleri de kapsayan tek büyük daireydi. */
+function bodyObs(id: string, s: { x: number; z: number; ry?: number; r?: number }, obj: THREE.Object3D | undefined, fallback: number): Obstacle[] {
+  const at = (lx: number, lz: number, r: number): Obstacle => { const a = s.ry ?? 0; return { x: s.x + lx * Math.cos(a) + lz * Math.sin(a), z: s.z - lx * Math.sin(a) + lz * Math.cos(a), r }; };
+  const row = (w: number, d: number, cx = 0, cz = 0) => { // w x d dikdörtgen: yarı derinlik yarıçaplı daire sırası
+    const r = d / 2, n = Math.max(1, Math.ceil((w - d) / 1.4) + 1);
+    return Array.from({ length: n }, (_, i) => at(cx + (n === 1 ? 0 : -w / 2 + r + (i * (w - d)) / (n - 1)), cz, r));
+  };
+  if (id === 'oduncuKampi') return [at(-1.9, 1.3, 0.3), at(1.9, 1.3, 0.3), at(-1.9, -1.3, 0.3), at(1.9, -1.3, 0.3), at(-0.8, 0.2, 0.5), at(0.6, -0.4, 0.5)];
+  if (id === 'tasOcagi') return [at(0, 0, 0.9), at(2.2, 1.2, 0.8), at(-2, 1.5, 0.8)];
+  if (id === 'tersane') return [...row(4, 4, -3.6, 1.2), at(4.5, -0.6, 0.6), at(1.6, 0, 1.2), at(1.6, -2, 1.2), at(1.6, -4, 1.2)];
+  let k: { w?: number; d?: number } | undefined;
+  obj?.traverse((o) => { k ??= o.userData.kit?.w ? o.userData.kit : undefined; });
+  return k?.w ? row(k.w, k.d ?? 4) : [at(0, 0, fallback)];
+}
 
 export class Village {
   obstacles: Obstacle[] = [];
@@ -76,7 +98,7 @@ export class Village {
   private porters: { npc: Npc; ph: number; walk: number }[] = [];
   private sellers: { npc: Npc }[] = [];
   private workers: { npc: Npc; target: THREE.Group; kind: 'lumber' | 'miner'; hit: number }[] = [];
-  private npcBoats: { obj: THREE.Group; ph: number; r: number; skin?: Skin }[] = [];
+  private npcBoats: { c: Character; obj: THREE.Group; ph: number; r: number; skin?: Skin }[] = [];
   private routePoint = { x: 0, z: 0, ang: 0 };
   private boatKey = '';
   private smokes: THREE.Object3D[] = [];
@@ -86,7 +108,6 @@ export class Village {
   private railSpeed = 1;
   private fisherSpeed = 1;
   private sellerSpeed = 1;
-  private workerSpeed = 1;
   private cps = 0.5;
 
   private mcrate = makeCrate(1.3);
@@ -137,13 +158,13 @@ export class Village {
         if (id !== 'balikhane') { const top = new THREE.Box3().setFromObject(b).max.y; const l = makeLabel(def.name.toUpperCase(), 3); l.position.set(0, top + 1.5, 0); b.add(l); } // etiket binanın tepesinin 1.5 üstünde
         return b;
       }, s.x, s.z, s.ry);
-      if (lvl > 0 && s.r > 0) obs.push({ x: s.x, z: s.z, r: DOOR_R[id] ?? s.r }); // çarpışma gövdeye göre; yerleşim yarıçapı (s.r) pazarın önünü kapatıyordu
+      if (lvl > 0 && s.r > 0) obs.push(...bodyObs(id, s, this.built.get(id)?.obj, DOOR_R[id] ?? Math.min(s.r, 4)));
     }
     KULUBE_SLOTS.forEach((s, i) => {
       const has = i < g.build.kulube;
       const shown = has ? g.kulubeLvl : i === g.build.kulube ? -1 : -2;
       this.setBuilt('kulube' + i, shown, () => (shown > 0 ? this.hut(i, shown) : shown === -1 ? makePlot('Kulübe') : null), s.x, s.z, 0);
-      if (has) obs.push({ x: s.x, z: s.z, r: 2.5 });
+      if (has) obs.push(...bodyObs('kulube', s, this.built.get('kulube' + i)?.obj, 2.5));
     });
     const spots = KULUBE_SLOTS.flatMap((s, i) => {
       if ((this.built.get('kulube' + i)?.level ?? 0) <= 0) return [];
@@ -195,7 +216,6 @@ export class Village {
     this.porterSpeed = 1 / Math.pow(0.95, g.npc.porter.speed);
     this.fisherSpeed = 1 / Math.pow(0.94, g.npc.fisher.speed);
     this.sellerSpeed = Math.pow(1.2, g.npc.seller.speed);
-    this.workerSpeed = Math.pow(1.12, g.npc.worker.speed);
     this.cps = cleanerCps(g);
 
     // NPC'ler
@@ -244,16 +264,20 @@ export class Village {
           npc.c.group.position.y = PIER_Y;
           const rod = makeRod();
           rod.setTier(f.mastery);
-          rod.rod.rotation.x = 1.9; rod.rod.scale.setScalar(0.85);
+          rod.rod.rotation.x = npc.skin ? 0 : 1.9; rod.rod.scale.setScalar(0.85);
           npc.c.hand.add(rod.rod);
           this.fishers.push({ npc, x, z, ang });
         }
       });
       for (let i = 0; i < shownC; i++) {
         const b = BENCHES[g.benches - 1 - i];
-        const npc = add('cleaner', b.x, b.z - 1.15, 0);
+        const npc = add('cleaner', b.x, b.z - 0.8, 0);
         const knife = makeKnife(cleanerKnifeTier);
-        knife.rotation.x = Math.PI / 2;
+        knife.rotation.x = npc.skin ? 0 : Math.PI / 2;
+        if (npc.skin) { // önünde, tezgâhın üstünde soyulan balık
+          const f = makeFish(5, 0); f.name = 'balik'; f.rotation.x = -Math.PI / 2; f.scale.setScalar(0.75); f.position.set(0.02, 1.045, 0.66); // yan yatar, tabla üstü 1,0 m
+          npc.c.group.add(f);
+        }
         npc.c.hand.add(knife);
         this.cleaners.push({ npc });
       }
@@ -272,16 +296,16 @@ export class Village {
       const ps = SLOTS.pazar;
       for (let i = 0; i < shownS; i++) this.sellers.push({ npc: add('seller', ps.x + 0.8, ps.z + (i - (shownS - 1) / 2) * 4.2, -Math.PI / 2) });
       for (let i = 0; i < shownW[0]; i++) {
-        const npc = add('worker', SPOT.koru.x + 3 + i * 1.6, SPOT.koru.z - 6.5 + i * 0.8, 2.6, 'lumber');
+        const w = workSpot('lumber', i), npc = add('worker', w.x, w.z, w.ry, 'lumber');
         const axe = makeWorkTool('axe');
-        axe.rotation.x = Math.PI / 2;
+        axe.rotation.x = npc.skin ? 0 : Math.PI / 2;
         npc.c.hand.add(axe);
         this.workers.push({ npc, target: this.addTarget(npc, 'lumber'), kind: 'lumber', hit: 0 });
       }
       for (let i = 0; i < shownW[1]; i++) {
-        const npc = add('worker', SPOT.taslik.x - 5.5 + i * 1.4, SPOT.taslik.z + 5 - i * 0.6, 0.9, 'miner');
+        const w = workSpot('miner', i), npc = add('worker', w.x, w.z, w.ry, 'miner');
         const pick = makeWorkTool('pick');
-        pick.rotation.x = Math.PI / 2;
+        pick.rotation.x = npc.skin ? 0 : Math.PI / 2;
         npc.c.hand.add(pick);
         this.workers.push({ npc, target: this.addTarget(npc, 'miner'), kind: 'miner', hit: 0 });
       }
@@ -301,7 +325,8 @@ export class Village {
         rod.rod.rotation.x = 1.9; rod.rod.scale.setScalar(0.85);
         c.hand.add(rod.rod); obj.add(c.group);
         const skin = skinCharacter(c, 'balikci', 'Fishing_Idle') ?? undefined;
-        this.root.add(obj); this.npcBoats.push({ obj, ph: i * 2.1, r: ROUTE_RING + 4 + i * 22, skin }); }
+        if (skin) rod.rod.rotation.x = 0;
+        this.root.add(obj); this.npcBoats.push({ c, obj, ph: i * 2.1, r: ROUTE_RING + 4 + i * 22, skin }); }
     }
     this.obstacles = obs;
   }
@@ -327,7 +352,11 @@ export class Village {
   /** Oduncu/madenci önüne vurulacak gerçek hedef: kütük ya da kaya (işçinin yerel +z yönünde, balta/kazma menzilinde). */
   private addTarget(npc: Npc, kind: 'lumber' | 'miner'): THREE.Group {
     const tg = new THREE.Group();
-    if (kind === 'lumber') {
+    const log = kind === 'lumber' ? glbModel('kutuk') : null, stone = kind === 'miner' ? glbModel('kaya_orta') : null;
+    if (stone) { // vurulan kaya: 1,2 m geniş, tabanı hafif gömülü
+      const b = new THREE.Box3().setFromObject(stone), k = 1.2 / Math.max(b.max.x - b.min.x, b.max.z - b.min.z);
+      stone.scale.setScalar(k); stone.position.y = -b.min.y * k - 0.06; tg.add(stone); tg.position.set(0, 0, 1.6);
+    } else if (log) { log.children[0].scale.multiplyScalar(0.5); log.children[0].scale.y *= 1.35; tg.add(log); tg.position.set(0, 0, 1.35); } else if (kind === 'lumber') {
       const bark = new THREE.MeshStandardMaterial({ color: 0x7a5533, roughness: 0.9, flatShading: true });
       const cut = new THREE.MeshStandardMaterial({ color: 0xd9b37a, roughness: 0.8, flatShading: true });
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 1.05, 9), bark); trunk.position.y = 0.52;
@@ -350,7 +379,8 @@ export class Village {
 
   update(dt: number, t: number, flow: number[]) {
     for (const n of this.npcs) n.skin?.mixer.update(dt);
-    for (const b of this.npcBoats) b.skin?.mixer.update(dt);
+    for (const b of this.npcBoats) if (b.skin) { b.skin.mixer.update(dt); holdRod(b.c, b.skin, t + b.ph); }
+    for (const f of this.fishers) if (f.npc.skin) holdRod(f.npc.c, f.npc.skin, t + f.npc.ph);
     for (const p of this.porters) if (p.npc.skin) play(p.npc.skin, p.walk > 0.3 ? 'Walking' : 'Idle');
     for (const s of this.smokes) animateSmoke(s, t);
     for (const f of this.fishers) {
@@ -367,6 +397,13 @@ export class Village {
     for (const c of this.cleaners) {
       const rate = Math.min(18, 4 + this.cps * 2.2);
       const sw = Math.sin(t * rate + c.npc.ph);
+      if (c.npc.skin) { // sol el balığı tutar, sağ el bıçakla kuyruktan başa kısa sıyırışlar yapar
+        const st = t * 4.5 + c.npc.ph, u = (st / (Math.PI * 2)) % 1, go = u < 0.6 ? u / 0.6 : 1 - (u - 0.6) / 0.4, lift = u < 0.6 ? 0 : Math.sin(((u - 0.6) / 0.4) * Math.PI) * 0.07;
+        reach(c.npc.c, c.npc.skin, 'Left', 0.24, 1.14, 0.6);
+        reach(c.npc.c, c.npc.skin, 'Right', -0.2 + go * 0.22, 1.16 + lift, 0.54);
+        aimTool(c.npc.c, c.npc.skin, [0.35, -0.12, 0.9], [0.5, -0.85, 0]);
+        continue;
+      }
       poseAngle(c.npc.c.armR, 'x', -1.05 + sw * 0.48, dt);
       poseAngle(c.npc.c.armR, 'z', -0.12 + Math.cos(t * rate + c.npc.ph) * 0.14, dt);
       poseAngle(c.npc.c.armL, 'x', -0.85 + Math.sin(t * rate * 0.5 + c.npc.ph) * 0.08, dt);
@@ -386,7 +423,7 @@ export class Village {
     }
     for (const w of this.workers) {
       // ~1,4 sn'lik döngü: kaldır (0–0,45), vur (0,45–0,58), bekle (0,58–0,8), geri al
-      const u = (((t * this.workerSpeed) / 1.4 + w.npc.ph) % 1 + 1) % 1;
+      const u = ((t / 1.6 + w.npc.ph) % 1 + 1) % 1; // sabit tempo: hız yükseltmesi yalnız üretimi artırır (30. seviyede hareket titremeye dönüyordu)
       const sw = u < 0.45 ? Math.sin((u / 0.45) * Math.PI * 0.5) : u < 0.58 ? 1 - (u - 0.45) / 0.13 : 0;
       const hitNow = u >= 0.58 && u < 0.6;
       if (hitNow && w.hit <= 0) w.hit = 0.28;
@@ -394,6 +431,13 @@ export class Village {
       const shake = Math.max(0, w.hit) / 0.28;
       w.target.position.x = Math.sin(t * 70) * 0.03 * shake;
       w.target.scale.setScalar(1 + shake * 0.04);
+      if (w.npc.skin) { // iki elle: baş üstüne kaldır, kütüğe/kayaya indir. a = sapın açısı (0: ileri yatay, 1.9: geriye yatık)
+        const a = -0.12 + sw * 2.0, hy = 1.08 + sw * 0.62, hz = 0.5 - sw * 0.3, ca = Math.cos(a), sa = Math.sin(a);
+        reach(w.npc.c, w.npc.skin, 'Right', -0.07, hy, hz);
+        aimTool(w.npc.c, w.npc.skin, [0.04, sa, ca], [0, -ca, sa]);
+        reach(w.npc.c, w.npc.skin, 'Left', 0.06, hy + sa * 0.16, hz + ca * 0.16);
+        continue;
+      }
       poseAngle(w.npc.c.armR, 'x', -1.05 - sw * 1.45, dt);
       poseAngle(w.npc.c.armL, 'x', -1.0 - sw * 1.4, dt);
       poseAngle(w.npc.c.elbowR, 'x', 0.35 + sw * 0.5, dt);

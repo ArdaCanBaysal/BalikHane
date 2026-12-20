@@ -2,9 +2,9 @@
 import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
 import { glbModel, swapFit } from './glbModels';
-import { COVE, coveD, HMAP, ISLAND_SPAN, MEYDAN, hash, inSeaFront, LAKE, PIERS, PIER_Y, PLAZAS, ROADS, SPOT, WATER_Y, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, noise, pathMask, pierAt, pierCrate, railDist } from './layout';
+import { COVE, coveD, HMAP, ISLAND_SPAN, MEYDAN, hash, inSeaFront, LAKE, PIERS, PIER_Y, PLAZAS, ROADS, SPOT, WATER_Y, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, nearWork, noise, offWork, pathMask, pierAt, pierCrate, railDist } from './layout';
 import { makeTerrainDetail } from './terrainDetail';
-import { ball, box, cyl, gradientColors, lampPost, lantern, makeCrate, makeBush, makeLabel, makeLeafy, makeReedClump, makePine, makeRock, mesh, rng, roofMat, shadows } from './models';
+import { ball, box, cyl, gradientColors, lampPost, lantern, makeCrate, makeBush, makeLabel, makeLeafy, makeReedClump, makePine, makeRock, seatRock, mesh, rng, roofMat, shadows } from './models';
 import { PALETTE, ROUGHNESS, std, vertexStd } from './palette';
 import { getTexture } from './textures';
 import { blocked, coastSd, makeGrass } from './grass';
@@ -316,7 +316,9 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     box(1.64, 0.1, 0.8, PALETTE.wood.dark, 0, 2.15, 0),
   );
   dolap.position.set(SPOT.dolap.x, groundY(SPOT.dolap.x, SPOT.dolap.z), SPOT.dolap.z); dolap.rotation.y = -Math.PI / 2;
-  world.add(dolap);
+  const dolapGlb = glbModel('gardirop');
+  if (dolapGlb) { dolapGlb.children[0].scale.multiplyScalar(1.2); dolapGlb.position.copy(dolap.position); dolapGlb.rotation.y = dolap.rotation.y; }
+  world.add(dolapGlb ?? dolap);
   obstacles.push({ x: SPOT.dolap.x, z: SPOT.dolap.z, r: 0.95 });
   const lw = makeLabel('GARDIROP', 1.8); lw.position.set(SPOT.dolap.x, groundY(SPOT.dolap.x, SPOT.dolap.z) + 3.0, SPOT.dolap.z); scene.add(lw);
   const l2 = makeLabel('PANO', 1.8); l2.position.set(SPOT.pano.x, groundY(SPOT.pano.x, SPOT.pano.z) + 3.3, SPOT.pano.z); scene.add(l2);
@@ -345,7 +347,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   const trees: Node3[] = [], stones: Node3[] = [];
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2 + rnd() * 0.3, r = 2.5 + rnd() * (SPOT.koru.r - 2.5);
-    const x = SPOT.koru.x + Math.cos(a) * r, z = SPOT.koru.z + Math.sin(a) * r;
+    const [x, z] = offWork(SPOT.koru.x + Math.cos(a) * r, SPOT.koru.z + Math.sin(a) * r, 2.6);
     if (!isLand(x, z) || pathMask(x, z) > 0.2 || railDist(x, z) < 3) continue;
     const t = i % 3 === 0 ? makePine(rnd) : makeLeafy(rnd, PALETTE.terrain.koruLow, PALETTE.terrain.bushHigh);
     t.scale.setScalar(1 + rnd() * 0.5); t.position.set(x, groundY(x, z), z);
@@ -356,10 +358,10 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   const l3 = makeLabel('KORU', 2.4); l3.position.set(SPOT.koru.x, groundY(SPOT.koru.x, SPOT.koru.z) + 7.5, SPOT.koru.z); scene.add(l3);
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2, r = 1.5 + rnd() * (SPOT.taslik.r - 2.5);
-    const x = SPOT.taslik.x + Math.cos(a) * r, z = SPOT.taslik.z + Math.sin(a) * r;
     const s = 1 + rnd() * 0.8;
+    const [x, z] = offWork(SPOT.taslik.x + Math.cos(a) * r, SPOT.taslik.z + Math.sin(a) * r, s + 0.8);
     const k = makeRock(s, rnd, PALETTE.stone.rockMid, PALETTE.stone.light);
-    k.position.set(x, groundY(x, z) + s * 0.35, z);
+    seatRock(k, x, z, 0.05);
     world.add(k);
     stones.push(node3(x, z, k));
     obstacles.push({ x, z, r: s * 0.85 });
@@ -370,7 +372,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   let placed = 0;
   for (let tries = 0; placed < 220 && tries < 9000; tries++) {
     const x = (rnd() - 0.5) * ISLAND_SPAN * 2, z = (rnd() - 0.5) * ISLAND_SPAN * 2;
-    if (!isLand(x, z) || groundH(x, z) < -0.01 || pathMask(x, z) > 0 || railDist(x, z) < 3 || blocked(x, z, 2.2)) continue;
+    if (!isLand(x, z) || groundH(x, z) < -0.01 || pathMask(x, z) > 0 || railDist(x, z) < 3 || blocked(x, z, 2.2) || nearWork(x, z, 2.8)) continue;
     if (Math.abs(x) < 4 && z > 0) continue; // ana yol
     if (z > MEYDAN.z0 && z < MEYDAN.z1 && x > MEYDAN.x0 && x < MEYDAN.x1) continue; // meydan
     if (inSeaFront(x, z, 1)) continue; // tersane / fener önü
@@ -386,7 +388,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   }
   for (let i = 0; i < 260; i++) {
     const x = (rnd() - 0.5) * ISLAND_SPAN * 2, z = (rnd() - 0.5) * ISLAND_SPAN * 2;
-    if (!isLand(x, z) || inSeaFront(x, z, 0.5) || pathMask(x, z) > 0 || railDist(x, z) < 1.2 || blocked(x, z, 0.6) || slopeAt(x, z) > 0.55 || obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.6)) continue;
+    if (!isLand(x, z) || inSeaFront(x, z, 0.5) || pathMask(x, z) > 0 || railDist(x, z) < 1.2 || blocked(x, z, 0.6) || nearWork(x, z, 1.2) || slopeAt(x, z) > 0.55 || obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.6)) continue;
     const s = 0.3 + rnd() * 0.35;
     const b = makeBush(s, Math.floor(hash(x * 3.1, z * 1.7) * 3));
     b.position.set(x, groundY(x, z) + s * 0.6, z); b.rotation.y = rnd() * 6;
@@ -401,9 +403,10 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     else { const a = rnd() * Math.PI * 2, r = islandR(a) - 4 + rnd() * 14; x = Math.cos(a) * r; z = Math.sin(a) * r; }
     const h = groundH(x, z);
     if (h < -1.7 || inSeaFront(x, z, 1) || pathMask(x, z) > 0 || railDist(x, z) < 2 || pierAt(x, z, 2.5) || false) continue;
-    const s = (cove ? 0.8 : 0.45) + rnd() * (cove ? 1.9 : 1.2);
+    const s = (cove ? 0.5 : 0.4) + rnd() * 0.7;
+    if (railDist(x, z) < 1.4 + s || slopeAt(x, z) > 0.6) continue;
     const k = makeRock(s, rnd);
-    k.position.set(x, h + s * 0.25, z);
+    seatRock(k, x, z);
     world.add(k);
     if (h > -0.1) obstacles.push({ x, z, r: s * 0.9 });
   }
@@ -415,9 +418,10 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
       const a = a0 + (rnd() - 0.5) * 0.14, r = islandR(a) + (rnd() - 0.4) * 3.5, x = Math.cos(a) * r, z = Math.sin(a) * r;
       const h = groundH(x, z);
       if (inSeaFront(x, z, 1) || pathMask(x, z) > 0 || railDist(x, z) < 2 || pierAt(x, z, 3.5) || coveD(x, z) < 6) continue;
-      const s = j === 0 ? 2 + rnd() * 0.9 : 0.8 + rnd() * 1.3;
+      const s = j === 0 ? 1.3 + rnd() * 0.5 : 0.6 + rnd() * 0.7;
+      if (railDist(x, z) < 1.4 + s) continue;
       const k = makeRock(s, rnd);
-      k.position.set(x, h + s * 0.3, z);
+      seatRock(k, x, z);
       world.add(k);
       if (h > -0.1) obstacles.push({ x, z, r: s * 0.9 });
     }

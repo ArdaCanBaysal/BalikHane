@@ -81,7 +81,7 @@ const fract = (x: number) => x - Math.floor(x);
 
 export function makePine(rnd: () => number) {
   const k = rnd();
-  return swapFit(makePineCode(rnd), pickModel('agac_cam', k * 7), 'height');
+  return swapFit(makePineCode(rnd), pickModel('agac_cam_', k * 7), 'height');
 }
 function makePineCode(rnd: () => number) {
   const t = new THREE.Group();
@@ -110,7 +110,7 @@ function makePineCode(rnd: () => number) {
 const LEAFY_BLOBS: [number, number, number, number][] = [[0, 2.9, 0, 1.3], [0.85, 2.35, 0.3, 0.9], [-0.75, 2.5, -0.3, 0.95], [0.1, 3.65, -0.2, 0.85], [-0.2, 2.35, 0.85, 0.8], [0.45, 3.35, 0.55, 0.55]];
 export function makeLeafy(rnd: () => number, low: number = PALETTE.terrain.leafLow, high: number = PALETTE.terrain.leafHigh) {
   const k = rnd();
-  return swapFit(makeLeafyCode(rnd, low, high), pickModel('agac_yaprakli', k * 7), 'height');
+  return swapFit(makeLeafyCode(rnd, low, high), pickModel('agac_yaprakli_', k * 7), 'height');
 }
 function makeLeafyCode(rnd: () => number, low: number, high: number) {
   const t = new THREE.Group();
@@ -161,9 +161,17 @@ function rockGeo(v: number, low: number, high: number) {
 }
 export function makeRock(s: number, rnd: () => number, low: number = PALETTE.stone.base, high: number = PALETTE.stone.rockHigh) {
   const r = rnd();
-  const glb = pickModel('kaya_', r * 11);
+  const glb = glbModel(r < 0.7 ? 'kaya_buyuk' : 'kaya_orta'); // kaya_kucuk dev bir küreye benziyordu: kullanılmıyor
   if (glb) { const o = swapFit(rockCode(1, r, low, high), glb); o.scale.setScalar(s); return o; } // kod kayası gibi: boyut dış ölçekte, çağıranlar onu değiştirebilir
   return rockCode(s, r, low, high);
+}
+/** Kayayı zemine oturtur: tabanı, ayak izinin en alçak noktasının biraz altına iner (yamaçta bir kenarı havada kalmasın). */
+export function seatRock(k: THREE.Object3D, x: number, z: number, sink = 0.12) {
+  k.position.set(x, 0, z); k.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(k), R = Math.min(b.max.x - b.min.x, b.max.z - b.min.z) * 0.42;
+  let h = groundH(x, z);
+  for (let i = 0; i < 8; i++) h = Math.min(h, groundH(x + Math.cos(i * 0.785) * R, z + Math.sin(i * 0.785) * R));
+  k.position.y = h - b.min.y - sink * (b.max.y - b.min.y);
 }
 function rockCode(s: number, r: number, low: number, high: number) {
   const m = mesh(rockGeo(Math.floor(r * 1000 + s * 13) % 4, warm(low, 0.3), warm(high, 0.4)), rockMat);
@@ -232,7 +240,20 @@ export function lampPost(x: number, z: number, h = 3.2) {
   return g;
 }
 
+/** Depodaki alet modeli: sap tabanı y0'da, boy h, ağzı +Z'ye bakacak şekilde döndürülür. */
+function toolGlb(name: string, h: number, y0: number, yaw: number): THREE.Group | null {
+  const g = glbModel(name);
+  if (!g) return null;
+  const inner = g.children[0];
+  inner.rotation.y += yaw; inner.scale.multiplyScalar(h / 1.99); inner.position.y = y0;
+  return shadows(g, true, false) as THREE.Group;
+}
+const KNIFE_YAW = [0, Math.PI / 2, 0, Math.PI / 2, Math.PI / 2];
 export function makeKnife(tier = 0): THREE.Group {
+  const k = Math.max(1, Math.min(4, tier)); // makeKnife_0 bıçağı bloğa saplı geldi: 1 kullanılır
+  return toolGlb('makeKnife_' + k, [0.44, 0.46, 0.5, 0.54, 0.54][Math.max(0, Math.min(4, tier))], -0.03, KNIFE_YAW[k]) ?? makeKnifeCode(tier);
+}
+function makeKnifeCode(tier = 0): THREE.Group {
   const t = Math.max(0, Math.min(4, tier));
   const bladeWidth = [0.07, 0.08, 0.14, 0.1, 0.13][t];
   const bladeLength = [0.3, 0.36, 0.33, 0.42, 0.4][t];
@@ -257,6 +278,9 @@ export function makeKnife(tier = 0): THREE.Group {
 }
 
 export function makeWorkTool(kind: 'axe' | 'pick'): THREE.Group {
+  return toolGlb(kind === 'axe' ? 'makeWorkTool_axe' : 'makeWorkTool_pick', 0.95, -0.1, Math.PI / 2) ?? makeWorkToolCode(kind);
+}
+function makeWorkToolCode(kind: 'axe' | 'pick'): THREE.Group {
   const g = new THREE.Group();
   g.add(cyl(0.026, 0.03, 0.82, PALETTE.wood.dark, 0, 0.36, 0, 8), cyl(0.034, 0.034, 0.1, PALETTE.wood.charred, 0, -0.03, 0, 8));
   if (kind === 'axe') {
@@ -584,7 +608,10 @@ function makeWheel(r: number, x: number, y: number, z: number, color: number = P
   return w;
 }
 export function makeBench(): THREE.Group {
-  return swapFit(makeBenchCode(), glbModel('makeBench'), 'width') as ReturnType<typeof makeBenchCode>;
+  const t = glbModel('mod/tezgah'); // 2,00 x 0,85 x 1,06 m
+  if (!t) return makeBenchCode();
+  t.children[0].scale.multiply(new THREE.Vector3(1.1, 1 / 0.85, 0.95)); // tabla üstü 1,0 m: soyma düzeni (cleaning.ts) ve temizleyicinin elleri buna göre
+  return t;
 }
 function makeBenchCode(): THREE.Group {
   const b = new THREE.Group();
@@ -607,6 +634,19 @@ const fishPiece = (r: number, color: number, x: number, y: number, z: number) =>
 };
 /** İçindeki balık miktarı fill (0–1) ile görünen kasa. */
 export function makeCrate(scale = 1): { group: THREE.Group; setFill: (f: number) => void } {
+  const st = ['mod/kasa_bos', 'makeCrate_yarim', 'makeCrate_dolu'].map(glbModel);
+  if (st.some((x) => !x)) return makeCrateCode(scale);
+  const g = new THREE.Group();
+  for (const o of st as THREE.Group[]) { // üç doluluk hâli: boş, yarım, dolu
+    const b = new THREE.Box3().setFromObject(o), w = b.getSize(new THREE.Vector3());
+    o.scale.setScalar((0.95 * scale) / Math.max(w.x, w.z)); if (w.z > w.x) o.rotation.y = Math.PI / 2;
+    g.add(o);
+  }
+  const setFill = (f: number) => (st as THREE.Group[]).forEach((o, i) => { o.visible = i === (f <= 0.01 ? 0 : f < 0.6 ? 1 : 2); });
+  setFill(1);
+  return { group: g, setFill };
+}
+function makeCrateCode(scale = 1): { group: THREE.Group; setFill: (f: number) => void } {
   const g = new THREE.Group();
   const wood = getTexture('pier', 1, 1);
   g.add(box(0.9, 0.08, 0.65, PALETTE.wood.cedar, 0, 0.04, 0, { map: wood }));
@@ -628,8 +668,41 @@ export function makeCrate(scale = 1): { group: THREE.Group; setFill: (f: number)
   return { group: g, setFill: (f) => fish.forEach((m, i) => { m.visible = i < Math.ceil(f * 9); }) };
 }
 const trackSleeperMat = registerSharedMaterial(vertexStd({ roughness: ROUGHNESS.matte }));
+/** Ray modeli (2 m'lik parça) güzergâh boyunca bükülerek döşenir: kıvrımda kırık yok, arazi eğimini izler. */
+function bentTrack(route: [number, number][]): THREE.Mesh | null {
+  let src: THREE.Mesh | undefined;
+  glbModel('ray_hafif')?.traverse((o) => { if ((o as THREE.Mesh).isMesh) src = o as THREE.Mesh; });
+  if (!src) return null;
+  src.updateWorldMatrix(true, false);
+  let m: THREE.Object3D = src; while (m.parent) m = m.parent; m.updateMatrixWorld(true);
+  const base = src.geometry.clone().applyMatrix4(src.matrixWorld); base.computeBoundingBox();
+  const bb = base.boundingBox!, Lp = bb.max.x - bb.min.x, acc = [0];
+  for (let i = 1; i < route.length; i++) acc.push(acc[i - 1] + Math.hypot(route[i][0] - route[i - 1][0], route[i][1] - route[i - 1][1]));
+  const total = acc[acc.length - 1], n = Math.max(1, Math.round(total / 1.9)), step = total / n;
+  const at = (d: number): [number, number, number, number] => { // konum + birim teğet
+    d = Math.max(0, Math.min(total, d));
+    let i = 1; while (i < acc.length - 1 && acc[i] < d) i++;
+    const l = acc[i] - acc[i - 1] || 1, u = (d - acc[i - 1]) / l, [ax, az] = route[i - 1], [bx, bz] = route[i];
+    return [ax + (bx - ax) * u, az + (bz - az) * u, (bx - ax) / l, (bz - az) / l];
+  };
+  const p0 = base.attributes.position, parts: THREE.BufferGeometry[] = [], kz = 1.0 / (bb.max.z - bb.min.z);
+  for (let k = 0; k < n; k++) {
+    const g = base.clone(), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const s = (k + (p0.getX(i) - bb.min.x) / Lp) * step, [x, z] = at(s), a = at(s - 0.35), b = at(s + 0.35);
+      const tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1, side = p0.getZ(i) * kz;
+      const X = x - (tz / tl) * side, Z = z + (tx / tl) * side;
+      p.setXYZ(i, X, groundH(x, z) + p0.getY(i) - bb.min.y - 0.03, Z);
+    }
+    g.computeVertexNormals(); parts.push(g);
+  }
+  const mesh0 = new THREE.Mesh(mergeGeometries(parts)!, src.material);
+  mesh0.receiveShadow = true; mesh0.castShadow = false;
+  return mesh0;
+}
 export function makeTrack(route: [number, number][]): THREE.Group {
-  const g = new THREE.Group();
+  const g = new THREE.Group(), bent = bentTrack(route);
+  if (bent) { g.add(bent); addCrossings(g, route); return g; }
   const rail = cmat(PALETTE.metal.iron, { metalness: 0.45, roughness: 0.55 }), sleeper = trackSleeperMat, ballast = cmat(0xa4926f, { roughness: ROUGHNESS.matte });
   const railGeo = sharedGeometry('track-rail', () => new THREE.BoxGeometry(0.07, 0.08, 1));
   const sleeperGeo = sharedGeometry('track-sleeper2', () => {
@@ -659,6 +732,10 @@ export function makeTrack(route: [number, number][]): THREE.Group {
     seg.add(inst);
     g.add(seg);
   }
+  addCrossings(g, route);
+  return g;
+}
+function addCrossings(g: THREE.Group, route: [number, number][]) {
   // hemzemin geçit: yol genişliği boyunca raylar arası ve çevresi tahta kaplama
   const plankGeo = sharedGeometry('track-plank', () => new THREE.BoxGeometry(1.5, 0.06, 0.2));
   const plank = std(PALETTE.wood.oak, { map: getTexture('pier', 1, 1) });
@@ -670,7 +747,6 @@ export function makeTrack(route: [number, number][]): THREE.Group {
     for (let k = 0; k < n; k++) { const p = mesh(plankGeo, plank, 0, 0, -(n - 1) * 0.13 + k * 0.26); p.receiveShadow = true; dk.add(p); }
     g.add(dk);
   }
-  return g;
 }
 const IRON = PALETTE.metal.ironDark, STEEL = PALETTE.metal.slate;
 const ICE = 0xdfeaf0;
@@ -683,6 +759,14 @@ function crateLoad(x: number, y: number, z: number, withFish: boolean, ang = 0) 
   return c;
 }
 export function makeCart(): { group: THREE.Group; load: THREE.Object3D } {
+  const glb = glbModel('makeCart_vagon');
+  if (!glb) return makeCartCode();
+  const g = new THREE.Group(), inner = glb.children[0];
+  inner.rotation.y = Math.PI / 2; inner.scale.multiplyScalar(0.86); // boy 1,7 m, tekerler 0,64 m ray açıklığında
+  g.add(glb); shadows(g, true, false);
+  return { group: g, load: new THREE.Group() }; // yük modelin içinde
+}
+function makeCartCode(): { group: THREE.Group; load: THREE.Object3D } {
   const g = new THREE.Group();
   const plank = [PALETTE.wood.timber, PALETTE.wood.cedar, PALETTE.wood.log], W = 0.95, Lh = 1.3;
   // şasi ve zemin (içi boş: zemin + 4 duvar)
@@ -771,6 +855,10 @@ const gauge = (x: number, y: number, z: number, r = 0.08) => {
 };
 /** Soyma makinesi: seviye arttıkça gövde ve dişli ayrıntısı artar. */
 export function makeMachine(lvl: number): THREE.Group {
+  const t = Math.min(4, Math.floor((Math.max(1, lvl) - 1) / 10));
+  return swapFit(makeMachineCode(lvl), glbModel('makeMachine_lvl' + [1, 11, 21, 31, 31][t]), 'width') as THREE.Group;
+}
+function makeMachineCode(lvl: number): THREE.Group {
   const g = new THREE.Group();
   const tier = Math.min(4, Math.floor((Math.max(1, lvl) - 1) / 10));
   const bodyColor = PALETTE.accent.machineBodies[tier];

@@ -80,7 +80,8 @@ async function main() {
     if (g < 1) bad('tezgâh', `${rn} tezgâha ${g.toFixed(2)}`);
   });
   for (const road of roads) for (const p of samples([road.a, road.b])) {
-    for (const c of circ) { const d = Math.hypot(p.x - c.x, p.z - c.z) - c.rd; if (d < -0.6) { bad('yol-bina', `${road.id} ${c.n} içinden geçiyor (${d.toFixed(2)})`); break; } }
+    // binanın kendi yolu (bu dairede biten) ön cepheye kadar girer: gövde yarı derinliği 2 m, oduncu kampı açık sundurma
+    for (const c of circ) { const own = Math.hypot(road.b[0] - c.x, road.b[1] - c.z) < c.rd + 0.5, d = Math.hypot(p.x - c.x, p.z - c.z) - (own ? Math.min(c.rd - 0.6, c.n === 'oduncuKampi' ? 1.5 : 2.2) : c.rd); if (d < (own ? 0 : -0.6)) { bad('yol-bina', `${road.id} ${c.n} içinden geçiyor (${d.toFixed(2)})`); break; } }
     L.KULUBE_SLOTS.forEach((s: any, k: number) => { if (hutD(p.x, p.z, s) < -0.1) { bad('yol-kulübe', `${road.id} kulube${k} içinden geçiyor`); } });
     if (rectD(p.x, p.z, sb.x - SH.hx + 0.5, sb.x + SH.hx - 0.5, sb.z - SH.hz + 0.5, sb.z + SH.hz - 0.5) === 0) { bad('yol-balıkhane', `${road.id} balıkhane gövdesinden geçiyor`); break; }
   }

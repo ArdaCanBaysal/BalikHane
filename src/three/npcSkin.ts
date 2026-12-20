@@ -26,7 +26,12 @@ export function skinCharacter(c: Character, model: string, clip: Clip): Skin | n
     const ws = hand.getWorldScale(new THREE.Vector3()).x / Math.max(c.group.getWorldScale(new THREE.Vector3()).x, 1e-6);
     c.hand.scale.setScalar(1 / ws);
     c.hand.position.set(0, 0.09 / ws, 0.02 / ws); // avuç içi
-    c.hand.rotation.set(0, Math.PI, Math.PI); // kod elinde parmaklar -Y, Mixamo kemiğinde +Y
+    // alet ekseni: +Y (balta başı) başparmak yönü, +Z (ağız) parmak yönü. Dinlenme pozunda başparmak öne bakar.
+    const fore = o.getObjectByName('mixamorigRightForeArm')!, wp = (x: THREE.Object3D) => x.getWorldPosition(new THREE.Vector3());
+    const z = wp(hand).sub(wp(fore)).normalize(), y = new THREE.Vector3(0, 0, 1).transformDirection(c.group.matrixWorld);
+    y.addScaledVector(z, -y.dot(z)).normalize();
+    const want = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y, z), y, z));
+    c.hand.quaternion.copy(hand.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(want));
   }
   const mixer = new THREE.AnimationMixer(o), act: Skin['act'] = {};
   for (const cl of a.clips) { const n = cl.name.replace(/_Armature$/, '') as Clip; act[n] = mixer.clipAction(cl); }
@@ -80,4 +85,46 @@ export function holdLoad(s: Skin, low: number) {
     old.stop();
     s.act[n] = next;
   }
+}
+
+// --- iş hareketleri: kollar iki kemikli ters kinematikle, alet yönü doğrudan verilir (hazır klipler bu işlere uymuyor) ---
+const V = () => new THREE.Vector3();
+const vA = V(), vE = V(), vH = V(), vT = V(), vP = V(), vD = V(), vN = V(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), qP = new THREE.Quaternion(), mB = new THREE.Matrix4();
+const bones = new WeakMap<THREE.Object3D, Map<string, THREE.Object3D>>();
+function bone(root: THREE.Object3D, n: string) {
+  let m = bones.get(root);
+  if (!m) bones.set(root, m = new Map());
+  let b = m.get(n);
+  if (!b) { b = root.getObjectByName('mixamorig' + n)!; m.set(n, b); }
+  return b;
+}
+function turn(b: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3) {
+  q1.setFromUnitVectors(from.normalize(), to.normalize());
+  b.getWorldQuaternion(q2).premultiply(q1);
+  b.quaternion.copy(b.parent!.getWorldQuaternion(qP).invert().multiply(q2));
+  b.updateMatrixWorld(true);
+}
+/** Eli karakter yerelindeki (x: sol +, y: yukarı, z: ön) hedefe götürür; dirsek aşağı-dışa bakar. Mikser güncellendikten sonra çağrılır. */
+export function reach(c: Character, s: Skin, side: 'Left' | 'Right', x: number, y: number, z: number) {
+  const root = s.mixer.getRoot() as THREE.Object3D, A = bone(root, side + 'Arm'), E = bone(root, side + 'ForeArm'), H = bone(root, side + 'Hand');
+  root.updateWorldMatrix(true, true);
+  A.getWorldPosition(vA); E.getWorldPosition(vE); H.getWorldPosition(vH);
+  const a = vA.distanceTo(vE), b = vE.distanceTo(vH);
+  c.group.localToWorld(vT.set(x, y, z));
+  vD.copy(vT).sub(vA); const d = Math.min(vD.length(), (a + b) * 0.995); vD.normalize(); vT.copy(vA).addScaledVector(vD, d);
+  vP.set(side === 'Left' ? 0.6 : -0.6, -1, -0.3).transformDirection(c.group.matrixWorld); vP.addScaledVector(vD, -vP.dot(vD)).normalize();
+  const k = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a * a - k * k));
+  vN.copy(vA).addScaledVector(vD, k).addScaledVector(vP, h); // yeni dirsek
+  turn(A, vE.sub(vA), vP.copy(vN).sub(vA));
+  E.getWorldPosition(vE); H.getWorldPosition(vH);
+  turn(E, vH.sub(vE), vP.copy(vT).sub(vE));
+}
+/** Sağ eldeki aleti yönlendirir: up = sapın ucu, edge = ağız (karakter yereli). */
+export function aimTool(c: Character, s: Skin, up: [number, number, number], edge: [number, number, number]) {
+  const root = s.mixer.getRoot() as THREE.Object3D, H = bone(root, 'RightHand');
+  const y = V().set(...up).transformDirection(c.group.matrixWorld), z = V().set(...edge).transformDirection(c.group.matrixWorld);
+  z.addScaledVector(y, -z.dot(y)).normalize();
+  q1.setFromRotationMatrix(mB.makeBasis(V().crossVectors(y, z), y, z)).multiply(q2.copy(c.hand.quaternion).invert());
+  H.quaternion.copy(H.parent!.getWorldQuaternion(qP).invert().multiply(q1));
+  H.updateMatrixWorld(true);
 }

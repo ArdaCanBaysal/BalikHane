@@ -1,5 +1,7 @@
 // Kodla üretilen low-poly balık modelleri. Balık +X'e bakar, boyu ~1 birimdir.
 import * as THREE from 'three';
+import { glbModel } from './glbModels';
+import { isSharedGeometry } from './primitives';
 import { SIZES } from '../data/balance';
 import { fishByLevel, type FishShape } from '../data/fish';
 
@@ -36,8 +38,52 @@ const SNOUT = new Set(['kilkuyruk', 'yilanbaligi', 'engerek', 'kurek']);
 
 interface FishData { geo: THREE.BufferGeometry; ny: Float32Array; pat: Float32Array; jit: Float32Array; sheen: boolean; back: THREE.Color; mid: THREE.Color; belly: THREE.Color }
 
+// --- Hunyuan balıkları: 11 gövde; tür rengi (hue) doygun yerlere bindirilir, göz ve karın kendi renginde kalır ---
+const GLB_OF: Record<FishShape, string> = {
+  ince: 'iskele_L5_sardalya', klasik: 'kayalik_koy_L25_levrek', yuvarlak: 'gol_L15_sazan', yassi: 'gol_L15_sazan', uzun: 'patron_iskele_L10_koca_zargana',
+  iri: 'patron_acik_deniz_L40_dev_orkinos', yilan: 'derin_cukur_L45_kilkuyruk', ahtapot: 'patron_kayalik_koy_L30_koy_ahtapotu', kalamar: 'patron_derin_cukur_L50_dev_kalamar',
+};
+const GLB_ID: Record<string, string> = { sazan: 'gol_L15_sazan', yayin: 'patron_gol_L20_ulu_yayin', akya: 'acik_deniz_L35_akya', palamut: 'acik_deniz_L35_akya', torik: 'acik_deniz_L35_akya', uskumru: 'acik_deniz_L35_akya', lufer: 'acik_deniz_L35_akya', fener: 'gol_L15_sazan', aybaligi: 'gol_L15_sazan' };
+const OWN = new Set(['sardalya', 'sazan', 'levrek', 'akya', 'kilkuyruk', 'zargana', 'yayin', 'ahtapot', 'orkinos', 'devkalamar']); // kendi modeli var: renk değişmez
+interface Skin { uScr: { value: number } }
+function makeGlbFish(level: number, z: number, cleaned: boolean, quirk: number): THREE.Group | null {
+  const def = fishByLevel(level), gold = z === 3, src = glbModel(GLB_ID[def.id] ?? GLB_OF[def.shape]);
+  if (!src) return null;
+  const g = new THREE.Group(), inner = src.children[0], sh = SHAPES[def.shape];
+  src.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(src), s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()), k = 1.04 / s.x;
+  const flat = def.shape === 'yassi' ? new THREE.Vector3(1, 1.15, 0.45) : new THREE.Vector3(1, 1, 1);
+  const hold = new THREE.Group(); hold.add(src); src.position.copy(c).negate();
+  hold.scale.set(k * flat.x, k * flat.y, k * flat.z); g.add(hold);
+  const u = { uScr: { value: 0 }, uTint: { value: new THREE.Color().setHSL((gold ? 44 : def.hue) / 360, gold ? 0.95 : 0.55, 0.5) }, uAmt: { value: gold ? 1 : OWN.has(def.id) ? 0 : 0.85 }, uFlesh: { value: FLESH } };
+  inner.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const mt = (m.material as THREE.MeshStandardMaterial).clone();
+    mt.roughness = gold ? 0.3 : 0.45; mt.metalness = gold ? 0.5 : 0.05;
+    if (gold) { mt.emissive.set(0x6a4200); mt.emissiveIntensity = 0.35; }
+    mt.onBeforeCompile = (shd) => {
+      Object.assign(shd.uniforms, u);
+      shd.fragmentShader = shd.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uScr; uniform float uAmt; uniform vec3 uTint; uniform vec3 uFlesh;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+        { float mx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), mn = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
+          float sat = smoothstep(0.08, 0.35, (mx - mn) / max(mx, 0.001)), lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+          diffuseColor.rgb = mix(diffuseColor.rgb, uTint * (0.25 + lum * 1.9), sat * uAmt);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uFlesh * (0.7 + lum * 0.45), uScr * 0.88 * smoothstep(0.02, 0.12, lum)); }`);
+    };
+    mt.customProgramCacheKey = () => 'glb-balik';
+    m.material = mt; m.castShadow = true;
+  });
+  if (quirk && quirk !== 6) addQuirk(g, quirk, sh, Math.min(0.045, 0.02 + sh.h * 0.12));
+  g.userData.skin = { uScr: u.uScr } satisfies Skin;
+  setScrape(g, cleaned ? 1 : 0);
+  return g;
+}
+
 /** z: boy indisi (0 normal, 1 iri, 2 dev, 3 altın). */
 export function makeFish(level: number, z: number, cleaned = false, quirk = 0): THREE.Group {
+  const real = makeGlbFish(level, z, cleaned, quirk);
+  if (real) return real;
   const def = fishByLevel(level);
   const sh = SHAPES[def.shape];
   const gold = z === 3;
@@ -261,6 +307,8 @@ function addQuirk(g: THREE.Group, q: number, sh: { h: number; t: number }, er: n
 
 /** 0 = pullu, 1 = tamamen soyulmuş. */
 export function setScrape(fish: THREE.Group, s: number) {
+  const sk = fish.userData.skin as Skin | undefined;
+  if (sk) { sk.uScr.value = Math.min(1, s); return; }
   const d = fish.userData.fish as FishData;
   const col = d.geo.attributes.color as THREE.BufferAttribute;
   const c = new THREE.Color();
@@ -280,7 +328,7 @@ export function setScrape(fish: THREE.Group, s: number) {
 export function disposeFish(fish: THREE.Object3D) {
   fish.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (m.geometry) m.geometry.dispose();
+    if (m.geometry && !isSharedGeometry(m.geometry)) m.geometry.dispose();
     if (m.material) (m.material as THREE.Material).dispose();
   });
 }
