@@ -50,6 +50,7 @@ import { LightPool, makeSpot, releaseFxLights, type LightSpot } from './lightPoo
 import { cyl, glowMats, isSharedGeometry, isSharedMaterial, makeBoat, boatStand, lantern, makeCharacter, makeLabel, makeRod, windowGlass, type Character } from './models';
 import { PALETTE } from './palette';
 import { Peers } from '../net/peers3d';
+import { skinPlayer, type PlayerSkin } from './playerSkin';
 import { PlayerCamera, RUN, WALK, type PlayerCameraContext } from './playerCamera';
 import { onSaleFeedback } from './playerFeedback';
 import { buildScenery, makeSky, type Node3, type Scenery } from './scenery';
@@ -177,6 +178,7 @@ export class World {
 
   // olta
   private rod = makeRod();
+  private playerSkin: PlayerSkin | null = null;
   private firstPersonView: FirstPersonView;
   private bobber: THREE.Group; private bobTop: THREE.MeshStandardMaterial;
   private line: THREE.Line;
@@ -289,6 +291,7 @@ export class World {
     s.add(this.player.group);
     this.rod.rod.rotation.x = 1.9; this.rod.rod.visible = false;
     this.player.hand.add(this.rod.rod);
+    this.playerSkin = skinPlayer(this.player);
     s.add(this.camera);
     this.firstPersonView = new FirstPersonView(this.camera);
 
@@ -1465,6 +1468,7 @@ export class World {
       : lerp(-0.55 - rodTier * 0.08, 0.2 + rodTier * 0.06, (this.aimT - 0.28) / 0.72);
     this.rod.rod.rotation.x = 1.9 + castRod + (this.phase === 'reeling' ? 0.1 + tension * 0.1 : 0) + biteKick * 0.18;
     this.rod.rod.rotation.z = this.phase === 'reeling' ? rodTurn : 0;
+    if (p.group.visible) this.playerSkin?.update(dt, { speed: canMove ? speed : 0, arms: this.swing > 0 ? 1 : 0, fishing: this.fishingBlend, whole: !!this.emote, rod: fishing ? this.rod.rod : undefined });
     this.firstPersonView.update({
       fishing, firstPerson: fp, phase: this.phase, rodLevel: g.rod.lvl, rodId: g.rod.selected, rodSkin: g.meta.rodSkin,
       aimValue: this.phase === 'aim' ? this.aimValue() : 0, time: this.t,

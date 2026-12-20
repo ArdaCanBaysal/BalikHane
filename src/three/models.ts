@@ -230,7 +230,57 @@ export function lantern(x: number, y: number, z: number) {
   g.position.set(x, y, z);
   return g;
 }
+/** Fener modelinin sarı camı gece kod lambalarıyla aynı şiddette parlar (cam, dokunun rengiyle ayırt edilir). */
+const lampMats = new Map<THREE.Material, THREE.Material>();
+function glowGlass(o: THREE.Object3D) {
+  o.traverse((m) => {
+    const me = m as THREE.Mesh; if (!me.isMesh) return;
+    const src = me.material as THREE.MeshStandardMaterial;
+    let mat = lampMats.get(src);
+    if (!mat) {
+      mat = src.clone();
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.uGlow = { get value() { return lampGlass.emissiveIntensity; } } as THREE.IUniform;
+        sh.fragmentShader = 'uniform float uGlow;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * smoothstep(0.15, 0.35, diffuseColor.g - diffuseColor.b) * uGlow;');
+      };
+      mat.customProgramCacheKey = () => 'fener-cam';
+      mat.userData.shared = true;
+      lampMats.set(src, mat);
+    }
+    me.material = mat;
+  });
+}
+/** Direğe asılan fener (iskele): levha x=0'da, kol +X'e, boy h; y = levhanın üst hizası. */
+export function hangLantern(h: number): THREE.Group | null {
+  const o = glbModel('duvar_feneri');
+  if (!o) return null;
+  const b = new THREE.Box3().setFromObject(o), k = h / (b.max.y - b.min.y), g = new THREE.Group();
+  o.scale.setScalar(k); o.position.set(-b.min.x * k, -b.max.y * k, -((b.min.z + b.max.z) / 2) * k);
+  glowGlass(o); g.add(o);
+  return g;
+}
+/** Sokak lambası modeli: direk pivotta, kol +X'e; userData.head = fenerin yeri. Kolun yönü ve fener kutusu köşelerden ölçülür. */
+function lampGlb(h: number): THREE.Group | null {
+  const o = glbModel('lampPost');
+  if (!o) return null;
+  const pts: THREE.Vector3[] = [];
+  o.updateMatrixWorld(true);
+  o.traverse((m) => { const p = (m as THREE.Mesh).geometry?.attributes.position; if (p) for (let i = 0; i < p.count; i++) pts.push(new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld)); });
+  const b = new THREE.Box3().setFromPoints(pts), H = b.max.y - b.min.y, k = h / H;
+  const pole = new THREE.Box3().setFromPoints(pts.filter((p) => p.y > b.min.y + H * 0.3 && p.y < b.min.y + H * 0.5)).getCenter(new THREE.Vector3());
+  const far = pts.filter((p) => p.y > b.min.y + H * 0.5 && p.y < b.min.y + H * 0.76 && Math.hypot(p.x - pole.x, p.z - pole.z) > H * 0.1);
+  const hb = new THREE.Box3().setFromPoints(far), hc = hb.getCenter(new THREE.Vector3());
+  const yaw = Math.atan2(hc.z - pole.z, hc.x - pole.x);
+  o.position.set(-pole.x, -b.min.y, -pole.z);
+  const g = new THREE.Group(), spin = new THREE.Group();
+  spin.add(o); spin.scale.setScalar(k); spin.rotation.y = yaw;
+  const head = new THREE.Vector3(Math.hypot(hc.x - pole.x, hc.z - pole.z) * k, (hc.y - b.min.y) * k, 0);
+  glowGlass(o); g.add(spin); g.userData.head = head;
+  return g;
+}
 export function lampPost(x: number, z: number, h = 3.2) {
+  const glb = lampGlb(h + 0.15);
+  if (glb) { glb.position.set(x, groundH(x, z), z); return glb; }
   const g = new THREE.Group();
   const wood = PALETTE.wood.timber;
   g.add(cbox(0.34, 0.4, 0.34, PALETTE.stone.mid, 0, 0.2, 0, { roughness: ROUGHNESS.matte }), cbox(0.4, 0.06, 0.4, PALETTE.stone.rockHigh, 0, 0.43, 0, { roughness: ROUGHNESS.matte }), cyl(0.07, 0.09, h - 0.4, wood, 0, 0.4 + (h - 0.4) / 2, 0, 8), box(0.5, 0.08, 0.08, wood, 0.22, h, 0), lantern(0.42, h - 0.28, 0));
@@ -248,7 +298,7 @@ function toolGlb(name: string, h: number, y0: number, yaw: number): THREE.Group 
   inner.rotation.y += yaw; inner.scale.multiplyScalar(h / 1.99); inner.position.y = y0;
   return shadows(g, true, false) as THREE.Group;
 }
-const KNIFE_YAW = [0, Math.PI / 2, 0, Math.PI / 2, Math.PI / 2];
+const KNIFE_YAW = [0, Math.PI / 2, 0, -Math.PI / 2, Math.PI / 2];
 export function makeKnife(tier = 0): THREE.Group {
   const k = Math.max(1, Math.min(4, tier)); // makeKnife_0 bıçağı bloğa saplı geldi: 1 kullanılır
   return toolGlb('makeKnife_' + k, [0.44, 0.46, 0.5, 0.54, 0.54][Math.max(0, Math.min(4, tier))], -0.03, KNIFE_YAW[k]) ?? makeKnifeCode(tier);
@@ -301,7 +351,8 @@ function makeWorkToolCode(kind: 'axe' | 'pick'): THREE.Group {
 }
 
 const ROD_TIERS = PALETTE.accent.rodTiers; // söğüt, bambu, fiberglas, karbon, titanyum
-export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.Group; stick: THREE.MeshStandardMaterial; setTier: (lvl: number, model?: RodId) => void; setSkin: (id: string) => void } {
+/** side: makara ve halkaların baktığı yön (yerel ±Z). Olta elde öne uzanınca altta kalmalı: elde +1, birinci şahısta -1. */
+export function makeRod(side: 1 | -1 = 1): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.Group; stick: THREE.MeshStandardMaterial; setTier: (lvl: number, model?: RodId) => void; setSkin: (id: string) => void } {
   const rod = new THREE.Group();
   const stick = std(ROD_TIERS[0], { roughness: ROUGHNESS.rodBase, metalness: 0 });
   rod.add(mesh(new THREE.CylinderGeometry(0.02, 0.03, 1.5, 8), stick, 0, 0.75, 0));
@@ -312,19 +363,20 @@ export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.
   const accent = new THREE.MeshStandardMaterial({ color: 0xc8a45b, metalness: 0.75, roughness: ROUGHNESS.metalPolished });
   const gripBand = mesh(new THREE.TorusGeometry(0.04, 0.009, 6, 12), accent, 0, 0.34, 0);
   rod.add(gripBand);
-  const tierRing = mesh(new THREE.TorusGeometry(0.026, 0.007, 6, 12), accent, 0.025, 1.15, 0);
+  const tierRing = mesh(new THREE.TorusGeometry(0.026, 0.007, 6, 12), accent, 0, 1.15, side * 0.03);
+  tierRing.rotation.x = Math.PI / 2;
   rod.add(tierRing);
   const tierReel = mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.045, 12), accent, 0.105, 0.45, 0);
   tierReel.rotation.z = Math.PI / 2;
   rod.add(tierReel);
-  rod.add(mesh(new THREE.TorusGeometry(0.022, 0.005, 5, 10), std(PALETTE.metal.steel, { metalness: 0.8, roughness: ROUGHNESS.metalPolished }), 0.025, 0.9, 0));
+  rod.add(mesh(new THREE.TorusGeometry(0.022, 0.005, 5, 10).rotateX(Math.PI / 2), std(PALETTE.metal.steel, { metalness: 0.8, roughness: ROUGHNESS.metalPolished }), 0, 0.9, side * 0.03));
   const nodes = new THREE.Group();
   for (let i = 0; i < 4; i++) nodes.add(mesh(new THREE.TorusGeometry(0.026 - i * 0.002, 0.007, 4, 8).rotateX(Math.PI / 2), cmat(0x6e5a2e), 0, 0.5 + i * 0.28, 0));
   rod.add(nodes);
   const bend = new THREE.Group();
   bend.position.y = 1.5;
   bend.add(mesh(new THREE.CylinderGeometry(0.01, 0.02, 0.9, 8), stick, 0, 0.45, 0));
-  for (const y of [0.05, 0.5]) bend.add(mesh(new THREE.TorusGeometry(0.022, 0.005, 5, 10), std(PALETTE.metal.steel, { metalness: 0.8, roughness: ROUGHNESS.metalPolished }), 0.025, y, 0));
+  for (const y of [0.05, 0.5]) bend.add(mesh(new THREE.TorusGeometry(0.022, 0.005, 5, 10).rotateX(Math.PI / 2), std(PALETTE.metal.steel, { metalness: 0.8, roughness: ROUGHNESS.metalPolished }), 0, y, side * 0.025));
   const tip = new THREE.Object3D();
   tip.position.y = 0.9;
   bend.add(tip);
@@ -340,6 +392,7 @@ export function makeRod(): { rod: THREE.Group; tip: THREE.Object3D; bend: THREE.
   rod.add(stripes, dots, spiral);
   let skinColor = 0;
   const gripGlb = new THREE.Group(); rod.add(gripGlb);
+  gripGlb.rotation.y = side * Math.PI / 2; // modelde makara -X'te: alta (side yönüne) çevir
   const codeGrip = rod.children.filter((c, i) => i === 1 || c === reel || c === gripBand || c === tierReel);
   const setSkin = (id: string) => {
     const k = rodSkinDef(id);

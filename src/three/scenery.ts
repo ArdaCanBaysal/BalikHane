@@ -2,9 +2,9 @@
 import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
 import { glbModel, swapFit } from './glbModels';
-import { COVE, coveD, HMAP, ISLAND_SPAN, MEYDAN, hash, inSeaFront, LAKE, PIERS, PIER_Y, PLAZAS, ROADS, SPOT, WATER_Y, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, nearWork, noise, offWork, pathMask, pierAt, pierCrate, railDist } from './layout';
+import { COVE, coveD, HMAP, ISLAND_SPAN, MEYDAN, hash, inSeaFront, LAKE, PIERS, PIER_Y, PLAZAS, ROADS, SPOT, WATER_Y, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, LAMPS, nearWork, noise, offWork, pathMask, pierAt, pierCrate, railDist } from './layout';
 import { makeTerrainDetail } from './terrainDetail';
-import { ball, box, cyl, gradientColors, lampPost, lantern, makeCrate, makeBush, makeLabel, makeLeafy, makeReedClump, makePine, makeRock, seatRock, mesh, rng, roofMat, shadows } from './models';
+import { ball, box, cyl, gradientColors, lampPost, hangLantern, lantern, makeCrate, makeBush, makeLabel, makeLeafy, makeReedClump, makePine, makeRock, seatRock, mesh, rng, roofMat, shadows } from './models';
 import { PALETTE, ROUGHNESS, std, vertexStd } from './palette';
 import { getTexture } from './textures';
 import { blocked, coastSd, makeGrass } from './grass';
@@ -236,7 +236,9 @@ export function makePier(p: (typeof PIERS)[number], rnd: () => number) {
   }
   for (const x of [-0.18, 0.18]) g.add(box(0.04, 1.5, 0.04, PALETTE.wood.oakDark, -p.halfW - 0.1 + x * 0.0 + x * 0.5, PIER_Y - 0.55, p.len - 2.0 + x));
   for (let k = 0; k < 4; k++) g.add(box(0.04, 0.04, 0.4, PALETTE.wood.oakDark, -p.halfW - 0.1, PIER_Y - 0.1 - k * 0.3, p.len - 2.0));
-  g.add(cyl(0.06, 0.07, 2.6, PALETTE.wood.lampPost, p.halfW, 1.5, p.len - 0.3, 8), box(0.5, 0.06, 0.06, PALETTE.wood.lampPost, p.halfW - 0.22, 2.75, p.len - 0.3), lantern(p.halfW - 0.42, 2.48, p.len - 0.3));
+  const hang = hangLantern(0.85);
+  if (hang) { hang.position.set(p.halfW - 0.08, 2.75, p.len - 0.3); hang.rotation.y = Math.PI; g.add(hang, box(0.16, 2.7, 0.16, PALETTE.wood.oakDark, p.halfW, 1.55, p.len - 0.3, { map: pileMap }), box(0.22, 0.06, 0.22, PALETTE.wood.oakDark, p.halfW, 2.92, p.len - 0.3, { map: pileMap })); }
+  else g.add(cyl(0.06, 0.07, 2.6, PALETTE.wood.lampPost, p.halfW, 1.5, p.len - 0.3, 8), box(0.5, 0.06, 0.06, PALETTE.wood.lampPost, p.halfW - 0.22, 2.75, p.len - 0.3), lantern(p.halfW - 0.42, 2.48, p.len - 0.3));
   if (p.region === 0) {
     const ring = mesh(new THREE.TorusGeometry(0.3, 0.09, 10, 22), std(PALETTE.accent.buoy), -p.halfW - 0.05, 0.75, p.len - 4.6);
     ring.rotation.y = Math.PI / 2;
@@ -322,21 +324,13 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   obstacles.push({ x: SPOT.dolap.x, z: SPOT.dolap.z, r: 0.95 });
   const lw = makeLabel('GARDIROP', 1.8); lw.position.set(SPOT.dolap.x, groundY(SPOT.dolap.x, SPOT.dolap.z) + 3.0, SPOT.dolap.z); scene.add(lw);
   const l2 = makeLabel('PANO', 1.8); l2.position.set(SPOT.pano.x, groundY(SPOT.pano.x, SPOT.pano.z) + 3.3, SPOT.pano.z); scene.add(l2);
-  for (const [x, z] of [[1.9, 42], [1.8, 33.8], [-1.8, 24], [1.8, 12], [-1.8, 4], [8, 3.8], [-10, 3.8], [-20, 3.8], [11.5, -3], [-9.5, -3], [14, -1], [6.5, 34], [-8, 37.5], [-1.9, 52], [-1.9, 62], [-1.9, 72]]) {
-    const lp = lampPost(x, z);
-    // fener kolu en yakın yola baksın (yollar layout'tan çalışma anında okunur)
-    let best = 1e9, tx = x + 1, tz = z;
-    for (const r of ROADS) {
-      const [, ax, az, bx, bz] = r, vx = bx - ax, vz = bz - az, u = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1)));
-      const px = ax + vx * u, pz = az + vz * u, d = Math.hypot(px - x, pz - z);
-      if (d < best) { best = d; tx = px; tz = pz; }
-    }
-    const ang = best < 1e8 && best > 0.01 ? Math.atan2(-(tz - z), tx - x) : 0;
+  for (const { x, z, ang } of LAMPS) { // kol yola bakar
+    const lp = lampPost(x, z), head: THREE.Vector3 = lp.userData.head ?? new THREE.Vector3(0.42, 2.9, 0);
     lp.rotation.y = ang;
     lp.position.y = groundY(x, z);
-    world.add(lp);
+    world.add(shadows(lp));
     obstacles.push({ x, z, r: 0.25 });
-    if (lights.length < 12) lights.push(makeSpot(x + Math.cos(ang) * 0.42, groundY(x, z) + 2.9, z - Math.sin(ang) * 0.42, PALETTE.glow.lampEmissive, 18, 15, 1.6));
+    if (lights.length < 12) lights.push(makeSpot(x + Math.cos(ang) * head.x, groundY(x, z) + head.y, z - Math.sin(ang) * head.x, PALETTE.glow.lampEmissive, 18, 15, 1.6));
   }
   const well = makeWell();
   well.position.set(-7, groundY(-7, 30), 30);

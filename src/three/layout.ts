@@ -158,6 +158,22 @@ export const PLAZAS: Zone[] = [
   { id: 'balikhane-zemin', kind: 'rect', x: BH.x, z: BH.z, hx: SHED.hx - 0.3, hz: SHED.hz - 0.5 },
   { id: 'pazar-zemin', kind: 'rect', x: SLOTS.pazar.x, z: SLOTS.pazar.z, hx: 1.7, hz: 6.9 },
 ];
+/** Sokak lambaları: [x, z] kaba yer; lampSpot en yakın yolun kenarına oturtur. */
+const LAMP_AT: [number, number][] = [[1.9, 42], [1.8, 33.8], [-1.9, 21.5], [1.8, 12], [-1.8, 4.6], [8, 3.8], [-10, 3.8], [-20, 3.8], [1.7, -3.5], [-1.7, -3.5], [14.2, -8], [6.5, 34], [-8, 37.5], [-1.9, 52], [-1.9, 62], [-1.9, 72]];
+export const LAMP_GAP = 0.6; // direk merkezi ile yol kenarı arası: taş tabanı yola girmez, feneri yolu aydınlatır
+export interface Lamp { x: number; z: number; ang: number; road: string }
+export const LAMPS: Lamp[] = LAMP_AT.map(([x, z]) => {
+  let best = 1e9, out: Lamp = { x, z, ang: 0, road: '' };
+  for (const [id, ax, az, bx, bz, w] of ROADS) {
+    const vx = bx - ax, vz = bz - az, u = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1)));
+    const px = ax + vx * u, pz = az + vz * u, d = Math.hypot(x - px, z - pz) || 1e-3;
+    if (d - w / 2 >= best) continue;
+    best = d - w / 2;
+    const ux = (x - px) / d, uz = (z - pz) / d;
+    out = { x: px + ux * (w / 2 + LAMP_GAP), z: pz + uz * (w / 2 + LAMP_GAP), ang: Math.atan2(uz, -ux), road: id };
+  }
+  return out;
+});
 export const PATHS: [number, number, number, number][] = ROADS.map((r) => [r[1], r[2], r[3], r[4]]);
 function segDist(x: number, z: number, ax: number, az: number, bx: number, bz: number) {
   const dx = bx - ax, dz = bz - az;

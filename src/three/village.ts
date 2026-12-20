@@ -8,7 +8,7 @@ import type { Game } from '../game/state';
 import { ROUTE_RING } from './boatRoute';
 import { BENCHES, DOOR_R, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_CRATE, MARKET_PATH, PIERS, PIER_Y, PORTER_ROUTE, RAIL_PATHS, SLOTS, SORTER_SLOT, WATER_Y, groundH, workSpot, type Route } from './layout';
 import { isSharedGeometry, isSharedMaterial, makeBench, makeBoat, boatStand, makeBuilding, makeCart, makeCharacter, makeCrate, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, type Character } from './models';
-import { play, skinCharacter, type Clip, type Skin, holdLoad, reach, aimTool } from './npcSkin';
+import { play, skinCharacter, type Clip, type Skin, holdLoad, reach, aimTool, aimHand } from './npcSkin';
 import { makeFish } from './fishMesh';
 import { getNpcLook, npcTier, type NpcKind, type WorkerVariant } from './npcVisuals';
 import type { Obstacle } from './scenery';
@@ -56,11 +56,19 @@ function routeAt(r: Route, d: number, out: { x: number; z: number; ang: number }
 }
 
 /** Köylü türü -> iskeletli model ve varsayılan animasyon. */
+const GRIP = 0.85; // avuçtaki eğim: sap parmaklara dik değil çapraz durur, bilek kırılmaz
 /** Oltayı iki elle, ucu ileri-yukarı tutar (hafif salınım). */
-function holdRod(c: Character, s: Skin, t: number) {
+export function holdRod(c: Character, s: Skin, t: number) {
   const k = Math.sin(t * 1.3) * 0.02, up: [number, number, number] = [0, 0.5 + k, 0.86];
   reach(c, s, 'Right', -0.1, 1.0 + k, 0.3); aimTool(c, s, up, [0, -0.86, 0.5]);
-  reach(c, s, 'Left', -0.04, 1.12 + k, 0.5);
+  reach(c, s, 'Left', -0.04, 1.12 + k, 0.5); aimHand(c, s, 'Left', [0, 0.95, 0.3], [0, -0.3, 0.95]);
+}
+/** Soyucu: sol el balığı tutar, sağ el bıçakla kuyruktan başa kısa sıyırışlar yapar. */
+export function scrape(c: Character, s: Skin, st: number) {
+  const u = (st / (Math.PI * 2)) % 1, go = u < 0.6 ? u / 0.6 : 1 - (u - 0.6) / 0.4, lift = u < 0.6 ? 0 : Math.sin(((u - 0.6) / 0.4) * Math.PI) * 0.07;
+  reach(c, s, 'Left', 0.3, 1.2, 0.5); aimHand(c, s, 'Left', [-0.8, -0.1, -0.5], [-0.5, -0.2, 0.85]); // avuç balığın üstünde
+  reach(c, s, 'Right', -0.2 + go * 0.22, 1.25 + lift, 0.4);
+  aimTool(c, s, [0.3, -0.22, 0.93], [-0.35, -0.93, 0]); // ağız aşağıda, avuç içe-aşağı
 }
 const NPC_MODEL: Record<string, [string, Clip]> = {
   fisher: ['balikci', 'Fishing_Idle'], cleaner: ['temizleyici', 'Idle'], porter: ['hamal', 'Walking'],
@@ -70,17 +78,28 @@ interface Npc { skin?: Skin; c: Character; kind: NpcKind; ph: number; idx: numbe
 
 /** Binanın çarpışma daireleri: gövdeye (kit ölçüsüne) oturan küçük daireler; eskiden süsleri de kapsayan tek büyük daireydi. */
 function bodyObs(id: string, s: { x: number; z: number; ry?: number; r?: number }, obj: THREE.Object3D | undefined, fallback: number): Obstacle[] {
-  const at = (lx: number, lz: number, r: number): Obstacle => { const a = s.ry ?? 0; return { x: s.x + lx * Math.cos(a) + lz * Math.sin(a), z: s.z - lx * Math.sin(a) + lz * Math.cos(a), r }; };
+  const S = obj?.scale.x ?? 1; // bazı binalar topluca büyütülür (tersane 1,2)
+  const at = (lx: number, lz: number, r: number): Obstacle => { const a = s.ry ?? 0; lx *= S; lz *= S; r *= S; return { x: s.x + lx * Math.cos(a) + lz * Math.sin(a), z: s.z - lx * Math.sin(a) + lz * Math.cos(a), r }; };
   const row = (w: number, d: number, cx = 0, cz = 0) => { // w x d dikdörtgen: yarı derinlik yarıçaplı daire sırası
     const r = d / 2, n = Math.max(1, Math.ceil((w - d) / 1.4) + 1);
-    return Array.from({ length: n }, (_, i) => at(cx + (n === 1 ? 0 : -w / 2 + r + (i * (w - d)) / (n - 1)), cz, r));
+    const out = Array.from({ length: n }, (_, i) => at(cx + (n === 1 ? 0 : -w / 2 + r + (i * (w - d)) / (n - 1)), cz, r));
+    const q = 0.45; // büyük daireler köşeyi örtmez (0,8 m açık kalır, oradan eve giriliyordu): her köşeye küçük daire
+    for (const a of [-1, 1]) for (const b of [-1, 1]) out.push(at(cx + a * (w / 2 - q), cz + b * (d / 2 - q), q));
+    return out;
   };
   if (id === 'oduncuKampi') return [at(-1.9, 1.3, 0.3), at(1.9, 1.3, 0.3), at(-1.9, -1.3, 0.3), at(1.9, -1.3, 0.3), at(-0.8, 0.2, 0.5), at(0.6, -0.4, 0.5)];
   if (id === 'tasOcagi') return [at(0, 0, 0.9), at(2.2, 1.2, 0.8), at(-2, 1.5, 0.8)];
-  if (id === 'tersane') return [...row(4, 4, -3.6, 1.2), at(4.5, -0.6, 0.6), at(1.6, 0, 1.2), at(1.6, -2, 1.2), at(1.6, -4, 1.2)];
-  let k: { w?: number; d?: number } | undefined;
-  obj?.traverse((o) => { k ??= o.userData.kit?.w ? o.userData.kit : undefined; });
-  return k?.w ? row(k.w, k.d ?? 4) : [at(0, 0, fallback)];
+  let k: THREE.Object3D | undefined;
+  obj?.traverse((o) => { if (!k && o.userData.kit?.w) k = o; });
+  const body = () => { // gövdenin bina içindeki gerçek yeri ve ölçeği (tersanede ev kenarda ve büyütülmüş)
+    const p = new THREE.Vector3(), q = new THREE.Quaternion(), m = new THREE.Vector3(), M = new THREE.Matrix4();
+    for (let o: THREE.Object3D | null = k!; o && o !== obj; o = o.parent) { o.updateMatrix(); M.premultiply(o.matrix); }
+    M.decompose(p, q, m);
+    const w = k!.userData.kit.w * m.x, d = (k!.userData.kit.d ?? 4) * m.z, side = Math.abs(new THREE.Vector3(1, 0, 0).applyQuaternion(q).x) < 0.5;
+    return side ? row(d, w, p.x, p.z) : row(w, d, p.x, p.z);
+  };
+  if (id === 'tersane') return [...(k ? body() : row(4, 4, -3.6, 1.2)), at(4.5, -0.6, 0.6), at(1.6, 0, 1.2), at(1.6, -2, 1.2), at(1.6, -4, 1.2)];
+  return k ? body() : [at(0, 0, fallback / S)];
 }
 
 export class Village {
@@ -264,7 +283,7 @@ export class Village {
           npc.c.group.position.y = PIER_Y;
           const rod = makeRod();
           rod.setTier(f.mastery);
-          rod.rod.rotation.x = npc.skin ? 0 : 1.9; rod.rod.scale.setScalar(0.85);
+          rod.rod.rotation.x = npc.skin ? GRIP : 1.9; rod.rod.scale.setScalar(0.85);
           npc.c.hand.add(rod.rod);
           this.fishers.push({ npc, x, z, ang });
         }
@@ -273,7 +292,7 @@ export class Village {
         const b = BENCHES[g.benches - 1 - i];
         const npc = add('cleaner', b.x, b.z - 0.8, 0);
         const knife = makeKnife(cleanerKnifeTier);
-        knife.rotation.x = npc.skin ? 0 : Math.PI / 2;
+        knife.rotation.x = npc.skin ? GRIP : Math.PI / 2;
         if (npc.skin) { // önünde, tezgâhın üstünde soyulan balık
           const f = makeFish(5, 0); f.name = 'balik'; f.rotation.x = -Math.PI / 2; f.scale.setScalar(0.75); f.position.set(0.02, 1.045, 0.66); // yan yatar, tabla üstü 1,0 m
           npc.c.group.add(f);
@@ -325,7 +344,7 @@ export class Village {
         rod.rod.rotation.x = 1.9; rod.rod.scale.setScalar(0.85);
         c.hand.add(rod.rod); obj.add(c.group);
         const skin = skinCharacter(c, 'balikci', 'Fishing_Idle') ?? undefined;
-        if (skin) rod.rod.rotation.x = 0;
+        if (skin) rod.rod.rotation.x = GRIP;
         this.root.add(obj); this.npcBoats.push({ c, obj, ph: i * 2.1, r: ROUTE_RING + 4 + i * 22, skin }); }
     }
     this.obstacles = obs;
@@ -397,11 +416,8 @@ export class Village {
     for (const c of this.cleaners) {
       const rate = Math.min(18, 4 + this.cps * 2.2);
       const sw = Math.sin(t * rate + c.npc.ph);
-      if (c.npc.skin) { // sol el balığı tutar, sağ el bıçakla kuyruktan başa kısa sıyırışlar yapar
-        const st = t * 4.5 + c.npc.ph, u = (st / (Math.PI * 2)) % 1, go = u < 0.6 ? u / 0.6 : 1 - (u - 0.6) / 0.4, lift = u < 0.6 ? 0 : Math.sin(((u - 0.6) / 0.4) * Math.PI) * 0.07;
-        reach(c.npc.c, c.npc.skin, 'Left', 0.24, 1.14, 0.6);
-        reach(c.npc.c, c.npc.skin, 'Right', -0.2 + go * 0.22, 1.16 + lift, 0.54);
-        aimTool(c.npc.c, c.npc.skin, [0.35, -0.12, 0.9], [0.5, -0.85, 0]);
+      if (c.npc.skin) {
+        scrape(c.npc.c, c.npc.skin, t * 4.5 + c.npc.ph);
         continue;
       }
       poseAngle(c.npc.c.armR, 'x', -1.05 + sw * 0.48, dt);

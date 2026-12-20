@@ -220,7 +220,13 @@ async function main() {
     console.log(`  en dik ray eğimi %${(maxG * 100).toFixed(2)}`);
   }
   if (L.EVENT_SPOTS) {
-    head('9. olay yerleri (tüccar/festival/şişe/misafir): kara, yol/ray/bina/iskele dışı, düz');
+    head('lambalar: yolun dışında ama kenarında, bina ve raydan uzak');
+for (const l of L.LAMPS) {
+  const n = `lamba ${l.road} (${l.x.toFixed(1)}, ${l.z.toFixed(1)})`, g = roadGap(l.x, l.z);
+  if (g < 0.4 || g > 1) bad(n, 'yola uzaklık ' + g.toFixed(2) + ' (0,4-1 olmalı)');
+  if (L.railDist(l.x, l.z) < 1.2) bad(n, 'raya ' + L.railDist(l.x, l.z).toFixed(1));
+}
+head('9. olay yerleri (tüccar/festival/şişe/misafir): kara, yol/ray/bina/iskele dışı, düz');
     const spots: [string, number, number, number][] = [ // ad, x, z, yarıçap (ayak izi)
       ['tuccar', L.EVENT_SPOTS.tuccar[0], L.EVENT_SPOTS.tuccar[1], 1.3], ['tuccar-tezgah', L.EVENT_SPOTS.tuccar[0] + 1.3, L.EVENT_SPOTS.tuccar[1], 1.3],
       ['sise', L.EVENT_SPOTS.sise[0], L.EVENT_SPOTS.sise[1], 0.5], ['misafir', L.EVENT_SPOTS.misafir[0], L.EVENT_SPOTS.misafir[1], 0.6], ['hediye', L.EVENT_SPOTS.misafir[0] + 1.6, L.EVENT_SPOTS.misafir[1] + 0.3, 0.4],

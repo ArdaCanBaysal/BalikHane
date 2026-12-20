@@ -57,7 +57,7 @@ function makeCatchBucket(): THREE.Group {
 }
 
 export class FirstPersonView {
-  private rod = makeRod();
+  private rod = makeRod(-1);
   private skinId = '';
   private leftHand = makeHandArm(0x2f7fb0, 0xf4c9a0);
   private rightHand = makeHandArm(0x2f7fb0, 0xf4c9a0);

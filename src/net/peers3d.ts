@@ -2,11 +2,12 @@
 import * as THREE from 'three';
 import { hatDef } from '../game/logic';
 import { applyLook, makeCharacter, type Character } from '../three/humans';
+import { skinPlayer, type PlayerSkin } from '../three/playerSkin';
 import { isSharedMaterial } from '../three/palette';
 import { isSharedGeometry } from '../three/primitives';
 import { getPeers, reportPose, smoothToward, type Smooth } from './presence';
 
-interface Peer { c: Character; label: THREE.Sprite; s: Smooth; hat: string; walk: number; blend: number }
+interface Peer { c: Character; skin: PlayerSkin | null; label: THREE.Sprite; s: Smooth; hat: string; walk: number; blend: number }
 
 function makeLabel(name: string): THREE.Sprite {
   const canvas = document.createElement('canvas');
@@ -57,10 +58,10 @@ export class Peers {
       let peer = this.map.get(info.id);
       if (!peer) {
         const c = makeCharacter({ shirt: 0xc8663f, pants: 0x3a4a5a, skin: 0xf4c9a0, hat: 0xe2b85a, band: 0xd9483b });
-        const label = makeLabel(info.name);
+        const skin = skinPlayer(c), label = makeLabel(info.name);
         c.group.add(label);
         this.scene.add(c.group);
-        peer = { c, label, s: { x: info.p[0], y: info.p[1], z: info.p[2], yaw: info.p[3] }, hat: '', walk: 0, blend: 0 };
+        peer = { c, skin, label, s: { x: info.p[0], y: info.p[1], z: info.p[2], yaw: info.p[3] }, hat: '', walk: 0, blend: 0 };
         this.map.set(info.id, peer);
       }
       if (peer.hat !== info.hat) {
@@ -81,6 +82,7 @@ export class Peers {
       c.armL.rotation.x = -sw * 0.7; c.armR.rotation.x = sw * 0.7;
       c.kneeL.rotation.x = Math.max(0, -Math.sin(peer.walk)) * 0.7 * peer.blend;
       c.kneeR.rotation.x = Math.max(0, Math.sin(peer.walk)) * 0.7 * peer.blend;
+      peer.skin?.update(dt, { speed });
     }
   }
 

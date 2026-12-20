@@ -19,6 +19,15 @@ export function skinCharacter(c: Character, model: string, clip: Clip): Skin | n
   o.scale.setScalar(s); o.position.y = -b.min.y * s;
   o.traverse((m) => { if ((m as THREE.Mesh).isMesh) { m.castShadow = true; m.frustumCulled = false; } }); // iskeletli: kutu pozla değişir
   c.group.add(o);
+  o.updateMatrixWorld(true);
+  { // sol elin dinlenme yönü: +Y başparmak (öne), +Z parmaklar
+    const h = o.getObjectByName('mixamorigLeftHand'), f = o.getObjectByName('mixamorigLeftForeArm');
+    if (h && f) {
+      const z = h.getWorldPosition(new THREE.Vector3()).sub(f.getWorldPosition(new THREE.Vector3())).normalize(), y = new THREE.Vector3(0, 0, 1).transformDirection(c.group.matrixWorld);
+      y.addScaledVector(z, -y.dot(z)).normalize();
+      h.userData.rest = h.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y, z), y, z)));
+    }
+  }
   const hand = o.getObjectByName('mixamorigRightHand');
   if (hand) {
     hand.add(c.hand);
@@ -51,6 +60,17 @@ export function play(s: Skin, clip: Clip, fade = 0.3) {
   s.cur = clip;
 }
 
+/** Yürüme klibindeki ileri kaymayı (doğrusal eğilim) siler: ilerlemeyi oyun veriyor. Klip ortak: bir kez işlenir. */
+const noDrift = new WeakSet<THREE.AnimationClip>();
+export function stripDrift(s: Skin) {
+  const clip = s.act.Walking?.getClip();
+  if (!clip || noDrift.has(clip)) return;
+  noDrift.add(clip);
+  for (const t of clip.tracks) if (/Hips\.position$/.test(t.name)) {
+    const v = t.values, T = t.times, n3 = v.length - 3, d = [0, 1, 2].map((k) => v[n3 + k] - v[k]);
+    for (let i = 0; i < T.length; i++) for (let k = 0; k < 3; k++) v[i * 3 + k] -= (d[k] * (T[i] - T[0])) / Math.max(T[T.length - 1] - T[0], 1e-6);
+  }
+}
 const ARM = /(Left|Right)(Shoulder|Arm|ForeArm|Hand)\.quaternion$/;
 const held = new WeakMap<THREE.AnimationClip, Map<number, THREE.AnimationClip>>();
 /** Yük taşıyan köylü: Walking ve Idle'da kollar salınmaz, yükü tutar. low: 0 = önkol yatay (kasa), 1 = kollar sarkık; el arabası arada. */
@@ -91,14 +111,14 @@ export function holdLoad(s: Skin, low: number) {
 const V = () => new THREE.Vector3();
 const vA = V(), vE = V(), vH = V(), vT = V(), vP = V(), vD = V(), vN = V(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), qP = new THREE.Quaternion(), mB = new THREE.Matrix4();
 const bones = new WeakMap<THREE.Object3D, Map<string, THREE.Object3D>>();
-function bone(root: THREE.Object3D, n: string) {
+export function bone(root: THREE.Object3D, n: string) {
   let m = bones.get(root);
   if (!m) bones.set(root, m = new Map());
   let b = m.get(n);
   if (!b) { b = root.getObjectByName('mixamorig' + n)!; m.set(n, b); }
   return b;
 }
-function turn(b: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3) {
+export function turn(b: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3) {
   q1.setFromUnitVectors(from.normalize(), to.normalize());
   b.getWorldQuaternion(q2).premultiply(q1);
   b.quaternion.copy(b.parent!.getWorldQuaternion(qP).invert().multiply(q2));
@@ -121,10 +141,18 @@ export function reach(c: Character, s: Skin, side: 'Left' | 'Right', x: number, 
 }
 /** Sağ eldeki aleti yönlendirir: up = sapın ucu, edge = ağız (karakter yereli). */
 export function aimTool(c: Character, s: Skin, up: [number, number, number], edge: [number, number, number]) {
-  const root = s.mixer.getRoot() as THREE.Object3D, H = bone(root, 'RightHand');
+  // alet avuçta X ekseninde eğik durabilir (rotation.x): eli, alet istenen yöne bakacak şekilde geri döndür
+  const u = V().set(...up).normalize(), e = V().set(...edge); e.addScaledVector(u, -e.dot(u)).normalize();
+  const g = c.hand.children[c.hand.children.length - 1]?.rotation.x ?? 0, cs = Math.cos(g), sn = Math.sin(g);
+  aimHand(c, s, 'Right', u.clone().multiplyScalar(cs).addScaledVector(e, -sn).toArray(), u.multiplyScalar(sn).addScaledVector(e, cs).toArray());
+}
+/** Eli yönlendirir: thumb = başparmak, fingers = parmaklar (karakter yereli). */
+export function aimHand(c: Character, s: Skin, side: 'Left' | 'Right', up: [number, number, number], edge: [number, number, number]) {
+  const root = s.mixer.getRoot() as THREE.Object3D, H = bone(root, side + 'Hand'), rest: THREE.Quaternion | undefined = side === 'Right' ? c.hand.quaternion : H.userData.rest;
+  if (!rest) return;
   const y = V().set(...up).transformDirection(c.group.matrixWorld), z = V().set(...edge).transformDirection(c.group.matrixWorld);
   z.addScaledVector(y, -z.dot(y)).normalize();
-  q1.setFromRotationMatrix(mB.makeBasis(V().crossVectors(y, z), y, z)).multiply(q2.copy(c.hand.quaternion).invert());
+  q1.setFromRotationMatrix(mB.makeBasis(V().crossVectors(y, z), y, z)).multiply(q2.copy(rest).invert());
   H.quaternion.copy(H.parent!.getWorldQuaternion(qP).invert().multiply(q1));
   H.updateMatrixWorld(true);
 }
