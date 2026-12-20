@@ -10,6 +10,7 @@ export interface PlayerCameraContext {
   camera: THREE.PerspectiveCamera;
   scenery: { obstacles: { x: number; z: number; r: number }[] };
   village: { obstacles: { x: number; z: number; r: number }[] };
+  events: { obstacles: { x: number; z: number; r: number }[] };
   player: { group: THREE.Group };
   pos: THREE.Vector3;
   vel: THREE.Vector2;
@@ -126,6 +127,10 @@ export class PlayerCamera {
         if (d < min && d > 0.0001) { nx = o.x + ((nx - o.x) / d) * min; nz = o.z + ((nz - o.z) / d) * min; }
       }
       for (const o of world.village.obstacles) {
+        const d = Math.hypot(nx - o.x, nz - o.z), min = o.r + 0.35;
+        if (d < min && d > 0.0001) { nx = o.x + ((nx - o.x) / d) * min; nz = o.z + ((nz - o.z) / d) * min; }
+      }
+      for (const o of world.events.obstacles) {
         const d = Math.hypot(nx - o.x, nz - o.z), min = o.r + 0.35;
         if (d < min && d > 0.0001) { nx = o.x + ((nx - o.x) / d) * min; nz = o.z + ((nz - o.z) / d) * min; }
       }

@@ -5,6 +5,9 @@ import type { EventId } from '../data/events';
 import type { Game } from '../game/state';
 import { getNpcLook } from './npcVisuals';
 import { FESTIVAL, eventPos, groundH } from './layout';
+import { makeMerchantStall, merchantObstacles, skinMerchant } from './merchant';
+import { skinCharacter, type Skin } from './npcSkin';
+import { holdRod } from './village';
 import { isSharedGeometry, isSharedMaterial, makeCharacter, makeLabel, makeRod, type Character } from './models';
 
 const COLORS = [0xe94f37, 0xffc93c, 0x4ab8ff, 0x7ed957, 0xd96bd0, 0xff8a3c];
@@ -30,10 +33,12 @@ function glowTexture() {
 }
 interface Festival { bulbs: THREE.InstancedMesh; glows: THREE.InstancedMesh; glowMat: THREE.MeshBasicMaterial; lights: THREE.PointLight[]; strings: THREE.Mesh[]; step: number }
 
-interface Live { gy?: number; id: EventId; group: THREE.Group; char?: Character; balloons?: THREE.Group[]; fest?: Festival; bottle?: THREE.Object3D; gift?: THREE.Object3D; done: boolean }
+interface Live { gy?: number; id: EventId; group: THREE.Group; char?: Character; skin?: Skin | null; rod?: boolean; balloons?: THREE.Group[]; fest?: Festival; bottle?: THREE.Object3D; gift?: THREE.Object3D; done: boolean }
 
 export class EventVisuals {
   private cur: Live | null = null;
+  private lastT = 0;
+  obstacles: { x: number; z: number; r: number }[] = [];
   constructor(private scene: THREE.Scene) {}
 
   /** g.event ile eşitler; yalnız kimlik/tamamlanma değişince yeniden kurar. */
@@ -43,7 +48,9 @@ export class EventVisuals {
     if (!this.cur || this.cur.id !== ev.id) { this.clear(); this.cur = this.build(ev.id); this.scene.add(this.cur.group); }
     const c = this.cur;
     if (ev.done && !c.done) { c.done = true; if (c.bottle) c.bottle.visible = false; if (c.gift) c.gift.visible = false; }
-    if (c.char) { c.char.group.position.y = (c.gy ?? 0) + Math.abs(Math.sin(t * 1.4)) * 0.02; c.char.head.rotation.y = Math.sin(t * 0.7) * 0.4; c.char.armR.rotation.x = ev.id === 'misafir' && !ev.done ? -0.9 + Math.sin(t * 3) * 0.4 : 0; }
+    const dt = Math.min(0.1, Math.max(0, t - this.lastT)); this.lastT = t;
+    if (c.char && c.skin) { c.skin.mixer.update(dt); if (c.rod) holdRod(c.char, c.skin, t); }
+    else if (c.char) { c.char.group.position.y = (c.gy ?? 0) + Math.abs(Math.sin(t * 1.4)) * 0.02; c.char.head.rotation.y = Math.sin(t * 0.7) * 0.4; c.char.armR.rotation.x = ev.id === 'misafir' && !ev.done ? -0.9 + Math.sin(t * 3) * 0.4 : 0; }
     if (c.bottle && !c.done) { c.bottle.position.y = (c.gy ?? 0) + 0.12 + Math.sin(t * 2) * 0.03; c.bottle.rotation.z = Math.PI / 2.4 + Math.sin(t * 1.4) * 0.06; }
     if (c.gift && !c.done) c.gift.position.y = (c.gift.userData.gy as number) + 0.3 + Math.abs(Math.sin(t * 2.2)) * 0.06;
     if (c.balloons && c.fest) this.animFestival(c, t, night);
@@ -134,18 +141,24 @@ export class EventVisuals {
     const [px, pz] = eventPos(id), gy = groundH(px, pz);
     live.gy = gy;
     if (id === 'tuccar') {
-      const c = makeCharacter(getNpcLook('seller', 2));
-      c.group.position.set(px, gy, pz); c.group.rotation.y = -Math.PI / 2;
-      const stall = new THREE.Group();
-      const wood = new THREE.MeshStandardMaterial({ color: 0x7a4a22, roughness: 0.8 });
-      stall.add(new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.9, 0.9), wood));
-      stall.children[0].position.y = 0.45;
-      const awn = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.1, 1.3), new THREE.MeshStandardMaterial({ color: 0x6a3ea1 }));
-      awn.position.set(0, 2.1, 0); awn.rotation.x = 0.18; stall.add(awn);
-      for (const sx of [-1, 1]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.1, 6), wood); post.position.set(sx * 1.05, 1.05, 0.45); stall.add(post); }
-      for (let i = 0; i < 5; i++) { const g2 = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), new THREE.MeshStandardMaterial({ color: COLORS[i], emissive: COLORS[i], emissiveIntensity: 0.35 })); g2.position.set(-0.7 + i * 0.35, 1.0, 0.1); stall.add(g2); }
-      stall.position.set(px + 1.3, groundH(px + 1.3, pz), pz); stall.rotation.y = -Math.PI / 2;
-      const lb = makeLabel('GEZGİN TÜCCAR', 2.4, '#ffe9a8'); lb.position.set(px, gy + 2.8, pz);
+      const c = makeCharacter(getNpcLook('seller', 2)), glbStall = makeMerchantStall(), stall = glbStall ?? new THREE.Group();
+      if (glbStall) { // tezgâh meydana (-X) bakar, tüccar arkasında
+        c.group.position.set(px + 0.8, gy, pz); c.group.rotation.y = -Math.PI / 2;
+        stall.position.set(px, gy, pz); stall.rotation.y = -Math.PI / 2;
+        this.obstacles = merchantObstacles(px, pz);
+      } else {
+        c.group.position.set(px, gy, pz); c.group.rotation.y = -Math.PI / 2;
+        const wood = new THREE.MeshStandardMaterial({ color: 0x7a4a22, roughness: 0.8 });
+        stall.add(new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.9, 0.9), wood));
+        stall.children[0].position.y = 0.45;
+        const awn = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.1, 1.3), new THREE.MeshStandardMaterial({ color: 0x6a3ea1 }));
+        awn.position.set(0, 2.1, 0); awn.rotation.x = 0.18; stall.add(awn);
+        for (const sx of [-1, 1]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.1, 6), wood); post.position.set(sx * 1.05, 1.05, 0.45); stall.add(post); }
+        for (let i = 0; i < 5; i++) { const g2 = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), new THREE.MeshStandardMaterial({ color: COLORS[i], emissive: COLORS[i], emissiveIntensity: 0.35 })); g2.position.set(-0.7 + i * 0.35, 1.0, 0.1); stall.add(g2); }
+        stall.position.set(px + 1.3, groundH(px + 1.3, pz), pz); stall.rotation.y = -Math.PI / 2;
+      }
+      live.skin = skinMerchant(c);
+      const lb = makeLabel('GEZGİN TÜCCAR', 2.4, '#ffe9a8'); lb.position.set(px, gy + (glbStall ? 3.5 : 2.8), pz);
       group.add(c.group, stall, lb);
       live.char = c;
     } else if (id === 'festival') {
@@ -165,8 +178,10 @@ export class EventVisuals {
       const c = makeCharacter(getNpcLook('fisher', 1));
       c.group.position.set(px, gy, pz); c.group.rotation.y = Math.PI / 2 + 0.4;
       const rod = makeRod(); rod.rod.rotation.x = 1.9; c.hand.add(rod.rod);
+      live.skin = skinCharacter(c, 'balikci', 'Fishing_Idle');
+      if (live.skin) { live.rod = true; rod.rod.scale.setScalar(0.85); rod.rod.rotation.x = 0.85; }
       const gift = new THREE.Group();
-      gift.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.4), new THREE.MeshStandardMaterial({ color: 0xd9483b })), new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.1), new THREE.MeshStandardMaterial({ color: 0xffd75a })));
+      gift.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.4), new THREE.MeshStandardMaterial({ color: 0xd9483b })), ...[[0.42, 0.32, 0.08], [0.08, 0.32, 0.42]].map(([w, h, d]) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: 0xffd75a }))));
       gift.position.set(px + 1.6, groundH(px + 1.6, pz + 0.3) + 0.3, pz + 0.3);
       const lb = makeLabel('MİSAFİR BALIKÇI', 2.2, '#ffe9a8'); lb.position.set(px, gy + 2.5, pz);
       group.add(c.group, gift, lb); live.char = c; live.gift = gift; gift.userData.gy = groundH(px + 1.6, pz + 0.3);
@@ -175,6 +190,7 @@ export class EventVisuals {
     return live;
   }
   clear() {
+    this.obstacles = [];
     if (!this.cur) return;
     releaseFxLights(this.cur.group);
     this.scene.remove(this.cur.group);

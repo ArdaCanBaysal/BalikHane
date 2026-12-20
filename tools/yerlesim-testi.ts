@@ -228,7 +228,8 @@ for (const l of L.LAMPS) {
 }
 head('9. olay yerleri (tüccar/festival/şişe/misafir): kara, yol/ray/bina/iskele dışı, düz');
     const spots: [string, number, number, number][] = [ // ad, x, z, yarıçap (ayak izi)
-      ['tuccar', L.EVENT_SPOTS.tuccar[0], L.EVENT_SPOTS.tuccar[1], 1.3], ['tuccar-tezgah', L.EVENT_SPOTS.tuccar[0] + 1.3, L.EVENT_SPOTS.tuccar[1], 1.3],
+      ['tuccar', L.EVENT_SPOTS.tuccar[0], L.EVENT_SPOTS.tuccar[1], 1.3], ['tuccar-arka', L.EVENT_SPOTS.tuccar[0] + 1.3, L.EVENT_SPOTS.tuccar[1], 1.3],
+      ...[[-0.4, 1.3], [-0.4, -1.3], [1.8, 1.2], [1.8, -1.2]].map(([a, b], i) => ['tuccar-kose' + i, L.EVENT_SPOTS.tuccar[0] + a, L.EVENT_SPOTS.tuccar[1] + b, 0.5] as [string, number, number, number]),
       ['sise', L.EVENT_SPOTS.sise[0], L.EVENT_SPOTS.sise[1], 0.5], ['misafir', L.EVENT_SPOTS.misafir[0], L.EVENT_SPOTS.misafir[1], 0.6], ['hediye', L.EVENT_SPOTS.misafir[0] + 1.6, L.EVENT_SPOTS.misafir[1] + 0.3, 0.4],
       ...L.FESTIVAL.poles.map((q: P2, i: number) => ['direk' + i, q[0], q[1], 0.2] as [string, number, number, number]),
       ...L.FESTIVAL.balloons.map((q: P2, i: number) => ['balon' + i, q[0], q[1], 0.3] as [string, number, number, number]),

@@ -1469,7 +1469,7 @@ export class World {
     if (!this.cameraContext) {
       const world = this;
       this.cameraContext = {
-        camera: this.camera, scenery: this.scenery, village: this.village, player: this.player,
+        camera: this.camera, scenery: this.scenery, village: this.village, events: this.eventVis, player: this.player,
         pos: this.pos, vel: this.vel, camPos: this.camPos, cameraOffset: this.cameraOffset, keys: this.keys,
         get yaw() { return world.yaw; }, set yaw(value) { world.yaw = value; },
         get pitch() { return world.pitch; }, set pitch(value) { world.pitch = value; },
