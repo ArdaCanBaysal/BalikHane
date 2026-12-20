@@ -6,8 +6,9 @@ import type { Game } from '../game/state';
 import { getNpcLook } from './npcVisuals';
 import { FESTIVAL, eventPos, groundH } from './layout';
 import { makeMerchantStall, merchantObstacles, skinMerchant } from './merchant';
-import { skinCharacter, type Skin } from './npcSkin';
-import { holdRod } from './village';
+import type { Skin } from './npcSkin';
+import { skinPlayer, type PlayerSkin } from './playerSkin';
+import { applyWardrobe } from './wardrobeModels';
 import { isSharedGeometry, isSharedMaterial, makeCharacter, makeLabel, makeRod, type Character } from './models';
 
 const COLORS = [0xe94f37, 0xffc93c, 0x4ab8ff, 0x7ed957, 0xd96bd0, 0xff8a3c];
@@ -33,7 +34,7 @@ function glowTexture() {
 }
 interface Festival { bulbs: THREE.InstancedMesh; glows: THREE.InstancedMesh; glowMat: THREE.MeshBasicMaterial; lights: THREE.PointLight[]; strings: THREE.Mesh[]; step: number }
 
-interface Live { gy?: number; id: EventId; group: THREE.Group; char?: Character; skin?: Skin | null; rod?: boolean; balloons?: THREE.Group[]; fest?: Festival; bottle?: THREE.Object3D; gift?: THREE.Object3D; done: boolean }
+interface Live { gy?: number; id: EventId; group: THREE.Group; char?: Character; skin?: Skin | null; guest?: PlayerSkin | null; rod?: THREE.Object3D; balloons?: THREE.Group[]; fest?: Festival; bottle?: THREE.Object3D; gift?: THREE.Object3D; done: boolean }
 
 export class EventVisuals {
   private cur: Live | null = null;
@@ -49,7 +50,13 @@ export class EventVisuals {
     const c = this.cur;
     if (ev.done && !c.done) { c.done = true; if (c.bottle) c.bottle.visible = false; if (c.gift) c.gift.visible = false; }
     const dt = Math.min(0.1, Math.max(0, t - this.lastT)); this.lastT = t;
-    if (c.char && c.skin) { c.skin.mixer.update(dt); if (c.rod) holdRod(c.char, c.skin, t); }
+    if (c.char && c.skin) c.skin.mixer.update(dt);
+    else if (c.char && c.guest && c.rod) { // oyuncunun olta tutuşu: kod kolları yön verir, gövde modeli izler
+      const k = Math.sin(t * 1.3) * 0.03;
+      c.char.armR.rotation.x = -1.1 + k; c.char.armL.rotation.x = -0.9 + k; c.char.elbowR.rotation.x = 0.56; c.char.elbowL.rotation.x = 0.48;
+      c.rod.rotation.set(2.6, 0, 0); // olta öne-yukarı, denize doğru eğik
+      c.guest.update(dt, { speed: 0, fishing: 1, rod: c.rod });
+    }
     else if (c.char) { c.char.group.position.y = (c.gy ?? 0) + Math.abs(Math.sin(t * 1.4)) * 0.02; c.char.head.rotation.y = Math.sin(t * 0.7) * 0.4; c.char.armR.rotation.x = ev.id === 'misafir' && !ev.done ? -0.9 + Math.sin(t * 3) * 0.4 : 0; }
     if (c.bottle && !c.done) { c.bottle.position.y = (c.gy ?? 0) + 0.12 + Math.sin(t * 2) * 0.03; c.bottle.rotation.z = Math.PI / 2.4 + Math.sin(t * 1.4) * 0.06; }
     if (c.gift && !c.done) c.gift.position.y = (c.gift.userData.gy as number) + 0.3 + Math.abs(Math.sin(t * 2.2)) * 0.06;
@@ -175,11 +182,12 @@ export class EventVisuals {
       const lb = makeLabel('🍾', 1.2); lb.position.set(px, gy + 1.3, pz);
       group.add(bottle, lb); live.bottle = bottle;
     } else if (id === 'misafir') {
-      const c = makeCharacter(getNpcLook('fisher', 1));
+      // oyuncuyla aynı gövde; yabancı olduğu kıyafetinden belli olsun
+      const c = makeCharacter({ ...getNpcLook('fisher', 1), shirt: 0x8a3b2e, pants: 0x3b4a30, skin: 0xe0ab80, hair: 0x9a5a2c, hat: 0x6b4a2e, band: 0xd9a032, hatStyle: 'cowboy' });
       c.group.position.set(px, gy, pz); c.group.rotation.y = Math.PI / 2 + 0.4;
       const rod = makeRod(); rod.rod.rotation.x = 1.9; c.hand.add(rod.rod);
-      live.skin = skinCharacter(c, 'balikci', 'Fishing_Idle');
-      if (live.skin) { live.rod = true; rod.rod.scale.setScalar(0.85); rod.rod.rotation.x = 0.85; }
+      live.guest = skinPlayer(c);
+      if (live.guest) { live.rod = rod.rod; rod.rod.scale.setScalar(0.85); applyWardrobe(c, { top: 'yelek', bottom: 'kargo', shoes: 'bot', accessory: 'sirt-cantasi' }); }
       const gift = new THREE.Group();
       gift.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.4), new THREE.MeshStandardMaterial({ color: 0xd9483b })), ...[[0.42, 0.32, 0.08], [0.08, 0.32, 0.42]].map(([w, h, d]) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: 0xffd75a }))));
       gift.position.set(px + 1.6, groundH(px + 1.6, pz + 0.3) + 0.3, pz + 0.3);
