@@ -10,12 +10,14 @@ import { BENCHES, DOOR_R, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_CRATE, MARKET_PATH
 import { isSharedGeometry, isSharedMaterial, makeBench, makeBoat, boatStand, makeBuilding, makeCart, makeCharacter, makeCrate, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, type Character } from './models';
 import { play, skinCharacter, type Clip, type Skin, holdLoad, reach, aimTool, aimHand } from './npcSkin';
 import { makeFish } from './fishMesh';
+import { registerSharedMaterial } from './palette';
 import { getNpcLook, npcTier, type NpcKind, type WorkerVariant } from './npcVisuals';
 import type { Obstacle } from './scenery';
 import { animateSmoke } from './buildings';
 import { mergeStatic } from './mergeStatic';
 import { makeSpot, type LightSpot } from './lightPool';
 import { defaultNpcName } from '../data/names';
+import { foremanWorkerCount, fisherForemanTask, type ForemanTask } from '../game/foreman';
 
 const NAME_R = 9;
 
@@ -74,7 +76,7 @@ const NPC_MODEL: Record<string, [string, Clip]> = {
   fisher: ['balikci', 'Fishing_Idle'], cleaner: ['temizleyici', 'Idle'], porter: ['hamal', 'Walking'],
   seller: ['satici', 'Idle'], lumber: ['oduncu', 'Idle'], miner: ['madenci', 'Idle'],
 };
-interface Npc { skin?: Skin; c: Character; kind: NpcKind; ph: number; idx: number; extra?: THREE.Object3D; label?: THREE.Sprite; labelName?: string }
+interface Npc { skin?: Skin; c: Character; kind: NpcKind; ph: number; idx: number; task?: ForemanTask; extra?: THREE.Object3D; label?: THREE.Sprite; labelName?: string; foremanIcon?: THREE.Sprite }
 
 /** Binanın çarpışma daireleri: gövdeye (kit ölçüsüne) oturan küçük daireler; eskiden süsleri de kapsayan tek büyük daireydi. */
 function bodyObs(id: string, s: { x: number; z: number; ry?: number; r?: number }, obj: THREE.Object3D | undefined, fallback: number): Obstacle[] {
@@ -102,6 +104,34 @@ function bodyObs(id: string, s: { x: number; z: number; ry?: number; r?: number 
   return k ? body() : [at(0, 0, fallback / S)];
 }
 
+let foremanIconMaterial: THREE.SpriteMaterial | null = null;
+function getForemanIconMaterial(): THREE.SpriteMaterial {
+  if (foremanIconMaterial) return foremanIconMaterial;
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.font = '800 58px system-ui, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 12; ctx.strokeStyle = 'rgba(10,30,45,0.8)'; ctx.lineJoin = 'round';
+  ctx.strokeText('👷', 256, 64);
+  ctx.fillStyle = '#ffd34f'; ctx.fillText('👷', 256, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  foremanIconMaterial = registerSharedMaterial(new THREE.SpriteMaterial({ map: tex, depthWrite: false, toneMapped: false, fog: false }));
+  return foremanIconMaterial;
+}
+
+function updateForemanIcon(group: THREE.Object3D, icon: THREE.Sprite | undefined, active: boolean) {
+  if (active && !icon) {
+    icon = new THREE.Sprite(getForemanIconMaterial());
+    icon.scale.set(0.8, 0.2, 1);
+    icon.position.set(0, 3, 0);
+    group.add(icon);
+  }
+  if (icon) icon.visible = active;
+  return icon;
+}
+
 export class Village {
   obstacles: Obstacle[] = [];
   private root = new THREE.Group();
@@ -117,7 +147,7 @@ export class Village {
   private porters: { npc: Npc; ph: number; walk: number }[] = [];
   private sellers: { npc: Npc }[] = [];
   private workers: { npc: Npc; target: THREE.Group; kind: 'lumber' | 'miner'; hit: number }[] = [];
-  private npcBoats: { c: Character; obj: THREE.Group; ph: number; r: number; skin?: Skin }[] = [];
+  private npcBoats: { obj: THREE.Group; ph: number; r: number; crew: Character; task: ForemanTask; foremanIcon?: THREE.Sprite; skin?: Skin }[] = [];
   private routePoint = { x: 0, z: 0, ang: 0 };
   private boatKey = '';
   private smokes: THREE.Object3D[] = [];
@@ -128,6 +158,7 @@ export class Village {
   private fisherSpeed = 1;
   private sellerSpeed = 1;
   private cps = 0.5;
+  private frameCount = 0;
 
   private mcrate = makeCrate(1.3);
   private mfill = 0;
@@ -243,7 +274,10 @@ export class Village {
     const shownC = Math.min(g.npc.cleaner.n, g.benches, 9);
     const shownP = Math.min(6, g.npc.porter.n);
     const shownS = 1 + Math.min(2, Math.max(0, g.npc.seller.n - 1), Math.floor(g.build.pazar / 3));
-    const shownW = [Math.min(3, g.npc.worker.wood), Math.min(3, g.npc.worker.stone + g.npc.worker.iron)];
+    const shownWood = Math.min(3, g.npc.worker.wood);
+    const shownStone = Math.min(3, g.npc.worker.stone);
+    const shownIron = Math.min(3 - shownStone, g.npc.worker.iron);
+    const shownB = Math.min(3, g.npc.worker.brick);
     const tiers = {
       fisher: npcTier(g, 'fisher'),
       cleaner: npcTier(g, 'cleaner'),
@@ -254,7 +288,7 @@ export class Village {
     const cleanerKnifeTier = Math.min(4, Math.floor((g.npc.cleaner.mastery - 1) / 10));
     const rodTier = Math.min(4, Math.floor((f.mastery - 1) / 10));
     const key = [
-      shownF, shownC, shownP, shownS, shownW,
+      shownF, shownC, shownP, shownS, shownWood, shownStone, shownIron, shownB,
       g.npc.porter.cart, g.benches, g.build.pazar,
       tiers.fisher, tiers.cleaner, tiers.porter, tiers.seller, tiers.worker, cleanerKnifeTier, rodTier,
     ].join('|');
@@ -280,6 +314,7 @@ export class Village {
           const x = p.x + p.dx * t + -p.dz * -side * (p.halfW - 0.45), z = p.z + p.dz * t + p.dx * -side * (p.halfW - 0.45);
           const ang = Math.atan2(-p.dz * -side, p.dx * -side);
           const npc = add('fisher', x, z, ang);
+          npc.task = fisherForemanTask(r);
           npc.c.group.position.y = PIER_Y;
           const rod = makeRod();
           rod.setTier(f.mastery);
@@ -291,6 +326,7 @@ export class Village {
       for (let i = 0; i < shownC; i++) {
         const b = BENCHES[g.benches - 1 - i];
         const npc = add('cleaner', b.x, b.z - 0.8, 0);
+        npc.task = 'cleaner';
         const knife = makeKnife(cleanerKnifeTier);
         knife.rotation.x = npc.skin ? GRIP : Math.PI / 2;
         if (npc.skin) { // önünde, tezgâhın üstünde soyulan balık
@@ -302,6 +338,7 @@ export class Village {
       }
       for (let i = 0; i < shownP; i++) {
         const npc = add('porter', 0, 0, 0);
+        npc.task = 'porter';
         if (g.npc.porter.cart) { npc.extra = makeWheelbarrow();
           if (npc.extra.userData.glb) { // model yan duruyor: tutamaklar hamala, teker öne; tutamak ucu ellerin hizasına
             npc.extra.rotation.y = Math.PI / 2;
@@ -313,26 +350,37 @@ export class Village {
         this.porters.push({ npc, ph: i / shownP, walk: 0 });
       }
       const ps = SLOTS.pazar;
-      for (let i = 0; i < shownS; i++) this.sellers.push({ npc: add('seller', ps.x + 0.8, ps.z + (i - (shownS - 1) / 2) * 4.2, -Math.PI / 2) });
-      for (let i = 0; i < shownW[0]; i++) {
+      for (let i = 0; i < shownS; i++) {
+        const npc = add('seller', ps.x + 0.8, ps.z + (i - (shownS - 1) / 2) * 4.2, -Math.PI / 2);
+        npc.task = 'seller';
+        this.sellers.push({ npc });
+      }
+      for (let i = 0; i < shownWood; i++) {
         const w = workSpot('lumber', i), npc = add('worker', w.x, w.z, w.ry, 'lumber');
+        npc.task = 'wood';
         const axe = makeWorkTool('axe');
         axe.rotation.x = npc.skin ? 0 : Math.PI / 2;
         npc.c.hand.add(axe);
         this.workers.push({ npc, target: this.addTarget(npc, 'lumber'), kind: 'lumber', hit: 0 });
       }
-      for (let i = 0; i < shownW[1]; i++) {
+      for (let i = 0; i < shownStone + shownIron; i++) {
         const w = workSpot('miner', i), npc = add('worker', w.x, w.z, w.ry, 'miner');
+        if (i < shownStone) npc.task = 'stone';
         const pick = makeWorkTool('pick');
         pick.rotation.x = npc.skin ? 0 : Math.PI / 2;
         npc.c.hand.add(pick);
         this.workers.push({ npc, target: this.addTarget(npc, 'miner'), kind: 'miner', hit: 0 });
       }
+      for (let i = 0; i < shownB; i++) {
+        const npc = add('worker', SLOTS.tasOcagi.x - 3 + i * 1.6, SLOTS.tasOcagi.z + 5, 0, 'miner');
+        npc.task = 'brick';
+      }
     }
     // açık denizdeki balıkçı tekneleri
     const nb = Math.min(3, g.boat.npcBoats, f.assign[3] + f.assign[4]);
-    if (String(nb) !== this.boatKey) {
-      this.boatKey = String(nb);
+    const boatKey = `${nb}|${Math.min(nb, f.assign[3])}`;
+    if (boatKey !== this.boatKey) {
+      this.boatKey = boatKey;
       for (const b of this.npcBoats) { this.root.remove(b.obj); disposeTree(b.obj); }
       this.npcBoats = [];
       for (let i = 0; i < nb; i++) {
@@ -345,7 +393,12 @@ export class Village {
         c.hand.add(rod.rod); obj.add(c.group);
         const skin = skinCharacter(c, 'balikci', 'Fishing_Idle') ?? undefined;
         if (skin) rod.rod.rotation.x = GRIP;
-        this.root.add(obj); this.npcBoats.push({ c, obj, ph: i * 2.1, r: ROUTE_RING + 4 + i * 22, skin }); }
+        this.root.add(obj);
+        this.npcBoats.push({
+          obj, crew: c, skin, ph: i * 2.1, r: ROUTE_RING + 4 + i * 22,
+          task: fisherForemanTask(i < f.assign[3] ? 3 : 4),
+        });
+      }
     }
     this.obstacles = obs;
   }
@@ -354,6 +407,9 @@ export class Village {
   updateLabels(g: Game, px: number, pz: number) {
     const R2 = NAME_R * NAME_R;
     for (const n of this.npcs) {
+      const task = n.task;
+      const active = task !== undefined && task === g.workerAssist.kind && g.workerAssist.left > 0 && foremanWorkerCount(g, task) > 0;
+      n.foremanIcon = updateForemanIcon(n.c.group, n.foremanIcon, active);
       const p = n.c.group.position, dx = p.x - px, dz = p.z - pz, near = dx * dx + dz * dz < R2;
       if (!near) { if (n.label) n.label.visible = false; continue; }
       const name = g.npc[n.kind].names[n.idx] || defaultNpcName(n.kind, n.idx);
@@ -365,6 +421,10 @@ export class Village {
         n.labelName = name;
       }
       n.label!.visible = true;
+    }
+    for (const boat of this.npcBoats) {
+      const active = boat.task === g.workerAssist.kind && g.workerAssist.left > 0 && foremanWorkerCount(g, boat.task) > 0;
+      boat.foremanIcon = updateForemanIcon(boat.crew.group, boat.foremanIcon, active);
     }
   }
 
@@ -396,46 +456,62 @@ export class Village {
     return tg;
   }
 
-  update(dt: number, t: number, flow: number[]) {
+  private isNear(x: number, z: number, px: number | undefined, pz: number | undefined, idx: number): boolean {
+    if (px === undefined || pz === undefined) return true;
+    const dx = x - px, dz = z - pz;
+    return dx * dx + dz * dz <= 42 * 42 || (this.frameCount + idx) % 3 === 0;
+  }
+
+  update(dt: number, t: number, flow: number[], px?: number, pz?: number) {
+    this.frameCount++;
     for (const n of this.npcs) n.skin?.mixer.update(dt);
-    for (const b of this.npcBoats) if (b.skin) { b.skin.mixer.update(dt); holdRod(b.c, b.skin, t + b.ph); }
+    for (const b of this.npcBoats) if (b.skin) { b.skin.mixer.update(dt); holdRod(b.crew, b.skin, t + b.ph); }
     for (const f of this.fishers) if (f.npc.skin) holdRod(f.npc.c, f.npc.skin, t + f.npc.ph);
     for (const p of this.porters) if (p.npc.skin) play(p.npc.skin, p.walk > 0.3 ? 'Walking' : 'Idle');
     for (const s of this.smokes) animateSmoke(s, t);
-    for (const f of this.fishers) {
+    for (let i = 0; i < this.fishers.length; i++) {
+      const f = this.fishers[i];
+      if (!this.isNear(f.x, f.z, px, pz, i)) continue;
+      const stepDt = px !== undefined && (f.x - px) ** 2 + (f.z - pz!) ** 2 > 42 * 42 ? dt * 3 : dt;
       const cyc = (t * 0.45 * this.fisherSpeed + f.npc.ph) % 3.2;
       const cast = cyc < 0.4 ? Math.sin((cyc / 0.4) * Math.PI) : 0;
       const tug = cyc > 2.4 ? Math.sin((cyc - 2.4) * 10) * 0.28 : 0;
-      poseAngle(f.npc.c.armR, 'x', -1.05 - cast * 0.85 + tug + Math.sin(t * 2 * this.fisherSpeed + f.npc.ph) * 0.04, dt);
-      poseAngle(f.npc.c.armL, 'x', -0.82 - cast * 0.35 + tug * 0.5, dt);
-      poseAngle(f.npc.c.elbowR, 'x', 0.48 + cast * 0.22, dt);
-      poseAngle(f.npc.c.elbowL, 'x', 0.4 + cast * 0.12, dt);
-      poseAngle(f.npc.c.torso, 'x', cast * -0.14 + (cyc > 2.4 ? -0.08 : 0.03) + Math.sin(t * 1.6 + f.npc.ph) * 0.012, dt);
-      poseAngle(f.npc.c.head, 'x', tug * 0.25 + Math.sin(t * 1.6 + f.npc.ph) * 0.04, dt);
+      poseAngle(f.npc.c.armR, 'x', -1.05 - cast * 0.85 + tug + Math.sin(t * 2 * this.fisherSpeed + f.npc.ph) * 0.04, stepDt);
+      poseAngle(f.npc.c.armL, 'x', -0.82 - cast * 0.35 + tug * 0.5, stepDt);
+      poseAngle(f.npc.c.elbowR, 'x', 0.48 + cast * 0.22, stepDt);
+      poseAngle(f.npc.c.elbowL, 'x', 0.4 + cast * 0.12, stepDt);
+      poseAngle(f.npc.c.torso, 'x', cast * -0.14 + (cyc > 2.4 ? -0.08 : 0.03) + Math.sin(t * 1.6 + f.npc.ph) * 0.012, stepDt);
+      poseAngle(f.npc.c.head, 'x', tug * 0.25 + Math.sin(t * 1.6 + f.npc.ph) * 0.04, stepDt);
     }
-    for (const c of this.cleaners) {
+    for (let i = 0; i < this.cleaners.length; i++) {
+      const c = this.cleaners[i], cp = c.npc.c.group.position;
+      if (!this.isNear(cp.x, cp.z, px, pz, i)) continue;
+      const stepDt = px !== undefined && (cp.x - px) ** 2 + (cp.z - pz!) ** 2 > 42 * 42 ? dt * 3 : dt;
       const rate = Math.min(18, 4 + this.cps * 2.2);
       const sw = Math.sin(t * rate + c.npc.ph);
       if (c.npc.skin) {
         scrape(c.npc.c, c.npc.skin, t * 4.5 + c.npc.ph);
         continue;
       }
-      poseAngle(c.npc.c.armR, 'x', -1.05 + sw * 0.48, dt);
-      poseAngle(c.npc.c.armR, 'z', -0.12 + Math.cos(t * rate + c.npc.ph) * 0.14, dt);
-      poseAngle(c.npc.c.armL, 'x', -0.85 + Math.sin(t * rate * 0.5 + c.npc.ph) * 0.08, dt);
-      poseAngle(c.npc.c.elbowR, 'x', 0.55 + Math.max(0, sw) * 0.12, dt);
-      poseAngle(c.npc.c.elbowL, 'x', 0.4, dt);
-      poseAngle(c.npc.c.torso, 'x', 0.12 + sw * 0.04 + Math.sin(t * 1.6 + c.npc.ph) * 0.012, dt);
-      poseAngle(c.npc.c.head, 'x', 0.18 + Math.abs(sw) * 0.05, dt);
+      poseAngle(c.npc.c.armR, 'x', -1.05 + sw * 0.48, stepDt);
+      poseAngle(c.npc.c.armR, 'z', -0.12 + Math.cos(t * rate + c.npc.ph) * 0.14, stepDt);
+      poseAngle(c.npc.c.armL, 'x', -0.85 + Math.sin(t * rate * 0.5 + c.npc.ph) * 0.08, stepDt);
+      poseAngle(c.npc.c.elbowR, 'x', 0.55 + Math.max(0, sw) * 0.12, stepDt);
+      poseAngle(c.npc.c.elbowL, 'x', 0.4, stepDt);
+      poseAngle(c.npc.c.torso, 'x', 0.12 + sw * 0.04 + Math.sin(t * 1.6 + c.npc.ph) * 0.012, stepDt);
+      poseAngle(c.npc.c.head, 'x', 0.18 + Math.abs(sw) * 0.05, stepDt);
     }
-    for (const s of this.sellers) {
+    for (let i = 0; i < this.sellers.length; i++) {
+      const s = this.sellers[i], sp = s.npc.c.group.position;
+      if (!this.isNear(sp.x, sp.z, px, pz, i)) continue;
+      const stepDt = px !== undefined && (sp.x - px) ** 2 + (sp.z - pz!) ** 2 > 42 * 42 ? dt * 3 : dt;
       const sw = Math.sin(t * 3.5 * this.sellerSpeed + s.npc.ph) * 0.32;
-      poseAngle(s.npc.c.armR, 'x', -0.95 + sw, dt);
-      poseAngle(s.npc.c.armL, 'x', -0.8 - sw, dt);
-      poseAngle(s.npc.c.elbowR, 'x', 0.52, dt);
-      poseAngle(s.npc.c.elbowL, 'x', 0.42, dt);
-      poseAngle(s.npc.c.torso, 'x', Math.sin(t * 1.6 + s.npc.ph) * 0.014, dt);
-      poseAngle(s.npc.c.head, 'y', Math.sin(t * 1.4 * this.sellerSpeed + s.npc.ph) * 0.18, dt);
+      poseAngle(s.npc.c.armR, 'x', -0.95 + sw, stepDt);
+      poseAngle(s.npc.c.armL, 'x', -0.8 - sw, stepDt);
+      poseAngle(s.npc.c.elbowR, 'x', 0.52, stepDt);
+      poseAngle(s.npc.c.elbowL, 'x', 0.42, stepDt);
+      poseAngle(s.npc.c.torso, 'x', Math.sin(t * 1.6 + s.npc.ph) * 0.014, stepDt);
+      poseAngle(s.npc.c.head, 'y', Math.sin(t * 1.4 * this.sellerSpeed + s.npc.ph) * 0.18, stepDt);
     }
     for (const w of this.workers) {
       // ~1,4 sn'lik döngü: kaldır (0–0,45), vur (0,45–0,58), bekle (0,58–0,8), geri al

@@ -3,12 +3,13 @@ import { audio } from './audio';
 import { BOAT, DAY_LENGTH } from './data/balance';
 import { REGIONS, fishByLevel } from './data/fish';
 import { hooks, sizeLabel } from './game/actions';
+import { foremanLabel, foremanWorkerCount } from './game/foreman';
 import { activeBait, clicksFor, fmt, fotdMult, holdCap, holdUsed, kovaCap, rawValue, regionReqs, regionUnlocked, newRegion, nextRegion, villageLevel } from './game/logic';
 import { pk, stockCount, type Game } from './game/state';
 import { bump, clearOffline, getG, offlineReport, save, useGame } from './game/store';
 import { useNetBlocked } from './net/session';
 import { NetOverlay, StartScreen } from './net/ui';
-import { emitUpgradeFeedback, isPaused, pushFx, setUi, toast, useUi } from './game/ui';
+import { emitUpgradeFeedback, guideHook, isPaused, pushFx, setUi, toast, useUi } from './game/ui';
 import { saleFeedback } from './three/playerFeedback';
 import { loadModels } from './three/glbModels';
 import { World } from './three/World';
@@ -17,9 +18,11 @@ import { Icon } from './ui/Icon';
 import { Changelog } from './ui/Changelog';
 import { FeedbackModal } from './ui/FeedbackModal';
 import { EmoteWheel } from './ui/EmoteWheel';
+import { TouchControls } from './ui/TouchControls';
 import { CrateOpening } from './ui/CrateOpening';
 import { eventDef } from './data/events';
 import { Aktarim, FlowBar, Pazar, Yonetim } from './ui/Panels';
+import { currentGuideBase, GUIDE_STEPS, guideIntros } from './game/guide';
 
 hooks.toast = toast;
 hooks.sfx = (n) => audio.play(n);
@@ -56,7 +59,9 @@ export function App() {
   const overlay = useRef<HTMLCanvasElement>(null);
   const world = useRef<World | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
-  const [guideStep, setGuideStep] = useState(0);
+  const [introQueue, setIntroQueue] = useState<string[]>([]);
+  const previousIntros = useRef<Record<string, boolean> | null>(null);
+  const announcedIntros = useRef(new Set<string>());
   const [controlsOpen, setControlsOpen] = useState(false);
   const [startupError, setStartupError] = useState<Error | null>(null);
   const lastVolume = useRef(g.settings.master || 0.8);
@@ -89,15 +94,61 @@ export function App() {
   }, []);
 
   const objIdx = objectiveIndex(g);
+  const intros = guideIntros(g, ui.storm, ui.prompt);
+  const introFlags: Record<string, boolean> = {};
+  for (const intro of intros) introFlags[intro.id] = intro.unlocked;
+  const introSignature = intros.map((intro) => `${intro.id}:${intro.unlocked ? 1 : 0}`).join('|');
+  const activeIntro = introQueue[0] ? intros.find((intro) => intro.id === introQueue[0]) : undefined;
+  const guideStep = Math.min(g.guideStep, GUIDE_STEPS.length - 1);
+  const guideTarget = !g.tutorialSeen && ui.started ? GUIDE_STEPS[guideStep] : null;
   const prevObj = useRef(objIdx);
   useEffect(() => {
     if (objIdx > prevObj.current && ui.started) toast(OBJECTIVES[objIdx - 1].toast);
     prevObj.current = objIdx;
   }, [objIdx, ui.started]);
 
+  useEffect(() => {
+    const previous = previousIntros.current;
+    previousIntros.current = introFlags;
+    if (!previous || !ui.started) return;
+    const gained = intros.filter((intro) =>
+      intro.unlocked && !previous[intro.id] && !g.guideSeen.includes(intro.id) && !announcedIntros.current.has(intro.id));
+    if (gained.length) {
+      gained.forEach((intro) => announcedIntros.current.add(intro.id));
+      setIntroQueue((queue) => [...queue, ...gained.map((intro) => intro.id)]);
+    }
+  }, [introSignature, g.guideSeen, ui.started]);
+
+  useEffect(() => {
+    if (!activeIntro || g.guideSeen.includes(activeIntro.id)) return;
+    g.guideSeen = [...g.guideSeen, activeIntro.id];
+    bump();
+    save();
+  }, [activeIntro?.id]);
+
+  useEffect(() => {
+    if (!ui.started || g.tutorialSeen || guideOpen || activeIntro) return;
+    const step = GUIDE_STEPS[g.guideStep];
+    if (!step?.done(g, ui.mode, ui.prompt, g.guideBase)) return;
+    g.guideStep = Math.min(GUIDE_STEPS.length, g.guideStep + 1);
+    if (g.guideStep >= GUIDE_STEPS.length) g.tutorialSeen = true;
+    bump();
+    save();
+  }, [ui.started, ui.mode, ui.prompt, guideOpen, activeIntro?.id, g.guideStep, g.tutorialSeen]);
+
   useLayoutEffect(() => {
-    setUi({ pauseOverlay: Boolean(guideOpen || controlsOpen || offlineReport || !ui.started || netBlocked || ui.crate || ui.feedbackOpen) });
-  }, [guideOpen, controlsOpen, offlineReport, ui.started, netBlocked, ui.crate, ui.feedbackOpen]);
+    setUi({ pauseOverlay: Boolean(guideOpen || activeIntro || controlsOpen || offlineReport || !ui.started || netBlocked || ui.crate || ui.feedbackOpen) });
+  }, [guideOpen, activeIntro?.id, controlsOpen, offlineReport, ui.started, netBlocked, ui.crate, ui.feedbackOpen]);
+
+  guideHook.show = () => {
+    g.guideStep = 0;
+    g.guideBase = currentGuideBase(g);
+    g.tutorialSeen = false;
+    setUi({ panel: null });
+    bump();
+    save();
+    setGuideOpen(true);
+  };
 
   useEffect(() => {
     const canvasElement = canvas.current;
@@ -139,25 +190,31 @@ export function App() {
   const hasMats = g.mats.wood + g.mats.stone + g.mats.iron > 0;
   const bait = activeBait(g);
   const objective = objIdx < OBJECTIVES.length ? OBJECTIVES[objIdx].text(g) : 'Tüm hedefler tamam · Balıkhaneni büyüt, yeni bölgeleri keşfet, göçle yeniden başla';
-  const guideSteps = [
-    { title: '1 · Hareket', text: 'WASD ile yürü, Shift ile koş. İskele başlangıç yerinin güneyindedir; ucuna kadar ilerle.' },
-    { title: '2 · Balık tut', text: 'İskele ucunda E ile oltayı at. Isırınca mini oyunu Boşluk ya da fare tıklamasıyla tamamla; balık kovana gelir.' },
-    { title: '3 · İsteğe bağlı: balığı soy', text: 'Tezgâha gidip E ile etkileş. Soyma mini oyununu tamamlayınca balık daha değerli olur; bu adımı atlayabilirsin.' },
-    { title: '4 · Balığı sat', text: 'Pazara gidip E ile etkileş ve kovandaki balığı sat. Sonraki hedefin yönetim panelinden gelişmek.' },
-  ];
-  const dismissGuide = () => {
-    g.tutorialSeen = true;
+  const dismissGuide = (skip = false) => {
+    if (skip) {
+      g.guideStep = GUIDE_STEPS.length;
+      g.tutorialSeen = true;
+      g.guideSeen = [...new Set([...g.guideSeen, ...intros.map((intro) => intro.id)])];
+      setIntroQueue([]);
+    }
     bump();
     save();
     setGuideOpen(false);
   };
+  const continueIntro = () => setIntroQueue((queue) => queue.slice(1));
   const startGame = () => {
     audio.start();
     setUi({ started: true });
     const g = getG(); // çevrimiçi girişte oyun nesnesi değişmiş olabilir
     if (!g.tutorialSeen && g.stats.caught === 0 && g.stats.cleaned === 0 && g.stats.sold === 0) {
-      setGuideStep(0);
+      g.guideStep = 0;
+      g.guideBase = currentGuideBase(g);
       setGuideOpen(true);
+    } else if (!g.tutorialSeen) {
+      g.guideStep = GUIDE_STEPS.length;
+      g.tutorialSeen = true;
+      bump();
+      save();
     }
   };
   const toggleSound = () => {
@@ -183,6 +240,14 @@ export function App() {
       <canvas ref={canvas} className="view" />
       <canvas ref={overlay} className="view overlay" />
       {DevPanel && <DevPanel />}
+      {ui.started && !ui.panel && !ui.feedbackOpen && !ui.crate && !ui.emoteMenu && !guideOpen && !activeIntro && !controlsOpen && !offlineReport && !netBlocked && (
+        <TouchControls
+          onMove={(x, y) => world.current?.setTouchMove(x, y)}
+          onInteract={(pressed) => world.current?.touchInteract(pressed)}
+          onSecondary={() => world.current?.touchSecondary()}
+          onHold={(pressed) => world.current?.touchHold(pressed)}
+        />
+      )}
 
       <div className="hud top">
         <span className="chip coin" title="Sikke: Balık satışı, sipariş, kontrat ve sandıklardan kazanılır; olta, bıçak, yem, bina, köylü, tekne, ray ve malzemelere harcanır"><Icon emoji="🪙" /> {fmt(g.coins)}</span>
@@ -197,6 +262,7 @@ export function App() {
         <span className="chip"><Icon emoji="🎣" /> {g.rod.lvl}</span>
         <span className="chip" title={`Yem: ${bait.name}`}><Icon emoji={bait.icon} /> {bait.id === 'yemsiz' ? 'Yemsiz' : g.bait.counts[bait.id] ?? 0}</span>
         <span className="chip"><Icon emoji="🔪" /> {g.knife.lvl}</span>
+        {g.workerAssist.left > 0 && g.workerAssist.kind && foremanWorkerCount(g, g.workerAssist.kind) > 0 && <span className="chip ready" title="Aktif işte ve sonraki 10 saniye ilgili köylüler %40 hızlı çalışır"><Icon emoji="👷" /> Ustabaşı: {foremanLabel(g.workerAssist.kind)} +%40</span>}
         {hasMats && <span className="chip"><Icon emoji="🪵" /> {fmt(g.mats.wood)} · <Icon emoji="🪨" /> {fmt(g.mats.stone)} · <Icon emoji="⛓️" /> {fmt(g.mats.iron)}{g.build.tasOcagi > 0 || g.mats.tugla > 0 ? <> · <Icon emoji="🧱" /> {fmt(g.mats.tugla)}{g.furnace.done.some((d) => d > 0) ? ' ✅' : ''}</> : null}</span>}
         <span className="chip"><Icon emoji="🏘️" /> {villageLevel(g)}</span>
         {g.event && <span className="chip" title={eventDef(g.event.id)?.desc}><Icon emoji={eventDef(g.event.id)?.icon ?? ""} /> {eventDef(g.event.id)?.name} {Math.floor(g.event.left / 60)}:{String(Math.floor(g.event.left % 60)).padStart(2, '0')}</span>}
@@ -212,8 +278,10 @@ export function App() {
       </div>
       <div className="hud objrow">
         {!hideTasks && (
-          <button className="objective" onClick={() => { setGuideStep(g.stats.sold > 0 ? 3 : g.stats.caught > 0 ? 2 : 0); setGuideOpen(true); }}>
-            <Icon emoji="🎯" /> Sıradaki hedef: {objective} · Rehberi aç
+          <button className="objective" onClick={() => setGuideOpen(true)}>
+            <Icon emoji="🎯" /> {guideTarget
+              ? <>➡️ {guideTarget.title}: {guideTarget.text} · Rehberi aç</>
+              : <>Sıradaki hedef: {objective} · Rehberi aç</>}
           </button>
         )}
         {!hideTasks && (() => {
@@ -228,16 +296,16 @@ export function App() {
       {ui.emoteMenu && <EmoteWheel />}
       {ui.crate && <CrateOpening crate={ui.crate} />}
       {ui.feedbackOpen && <FeedbackModal onClose={() => setUi({ feedbackOpen: false })} />}
-      {ui.stormWarn > 0 && <div className="stormwarn">⛈️ Fırtına geliyor, iskeleye dön! <b>{ui.stormWarn}</b> sn</div>}
+      {ui.stormWarn > 0 && <div className="stormwarn">{ui.storm ? '⛈️ Ambarındaki balıklar kaybolmadan iskeleye dön!' : '⛈️ Fırtına geliyor, iskeleye dön!'} <b>{ui.stormWarn}</b> sn</div>}
       {ui.mode === 'boat' && !ui.panel && (
         <div className="hud boathud">
           <span className="chip">{REGIONS[ui.region].name}{ui.storm && <> · <Icon emoji="⛈️" /> fırtına</>}</span>
           <span className="chip">Açık Deniz {BOAT.band4} m · Derin Çukur {BOAT.band5} m</span>
         </div>
       )}
-      <div className="hud help">
+      {ui.mode !== 'gather' && <div className="hud help">
         <kbd>WASD</kbd> {ui.mode === 'boat' ? 'tekne' : 'yürü'} · <kbd>Shift</kbd> koş · fare: bak{ui.locked ? ' (Esc: bırak)' : ' (tıkla ya da sürükle)'} · <kbd>E</kbd> / <kbd>F</kbd> etkileşim · <kbd>Tab</kbd> yönetim · <kbd>G</kbd> görevler · <kbd>B</kbd> bildir · <kbd>T</kbd> emote
-      </div>
+      </div>}
       <div className="toasts">{ui.toasts.map((t) => <div key={t.id} className="toast">{t.text}</div>)}</div>
       {!ui.panel && (ui.prompt || ui.prompt2) && (
         <div className="prompts">
@@ -298,17 +366,25 @@ export function App() {
       {guideOpen && (
         <div className="modal">
           <div className="panel small guide">
-            <button className="close" onClick={dismissGuide} aria-label="Rehberi kapat">✕</button>
             <h1>İlk oyun rehberi</h1>
-            <p className="muted">Adım {guideStep + 1} / {guideSteps.length}</p>
-            <h2>{guideSteps[guideStep].title}</h2>
-            <p>{guideSteps[guideStep].text}</p>
+            <p className="muted">Adım {Math.min(g.guideStep + 1, GUIDE_STEPS.length)} / {GUIDE_STEPS.length}</p>
+            <h2>{GUIDE_STEPS[guideStep].title}</h2>
+            <p>{GUIDE_STEPS[guideStep].text}</p>
             <div className="row end">
-              <button className="btn ghost" onClick={dismissGuide}>Rehberi atla</button>
-              {guideStep > 0 && <button className="btn ghost" onClick={() => setGuideStep((step) => step - 1)}>Geri</button>}
-              {guideStep < guideSteps.length - 1
-                ? <button className="btn" onClick={() => setGuideStep((step) => step + 1)}>Sonraki</button>
-                : <button className="btn" onClick={dismissGuide}>Oyuna dön</button>}
+              <button className="btn" onClick={() => setGuideOpen(false)}>Devam et</button>
+              <button className="btn ghost" onClick={() => dismissGuide(true)}>Rehberi atla</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {activeIntro && !guideOpen && (
+        <div className="modal">
+          <div className="panel small guide">
+            <h1>{activeIntro.title}</h1>
+            <p>{activeIntro.text}</p>
+            <div className="row end">
+              <button className="btn" onClick={continueIntro}>Devam et</button>
+              <button className="btn ghost" onClick={() => dismissGuide(true)}>Rehberi atla</button>
             </div>
           </div>
         </div>
@@ -323,6 +399,8 @@ export function App() {
             <p><kbd>E</kbd> etkileşim · <kbd>F</kbd> ikinci eylem · <kbd>Tab</kbd> yönetim paneli</p>
             <p><kbd>V</kbd> kamera değiştir · <kbd>G</kbd> görev alanını aç/kapat · <kbd>B</kbd> hata/öneri bildir · <kbd>T</kbd> emote (1–8) · tekerlek yakınlaş · <kbd>Esc</kbd> fare kilidini bırak</p>
             <p><kbd>Boşluk</kbd> / tıkla mini oyun · hamle oyununda <kbd>A</kbd>/<kbd>D</kbd> yön</p>
+            <p>Toplama (ağaç/kaya): <kbd>E</kbd> ile gir, dört noktaya tıkla (<kbd>E</kbd>/<kbd>Esc</kbd>: çık)</p>
+            <p>Telefonda yön çubuğuyla yürü, oyun alanını kaydırarak bak; Etkileş, F ve Tut / soy düğmelerini kullan.</p>
             <button className="btn" onClick={() => setControlsOpen(false)}>Kapat</button>
           </div>
         </div>

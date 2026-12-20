@@ -111,7 +111,7 @@ export class PlayerCamera {
       world.vel.x += dx * step;
       world.vel.y += dz * step;
     }
-    const stationaryMode = !canMove && (ui.mode === 'boat' || ui.mode === 'cleaning');
+    const stationaryMode = !canMove && (ui.mode === 'boat' || ui.mode === 'cleaning' || ui.mode === 'gather');
     if (stationaryMode) world.vel.set(0, 0);
 
     const speed = world.vel.length();

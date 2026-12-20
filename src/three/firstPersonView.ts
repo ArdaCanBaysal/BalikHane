@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { RodId } from '../data/balance';
 import { makeRod } from './models';
+import { applyRodWardrobe } from './wardrobeModels';
 
 type Phase = 'idle' | 'aim' | 'casting' | 'waiting' | 'bite' | 'reeling' | 'caught' | 'escaped';
 
@@ -11,6 +12,7 @@ interface FirstPersonViewFrame {
   rodLevel: number;
   rodId: RodId;
   rodSkin: string;
+  wardrobeRod?: string;
   aimValue: number;
   time: number;
   walkT: number;
@@ -86,6 +88,11 @@ export class FirstPersonView {
     const rodTier = Math.min(4, Math.floor((frame.rodLevel - 1) / 10));
     if (frame.rodSkin !== this.skinId) { this.skinId = frame.rodSkin; this.rod.setSkin(frame.rodSkin); }
     this.rod.setTier(frame.rodLevel, frame.rodId);
+    if (frame.wardrobeRod) {
+      const def = applyRodWardrobe(this.rod.rod, this.rod.stick, frame.wardrobeRod);
+      if (frame.rodSkin !== 'klasik') this.rod.setSkin(frame.rodSkin);
+      void def;
+    }
     this.rod.rod.visible = frame.fishing && frame.firstPerson;
     const visible = frame.firstPerson && (frame.fishing || frame.phase === 'caught');
     this.leftHand.visible = visible;

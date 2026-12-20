@@ -3,8 +3,9 @@ import { DIG_SPOTS, MAP_MAX } from '../data/crates';
 import { GULL } from '../data/gull';
 import { cleanNpcName } from '../data/names';
 import { EVENTS, firstEventGap } from '../data/events';
-import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, DEFAULT_OUTFIT, ROD_SKINS } from '../data/cosmetics';
-import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, FURNACE, HATS, MARKET_DEMAND, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
+import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, DEFAULT_OUTFIT, ROD_SKINS, WARDROBE, WARDROBE_CATEGORIES, wardrobeItems } from '../data/cosmetics';
+import { syncEarnedWardrobe } from './wardrobeUnlocks';
+import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, FURNACE, HATS, MARKET_DEMAND, MASTERY, MASTERY_MAX, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
 import type { Behavior } from '../data/fish';
 import { ensureContractOffers } from './actions';
 import { machineSpeedFloor } from './logic';
@@ -71,12 +72,14 @@ function sanitizeContract(raw: unknown): Contract | null {
     id: Math.floor(raw.id),
     title: raw.title,
     desc: raw.desc,
+    tier: raw.tier === 'usta' ? 'usta' : 'normal',
     kind: raw.kind as ContractKind,
     minLevel: intRange(raw.minLevel, 0, MAX_LEVEL, 0),
     target,
     progress,
     claimed: Boolean(raw.claimed),
     rewardCoins: nonNeg(raw.rewardCoins, 0),
+    rewardSpecial: nonNeg(raw.rewardSpecial, 0),
     rewardPearls: Math.floor(nonNeg(raw.rewardPearls, 0)),
     rewardRep: Math.floor(nonNeg(raw.rewardRep, 0)),
   };
@@ -96,10 +99,12 @@ function sanitizeGame(g: Game): Game {
   g.coins = nonNeg(g.coins, 0);
   g.rep = nonNeg(g.rep, 0);
   g.earned = nonNeg(g.earned, 0);
+  // Ustabaşı penceresi geçicidir; yeniden yüklenen/çevrimdışı oyuncuya bonus taşınmaz.
+  g.workerAssist = { kind: null, left: 0 };
 
   g.rod.lvl = intRange(g.rod.lvl, 1, MAX_LEVEL, 1);
-  g.rod.reel = intRange(g.rod.reel, 0, SUB_MAX, 0);
-  g.rod.line = intRange(g.rod.line, 0, SUB_MAX, 0);
+  g.rod.reel = intRange(g.rod.reel, 0, COST.reel.max, 0);
+  g.rod.line = intRange(g.rod.line, 0, COST.line.max, 0);
   g.rod.luck = intRange(g.rod.luck, 0, SUB_MAX, 0);
   const rodIds = new Set(RODS.map((r) => r.id as string));
   const ownedRods = Array.isArray(g.rod.owned) ? g.rod.owned.filter((id): id is RodId => typeof id === 'string' && rodIds.has(id)) : [];
@@ -136,31 +141,32 @@ function sanitizeGame(g: Game): Game {
   g.benches = intRange(g.benches, 0, 10, 0);
   g.queueLvl = intRange(g.queueLvl, 0, COST.queue.max, 0);
   g.kulubeLvl = intRange(g.kulubeLvl, 1, COST.kulubeLvl.max, 1);
+  for (const m of MASTERY) g.mastery[m.id] = intRange(g.mastery[m.id], 0, MASTERY_MAX, 0);
 
   g.npc.idle = Math.floor(nonNeg(g.npc.idle, 0));
   g.npc.fisher.n = Math.floor(nonNeg(g.npc.fisher.n, 0));
   g.npc.fisher.assign = fixNumArr(g.npc.fisher.assign, 5, 0).map(Math.floor);
   g.npc.fisher.mastery = intRange(g.npc.fisher.mastery, 1, MAX_LEVEL, 1);
-  g.npc.fisher.speed = Math.floor(nonNeg(g.npc.fisher.speed, 0));
-  g.npc.fisher.bucket = Math.floor(nonNeg(g.npc.fisher.bucket, 0));
+  g.npc.fisher.speed = intRange(g.npc.fisher.speed, 0, COST.classUp.max, 0);
+  g.npc.fisher.bucket = intRange(g.npc.fisher.bucket, 0, COST.classUp.max, 0);
 
   g.npc.cleaner.n = Math.floor(nonNeg(g.npc.cleaner.n, 0));
   g.npc.cleaner.mastery = intRange(g.npc.cleaner.mastery, 1, MAX_LEVEL, 1);
-  g.npc.cleaner.speed = Math.floor(nonNeg(g.npc.cleaner.speed, 0));
+  g.npc.cleaner.speed = intRange(g.npc.cleaner.speed, 0, COST.classUp.max, 0);
 
   g.npc.porter.n = Math.floor(nonNeg(g.npc.porter.n, 0));
-  g.npc.porter.speed = Math.floor(nonNeg(g.npc.porter.speed, 0));
-  g.npc.porter.cap = Math.floor(nonNeg(g.npc.porter.cap, 0));
+  g.npc.porter.speed = intRange(g.npc.porter.speed, 0, COST.classUp.max, 0);
+  g.npc.porter.cap = intRange(g.npc.porter.cap, 0, COST.classUp.max, 0);
 
   g.npc.seller.n = Math.floor(nonNeg(g.npc.seller.n, 0));
-  g.npc.seller.speed = Math.floor(nonNeg(g.npc.seller.speed, 0));
-  g.npc.seller.haggle = Math.floor(nonNeg(g.npc.seller.haggle, 0));
+  g.npc.seller.speed = intRange(g.npc.seller.speed, 0, COST.classUp.max, 0);
+  g.npc.seller.haggle = intRange(g.npc.seller.haggle, 0, COST.haggle.max, 0);
 
   g.npc.worker.n = Math.floor(nonNeg(g.npc.worker.n, 0));
   g.npc.worker.wood = Math.floor(nonNeg(g.npc.worker.wood, 0));
   g.npc.worker.stone = Math.floor(nonNeg(g.npc.worker.stone, 0));
   g.npc.worker.iron = Math.floor(nonNeg(g.npc.worker.iron, 0));
-  g.npc.worker.speed = Math.floor(nonNeg(g.npc.worker.speed, 0));
+  g.npc.worker.speed = intRange(g.npc.worker.speed, 0, COST.classUp.max, 0);
   g.npc.worker.brick = Math.floor(nonNeg(g.npc.worker.brick, 0));
   for (const c of ['fisher', 'cleaner', 'porter', 'seller', 'worker'] as const) {
     const raw = (g.npc[c] as { names?: unknown }).names;
@@ -346,6 +352,18 @@ function sanitizeGame(g: Game): Game {
   };
   m.boatPaints = keepIds(m.boatPaints, BOAT_PAINTS);
   m.boatFlags = keepIds(m.boatFlags, BOAT_FLAGS);
+  for (const category of WARDROBE_CATEGORIES) {
+    const items = wardrobeItems(category);
+    const valid = new Set(items.map((item) => item.id));
+    const saved = isRecord(m.wardrobe) && Array.isArray(m.wardrobe[category]) ? m.wardrobe[category] : [];
+    const owned = saved.filter((id): id is string => typeof id === 'string' && valid.has(id));
+    for (const item of items) if (item.source === 'start' && !owned.includes(item.id)) owned.push(item.id);
+    m.wardrobe[category] = [...new Set(owned)];
+    const equipped = isRecord(m.wardrobeEquipped) ? m.wardrobeEquipped[category] : undefined;
+    m.wardrobeEquipped[category] = typeof equipped === 'string' && m.wardrobe[category].includes(equipped)
+      ? equipped
+      : m.wardrobe[category][0];
+  }
   g.boat.name = typeof g.boat.name === 'string' ? g.boat.name.replace(/[\u0000-\u001f<>]/g, '').slice(0, BOAT_NAME_MAX) : '';
   if (typeof g.boat.paint !== 'string' || !m.boatPaints.includes(g.boat.paint)) g.boat.paint = 'varsayilan';
   if (typeof g.boat.flag !== 'string' || !m.boatFlags.includes(g.boat.flag)) g.boat.flag = 'duz';
@@ -357,8 +375,8 @@ function sanitizeGame(g: Game): Game {
     const ev = g.event as unknown;
     const def = isRecord(ev) ? EVENTS.find((e) => e.id === ev.id) : undefined;
     if (isRecord(ev) && def && typeof ev.left === 'number' && Number.isFinite(ev.left) && ev.left > 0) {
-      const refs: Record<string, Set<string>> = { hat: new Set(HATS.map((h) => h.id as string)), skin: new Set(ROD_SKINS.map((x) => x.id)), paint: new Set(BOAT_PAINTS.map((x) => x.id)), flag: new Set(BOAT_FLAGS.map((x) => x.id)) };
-      const offers = (Array.isArray(ev.offers) ? ev.offers : []).filter((o): o is { kind: 'hat' | 'skin' | 'paint' | 'flag'; ref: string; price: number; sold: boolean } =>
+      const refs: Record<string, Set<string>> = { hat: new Set(HATS.map((h) => h.id as string)), skin: new Set(ROD_SKINS.map((x) => x.id)), paint: new Set(BOAT_PAINTS.map((x) => x.id)), flag: new Set(BOAT_FLAGS.map((x) => x.id)), wardrobe: new Set(WARDROBE.map((w) => w.id)) };
+      const offers = (Array.isArray(ev.offers) ? ev.offers : []).filter((o): o is { kind: 'hat' | 'skin' | 'paint' | 'flag' | 'wardrobe'; ref: string; price: number; sold: boolean } =>
         isRecord(o) && typeof o.kind === 'string' && !!refs[o.kind] && typeof o.ref === 'string' && refs[o.kind].has(o.ref) && typeof o.price === 'number' && Number.isFinite(o.price) && o.price > 0 && typeof o.sold === 'boolean').slice(0, 8);
       g.event = { id: def.id, left: Math.min(def.dur, ev.left), offers: def.id === 'tuccar' ? offers : [], done: ev.done === true };
     } else g.event = null;
@@ -392,6 +410,7 @@ function sanitizeGame(g: Game): Game {
   m.records.bestFish = nonNeg(m.records.bestFish, 0);
   m.records.bestCombo = Math.floor(nonNeg(m.records.bestCombo, 0));
   m.records.totalCaught = Math.floor(nonNeg(m.records.totalCaught, 0));
+  syncEarnedWardrobe(g);
 
   g.settings.master = Math.max(0, Math.min(1, nonNeg(g.settings.master, 0.8)));
   g.settings.sfx = Math.max(0, Math.min(1, nonNeg(g.settings.sfx, 0.9)));
@@ -399,6 +418,19 @@ function sanitizeGame(g: Game): Game {
   g.settings.gfx = intRange(g.settings.gfx, 0, 2, 1);
   g.settings.seasons = g.settings.seasons !== false; // varsayılan açık
   g.settings.hideTasks = g.settings.hideTasks === true; // eski kayıtlarda yok = görev alanı açık
+  g.guideStep = intRange(g.guideStep, 0, 9, 0);
+  g.guideSeen = Array.isArray(g.guideSeen)
+    ? [...new Set(g.guideSeen.filter((id): id is string => typeof id === 'string').slice(0, 128))]
+    : [];
+  g.guideBase = {
+    caught: nonNeg(g.guideBase.caught),
+    cleaned: nonNeg(g.guideBase.cleaned),
+    sold: nonNeg(g.guideBase.sold),
+    rod: Math.max(1, nonNeg(g.guideBase.rod, 1)),
+    wood: nonNeg(g.guideBase.wood),
+    buildings: nonNeg(g.guideBase.buildings),
+    villagers: nonNeg(g.guideBase.villagers),
+  };
 
   g.seen = Math.min(Date.now(), typeof g.seen === 'number' && Number.isFinite(g.seen) && g.seen > 0 ? g.seen : Date.now());
   return g;

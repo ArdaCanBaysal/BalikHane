@@ -541,6 +541,14 @@ const BOAT_SINK = [0, 0, 0.4, 0.6, 0.75];
 const BOAT_STAND: [number, number, number][] = [[0, -0.32, -0.48], [0, -0.18, -0.88], [0.36, 0.72, -1.12], [0, 0.84, 2.0], [0, 0.97, 2.2]];
 /** Oyuncunun/balıkçının teknede duracağı yer (ölçeksiz tekne yereli). */
 export const boatStand = (boat: THREE.Object3D): [number, number, number] => boat.userData.stand ?? [0, 0, -0.48];
+/** Pruvanın ucu (ölçeksiz tekne yereli): burun süsü buraya takılır. */
+export function boatBow(boat: THREE.Object3D): THREE.Vector3 {
+  boat.updateMatrixWorld(true);
+  const inv = boat.matrixWorld.clone().invert(), v = new THREE.Vector3(), out = new THREE.Vector3(0, 0, -1e3);
+  boat.traverse((o) => { const m = o as THREE.Mesh, p = m.isMesh ? m.geometry.attributes.position : undefined; if (!p) return;
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).applyMatrix4(inv); if (Math.abs(v.x) < 0.2 && v.z > out.z) out.copy(v); } });
+  return out.setX(0);
+}
 const BOAT_YAW = [1, 1, -1, 1, 1].map((k) => k * Math.PI / 2); // modellerin pruvası farklı uçta üretildi (üstten çekimle ölçüldü)
 const hullInnerMat = std(0x6a3f22, { side: THREE.BackSide });
 export function makeBoat(tier: number, look: BoatLook = {}): THREE.Group {

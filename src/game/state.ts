@@ -1,10 +1,11 @@
 // Oyun durumunun şekli. Kayıt bu nesnenin JSON halidir.
-import type { BaitId, BuildingId, RodId } from '../data/balance';
+import type { BaitId, BuildingId, MasteryId, RodId } from '../data/balance';
 import { MARKET_DEMAND } from '../data/balance';
 import type { Behavior } from '../data/fish';
 import { firstEventGap } from '../data/events';
 import type { VillageEvent } from './events';
-import { BOAT_FLAGS, BOAT_PAINTS, DEFAULT_OUTFIT, type Outfit } from '../data/cosmetics';
+import { BOAT_FLAGS, BOAT_PAINTS, DEFAULT_OUTFIT, WARDROBE_CATEGORIES, wardrobeItems, type Outfit, type WardrobeCategory } from '../data/cosmetics';
+import type { ForemanTask } from './foreman';
 
 /** Balık yığını: anahtar "seviye|boy|durum|temizAv". durum: r çiğ, s soyulmuş, t temiz soyulmuş. */
 export type Stock = Record<string, number>;
@@ -29,12 +30,14 @@ export interface Contract {
   id: number;
   title: string;
   desc: string;
+  tier: 'normal' | 'usta';
   kind: ContractKind;
   minLevel: number;
   target: number;
   progress: number;
   claimed: boolean;
   rewardCoins: number;
+  rewardSpecial: number;
   rewardPearls: number;
   rewardRep: number;
 }
@@ -44,6 +47,8 @@ export interface Meta {
   museum: number[]; hats: string[]; hat: string; ach: Record<string, true>;
   /** Gardırop: karakter görünümü ve olta kaplaması (kişisel); sahip olunan kaplamalar ortaktır. */
   outfit: Outfit; rodSkins: string[]; rodSkin: string;
+  wardrobe: Record<WardrobeCategory, string[]>;
+  wardrobeEquipped: Record<WardrobeCategory, string>;
   /** sahip olunan tekne boyaları ve bayrakları (ortak) */
   boatPaints: string[]; boatFlags: string[];
   /** ansiklopedi: seviye -> boy başına tutulan sayı */
@@ -56,6 +61,7 @@ export interface Meta {
 export type NpcClass = 'fisher' | 'cleaner' | 'porter' | 'seller' | 'worker';
 export interface Game {
   v: 2;
+  workerAssist: { kind: ForemanTask | null; left: number };
   coins: number; rep: number; earned: number;
   rod: { lvl: number; reel: number; line: number; luck: number; selected: RodId; owned: RodId[] };
   bait: { selected: BaitId; counts: Partial<Record<BaitId, number>> };
@@ -66,6 +72,7 @@ export interface Game {
   benches: number; queueLvl: number;
   /** tüm kulübelerin ortak seviyesi 1..5 (kulübe başına NPC yeri = 1 + seviye) */
   kulubeLvl: number;
+  mastery: Record<MasteryId, number>;
   npc: {
     idle: number;
     /** names: sıra numarasına göre özel ad (boş = varsayılan, data/names.ts) */
@@ -101,6 +108,9 @@ export interface Game {
   meta: Meta;
   settings: { master: number; sfx: number; music: number; gfx: number; hideTasks?: boolean; seasons?: boolean };
   tutorialSeen: boolean;
+  guideStep: number;
+  guideSeen: string[];
+  guideBase: { caught: number; cleaned: number; sold: number; rod: number; wood: number; buildings: number; villagers: number };
   /** hazine haritaları: kazılmamış nokta indisleri (data/crates.ts DIG_SPOTS), kişisel */
   maps: number[];
   /** köy olayı (data/events.ts) ve bir sonrakine kalan süre; yalnız oyuncu aktifken işler */
@@ -119,7 +129,9 @@ export const FURNACE_MAX = 5;
 export const BUILD_IDS: BuildingId[] = ['kulube', 'balikhane', 'oltaAtolyesi', 'bicakci', 'oduncuKampi', 'tasOcagi', 'pazar', 'lonca', 'rayAtolyesi', 'tersane', 'denizFeneri', 'muze'];
 
 export function freshMeta(): Meta {
-  return { pearls: 0, talents: {}, migrations: 0, trait: null, museum: [], hats: ['hasir'], hat: 'hasir', outfit: { ...DEFAULT_OUTFIT }, rodSkins: ['klasik'], rodSkin: 'klasik', boatPaints: BOAT_PAINTS.filter((p) => p.source === 'start').map((p) => p.id), boatFlags: BOAT_FLAGS.filter((f) => f.source === 'start').map((f) => f.id), ach: {}, log: {}, records: { bestFish: 0, bestCombo: 0, totalCaught: 0 }, quirks: {} };
+  const wardrobe = Object.fromEntries(WARDROBE_CATEGORIES.map((category) => [category, wardrobeItems(category).filter((item) => item.source === 'start').map((item) => item.id)])) as Record<WardrobeCategory, string[]>;
+  const wardrobeEquipped = Object.fromEntries(WARDROBE_CATEGORIES.map((category) => [category, wardrobe[category][0]])) as Record<WardrobeCategory, string>;
+  return { pearls: 0, talents: {}, migrations: 0, trait: null, museum: [], hats: ['hasir'], hat: 'hasir', outfit: { ...DEFAULT_OUTFIT }, rodSkins: ['klasik'], rodSkin: 'klasik', wardrobe, wardrobeEquipped, boatPaints: BOAT_PAINTS.filter((p) => p.source === 'start').map((p) => p.id), boatFlags: BOAT_FLAGS.filter((f) => f.source === 'start').map((f) => f.id), ach: {}, log: {}, records: { bestFish: 0, bestCombo: 0, totalCaught: 0 }, quirks: {} };
 }
 
 export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sfx: 0.9, music: 0.35, gfx: 1 }): Game {
@@ -127,12 +139,14 @@ export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sf
   const starter = (t.starter ?? 0) > 0;
   const g: Game = {
     v: 2,
+    workerAssist: { kind: null, left: 0 },
     coins: t.start ? 50 * Math.pow(10, t.start) : 0, rep: 0, earned: 0,
     rod: { lvl: 1, reel: 0, line: 0, luck: 0, selected: 'standart', owned: ['standart'] }, bucket: 0,
     bait: { selected: 'yemsiz', counts: { solucan: 5 } },
     knife: { lvl: 1, crit: 0, auto: 0, tool: 0 },
     kova: {}, hold: {}, shore: [{}, {}, {}, {}, {}], queue: {}, cleanOut: {}, market: {},
     benches: starter ? 1 : 0, queueLvl: 0, kulubeLvl: 1,
+    mastery: { value: 0, worker: 0, gather: 0, market: 0 },
     npc: {
       idle: 0,
       fisher: { n: starter ? 1 : 0, assign: [starter ? 1 : 0, 0, 0, 0, 0], mastery: 1, speed: 0, bucket: 0, names: [] },
@@ -154,7 +168,9 @@ export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sf
     acc: { fish: [0, 0, 0, 0, 0], port: 0, rail: [0, 0, 0, 0, 0], mrail: 0, sell: 0, wood: 0, stone: 0, iron: 0, brick: 0, surge: 0 },
     cl: [], flow: [0, 0, 0, 0],
     stats: { caught: 0, escaped: 0, cleaned: 0, sold: 0, playTime: 0 },
-    meta, settings, tutorialSeen: false, maps: [], event: null, eventT: firstEventGap(), gull: null, seen: Date.now(),
+    meta, settings, tutorialSeen: false, guideStep: 0, guideSeen: [],
+    guideBase: { caught: 0, cleaned: 0, sold: 0, rod: 1, wood: 0, buildings: 0, villagers: 0 },
+    maps: [], event: null, eventT: firstEventGap(), gull: null, seen: Date.now(),
   };
   if (starter) g.build.kulube = 1;
   return g;

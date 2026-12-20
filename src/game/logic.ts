@@ -1,7 +1,7 @@
 // Saf oyun kuralları: fiyat, zar, tavanlar, maliyetler. React ve Three'den habersizdir; denge botu da bunu kullanır.
 import {
-  ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, FISHING, FURNACE, GATHER, GOLD_SPOT, HATS, HIRE_REQ, HIRE_TUGLA, HIRE_TUGLA_GROWTH, LEVEL_ROLL, MARKET_DEMAND, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
-  SUB_MAX, VILLAGE_REP, type BaitId, type BuildingId, type HatPassiveKind, type Mats,
+  ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, FISHING, FURNACE, GATHER, GOLD_SPOT, HATS, HIRE_REQ, HIRE_TUGLA, HIRE_TUGLA_GROWTH, LEVEL_ROLL, MARKET_DEMAND, MASTERY, MASTERY_MAX, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
+  SUB_MAX, TOOL_AFTER_15, VILLAGE_REP, type BaitId, type BuildingId, type HatPassiveKind, type MasteryId, type Mats,
 } from '../data/balance';
 import { FESTIVAL_BONUS } from '../data/events';
 import { quirkMult } from '../data/quirks';
@@ -40,6 +40,9 @@ export function saleMult(g: Game, level: number, seller = false) {
   m *= 1 + Object.keys(g.meta.ach).length * 0.01;
   m *= 1 + hatPassive(g, 'sell');
   m *= 1 + tal(g, 'value') * 0.1;
+  m *= 1 + Math.min(10, tal(g, 'harvest')) * 0.05;
+  m *= 1 + g.mastery.value * 0.03;
+  m *= 1 + toolBonus(g) * TOOL_AFTER_15.bonusPerLvl;
   if (regionComplete(g, regionOfLevel(level))) m *= 1.1;
   if (trait(g, 'zengin')) m *= 1.15;
   if (trait(g, 'sakin')) m *= 0.95;
@@ -59,7 +62,7 @@ export function matchesMarketDemand(kind: DemandKind, key: string, behavior: Beh
 }
 
 /** Pazarın dakikalık tam fiyat sınırı (sikke). */
-export const marketBudget = (g: Game) => 300 * Math.pow(5, g.build.pazar) * (trait(g, 'ruzgarli') ? 0.8 : 1);
+export const marketBudget = (g: Game) => 300 * Math.pow(5, g.build.pazar) * (trait(g, 'ruzgarli') ? 0.8 : 1) * (1 + g.mastery.market * 0.05);
 /** v değerinde satış için gerçekten ödenen para; bütçe aşılırsa aşan kısım yarı fiyat. */
 export function marketPay(g: Game, v: number) {
   const left = Math.max(0, marketBudget(g) - g.mUsed);
@@ -174,20 +177,19 @@ const critLevel = (g: Game) => clamp(g.knife.crit, 0, COST.crit.max);
 export const goldSpotChance = (g: Game) => critLevel(g) === 0 ? 0 : Math.min(GOLD_SPOT.chanceMax, GOLD_SPOT.chanceBase + critLevel(g) * GOLD_SPOT.chanceStep);
 export const goldSpotDuration = (g: Game) => critLevel(g) === 0 ? 0 : Math.min(GOLD_SPOT.durationMax, GOLD_SPOT.durationBase + critLevel(g) * GOLD_SPOT.durationStep);
 export const autoRate = (g: Game) => (g.knife.auto > 0 ? 3 + g.knife.auto * 0.5 : 0);
-/** Bir ağacı/kayayı bitirmek için gereken toplam güç (eski adıyla korunur; artık tık değil güç). */
-export const gatherClicks = (g: Game, kind: 'wood' | 'stone') =>
-  Math.max(1, Math.round(GATHER[kind].need * (1 - hatPassive(g, 'gather')) / (1 + clamp(g.knife.tool, 0, COST.tool.max) * GATHER.toolStep) * (kind === 'wood' && trait(g, 'tasli') ? 2 : 1) / (kind === 'stone' && trait(g, 'tasli') ? 2 : 1) * 10) / 10);
-/** Ağaçtaki zayıf noktanın görünür kaldığı süre (sn). */
-export const weakSpotOn = (g: Game) => GATHER.wood.weakOn + clamp(g.knife.tool, 0, COST.tool.max) * GATHER.wood.weakOnTool;
-/** Kayadaki çatlak noktası: ömür (sn) ve isabet yarıçapı (px). */
-export const crackLife = (g: Game) => GATHER.stone.crackLife + clamp(g.knife.tool, 0, COST.tool.max) * GATHER.stone.crackLifeTool;
-export const crackRadius = (g: Game) => GATHER.stone.crackR + clamp(g.knife.tool, 0, COST.tool.max) * GATHER.stone.crackRTool;
-/** Balta darbesinin gücü: sürükleme mesafesi (px, aşağı) ve son anlardaki hız (px/sn). */
-export function swingPower(dist: number, speed: number) {
-  const w = GATHER.wood;
-  if (dist < w.minDist) return w.tap;
-  return w.half + (1 - w.half) * clamp(Math.min(dist / w.fullDist, speed / w.fullSpeed), 0, 1);
-}
+/** Bir ağacı/kayayı bitirmek için gereken nokta tıkı sayısı. */
+export const gatherClicks = (_g: Game, kind: 'wood' | 'stone') =>
+  GATHER[kind].need;
+/** Ağaçtaki/kayadaki bir noktanın ekranda kalma süresi (sn). */
+export const spotLife = (g: Game, kind: 'wood' | 'stone') =>
+  (GATHER[kind].spotLife + clamp(g.knife.tool, 0, COST.tool.max) * GATHER[kind].spotLifeTool) *
+  (1 + hatPassive(g, 'gather') + Math.min(5, tal(g, 'gather')) * 0.08);
+/** Ağaçtaki/kayadaki bir noktanın isabet yarıçapı (px). */
+export const spotRadius = (g: Game, kind: 'wood' | 'stone') => Math.min(28, GATHER[kind].spotR + clamp(g.knife.tool, 0, COST.tool.max) * GATHER[kind].spotRTool);
+export const weakSpotOn = (g: Game) => spotLife(g, 'wood');
+export const crackLife = (g: Game) => spotLife(g, 'stone');
+export const crackRadius = (g: Game) => spotRadius(g, 'stone');
+export function swingPower(_dist: number, _speed: number) { return 1; }
 
 // ---------- tavanlar ----------
 export const rodCap = (g: Game) => Math.min(MAX_LEVEL, 10 + g.build.oltaAtolyesi * 10);
@@ -207,7 +209,7 @@ export const benchSlots = (g: Game) => Math.min(10, 1 + g.build.balikhane * 2);
 export const queueCap = (g: Game) => Math.max(1, g.benches) * (5 + g.queueLvl * 3);
 export const cleanOutCap = (g: Game) => 20 + g.benches * 10;
 export const shoreCap = (g: Game) => 20 + g.npc.fisher.bucket * 10;
-export const marketCap = (g: Game) => 40 + g.build.pazar * 40;
+export const marketCap = (g: Game) => Math.round((40 + g.build.pazar * 40) * (1 + g.mastery.market * 0.05));
 export const kovaCap = (g: Game) => 10 + g.bucket * 5 + hatPassive(g, 'kova');
 export const holdCap = (g: Game) => BOAT.hulls[g.boat.hull].hold + hatPassive(g, 'hold');
 export const holdUsed = (g: Game) => { let n = 0; for (const k in g.hold) n += g.hold[k] * (pk(k).z === 2 ? Math.max(1, 4 - g.boat.winch) : 1); return n; };
@@ -226,8 +228,10 @@ export function villageLevel(g: Game) {
 export const repForNext = (g: Game) => VILLAGE_REP[villageLevel(g)] ?? null;
 
 // ---------- NPC hızları ----------
-export const fisherInterval = (g: Game) => 10 * Math.pow(0.94, g.npc.fisher.speed);
-export const cleanerCps = (g: Game) => 0.5 * Math.pow(1.149, g.npc.cleaner.speed);
+export const toolBonus = (g: Game) => Math.max(0, g.knife.tool - TOOL_AFTER_15.baseLvl);
+const workerMasteryMult = (g: Game) => (1 + g.mastery.worker * 0.03) * (1 + toolBonus(g) * TOOL_AFTER_15.bonusPerLvl);
+export const fisherInterval = (g: Game) => (14 * Math.pow(0.94, g.npc.fisher.speed)) / workerMasteryMult(g);
+export const cleanerCps = (g: Game) => 0.4 * Math.pow(1.149, g.npc.cleaner.speed) * workerMasteryMult(g);
 export const machineCps = (g: Game) => 3 * Math.pow(1.149, g.rail.machineSpeed);
 export function machineSpeedFloor(g: Game) {
   const need = cleanerCps(g);
@@ -237,16 +241,27 @@ export function machineSpeedFloor(g: Game) {
 }
 export const porterCap = (g: Game) => (2 + g.npc.porter.cap) * (g.npc.porter.cart ? 3 : 1);
 // T3 ölçümü: 33/53 taşıma oranı → 36 × 33/53 ≈ 22.4 sn temel süre.
-export const porterRate = (g: Game) => (g.npc.porter.n * porterCap(g)) / (22.4 * Math.pow(0.95, g.npc.porter.speed));
+export const porterRate = (g: Game) => ((g.npc.porter.n * porterCap(g)) / (22.4 * Math.pow(0.95, g.npc.porter.speed))) * workerMasteryMult(g);
 export const railRate = (g: Game) => ((1 + g.rail.wagons) * (10 + g.rail.cap * 5)) / (30 * Math.pow(0.93, g.rail.speed));
-export const sellerRate = (g: Game) => g.npc.seller.n * 0.2 * Math.pow(1.2, g.npc.seller.speed);
-export const workerRate = (g: Game) => (1 / 30) * Math.pow(1.12, g.npc.worker.speed);
+export const sellerRate = (g: Game) => g.npc.seller.n * 0.15 * Math.pow(1.2, g.npc.seller.speed) * workerMasteryMult(g);
+export const workerRate = (g: Game) => (1 / 42) * Math.pow(1.12, g.npc.worker.speed) * workerMasteryMult(g);
+export const masteryCost = (g: Game, id: MasteryId) => pw(MASTERY.find((m) => m.id === id)!, g.mastery[id]);
+export function masteryBlocks(g: Game, id: MasteryId): Block[] {
+  const def = MASTERY.find((m) => m.id === id);
+  if (!def) return [{ kind: 'tavan', text: 'Geçersiz ustalık' }];
+  if (g.mastery[id] >= MASTERY_MAX) return [{ kind: 'tavan', text: `${def.name} son seviyede (${MASTERY_MAX})` }];
+  return payBlocks(g, { coins: masteryCost(g, id) });
+}
 export const offlineLimit = (g: Game) => (OFFLINE.baseHours + tal(g, 'offline') * 2) * 3600;
 export const offlineEff = (g: Game) => Math.min(0.1, OFFLINE.maxEff, OFFLINE.eff + tal(g, 'offline') * OFFLINE.talentEff);
 
 // ---------- maliyetler ----------
 export const rodCost = (g: Game) => pw(COST.rod, g.rod.lvl - 1);
 export const knifeCost = (g: Game) => Math.round(pw(COST.knife, g.knife.lvl - 1) * (trait(g, 'bereketli') ? 1.3 : 1));
+export const toolCost = (g: Game) =>
+  g.knife.tool < TOOL_AFTER_15.baseLvl
+    ? pw(COST.tool, g.knife.tool)
+    : Math.round(pw(COST.tool, TOOL_AFTER_15.baseLvl - 1) * Math.pow(TOOL_AFTER_15.growth, g.knife.tool - (TOOL_AFTER_15.baseLvl - 1)));
 export const benchCost = (g: Game) => pw(COST.bench, g.benches);
 export const hireCost = (g: Game, cls: NpcClass) =>
   Math.round(pw(COST.npcHire, g.npc[cls].n) * (cls === 'seller' ? 2.5 : cls === 'worker' ? 1.5 : 1) * (trait(g, 'zengin') ? 1.25 : 1));
@@ -267,8 +282,8 @@ export type MatKey = 'wood' | 'stone' | 'iron' | 'tugla';
 export const MAT_KEYS: MatKey[] = ['wood', 'stone', 'iron', 'tugla'];
 export const MAT_NAME: Record<MatKey, string> = { wood: 'odun', stone: 'taş', iron: 'demir', tugla: 'tuğla' };
 export const MAT_HINT: Record<MatKey, string> = {
-  wood: 'Odun için koruda balta salla, Oduncu Kampı\'nda işçiye odun görevi ver ya da pazardan al.',
-  stone: 'Taş için taşlıkta kazma vur, Taş Ocağı\'nda taşçı ata ya da pazardan al.',
+  wood: 'Odun için koruda ağaçtaki noktalara tıkla, Oduncu Kampı\'nda işçiye odun görevi ver ya da pazardan al.',
+  stone: 'Taş için taşlıkta kayadaki noktalara tıkla, Taş Ocağı\'nda taşçı ata ya da pazardan al.',
   iron: 'Demir için Taş Ocağı 3\'te işçiye demir görevi ver ya da pazardan al.',
   tugla: 'Tuğla için Köy sekmesindeki fırında pişir (3 taş + 2 odun) ya da Taş Ocağı\'nda ocakçı ata.',
 };
@@ -324,7 +339,7 @@ export function pay(g: Game, c: Mats) {
   return true;
 }
 
-export const pearlsForMigrate = (g: Game) => Math.floor(Math.sqrt(g.earned) / 500);
+export const pearlsForMigrate = (g: Game) => Math.max(0, Math.floor(20 * Math.log10(g.earned / 1e8)));
 export const kovaFull = (g: Game) => stockCount(g.kova) >= kovaCap(g);
 export const hatDef = (id: string) => HATS.find((h) => h.id === id) ?? HATS[0];
 export const achDef = (id: string) => ACHIEVEMENTS.find((a) => a.id === id);

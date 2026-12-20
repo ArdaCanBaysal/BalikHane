@@ -1,9 +1,15 @@
 // Dünyaların bellekteki hali: saniyelik tick, periyodik kayıt, boşta uyku ve uyanınca çevrimdışı hesap.
 import type { WebSocket } from 'ws';
 import { act, hooks } from '../src/game/actions';
+import { BAITS } from '../src/data/balance';
 import { advanceAway } from '../src/game/away';
 import { decodeSave } from '../src/game/code';
+import { boatSpeed } from '../src/game/logic';
 import { tick } from '../src/game/tick';
+import {
+  boardBoat, boatSnapshot, captainDisconnected, freshBoatSession, isAtBoatDock, leaveBoat,
+  mayCastFromBoat, startBoatHook, steerBoat,
+} from './boat';
 import { HttpError, type User } from './auth';
 import { parseCommand, runCommand } from './commands';
 import { transaction, type Db } from './db';
@@ -29,6 +35,7 @@ interface Room {
   posDirty: boolean;
   seq: number;
   lastTick: number;
+  boat: ReturnType<typeof freshBoatSession>;
   /** Uykudayken: dünyanın en son simüle edildiği an. */
   lastActive: number;
 }
@@ -46,7 +53,7 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
     if (!room) {
       const row = worlds.get(id);
       if (!row) throw new Error('dünya yok');
-      room = { id, shared: loadShared(row.shared_json), personals: new Map(), conns: new Map(), members: membersOf(id), poses: new Map(), posDirty: false, seq: 0, lastTick: 0, lastActive: row.last_active };
+      room = { id, shared: loadShared(row.shared_json), personals: new Map(), conns: new Map(), members: membersOf(id), poses: new Map(), posDirty: false, seq: 0, lastTick: 0, boat: freshBoatSession(), lastActive: row.last_active };
       rooms.set(id, room);
     }
     return room;
@@ -85,9 +92,64 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
   function snap(room: Room, ws: WebSocket, user: User, withPersonal: boolean, reset = false) {
     if (ws.readyState !== ws.OPEN) return;
     ws.send(JSON.stringify({
-      t: 'snap', shared: room.shared, players: players(room), members: room.members, seq: ++room.seq, ...(reset ? { reset } : {}),
+      t: 'snap', shared: room.shared, players: players(room), members: room.members, boat: boatSnapshot(room.boat), seq: ++room.seq, ...(reset ? { reset } : {}),
       ...(withPersonal ? { personal: personalOf(room, user.id) } : {}),
     }));
+  }
+
+  function broadcastBoat(room: Room, event?: { type: string; userId: number }) {
+    const data = JSON.stringify({ t: 'boat', boat: boatSnapshot(room.boat), ...(event ? { event } : {}) });
+    for (const ws of room.conns.keys()) if (ws.readyState === ws.OPEN) ws.send(data);
+  }
+
+  function refundHooks(room: Room, userIds: number[]) {
+    for (const id of userIds) {
+      const hook = room.boat.hooks.get(id);
+      const bait = hook?.bait ? BAITS.find((b) => b.id === hook.bait)?.id : undefined;
+      if (bait) {
+        const personal = personalOf(room, id);
+        personal.bait.counts[bait] = (personal.bait.counts[bait] ?? 0) + 1;
+        if (personal.bait.selected === 'yemsiz') personal.bait.selected = bait;
+      }
+      room.boat.hooks.delete(id);
+      room.boat.recovered.add(id);
+    }
+    return userIds;
+  }
+
+  function notifyRecoveredHooks(room: Room, userIds: number[]) {
+    for (const id of userIds) {
+      for (const [ws, user] of room.conns) if (user.id === id) snap(room, ws, user, true);
+      broadcastBoat(room, { type: 'hookRecovered', userId: id });
+    }
+  }
+
+  function boatMessage(room: Room, ws: WebSocket, user: User, msg: Record<string, unknown>) {
+    const fail = (reason: string) => ws.send(JSON.stringify({ t: 'reject', name: 'boat', reason }));
+    if (!room.conns.has(ws) || !mayEnter(room.id, user.id)) return fail('yetki');
+    let recovered: number[] = [];
+    if (msg.action === 'board') {
+      const p = room.poses.get(user.id);
+      const atDock = !!p && isAtBoatDock(p[0], p[2]);
+      const reason = boardBoat(room.boat, user.id, room.shared.boat.hull, atDock);
+      if (reason) return fail(reason);
+    } else if (msg.action === 'leave') {
+      const hadHook = room.boat.hooks.has(user.id);
+      const reason = leaveBoat(room.boat, user.id);
+      if (reason) return fail(reason);
+      if (hadHook) {
+        recovered = refundHooks(room, [user.id]);
+        room.boat.recovered.delete(user.id);
+      }
+    } else if (msg.action === 'steer' && typeof msg.x === 'number' && typeof msg.z === 'number') {
+      const personal = personalOf(room, user.id);
+      const speed = boatSpeed(composeGame(room.shared, personal));
+      const result = steerBoat(room.boat, user.id, msg.x, msg.z, speed, Date.now());
+      if (typeof result === 'string') return fail(result);
+      recovered = refundHooks(room, result);
+    } else return fail('gecersiz');
+    broadcastBoat(room);
+    notifyRecoveredHooks(room, recovered);
   }
 
   /** Her alıcıya kendisi dışındaki oyuncuların duruşları. */
@@ -97,7 +159,14 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
       const p = room.poses.get(u.id);
       if (!p) return [];
       const pe = personalOf(room, u.id), hat = pe.hat;
-      return [{ ...u, hat: room.shared.meta.hats.includes(hat) ? hat : room.shared.meta.hats[0], outfit: pe.outfit, p }];
+      return [{
+        ...u,
+        hat: room.shared.meta.hats.includes(hat) ? hat : room.shared.meta.hats[0],
+        outfit: pe.outfit,
+        rodSkin: room.shared.meta.rodSkins.includes(pe.rodSkin) ? pe.rodSkin : 'klasik',
+        wardrobe: pe.wardrobeEquipped,
+        p,
+      }];
     });
     for (const [ws, u] of room.conns) {
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ t: 'pos', players: all.filter((x) => x.id !== u.id) }));
@@ -134,9 +203,21 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
   function drop(room: Room, ws: WebSocket) {
     const user = room.conns.get(ws);
     if (!user) return;
-    if (room.conns.size === 1) { save(room); room.conns.delete(ws); room.poses.clear(); return; } // son kişi: kaydet, uykuya geç
+    const clearForeman = () => {
+      const personal = room.personals.get(user.id);
+      if (personal) personal.workerAssist = { kind: null, left: 0 };
+    };
     room.conns.delete(ws);
-    if (![...room.conns.values()].some((u) => u.id === user.id)) { room.poses.delete(user.id); room.posDirty = true; }
+    if (![...room.conns.values()].some((u) => u.id === user.id)) {
+      clearForeman();
+      room.poses.delete(user.id);
+      room.posDirty = true;
+      const wasOnBoat = room.boat.passengers.includes(user.id);
+      const recovered = refundHooks(room, captainDisconnected(room.boat, user.id));
+      if (wasOnBoat) broadcastBoat(room);
+      notifyRecoveredHooks(room, recovered);
+    }
+    if (room.conns.size === 0) { save(room); room.poses.clear(); return; } // son kişi: kaydet, uykuya geç
     enforce(room.id);
   }
 
@@ -147,6 +228,20 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
     if (!cmd) return reject('gecersiz');
     const personal = personalOf(room, user.id);
     const g = composeGame(room.shared, personal);
+    const rejectPersonal = (reason: string) => {
+      reject(reason);
+      for (const [c, u] of room.conns) if (u.id === user.id) snap(room, c, u, true);
+    };
+    if (cmd.name === 'consumeBait' && room.boat.passengers.includes(user.id) && !mayCastFromBoat(room.boat, user.id)) {
+      return rejectPersonal('uygulanamadi');
+    }
+    if (cmd.name === 'catchFish') {
+      const caught = cmd.args[0] as { toHold: boolean };
+      const aboard = room.boat.passengers.includes(user.id);
+      if ((caught.toHold && !aboard) || (aboard && room.boat.moving && room.boat.captain !== user.id) || room.boat.recovered.delete(user.id)) {
+        return rejectPersonal('uygulanamadi');
+      }
+    }
 
     if (cmd.name === 'migrate') {
       if (worlds.get(room.id)?.owner !== user.id) return reject('yalniz-sahip');
@@ -172,7 +267,24 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
       return reject('hata');
     }
     splitGame(g, room.shared, personal);
-    if (cmd.name === 'setHat' || cmd.name === 'setOutfit') room.posDirty = true;
+    if (cmd.name === 'consumeBait' && room.boat.passengers.includes(user.id)) {
+      const bait = typeof result === 'object' && result !== null && 'id' in result && typeof result.id === 'string' && result.id !== 'yemsiz' ? result.id : null;
+      const reason = startBoatHook(room.boat, user.id, bait);
+      if (reason) return reject('uygulanamadi');
+    }
+    if (cmd.name === 'catchFish' || cmd.name === 'escaped' || cmd.name === 'weird') room.boat.hooks.delete(user.id);
+    if (cmd.name === 'stormLoss' && room.boat.passengers.includes(user.id)) {
+      for (const id of room.boat.passengers) {
+        if (id === user.id) continue;
+        const other = personalOf(room, id);
+        const otherGame = composeGame(room.shared, other);
+        act.stormLoss(otherGame);
+        splitGame(otherGame, room.shared, other);
+      }
+      for (const [c, u] of room.conns) snap(room, c, u, true);
+      return;
+    }
+    if (cmd.name === 'setHat' || cmd.name === 'setOutfit' || cmd.name === 'setWardrobeItem' || cmd.name === 'setRodSkin') room.posDirty = true;
     if (result === false) reject('uygulanamadi');
     // Aynı kullanıcının bütün sekmeleri kişisel durumu alır; diğerleri saniyelik yayını bekler.
     for (const [c, u] of room.conns) if (u.id === user.id) snap(room, c, u, true);
@@ -185,7 +297,18 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
       let left = (now - room.lastTick) / 1000;
       room.lastTick = now;
       const g = composeGame(room.shared, freshPersonal());
-      for (; left > 0; left -= 1) tick(g, Math.min(1, left));
+      const online = [...new Set([...room.conns.values()].map((u) => u.id))];
+      for (; left > 0;) {
+        const dt = Math.min(1, left);
+        const foremen = online.map((id) => personalOf(room, id).workerAssist);
+        tick(g, dt, undefined, false, false, foremen);
+        for (const id of online) {
+          const assist = personalOf(room, id).workerAssist;
+          assist.left = Math.max(0, assist.left - dt);
+          if (assist.left === 0) assist.kind = null;
+        }
+        left -= dt;
+      }
       g.seen = now;
       splitGame(g, room.shared, freshPersonal());
       for (const [ws, u] of room.conns) snap(room, ws, u, false);
@@ -248,6 +371,7 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
         let msg: unknown;
         try { msg = isBinary ? null : JSON.parse(String(data)); } catch { msg = null; }
         if (typeof msg === 'object' && msg !== null && (msg as { t?: unknown }).t === 'pos') return pose(room, ws, user, (msg as { p?: unknown }).p);
+        if (typeof msg === 'object' && msg !== null && (msg as { t?: unknown }).t === 'boat') return boatMessage(room, ws, user, msg as Record<string, unknown>);
         if (typeof msg !== 'object' || msg === null || (msg as { t?: unknown }).t !== 'cmd') {
           ws.send(JSON.stringify({ t: 'reject', name: null, reason: 'gecersiz' }));
           return;

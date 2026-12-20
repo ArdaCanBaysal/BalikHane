@@ -1,11 +1,11 @@
 // Oyunda para / malzeme / inci ile alınabilen HER ŞEY burada listelenir. Denge botu "alınacak bir şey var mı,
 // oyuncu ne kadar ilerledi" sorularını bu listeden yanıtlar. Yeni bir satın alma eklersen buraya da ekle:
 // COST / RAIL / BOAT içine girip burada karşılığı olmayan anahtar botu hata ile durdurur.
-import { BOAT, BUILDINGS, COST, RAIL, RODS, SUB_MAX, type Mats } from '../src/data/balance';
+import { BOAT, BUILDINGS, COST, MASTERY, MASTERY_MAX, RAIL, RODS, type Mats } from '../src/data/balance';
 import { act } from '../src/game/actions';
 import {
-  benchCost, benchSlots, buildCost, classCap, hireBlocks, hireMats, hutUpCost, knifeCap, knifeCost, lineCost, luckCap, pw,
-  regionUnlocked, rodCap, rodCost, villageLevel,
+  benchCost, benchSlots, buildCost, classCap, hireBlocks, hireMats, hutUpCost, knifeCap, knifeCost, lineCost, luckCap, masteryBlocks, masteryCost, pw,
+  regionUnlocked, rodCap, rodCost, toolCost, villageLevel,
 } from '../src/game/logic';
 import type { Game, NpcClass } from '../src/game/state';
 
@@ -27,7 +27,7 @@ const add = (o: Offer) => list.push(o);
 
 add({ id: 'olta', covers: 'COST.rod', level: (g) => g.rod.lvl - 1, max: () => 49, cost: (g) => (g.rod.lvl < rodCap(g) ? coins(rodCost(g)) : null), buy: (g) => act.buyRod(g, 'lvl') });
 for (const p of ['reel', 'line', 'luck'] as const) {
-  add({ id: p, covers: `COST.${p}`, level: (g) => g.rod[p], max: () => SUB_MAX, cost: (g) => (g.rod[p] < (p === 'luck' ? luckCap(g) : SUB_MAX) ? coins(pw(COST[p], g.rod[p])) : null), buy: (g) => act.buyRod(g, p) });
+  add({ id: p, covers: `COST.${p}`, level: (g) => g.rod[p], max: () => COST[p].max, cost: (g) => (g.rod[p] < (p === 'luck' ? luckCap(g) : COST[p].max) ? coins(pw(COST[p], g.rod[p])) : null), buy: (g) => act.buyRod(g, p) });
 }
 for (const r of RODS.filter((x) => x.cost > 0)) {
   add({ id: `olta-modeli-${r.id}`, covers: 'RODS', level: (g) => (g.rod.owned.includes(r.id) ? 1 : 0), max: () => 1, cost: (g) => (g.rod.owned.includes(r.id) ? null : coins(r.cost)), buy: (g) => act.buyRodModel(g, r.id) });
@@ -35,7 +35,7 @@ for (const r of RODS.filter((x) => x.cost > 0)) {
 add({ id: 'kova', covers: 'COST.bucket', level: (g) => g.bucket, max: () => COST.bucket.max, cost: (g) => (g.bucket < COST.bucket.max ? coins(pw(COST.bucket, g.bucket)) : null), buy: (g) => act.buyBucket(g) });
 add({ id: 'bicak', covers: 'COST.knife', level: (g) => g.knife.lvl - 1, max: () => 49, cost: (g) => (g.knife.lvl < knifeCap(g) ? coins(knifeCost(g)) : null), buy: (g) => act.buyKnife(g, 'lvl') });
 for (const p of ['crit', 'auto', 'tool'] as const) {
-  add({ id: p, covers: `COST.${p}`, level: (g) => g.knife[p], max: () => COST[p].max, cost: (g) => (g.knife[p] < COST[p].max ? coins(pw(COST[p], g.knife[p])) : null), buy: (g) => act.buyKnife(g, p) });
+  add({ id: p, covers: `COST.${p}`, level: (g) => g.knife[p], max: () => COST[p].max, cost: (g) => (g.knife[p] < COST[p].max ? coins(p === 'tool' ? toolCost(g) : pw(COST[p], g.knife[p])) : null), buy: (g) => act.buyKnife(g, p) });
 }
 add({ id: 'tezgah', covers: 'COST.bench', level: (g) => g.benches, max: () => 10, cost: (g) => (g.benches < benchSlots(g) ? coins(benchCost(g)) : null), buy: (g) => act.buyBench(g) });
 add({ id: 'kuyruk', covers: 'COST.queue', level: (g) => g.queueLvl, max: () => COST.queue.max, cost: (g) => (g.benches > 0 && g.queueLvl < COST.queue.max ? coins(pw(COST.queue, g.queueLvl)) : null), buy: (g) => act.buyQueue(g) });
@@ -70,8 +70,8 @@ for (const [cls, stat] of classStats) {
   const value = (g: Game) => (g.npc[cls] as unknown as Record<string, number>)[stat];
   add({ id: `${cls}-${stat}`, covers: stat === 'haggle' ? 'COST.haggle' : 'COST.classUp', level: value, max: () => def.max, cost: (g) => (g.npc[cls].n > 0 && value(g) < Math.min(def.max, classCap(g)) ? coins(pw(def, value(g))) : null), buy: (g) => act.classUp(g, cls, stat) });
 }
-add({ id: 'balikci-ustalik', covers: 'COST.fisherMastery', level: (g) => g.npc.fisher.mastery - 1, max: () => 49, cost: (g) => (g.npc.fisher.n > 0 && g.npc.fisher.mastery < g.rod.lvl ? coins(pw(COST.fisherMastery, g.npc.fisher.mastery - 1)) : null), buy: (g) => act.classUp(g, 'fisher', 'mastery') });
-add({ id: 'soyucu-ustalik', covers: 'COST.cleanerMastery', level: (g) => g.npc.cleaner.mastery - 1, max: () => 49, cost: (g) => (g.npc.cleaner.n > 0 && g.npc.cleaner.mastery < g.knife.lvl ? coins(pw(COST.cleanerMastery, g.npc.cleaner.mastery - 1)) : null), buy: (g) => act.classUp(g, 'cleaner', 'mastery') });
+add({ id: 'balikci-ustalik', covers: 'COST.fisherMastery', level: (g) => g.npc.fisher.mastery - 1, max: () => 99, cost: (g) => (g.npc.fisher.n > 0 && g.npc.fisher.mastery < g.rod.lvl ? coins(pw(COST.fisherMastery, g.npc.fisher.mastery - 1)) : null), buy: (g) => act.classUp(g, 'fisher', 'mastery') });
+add({ id: 'soyucu-ustalik', covers: 'COST.cleanerMastery', level: (g) => g.npc.cleaner.mastery - 1, max: () => 99, cost: (g) => (g.npc.cleaner.n > 0 && g.npc.cleaner.mastery < g.knife.lvl ? coins(pw(COST.cleanerMastery, g.npc.cleaner.mastery - 1)) : null), buy: (g) => act.classUp(g, 'cleaner', 'mastery') });
 
 add({ id: 'el-arabasi', covers: 'RAIL.cart', level: (g) => (g.npc.porter.cart ? 1 : 0), max: () => 1, cost: (g) => (!g.npc.porter.cart && g.npc.porter.n > 0 ? RAIL.cart : null), buy: (g) => act.buyCart(g) });
 for (let r = 0; r < 5; r++) {
@@ -92,6 +92,13 @@ for (const s of ['motor', 'lamp', 'winch'] as const) {
   add({ id: `tekne-${s}`, covers: `BOAT.${s}`, level: (g) => g.boat[s], max: () => BOAT[s].max, cost: (g) => (g.boat.hull > 0 && g.boat[s] < BOAT[s].max ? coins(pw(BOAT[s], g.boat[s])) : null), buy: (g) => act.boatUp(g, s) });
 }
 add({ id: 'balikci-teknesi', covers: 'BOAT.npcBoat', level: (g) => g.boat.npcBoats, max: () => 6, cost: (g) => (g.build.tersane >= 2 && g.boat.npcBoats < 6 ? coins(pw(BOAT.npcBoat, g.boat.npcBoats)) : null), buy: (g) => act.buyNpcBoat(g) });
+for (const m of MASTERY) {
+  add({
+    id: `ustalik-${m.id}`, covers: `MASTERY.${m.id}`, level: (g) => g.mastery[m.id], max: () => MASTERY_MAX,
+    cost: (g) => (masteryBlocks(g, m.id).some((b) => b.kind !== 'coins' && b.kind !== 'materyal') ? null : coins(masteryCost(g, m.id))),
+    buy: (g) => act.buyMastery(g, m.id),
+  });
+}
 
 export const OFFERS: readonly Offer[] = list;
 

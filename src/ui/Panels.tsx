@@ -4,17 +4,17 @@ import { BOSS_REWARDS } from '../data/bossRewards';
 import { SEASON_DAYS, seasonOf } from '../data/seasons';
 import { QUIRKS } from '../data/quirks';
 import { NPC_NAME_MAX, defaultNpcName } from '../data/names';
-import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, COLOR_PALETTE, HAIR_PALETTE, HAIR_STYLES, ROD_SKINS, SKIN_TONES, type Outfit } from '../data/cosmetics';
-import { hatBonusText, type HatDef } from '../data/balance';
-import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, FURNACE, GATHER, HATS, MARKET_DEMAND, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type Mats } from '../data/balance';
+import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, ROD_SKINS, WARDROBE } from '../data/cosmetics';
+import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, FURNACE, HATS, MARKET_DEMAND, MASTERY, MASTERY_MAX, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type MasteryId, type Mats } from '../data/balance';
 import { FISH, REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import { sizeLabel, stockOf, stockRoom, type StockName } from '../game/actions';
+import { gatherYield, nextGatherTier } from '../game/gatherYield';
 import {
-  hatDef, autoRate, baitExtraIncome, baitTargets, basePrice, benchCost, benchSlots, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, machineCps, crackLife, crackRadius, effLuck, fisherInterval, gatherClicks, goldSpotChance, goldSpotDuration, weakSpotOn,
-  MAT_HINT, brickRate, buildBlocks, furnaceSlots, hireBlocks, hireMats, hireTugla, hutCap, hutUpBlocks, hutUpCost, payBlocks, type Block,
+  autoRate, baitExtraIncome, baitTargets, basePrice, benchCost, benchSlots, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, machineCps, effLuck, fisherInterval, gatherClicks, goldSpotChance, goldSpotDuration, spotLife, spotRadius,
+  MAT_HINT, brickRate, buildBlocks, furnaceSlots, hireBlocks, hireMats, hireTugla, hutCap, hutUpBlocks, hutUpCost, masteryBlocks, masteryCost, payBlocks, type Block,
   fmt, fotdMult, holdCap, holdUsed, keyValue, knifeCap, knifeCost, kovaCap, lineCost, luckCap, marketBudget, marketCap, matPrice, npcCap,
   npcCount, offlineEff, offlineLimit, pearlsForMigrate, porterCap, porterRate, pw, queueCap, railRate, rawValue, regionComplete, regionUnlocked, regionReqs, nextRegion,
-  rodCap, rodCost, rodDef, sellerRate, shoreCap, villageLevel, workerRate, workerSlots, matchesMarketDemand, boatSpeed,
+  rodCap, rodCost, rodDef, sellerRate, shoreCap, toolBonus, toolCost, villageLevel, workerRate, workerSlots, matchesMarketDemand, boatSpeed,
 } from '../game/logic';
 import { mk, pk, stockCount, type DemandKind, type Game, type NpcClass, type Stock } from '../game/state';
 import { A, bump, doMigrate, exportSave, importSave, isRemote, resetAll, save } from '../game/store';
@@ -22,10 +22,11 @@ import { api } from '../net/api';
 import { useNetState } from '../net/session';
 import { bottleneck } from '../game/tick';
 import { telemetry } from '../game/telemetry';
-import { setUi, type Tab, type UiState } from '../game/ui';
+import { guideHook, setUi, type Tab, type UiState } from '../game/ui';
 import { KNIFE_NAMES, ROD_NAMES } from '../three/models';
 import { FishIcon } from './FishIcon';
 import { Icon } from './Icon';
+import { WardrobePanel } from './WardrobePanel';
 
 const joinMats = (parts: [number, string][]): ReactNode => parts.map(([n, e], i) => <span key={e}>{i > 0 && ' · '}{fmt(n)} <Icon emoji={e} /></span>);
 export const costText = (c: Mats): ReactNode => {
@@ -121,10 +122,10 @@ function Olta({ g }: { g: Game }) {
       <Up g={g} icon="🎣" name="Olta seviyesi" lvl={g.rod.lvl} max={rodCap(g)} cost={rodCost(g)} buy={() => A.buyRod('lvl')} capNote={g.rod.lvl >= 50 ? 'Son seviye' : 'Tavan: Olta Atölyesi kur'}
         desc="Gelen balıkların seviyesini belirler."
         preview={`sv ${currentFish.level} ${currentFish.name} (${fmt(basePrice(currentFish.level))} 🪙) → sv ${next.level} ${next.name} (${fmt(basePrice(next.level))} 🪙)`} />
-      <Up g={g} icon="🌀" name="Makara" lvl={g.rod.reel} max={SUB_MAX} cost={pw(COST.reel, g.rod.reel)} buy={() => A.buyRod('reel')}
+      <Up g={g} icon="🌀" name="Makara" lvl={g.rod.reel} max={COST.reel.max} cost={pw(COST.reel, g.rod.reel)} buy={() => A.buyRod('reel')}
         desc={<>{`Çekme %${g.rod.reel * 4} hızlı; üst seviye balıkta yeşil bölge daha az daralır.`}<SubHint g={g} lvl={g.rod.reel} effect="makara: çekme ilerlemesi (balığı ne kadar hızlı çektiğin)" /></>}
         preview={`çekme +%${g.rod.reel * 4} → +%${(g.rod.reel + 1) * 4}`} />
-      <Up g={g} icon="🧵" name="Misina" lvl={g.rod.line} max={SUB_MAX} cost={pw(COST.line, g.rod.line)} buy={() => A.buyRod('line')}
+      <Up g={g} icon="🧵" name="Misina" lvl={g.rod.line} max={COST.line.max} cost={pw(COST.line, g.rod.line)} buy={() => A.buyRod('line')}
         desc={<>{`Kırmızıda ${(0.7 + g.rod.line * 0.12).toFixed(1)} sn dayanır; ${3 + Math.floor(g.rod.line / 5)} hata hakkı.`}<SubHint g={g} lvl={g.rod.line} effect="misina: hata toleransı ve kaçırma cezası (kırmızıda dayanma, hata hakkı)" /></>}
         preview={`${(0.7 + g.rod.line * 0.12).toFixed(1)} → ${(0.7 + (g.rod.line + 1) * 0.12).toFixed(1)} sn dayanma`} />
       <Up g={g} icon="🍀" name="Şans" lvl={g.rod.luck} max={luckCap(g)} cost={pw(COST.luck, g.rod.luck)} buy={() => A.buyRod('luck')} capNote={g.rod.luck >= SUB_MAX ? 'Son seviye' : 'Tavan: Deniz Feneri'}
@@ -196,6 +197,10 @@ function Bicak({ g }: { g: Game }) {
   const same = clicksFor(g.knife.lvl, 0, g.knife.lvl), up = clicksFor(g.rod.lvl, 0, g.knife.lvl);
   const nextUp = clicksFor(g.rod.lvl, 0, g.knife.lvl + 1);
   const nextTool = { ...g, knife: { ...g.knife, tool: g.knife.tool + 1 } };
+  const nextGather = nextGatherTier(g.knife.tool);
+  const woodYield = gatherYield(g.knife.tool, false, 'wood', g.meta.trait);
+  const stoneYield = gatherYield(g.knife.tool, false, 'stone', g.meta.trait);
+  const yieldText = woodYield === stoneYield ? `her birinden ${woodYield} kaynak alırsın` : `ağaçtan ${woodYield} odun, kayadan ${stoneYield} taş alırsın`;
   const nextCrit = { ...g, knife: { ...g.knife, crit: g.knife.crit + 1 } };
   const goldSpotInfo = (game: Game) => {
     const chance = goldSpotChance(game);
@@ -213,10 +218,10 @@ function Bicak({ g }: { g: Game }) {
       <Up g={g} icon="✋" name="Basılı tutarak soyma" lvl={g.knife.auto} max={COST.auto.max} cost={pw(COST.auto, g.knife.auto)} buy={() => A.buyKnife('auto')}
         desc={g.knife.auto ? `Basılı tutunca saniyede ${autoRate(g).toFixed(1)} tık. Kombo yine elle tıklayanı ödüllendirir.` : 'Tıklamak yormasın: basılı tutunca kendisi tıklar.'}
         preview={`${autoRate(g).toFixed(1)} → ${(3 + (g.knife.auto + 1) * 0.5).toFixed(1)} tık / sn`} />
-      <Up g={g} icon="🪓" name="Alet (balta ve kazma)" lvl={g.knife.tool} max={COST.tool.max} cost={pw(COST.tool, g.knife.tool)} buy={() => A.buyKnife('tool')}
-        desc={`Ağaç ve kaya daha az güçle biter; ağaçtaki zayıf nokta ${weakSpotOn(g).toFixed(2)} sn, kayadaki çatlak ${crackLife(g).toFixed(1)} sn kalır (isabet alanı ${Math.round(crackRadius(g))} px). Soyma hedefi de büyür ve daha uzun kalır.`}
-        preview={`ağaç ${fmtPow(gatherClicks(g, 'wood'))} → ${fmtPow(gatherClicks(nextTool, 'wood'))} güç, kaya ${fmtPow(gatherClicks(g, 'stone'))} → ${fmtPow(gatherClicks(nextTool, 'stone'))} güç · çatlak ${Math.round(crackRadius(g))} → ${Math.round(crackRadius(nextTool))} px`} />
-      <p className="muted">Odun: koruda ağaca yaklaş, fareyi basılı tut, hızla aşağı çekip bırak (tam darbe = 1 güç; yavaş/kısa çekiş yarım güç, düz tık çok zayıf; ✦ zayıf noktaya denk gelen darbe ×{GATHER.wood.weakMult.toLocaleString('tr-TR')}). Taş: kayaya tıkla, beliren çatlağa ikinci kez tıkla (isabet {GATHER.stone.crackHit.toLocaleString('tr-TR')}, ıska {GATHER.stone.crackMiss.toLocaleString('tr-TR')} güç).</p>
+      <Up g={g} icon="🪓" name="Alet (balta ve kazma)" lvl={g.knife.tool} max={COST.tool.max} cost={toolCost(g)} buy={() => A.buyKnife('tool')}
+        desc={`Ağaç ve kaya dört isabette biter; ${yieldText}. Noktalar ağaçta ${spotLife(g, 'wood').toFixed(1)} sn, kayada ${spotLife(g, 'stone').toFixed(1)} sn kalır (isabet alanı ${Math.round(spotRadius(g, 'wood'))} / ${Math.round(spotRadius(g, 'stone'))} px). Soyma hedefi de büyür ve daha uzun kalır.${toolBonus(g) > 0 ? ` Ustalık bonusu: satış ve işçi hızı +%${toolBonus(g) * 3}.` : ' 15 üstü her seviye satış ve köylü hızını +%3 artırır.'}`}
+        preview={`ağaç ${fmtPow(gatherClicks(g, 'wood'))} → ${fmtPow(gatherClicks(nextTool, 'wood'))} tık, kaya ${fmtPow(gatherClicks(g, 'stone'))} → ${fmtPow(gatherClicks(nextTool, 'stone'))} tık · alan ${Math.round(spotRadius(g, 'wood'))} → ${Math.round(spotRadius(nextTool, 'wood'))} px · ödül ×${gatherYield(g.knife.tool)}${nextGather ? ` → ×${nextGather.amount} (alet ${nextGather.level})` : ' · son kademe'}`} />
+      <p className="muted">Odun ve taş: koruda ağaca ya da taşlıkta kayaya yaklaş; üstünde çıkan 4 noktaya tıkla veya dokun (basılı tutma saymaz). Süresi dolan noktanın yerine yenisi gelir, ceza yoktur.</p>
       <h2 style={{ marginTop: 14 }}>Tezgâhlar</h2>
       <Row icon="🧰" name="Soyma tezgâhı" sub={`${g.benches} / ${benchSlots(g)} yer`} desc="Her tezgâhta bir kişi çalışır: sen ya da bir soyucu. Soyulmuş balık 2,5 kat, temiz soyma 3 kat eder."
         preview={g.benches < benchSlots(g) ? `tezgâh ${g.benches} → ${g.benches + 1}, çıkış kapasitesi ${cleanOutCap(g)} → ${cleanOutCap(g) + 10}` : undefined}
@@ -273,6 +278,8 @@ function Tavanlar({ g }: { g: Game }) {
     </div>
   );
 }
+const MASTERY_ICON: Record<MasteryId, string> = { value: '🪙', worker: '⚙️', gather: '🪓', market: '🏪' };
+const MASTERY_STEP: Record<MasteryId, number> = { value: 3, worker: 3, gather: 3, market: 5 };
 function Koy({ g }: { g: Game }) {
   const vl = villageLevel(g), nextRep = VILLAGE_REP[vl];
   return (
@@ -303,6 +310,19 @@ function Koy({ g }: { g: Game }) {
                 btn={<>Kulübeleri büyüt · {costText(hutUpCost(g))}</>} disabled={hutUp.length > 0} onClick={() => A.upgradeHuts()} />
             ) : <p className="muted">10 kulübe kurulunca kulübeler büyütülebilir</p>}
           </Fragment>
+        );
+      })}
+      <h2 style={{ marginTop: 14 }}>Ustalıklar</h2>
+      <p className="muted">Geç oyunda biriken sikkeyle köyü güçlendirir; göçte sıfırlanır.</p>
+      {MASTERY.map((m) => {
+        const lvl = g.mastery[m.id], maxed = lvl >= MASTERY_MAX, cost = masteryCost(g, m.id), step = MASTERY_STEP[m.id];
+        const blocks = masteryBlocks(g, m.id);
+        return (
+          <Row key={m.id} icon={MASTERY_ICON[m.id]} name={m.name} sub={`sv ${lvl}${maxed ? '' : ` → ${lvl + 1}`} / ${MASTERY_MAX}`}
+            desc={m.desc} preview={!maxed ? `+%${lvl * step} → +%${(lvl + 1) * step}` : undefined}
+            note={maxed ? 'Son seviye' : undefined}
+            reason={!maxed && blocks.length ? <BlockList blocks={blocks} /> : undefined}
+            btn={`${fmt(cost)} 🪙`} disabled={blocks.length > 0} onClick={() => A.buyMastery(m.id)} />
         );
       })}
     </>
@@ -405,7 +425,7 @@ function Koyluler({ g }: { g: Game }) {
         {up('seller', 'speed', 'Satış hızı', `Dakikada ${(sellerRate(g) * 60).toFixed(1)} balık.`, `${(sellerRate(g) * 60).toFixed(1)} → ${(sellerRate(g) * 60 * 1.2).toFixed(1)} balık / dk`)}
         {up('seller', 'haggle', 'Pazarlık', `Satıcının sattığı balık +%${n.seller.haggle * 2} eder.`, `+%${n.seller.haggle * 2} → +%${(n.seller.haggle + 1) * 2} satış değeri`)}
       </>}
-      {hire('worker', '🪓', `Odun, taş, demir üretir ya da ocakçı olarak tuğla pişirir: kişi başı dakikada ${(workerRate(g) * 60).toFixed(1)} malzeme (ocakçı ${(brickRate(g) * 60).toFixed(2)} tuğla).`)}
+      {hire('worker', '🪓', `Odun ve taş üretimi Alet seviyenle ölçeklenir: işçi başına dakikada ${(workerRate(g) * 60 * gatherYield(g.knife.tool)).toFixed(1)}; demir veya ocakçı üretimi bundan etkilenmez (ocakçı ${(brickRate(g) * 60).toFixed(2)} tuğla/dk).`)}
       {n.worker.n > 0 && <>
         {up('worker', 'speed', 'İşçi hızı', 'Üretim hızlanır.', `${(workerRate(g) * 60).toFixed(1)} → ${(workerRate(g) * 60 * 1.12).toFixed(1)} malzeme / dk`)}
         <div className="assign">
@@ -584,8 +604,15 @@ function Pano({ g }: { g: Game }) {
       ) : (
         <p className="muted">Bir kontrat seç; hedeflenen av, soyma veya satış ilerledikçe dolar ve iki para birimi kazandırır.</p>
       )}
-      {g.contractOffers.map((o) => (
+      <h3>Normal Kontratlar</h3>
+      {g.contractOffers.filter((o) => o.tier === 'normal').map((o) => (
         <Row key={o.id} icon="📋" name={o.title} sub={`Hedef: ${o.target}`}
+          desc={`${o.desc} · Ödül: ${fmt(o.rewardCoins)} 🪙 + ${o.rewardPearls} 🦪 + ${o.rewardRep} itibar`}
+          btn="Kabul et" disabled={!!c} onClick={() => A.acceptContract(o.id)} />
+      ))}
+      <h3>Usta Siparişleri</h3>
+      {g.contractOffers.filter((o) => o.tier === 'usta').map((o) => (
+        <Row key={o.id} icon="⭐" name={o.title} sub={`Hedef: ${o.target}`}
           desc={`${o.desc} · Ödül: ${fmt(o.rewardCoins)} 🪙 + ${o.rewardPearls} 🦪 + ${o.rewardRep} itibar`}
           btn="Kabul et" disabled={!!c} onClick={() => A.acceptContract(o.id)} />
       ))}
@@ -703,7 +730,8 @@ function Ayarlar({ g }: { g: Game }) {
         <span className="off">Yalnız görsel (yaprak rengi, kar, düşen yaprak). Düşük grafikte parçacık yok.</span>
       </div>
       <h2 style={{ marginTop: 14 }}>Kontroller</h2>
-      <p className="muted">WASD yürü · Shift koş · fare bak (tıkla: kilitle, Esc: bırak) · tekerlek yakınlaş · E etkileşim · F ikinci eylem · V 1./3. şahıs · Tab yönetim · Boşluk tık/basılı tut · A/D hamle oyununda yön · Koruda: fareyi basılı tutup hızla aşağı çek (balta) · Taşlıkta: tıkla, çatlağa tekrar tıkla (kazma)</p>
+      <p className="muted">WASD (veya oklar) yürü / tekne · Shift koş · fare bak (tıkla: kilitle, Esc: bırak) · tekerlek yakınlaş · E etkileşim · F ikinci eylem · V 1./3. şahıs · Tab yönetim · G görevler · B bildir · T emote (1–8) · Boşluk / tıkla mini oyun · A/D hamle oyununda yön · Toplama (ağaç/kaya): E ile gir, 4 noktaya tıkla (E/Esc: çık) · Telefonda yön çubuğu, kaydırma ve Etkileş / F / Tut düğmeleri</p>
+      <button className="btn ghost" onClick={guideHook.show}>Rehberi yeniden göster</button>
       <h2 style={{ marginTop: 14 }}>Kayıt</h2>
       <p className="muted">Oyun 15 saniyede bir bu tarayıcıya kaydedilir. Kapalıyken hat %{Math.round(offlineEff(g) * 100)} verimle en fazla {offlineLimit(g) / 3600} saat çalışır. Yedek için kodu kopyala.</p>
       <div className="row">
@@ -731,59 +759,9 @@ const bossHint = (kind: string, ref: string) => {
   const r = BOSS_REWARDS.findIndex((b) => b.items.some((i) => i.kind === kind && i.ref === ref));
   return r >= 0 ? `${REGIONS[r].name} patronundan` : 'Bölge patronundan';
 };
-const HAT_SOURCE_TEXT: Record<string, string> = { start: 'Başlangıç', sea: 'Denizden (tuhaf av)', boss: 'Bölge patronundan', treasure: 'Hazine/kasadan', event: 'Köy olayından' };
-const RARITY_TEXT: Record<string, string> = { common: 'sıradan', rare: 'nadir', epic: 'destansı', legend: 'efsanevi' };
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
-function Swatches({ list, value, onPick }: { list: readonly number[]; value: number; onPick: (c: number) => void }) {
-  return (
-    <span className="swatches">
-      {list.map((c) => <button key={c} className={'sw' + (c === value ? ' on' : '')} style={{ background: hex(c) }} title={hex(c)} onClick={() => onPick(c)} />)}
-      <label className="sw custom" title="Serbest renk"><input type="color" value={hex(value)} onChange={(e) => onPick(parseInt(e.target.value.slice(1), 16))} />＋</label>
-    </span>
-  );
-}
-function Preview({ o, hat }: { o: Outfit; hat: HatDef }) {
-  return (
-    <svg className="wardprev" viewBox="0 0 80 130" width="96" height="156" aria-label="Karakter önizleme">
-      <rect x="27" y="82" width="11" height="40" rx="4" fill={hex(o.pants)} /><rect x="42" y="82" width="11" height="40" rx="4" fill={hex(o.pants)} />
-      <rect x="24" y="44" width="32" height="42" rx="9" fill={hex(o.shirt)} />
-      <rect x="14" y="46" width="9" height="34" rx="4" fill={hex(o.shirt)} /><rect x="57" y="46" width="9" height="34" rx="4" fill={hex(o.shirt)} />
-      <circle cx="18.5" cy="82" r="5" fill={hex(o.skin)} /><circle cx="61.5" cy="82" r="5" fill={hex(o.skin)} />
-      <circle cx="40" cy="30" r="15" fill={hex(o.skin)} />
-      {o.hairStyle > 0 && <path d="M25 28 Q40 6 55 28 Q40 18 25 28Z" fill={hex(o.hair)} />}
-      {o.hairStyle === 2 && <rect x="24" y="26" width="6" height="24" rx="3" fill={hex(o.hair)} />}
-      {o.hairStyle === 3 && <path d="M36 14 L40 2 L44 14Z" fill={hex(o.hair)} />}
-      <circle cx="35" cy="31" r="1.8" fill="#222" /><circle cx="45" cy="31" r="1.8" fill="#222" />
-      <rect x="14" y="14" width="52" height="5" rx="2.5" fill={hex(hat.color)} /><rect x="26" y="5" width="28" height="12" rx="5" fill={hex(hat.color)} /><rect x="26" y="13" width="28" height="3" fill={hex(hat.band)} />
-    </svg>
-  );
-}
 function Gardirop({ g }: { g: Game }) {
-  const m = g.meta, o = m.outfit, hat = hatDef(m.hat);
-  return (
-    <>
-      <h2>Gardırop</h2>
-      <p className="muted">Görünüm yalnız süstür. Şapkaların küçük pasifleri vardır; aynı anda tek şapka takılı olur, çevrimdışı gelire etki etmez.</p>
-      <div className="row" style={{ alignItems: 'flex-start', gap: 18 }}>
-        <Preview o={o} hat={hat} />
-        <div style={{ flex: 1 }}>
-          <div className="wardrow"><b>Gömlek</b><Swatches list={COLOR_PALETTE} value={o.shirt} onPick={(c) => A.setOutfit({ shirt: c })} /></div>
-          <div className="wardrow"><b>Pantolon</b><Swatches list={COLOR_PALETTE} value={o.pants} onPick={(c) => A.setOutfit({ pants: c })} /></div>
-          <div className="wardrow"><b>Saç</b><Swatches list={HAIR_PALETTE} value={o.hair} onPick={(c) => A.setOutfit({ hair: c })} /></div>
-          <div className="wardrow"><b>Saç modeli</b><span className="assign">{HAIR_STYLES.map((n, i) => <button key={n} className={o.hairStyle === i ? 'on' : ''} onClick={() => A.setOutfit({ hairStyle: i })}>{n}</button>)}</span></div>
-          <div className="wardrow"><b>Ten</b><Swatches list={SKIN_TONES} value={o.skin} onPick={(c) => A.setOutfit({ skin: c })} /></div>
-        </div>
-      </div>
-      <h2 style={{ marginTop: 14 }}>Şapkalar · {m.hats.length}/{HATS.length}</h2>
-      <div className="assign">{HATS.map((h) => m.hats.includes(h.id)
-        ? <button key={h.id} className={m.hat === h.id ? 'on' : ''} onClick={() => A.setHat(h.id)} title={hatBonusText(h)}><Icon emoji="🎩" /> {h.name}<small className="block">{hatBonusText(h)}</small></button>
-        : <span key={h.id} className="off" title="Henüz bulunmadı">??? <small className="block">{h.source === 'boss' ? bossHint('hat', h.id) : HAT_SOURCE_TEXT[h.source]}</small></span>)}</div>
-      <h2 style={{ marginTop: 14 }}>Olta kaplamaları · {m.rodSkins.length}/{ROD_SKINS.length}</h2>
-      <div className="assign">{ROD_SKINS.map((s) => m.rodSkins.includes(s.id)
-        ? <button key={s.id} className={m.rodSkin === s.id ? 'on' : ''} onClick={() => A.setRodSkin(s.id)}><span className="sw mini" style={{ background: s.color ? hex(s.color) : '#c8a45b' }} /> {s.name}<small className="block">{RARITY_TEXT[s.rarity]}</small></button>
-        : <span key={s.id} className="off">??? <small className="block">{s.source === 'boss' ? bossHint('skin', s.id) : 'Hazine/kasadan'}</small></span>)}</div>
-    </>
-  );
+  return <WardrobePanel g={g} />;
 }
 
 const TABS: { id: Tab; icon: string; label: string }[] = [
@@ -803,6 +781,7 @@ export function Yonetim({ g, ui }: { g: Game; ui: UiState }) {
 const OFFER_NAME: Record<string, (id: string) => string> = {
   hat: (id) => HATS.find((h) => h.id === id)?.name ?? id, skin: (id) => 'Olta: ' + (ROD_SKINS.find((s) => s.id === id)?.name ?? id),
   paint: (id) => 'Tekne boyası: ' + (BOAT_PAINTS.find((p) => p.id === id)?.name ?? id), flag: (id) => 'Bayrak: ' + (BOAT_FLAGS.find((f) => f.id === id)?.name ?? id),
+  wardrobe: (id) => WARDROBE.find((w) => w.id === id)?.name ?? id,
 };
 function Tuccar({ g }: { g: Game }) {
   const ev = g.event;

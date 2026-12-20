@@ -15,6 +15,98 @@ const g = (text: string) => ({ type: 'değişti' as const, text });
 const k = (text: string) => ({ type: 'kaldırıldı' as const, text });
 
 export const CHANGELOG: Release[] = [
+  { version: '1.21.6', date: '2026-12-19', title: 'Makara, misina ve kova tavanları', changes: [
+    g('Makara (30), misina (30) ve kova (50) yükseltme tavanları eski seviyelerin fiyatı ve etkisi korunarak yükseltildi'),
+  ] },
+  { version: '1.21.5', date: '2026-12-19', title: 'Pazar, kuyruk ve köylü tavanları', changes: [
+    g('Pazar (18), kuyruk kapasitesi (25), Lonca (9) ve köylü sınıf/pazarlık yükseltme tavanları (50 / 25) eski seviyelerin fiyatı ve etkisi korunarak yükseltildi'),
+  ] },
+  { version: '1.21.4', date: '2026-12-19', title: 'Rehber 3B hedef oku ve toplama HUD düzeni', changes: [
+    e('Etkin rehber adımının hedefi 3B sahnede süzülen ok ve zemin halkasıyla gösteriliyor; adım bitince veya hedef yoksa kayboluyor'),
+    d('Ayarlar sekmesindeki kontrol açıklaması gerçek tuşlarla (G, B, T ve yeni toplama kipi) güncellendi'),
+    d('Toplama noktaları ve ilerleme çubuğu 1. ve 3. şahısta HUD panelleri ve mini haritanın üstüne binmeyecek şekilde hizalandı'),
+  ] },
+  { version: '1.21.3', date: '2026-12-19', title: 'Gardırop kazanma yolları ve gemi süsleri', changes: [
+    e('Kilitli tüm gardırop parçalarının kazanma yolları (başarım, bölge patronu, kasa, gezgin tüccar, hazine, usta siparişi ve koleksiyon) bağlandı'),
+    e('Yeni gemi boyaları (Derin Lacivert, Mercan) ve gemi bayrakları (Dalga, Deniz Feneri) eklendi'),
+    d('Eski kayıtlarda önceden kazanılmış başarım, patron ve koleksiyon ödülleri gardıroba otomatik işleniyor'),
+  ] },
+  { version: '1.21.2', date: '2026-12-19', title: 'Ustalık satın alma arayüzü', changes: [
+    e('Köy sekmesine 4 ustalık yükseltmesi (Değer, İşçi, Toplama ve Pazar Ustalığı) seviye, fiyat ve alınabilirlik durumuyla eklendi'),
+    d('Tek oyunculu, çok oyunculu sunucu ve denge botu aynı ustalık kuralını kullanıyor'),
+  ] },
+  { version: '1.21.1', date: '2026-12-19', title: 'Rehber ve tanıtım pencereleri', changes: [
+    d('İlk yem seçildiğinde ve altın kaya bulunduğunda da tanıtım penceresi açılıyor; ustabaşı tanıtımı yalnızca ilgili köylü varken çıkıyor'),
+    d('Rehber veya tanıtım penceresi açıkken fare kilidi ve dokunmatik hareket dahil tüm oyun girdisi durduruluyor'),
+    d('Ayarlar üzerinden rehber yeniden başlatıldığında açık panel kapatılıyor ve başlangıç ekranındayken eski kayıtlar için tanıtım birikmiyor'),
+  ] },
+  { version: '1.21.0', date: '2026-12-19', title: 'Çok oyunculuda tam görünüm', changes: [
+    e('Diğer oyuncuların kıyafet, şapka, aksesuar, olta, alet ve yoldaşları artık çevrimiçi dünyada görünüyor'),
+    e('Tekne kaptanının burun süsü, gemi boyası ve bayrağı diğer oyunculara yansıtılıyor'),
+    d('Görünüm değiştiğinde eski 3B modeller temizleniyor; sahip olunmayan kozmetikler sunucuda reddediliyor'),
+  ] },
+  { version: '1.20.2', date: '2026-12-19', title: 'Ustalık fiyat dengesi', changes: [
+    g('Ustalık yükseltmelerinin başlangıç fiyatı ve artış oranı geç oyundaki uzun alımsız boşlukları kapatacak biçimde ayarlandı'),
+  ] },
+  { version: '1.20.1', date: '2026-12-19', title: 'Ustalık seviyeleri ve denge', changes: [
+    e('Değer, işçi hızı, toplama verimi ve pazar kapasitesi için 100 seviyelik ustalık yükseltmeleri eklendi'),
+    g('Geç oyun alım boşluklarını kapatmak için ustalık fiyat eğrisi dengelendi'),
+  ] },
+  { version: '1.20.0', date: '2026-12-19', title: 'Ortak gemi', changes: [
+    e('Çevrimiçi dünyada E ile gemiye bin; ilk yolcu kaptan olur, diğer yolcular güvertedeki ayrı yerlerinde görünür'),
+    d('Gemi konumu sunucu görüntülerinden yumuşakça izlenir; yolcular gemiyle birlikte hareket eder ve yalnız kaptan sürer'),
+  ] },
+  { version: '1.19.1', date: '2026-12-19', title: 'Tekne adı etiketi', changes: [
+    d('Teknedeyken kendi teknenin adı gizlenir; kıyıdan yaklaşınca etiket ekranda aşırı büyümez'),
+  ] },
+  { version: '1.19.0', date: '2026-12-19', title: 'Ustalık ve alet seviyeleri', changes: [
+    g('Olta ve bıçak 100. seviyeye kadar yükseltilebilir; balıkçı ve soyucu ustalıkları da bu seviyelere ulaşabilir'),
+    g('Balıkçı ve soyucu ustalığı fiyatları her seviyede ×1,25 artar'),
+  ] },
+  { version: '1.18.0', date: '2026-12-19', title: 'İlk oyun rehberi', changes: [
+    e('İlk adımları hedef işaretiyle takip et; rehber yeni oyuncuya otomatik ilerler ve eski kayıtları baştan başlatmaz'),
+    e('Binalar, köylüler ve yeni özellikler ilk açıldığında kısa tanıtım penceresi gösterir; ayarlardan rehberi yeniden başlatabilirsin'),
+  ] },
+  { version: '1.17.0', date: '2026-12-19', title: 'Odun ve taş toplama', changes: [
+    e('Ağaca ya da kayaya yaklaş, E ile sabit toplama kipine gir; dört noktaya tıklayarak veya dokunarak dört isabette bitir'),
+    d('Toplama kipinde imleç serbest, kamera ve karakter sabit; E veya Esc ile ilerlemeni kaybetmeden çık'),
+    g('Alet ödülleri 0/3/6/9/12/15 seviyelerinde 2/4/8/16/32/64 odun veya taş oldu; işçi üretimi de aynı ölçeğe göre artıyor'),
+  ] },
+  { version: '1.16.0', date: '2026-12-18', title: 'Kombo ve telefon kontrolleri', changes: [
+    d('Soyma kombosu artık 50’ye ulaşabiliyor; soyma gücü bonusu 20 kombo tavanını aşmıyor'),
+    e('Telefonda dokunmatik yön çubuğuyla yürü, kaydırarak bak, ekrandaki düğmelerle etkileş, avlan, soy ve panelleri kullan'),
+    d('Dar ekranda oyun göstergeleri, paneller ve dokunmatik düğmeler ekrana sığacak biçimde düzenlendi'),
+  ] },
+  { version: '1.15.0', date: '2026-12-18', title: 'Fırtınada dönüş riski', changes: [
+    e('Fırtına yaklaşırken 60 saniye önceden uyarı al; fırtına başlayınca tekneyi kendin sürüp 30 saniye içinde iskeleye dön'),
+    d('Süre dolarsa ambar balıkları kaybolur ve tekne iskeleye döner; tekne yükseltmeleri korunur. Oyun kapanır veya çevrimiçi bağlantı koparsa ceza uygulanmaz'),
+  ] },
+  { version: '1.14.0', date: '2026-12-18', title: 'Usta siparişleri', changes: [
+    e('Köy panosunda normal kontratlardan daha yüksek sikke ödüllü Usta Siparişleri açılır; özel para ödülü alanı ilerisi için ayrı tutulur'),
+  ] },
+  { version: '1.13.0', date: '2026-12-18', title: 'Altın ağaç ve altın kaya', changes: [
+    e('Nadiren beliren, uzaktan ALTIN işaretiyle ayırt edilen ağaç ve kayalardan 4 kat fazla odun ya da taş topla'),
+  ] },
+  { version: '1.12.0', date: '2026-12-18', title: 'Ustabaşı', changes: [
+    e('Aktif işinde ilgili köylüler %40 hızlanır; etki iş bitince 10 saniye sürer'),
+    e('Ustabaşı; balıkçıları, soyucuları, satıcıları, hamalları, toplayıcıları ve ocakçıları destekler'),
+  ] },
+  { version: '1.11.0', date: '2026-12-18', title: 'Balta ve kazma kademeleri', changes: [
+    e('Alet seviyesi yükseldikçe her ağaç ve kayadan daha çok odun ve taş topla'),
+    e('Alet ekranında mevcut toplama ödülünü ve sıradaki ödül kademesini gör'),
+  ] },
+  { version: '1.10.0', date: '2026-12-18', title: 'Nokta tıklamalı odun ve taş', changes: [
+    g('Odun ve taş toplama yenilendi: balta savurma ve taş çatlağı kaldırıldı; ağaçta ve kayada 4 tıklanabilir nokta çıkıyor'),
+    g('Süresi dolan noktanın yerine yenisi geliyor, kaçırmada ceza yok; panel açıkken nokta süreleri duruyor'),
+    g('Noktalar yalnızca tıklama ve dokunmayla çalışıyor, basılı tutma saymıyor'),
+  ] },
+  { version: '1.9.0', date: '2026-12-18', title: 'Göç yetenekleri', changes: [
+    e('Göçten sonra deniz incisiyle Bereketli Ağ yeteneğini alıp balık satış gelirini artırabilirsin'),
+    e('Usta Toplayıcı yeteneği odun ve taşı daha az güçle toplamayı sağlar'),
+  ] },
+  { version: '1.8.3', date: '2026-12-18', title: 'Göç dengesi', changes: [
+    g('Göçte kazanılan inci artık toplam kazançla yavaşlayan bir eğriyle artıyor; biriktirdiğin inciler ve aldığın yetenekler korunuyor'),
+  ] },
   { version: '1.8.2', date: '2026-12-18', title: 'Denge testi', changes: [
     g('Oyunun denge testi yenilendi: göç eden ve etmeyen oyuncuları ayrı ayrı deniyor. Oyunda henüz bir değişiklik yok'),
   ] },

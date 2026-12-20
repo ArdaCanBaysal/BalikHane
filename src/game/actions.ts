@@ -2,18 +2,20 @@
 // (tarayıcı dışında, örn. denge botunda, hooks boş kalır).
 import { QUIRKS } from '../data/quirks';
 import { eventReward } from './events';
+import { FOREMAN_WINDOW, fisherForemanTask, foremanWorkerCount, type ForemanTask } from './foreman';
 import { GULL } from '../data/gull';
 import { cleanNpcName } from '../data/names';
 import { BOSS_REWARDS } from '../data/bossRewards';
 import { DIG_SPOTS, MAP_CHANCE, MAP_MAX } from '../data/crates';
 import { DUPE_COIN, rollCrateItem, seeded, type CrateSource } from '../data/crates';
-import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, HAIR_STYLES, ROD_SKINS, type Outfit } from '../data/cosmetics';
-import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MIGRATE_VLVL, hatBonusText, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type Mats, type RodId } from '../data/balance';
+import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, HAIR_STYLES, ROD_SKINS, WARDROBE, type Outfit, type WardrobeCategory } from '../data/cosmetics';
+import { ACHIEVEMENT_WARDROBE, checkCollectionWardrobe, grantNextOrderWardrobe, grantWardrobeItem } from './wardrobeUnlocks';
+import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MASTER_ORDER, MASTERY, MIGRATE_VLVL, hatBonusText, RAIL, RODS, SIZES, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type MasteryId, type Mats, type RodId } from '../data/balance';
 import { REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import {
   baitDef, basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, furnaceSlots, hireBlocks, hireMats, hireTugla, hutCap, hutUpCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
-  kovaCap, lineCost, luckCap, marketCap, marketPay, matPrice, pay, pearlsForMigrate, pw, queueCap, rawValue, regionUnlocked,
-  rodCap, rodCost, shoreCap, villageLevel, workerSlots, machineSpeedFloor, fmt,
+  kovaCap, lineCost, luckCap, marketCap, marketPay, masteryBlocks, masteryCost, matPrice, pay, pearlsForMigrate, pw, queueCap, rawValue, regionUnlocked,
+  rodCap, rodCost, shoreCap, toolCost, villageLevel, workerSlots, machineSpeedFloor, fmt,
 } from './logic';
 import { addRep as addRepShared, demandExtra, progressContract as progressContractShared, settleDemand } from './progress';
 import { WORKER_TASKS, freshGame, mk, pk, stockAdd, stockCount, type Contract, type ContractKind, type Game, type NpcClass, type Stock, type WorkerPolicy, type WorkerTask } from './state';
@@ -34,12 +36,21 @@ const done = (sound = 'buy', upgradeInfo?: { title: string; sub?: string }) => {
   return true;
 };
 const coinsOnly = (g: Game, cost: number) => { if (g.coins < cost) return false; g.coins -= cost; return true; };
+function startForeman(g: Game, kind: ForemanTask) {
+  if (foremanWorkerCount(g, kind) <= 0) return;
+  g.workerAssist = { kind, left: FOREMAN_WINDOW };
+}
 
 export function award(g: Game, id: AchId) {
   if (g.meta.ach[id]) return;
   g.meta.ach[id] = true;
   hooks.toast(`🏆 Başarım: ${ACHIEVEMENTS.find((a) => a.id === id)!.name}`);
   hooks.sfx('fanfare');
+  const itemId = ACHIEVEMENT_WARDROBE[id];
+  if (itemId && grantWardrobeItem(g, itemId)) {
+    const item = WARDROBE.find((w) => w.id === itemId);
+    if (item) hooks.toast(`👔 Başarım ödülü: ${item.name} Gardırop'ta açıldı!`);
+  }
 }
 /** Şapkayı koleksiyona ekler (varsa false). equip: hemen tak. Kasa/boss/olay ödülleri de bunu kullanır. */
 export function grantHat(g: Game, id: string, equip = false) {
@@ -74,47 +85,64 @@ function makeContract(g: Game, kind: ContractKind): Contract {
   if (kind === 'clean') {
     const target = 4 + Math.floor(Math.random() * 5);
     return {
-      id, kind, minLevel: 0, target, progress: 0, claimed: false,
+      id, tier: 'normal', kind, minLevel: 0, target, progress: 0, claimed: false,
       title: 'Tezgâh İşi', desc: `${target} balık soy`,
-      rewardCoins: Math.round(price * target * 2.5), rewardPearls: 1, rewardRep: rep,
+      rewardCoins: Math.round(price * target * 2.5), rewardSpecial: 0, rewardPearls: 1, rewardRep: rep,
     };
   }
   if (kind === 'sell') {
     const target = 6 + Math.floor(Math.random() * 7);
     return {
-      id, kind, minLevel: 0, target, progress: 0, claimed: false,
+      id, tier: 'normal', kind, minLevel: 0, target, progress: 0, claimed: false,
       title: 'Pazar Sevkiyatı', desc: `${target} balık sat`,
-      rewardCoins: Math.round(price * target * 1.6), rewardPearls: 1, rewardRep: rep,
+      rewardCoins: Math.round(price * target * 1.6), rewardSpecial: 0, rewardPearls: 1, rewardRep: rep,
     };
   }
   if (kind === 'catch_big') {
     const target = 2 + Math.floor(Math.random() * 2);
     return {
-      id, kind, minLevel: 0, target, progress: 0, claimed: false,
+      id, tier: 'normal', kind, minLevel: 0, target, progress: 0, claimed: false,
       title: 'Büyük Av', desc: `${target} adet İri, Dev veya Altın balık tut`,
-      rewardCoins: Math.round(price * target * 4), rewardPearls: 2, rewardRep: rep + 3,
+      rewardCoins: Math.round(price * target * 4), rewardSpecial: 0, rewardPearls: 2, rewardRep: rep + 3,
     };
   }
   const minLevel = lvl >= 4 && Math.random() < 0.5 ? Math.max(1, lvl - 2) : 0;
   const target = 5 + Math.floor(Math.random() * 6);
   return {
-    id, kind: 'catch', minLevel, target, progress: 0, claimed: false,
+    id, tier: 'normal', kind: 'catch', minLevel, target, progress: 0, claimed: false,
     title: minLevel > 0 ? 'Seçkin Av' : 'Balık Avı',
     desc: minLevel > 0 ? `Sv ${minLevel}+ ${target} balık tut` : `${target} balık tut`,
     rewardCoins: Math.round(price * target * (minLevel > 0 ? 2.2 : 1.8)),
+    rewardSpecial: 0,
     rewardPearls: minLevel > 0 ? 2 : 1,
     rewardRep: rep,
   };
 }
 
+function makeMasterOrder(g: Game, bestNormalReward: number): Contract {
+  const kinds: ContractKind[] = g.benches > 0 ? ['catch', 'sell', 'clean', 'catch_big'] : ['catch', 'sell', 'catch_big'];
+  const order = makeContract(g, kinds[Math.floor(Math.random() * kinds.length)]);
+  return {
+    ...order,
+    tier: 'usta',
+    title: `Usta Siparişi · ${order.title}`,
+    desc: `Usta siparişi: ${order.desc}`,
+    rewardCoins: Math.round(Math.max(order.rewardCoins, bestNormalReward) * MASTER_ORDER.coinMultiplier),
+  };
+}
+
 export function ensureContractOffers(g: Game) {
   const pool: ContractKind[] = g.benches > 0 ? ['catch', 'sell', 'clean', 'catch_big'] : ['catch', 'sell', 'catch_big'];
-  while (g.contractOffers.length < 3) {
-    const used = new Set(g.contractOffers.map((c) => c.kind));
+  while (g.contractOffers.filter((c) => c.tier === 'normal').length < 3) {
+    const used = new Set(g.contractOffers.filter((c) => c.tier === 'normal').map((c) => c.kind));
     const choices = pool.filter((k) => !used.has(k));
     const kind = (choices.length ? choices : pool)[Math.floor(Math.random() * (choices.length || pool.length))];
     g.contractOffers.push(makeContract(g, kind));
   }
+  const bestNormalReward = Math.max(...g.contractOffers.filter((c) => c.tier === 'normal').map((c) => c.rewardCoins));
+  const masterOrder = g.contractOffers.find((c) => c.tier === 'usta');
+  if (masterOrder) masterOrder.rewardCoins = Math.max(masterOrder.rewardCoins, Math.round(bestNormalReward * MASTER_ORDER.coinMultiplier));
+  else g.contractOffers.push(makeMasterOrder(g, bestNormalReward));
 }
 
 function progressContract(g: Game, kind: ContractKind, amount: number, level = 0, size = 0) {
@@ -158,6 +186,7 @@ export const act = {
     stockAdd(stockOf(g, target), mk(c.level, c.z, 'r', c.clean ? 1 : 0, q), 1);
     if (q) g.meta.quirks[q] = (g.meta.quirks[q] ?? 0) + 1;
     const r = regionOfLevel(c.level), def = fishByLevel(c.level);
+    startForeman(g, fisherForemanTask(r));
     const row = (g.meta.log[c.level] ??= [0, 0, 0, 0]);
     const firstSpecies = row.every((n) => n === 0);
     let bestSize = 0;
@@ -185,7 +214,7 @@ export const act = {
       if (br) {
         const got: string[] = [];
         for (const it of br.items) {
-          const ok = it.kind === 'hat' ? grantHat(g, it.ref) : it.kind === 'skin' ? grantRodSkin(g, it.ref) : it.kind === 'paint' ? grantBoatPaint(g, it.ref) : grantBoatFlag(g, it.ref);
+          const ok = it.kind === 'hat' ? grantHat(g, it.ref) : it.kind === 'skin' ? grantRodSkin(g, it.ref) : it.kind === 'paint' ? grantBoatPaint(g, it.ref) : it.kind === 'flag' ? grantBoatFlag(g, it.ref) : grantWardrobeItem(g, it.ref);
           if (ok) got.push(it.label);
         }
         addRep(g, br.rep);
@@ -193,6 +222,7 @@ export const act = {
       }
     }
     if (Object.keys(g.meta.log).length >= 50) award(g, 'elli');
+    checkCollectionWardrobe(g, hooks.toast);
     progressContract(g, 'catch', 1, c.level, c.z);
     progressContract(g, 'catch_big', 1, c.level, c.z);
     hooks.changed();
@@ -232,6 +262,7 @@ export const act = {
     const p = pk(key);
     stockAdd(s, key, -1);
     stockAdd(src === 'kova' ? g.kova : g.cleanOut, mk(p.level, p.z, tidy ? 't' : 's', p.a, p.q), 1);
+    startForeman(g, 'cleaner');
     g.stats.cleaned++;
     if (hard && p.z === 2) award(g, 'devSoy');
     progressContract(g, 'clean', 1, p.level, p.z);
@@ -261,6 +292,7 @@ export const act = {
       delete s[k];
     }
     if (n === 0) return false;
+    startForeman(g, 'seller');
     const paid = marketPay(g, total + demandExtra_);
     g.coins += paid; g.earned += paid; g.stats.sold += n;
     progressContract(g, 'sell', n);
@@ -283,7 +315,7 @@ export const act = {
       if (n <= 0) continue;
       stockAdd(a, k, -n); stockAdd(b, k, n); moved += n;
     }
-    if (moved > 0) done('pop');
+    if (moved > 0) { startForeman(g, 'porter'); done('pop'); }
     return moved;
   },
   deliver(g: Game, id: number) {
@@ -334,6 +366,7 @@ export const act = {
     g.contract = null;
     ensureContractOffers(g);
     hooks.toast(`📋 Kontrat teslim edildi: +${fmt(c.rewardCoins)} 🪙, +${c.rewardPearls} 🦪, +${c.rewardRep} itibar`);
+    if (c.tier === 'usta') grantNextOrderWardrobe(g, hooks.toast);
     const result = done('fanfare');
     hooks.persist();
     return result;
@@ -345,7 +378,7 @@ export const act = {
       if (g.rod.lvl >= rodCap(g) || !coinsOnly(g, rodCost(g))) return false;
       g.rod.lvl++;
     } else {
-      const cap = part === 'luck' ? luckCap(g) : SUB_MAX;
+      const cap = part === 'luck' ? luckCap(g) : COST[part].max;
       if (g.rod[part] >= cap || !coinsOnly(g, pw(COST[part], g.rod[part]))) return false;
       g.rod[part]++;
     }
@@ -403,7 +436,8 @@ export const act = {
       if (g.knife.lvl >= knifeCap(g) || !coinsOnly(g, knifeCost(g))) return false;
       g.knife.lvl++;
     } else {
-      if (g.knife[part] >= COST[part].max || !coinsOnly(g, pw(COST[part], g.knife[part]))) return false;
+      const cost = part === 'tool' ? toolCost(g) : pw(COST[part], g.knife[part]);
+      if (g.knife[part] >= COST[part].max || !coinsOnly(g, cost)) return false;
       g.knife[part]++;
     }
     const names = { lvl: 'Bıçak', crit: 'Kritik tık', auto: 'Basılı tutarak soyma', tool: 'Alet' };
@@ -437,7 +471,23 @@ export const act = {
     hooks.toast(`🏠 Kulübeler seviye ${g.kulubeLvl}: kulübe başına ${hutCap(g)} köylü`);
     return done('build', { title: `Kulübe sv ${g.kulubeLvl}` });
   },
-  gather(g: Game, kind: 'wood' | 'stone', n = 1) { g.mats[kind] += n; hooks.changed(); },
+  gather(g: Game, kind: 'wood' | 'stone', n = 1) {
+    g.mats[kind] += Math.round(n * (1 + g.mastery.gather * 0.03));
+    if (n > 0) startForeman(g, kind);
+    hooks.changed();
+  },
+  buyMastery(g: Game, id: MasteryId) {
+    const def = MASTERY.find((m) => m.id === id);
+    if (!def || masteryBlocks(g, id).length > 0 || !coinsOnly(g, masteryCost(g, id))) return false;
+    g.mastery[id]++;
+    return done('upgrade', { title: `${def.name} sv ${g.mastery[id]}` });
+  },
+  workWith(g: Game, kind: 'wood' | 'stone') {
+    if (foremanWorkerCount(g, kind) <= 0) return false;
+    startForeman(g, kind);
+    hooks.changed();
+    return true;
+  },
   buyMat(g: Game, kind: 'wood' | 'stone' | 'iron', n: number) {
     let bought = 0;
     for (let i = 0; i < n; i++) {
@@ -460,12 +510,14 @@ export const act = {
   hire(g: Game, cls: NpcClass) {
     // kilitler (bina şartı, kulübe yeri, sikke, tuğla) tek yerde: logic.hireBlocks
     if (hireBlocks(g, cls).length > 0 || !pay(g, hireMats(g, cls))) return false;
+    const firstWorker = cls === 'worker' && g.npc.worker.n === 0;
     g.npc[cls].n++;
     if (cls === 'fisher') g.npc.fisher.assign[0]++;
     if (cls === 'worker') {
       const k = pickWorkerTask(g);
       if (k) g.npc.worker[k]++;
     }
+    if (firstWorker) hooks.toast('👷 Ustabaşı: aktif işinde ilgili köylüler %40 hızlanır; iş bitince etki 10 saniye sürer.');
     return done('hire');
   },
   renameNpc(g: Game, cls: NpcClass, i: number, name: string) {
@@ -493,7 +545,9 @@ export const act = {
       f.left[i] = FURNACE.time; started++;
       if (!all) break;
     }
-    return started > 0 ? done('build') : false;
+    if (started <= 0) return false;
+    startForeman(g, 'brick');
+    return done('build');
   },
   /** Biten tuğlaları fırından alır. */
   furnaceCollect(g: Game) {
@@ -501,6 +555,7 @@ export const act = {
     for (let i = 0; i < g.furnace.done.length; i++) { n += g.furnace.done[i]; g.furnace.done[i] = 0; }
     if (n <= 0) return 0;
     g.mats.tugla += n;
+    startForeman(g, 'brick');
     hooks.toast(`🧱 +${n} tuğla`);
     done('pop');
     return n;
@@ -660,6 +715,10 @@ export const act = {
     const pool = TRAITS.filter((t) => t.id !== meta.trait);
     meta.trait = pool[Math.floor(Math.random() * pool.length)].id;
     const ng = freshGame(meta, g.settings);
+    ng.tutorialSeen = g.tutorialSeen;
+    ng.guideStep = g.guideStep;
+    ng.guideSeen = g.guideSeen;
+    ng.guideBase = g.guideBase;
     ng.rep = VILLAGE_REP[1];
     ensureContractOffers(ng);
     hooks.toast(`🌅 Yeni kıyıya göçtün: +${gain} deniz incisi`);
@@ -667,6 +726,12 @@ export const act = {
     return ng;
   },
   setHat(g: Game, id: string) { if (g.meta.hats.includes(id)) { g.meta.hat = id; hooks.changed(); } },
+  setWardrobeItem(g: Game, category: WardrobeCategory, id: string) {
+    if (!g.meta.wardrobe[category]?.includes(id)) return false;
+    g.meta.wardrobeEquipped[category] = id;
+    hooks.changed();
+    return true;
+  },
   /** Gardırop: karakter renkleri. Yalnız verilen alanlar değişir; değerler 0..0xffffff / saç modeli 0..3. */
   setOutfit(g: Game, part: Partial<Outfit>) {
     const o = g.meta.outfit;
@@ -697,7 +762,7 @@ export const act = {
     else if (item.kind === 'pearl') g.meta.pearls += item.amount ?? 1;
     else if (item.kind === 'mat' && item.mat) g.mats[item.mat] += item.amount ?? 1;
     else {
-      const ok = item.kind === 'hat' ? grantHat(g, item.ref!) : item.kind === 'skin' ? grantRodSkin(g, item.ref!) : item.kind === 'paint' ? grantBoatPaint(g, item.ref!) : grantBoatFlag(g, item.ref!);
+      const ok = item.kind === 'hat' ? grantHat(g, item.ref!) : item.kind === 'skin' ? grantRodSkin(g, item.ref!) : item.kind === 'paint' ? grantBoatPaint(g, item.ref!) : item.kind === 'flag' ? grantBoatFlag(g, item.ref!) : grantWardrobeItem(g, item.ref!);
       if (!ok) { dupe = true; coins = unit * DUPE_COIN[item.rarity]; }
     }
     if (coins > 0) { g.coins += coins; g.earned += coins; }
@@ -717,7 +782,7 @@ export const act = {
   buyOffer(g: Game, idx: number) {
     const o = g.event?.id === 'tuccar' ? g.event.offers[idx] : undefined;
     if (!o || o.sold || g.coins < o.price) return false;
-    const ok = o.kind === 'hat' ? grantHat(g, o.ref) : o.kind === 'skin' ? grantRodSkin(g, o.ref) : o.kind === 'paint' ? grantBoatPaint(g, o.ref) : grantBoatFlag(g, o.ref);
+    const ok = o.kind === 'hat' ? grantHat(g, o.ref) : o.kind === 'skin' ? grantRodSkin(g, o.ref) : o.kind === 'paint' ? grantBoatPaint(g, o.ref) : o.kind === 'flag' ? grantBoatFlag(g, o.ref) : grantWardrobeItem(g, o.ref);
     if (!ok) return false;
     g.coins -= o.price; o.sold = true;
     return done('buy', { title: 'Tüccardan alındı' });
@@ -753,6 +818,12 @@ export const act = {
     g.gull = null;
     if (stockRoom(g, 'kova') >= 1) stockAdd(g.kova, gu.key, 1); else stockAdd(g.shore[gu.r], gu.key, 1);
     hooks.changed();
+    return true;
+  },
+  stormLoss(g: Game) {
+    for (const key of Object.keys(g.hold)) delete g.hold[key];
+    hooks.changed();
+    hooks.persist();
     return true;
   },
   setRodSkin(g: Game, id: string) { if (g.meta.rodSkins.includes(id)) { g.meta.rodSkin = id; hooks.changed(); } },

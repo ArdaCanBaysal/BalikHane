@@ -266,7 +266,7 @@ export class Cleaning {
     if (this.combo > 0) {
       c.fillStyle = this.combo >= 20 ? '#ffc93c' : '#fff'; c.font = `800 ${18 + this.combo * 0.6}px system-ui`; c.textAlign = 'left';
       c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,0.5)';
-      const text = `KOMBO ${this.combo} · ×${(1 + this.combo / 10).toFixed(1)}`;
+      const text = `KOMBO ${this.combo} · ×${(1 + Math.min(this.combo, 20) / 10).toFixed(1)}`;
       c.strokeText(text, x, y - 12); c.fillText(text, x, y - 12);
     }
   }
@@ -372,7 +372,7 @@ export class Cleaning {
     const p = pk(current.key), need = this.cleanNeed(), hard = p.level - g.knife.lvl >= 3;
     if (manual) {
       const gap = time - this.lastClick;
-      if (gap < window && !hard) this.combo = Math.min(20, this.combo + 1);
+      if (gap < window && !hard) this.combo = Math.min(50, this.combo + 1);
       else if (gap >= window) {
         this.combo = 0;
       }
@@ -381,7 +381,7 @@ export class Cleaning {
     this.lastClick = time;
     this.slash = 1;
     const at = this.holder.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.9, 0.15, (Math.random() - 0.5) * 0.2));
-    let power = powerOverride ?? clickPower(g) * mult * (1 + (manual ? this.combo : Math.min(this.combo, 5)) / 10);
+    let power = powerOverride ?? clickPower(g) * mult * (1 + (manual ? Math.min(this.combo, 20) : Math.min(this.combo, 5)) / 10);
     if (mult === 1) audio.playCleaning('scrape', 1 + this.combo * 0.04);
     this.work += power;
     this.shake = 1;

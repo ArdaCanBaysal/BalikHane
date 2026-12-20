@@ -1,6 +1,6 @@
 // Oyuncu modeli: oyunu gerçek kurallarla, elle yapılan işleri sabit sürelerle temsil ederek oynar.
 // Yeni bir uğraş (gelir ya da malzeme kaynağı) eklersen burada oyuncuya da yaptır.
-import { CLEAN_QUALITY, FURNACE, TALENTS, type Mats } from '../src/data/balance';
+import { CLEAN_QUALITY, FURNACE, GATHER, TALENTS, type Mats } from '../src/data/balance';
 import { fishByLevel } from '../src/data/fish';
 import { act, ensureContractOffers } from '../src/game/actions';
 import {
@@ -9,6 +9,7 @@ import {
 } from '../src/game/logic';
 import { freshGame, pk, stockCount, type Game } from '../src/game/state';
 import { tick } from '../src/game/tick';
+import { gatherYield } from '../src/game/gatherYield';
 import { OFFERS, progress } from './denge-katalog';
 
 export interface Profile {
@@ -38,8 +39,12 @@ export const GOALS = [0.5, 0.65, 0.8, 0.9] as const;
 /** Elle toplama: bir ağaç/kayanın süresi ve verimi. Toplama mekaniği değişince YALNIZ burası güncellenir. */
 const fresh = freshGame();
 export function gatherModel(g: Game, kind: 'wood' | 'stone') {
-  const base = kind === 'wood' ? 9.6 : 13.4; // "orta" oyuncu ölçümü (tools/toplama-olcum.ts)
-  return { sec: base * gatherClicks(g, kind) / gatherClicks(fresh, kind), yield: 1 };
+  const base = kind === 'wood' ? 8.5 : 12.0; // 4 nokta tıklamalı toplama ölçümü (tools/toplama-olcum.ts)
+  const normalYield = gatherYield(g.knife.tool);
+  return {
+    sec: base * gatherClicks(g, kind) / gatherClicks(fresh, kind),
+    yield: normalYield * (1 + GATHER.goldChance * (GATHER.goldMultiplier - 1)),
+  };
 }
 
 export function play(profile: Profile, hours: number, gapLimit: number): Result {
@@ -53,16 +58,25 @@ export function play(profile: Profile, hours: number, gapLimit: number): Result 
     if (len > gapLimit) res.gaps.push({ at: lastBuy, len });
   };
   const bought = () => { noteGap(); lastBuy = t; res.purchases++; };
-  const spend = (sec: number) => { for (let left = sec; left > 0; left -= 1) tick(g, Math.min(1, left)); t += sec; };
+  const spend = (sec: number, workWith?: 'wood' | 'stone') => {
+    for (let left = sec; left > 0; left -= 1) {
+      if (workWith) act.workWith(g, workWith);
+      tick(g, Math.min(1, left));
+    }
+    t += sec;
+  };
 
   function gather(kind: 'wood' | 'stone', n: number) {
     if (n <= 0) return;
     const m = gatherModel(g, kind);
     const nodes = Math.ceil(Math.min(n, 60) / m.yield);
-    const sec = nodes * m.sec + 20;
-    manual += sec;
-    spend(sec);
-    act.gather(g, kind, nodes * m.yield);
+    const workSec = nodes * m.sec;
+    manual += workSec + 20;
+    spend(workSec, kind);
+    spend(20);
+    const amount = Array.from({ length: nodes }, () => gatherYield(g.knife.tool, Math.random() < GATHER.goldChance))
+      .reduce((sum, yieldAmount) => sum + yieldAmount, 0);
+    act.gather(g, kind, amount);
   }
   /** Bedelin malzemesini sağlamaya çalışır; tuğla yalnız fırından gelir. */
   function supply(c: Mats) {
@@ -149,7 +163,10 @@ export function play(profile: Profile, hours: number, gapLimit: number): Result 
   function contracts() {
     if (g.contract && g.contract.progress >= g.contract.target) act.claimContract(g);
     ensureContractOffers(g);
-    if (!g.contract && g.contractOffers[0]) act.acceptContract(g, [...g.contractOffers].sort((a, b) => b.rewardCoins - a.rewardCoins)[0].id);
+    if (!g.contract && g.contractOffers[0]) {
+      const best = [...g.contractOffers].sort((a, b) => Number(b.tier === 'usta') - Number(a.tier === 'usta') || b.rewardCoins - a.rewardCoins)[0];
+      act.acceptContract(g, best.id);
+    }
     for (const o of [...g.orders]) act.deliver(g, o.id);
   }
   function fish() {

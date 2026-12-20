@@ -14,25 +14,26 @@
 //   meta.* (hat, outfit, rodSkin hariç)                       inci, yetenekler, göç, özellik, müze, sahip olunan şapkalar, başarımlar, ansiklopedi, rekorlar
 //
 // KİŞİSEL (members.personal_json, her üyenin kendisi):
+//   workerAssist                            Ustabaşı etkinliği ve kalan süre
 //   kova, hold                               taşıdığı balık ve ambar
 //   bait                                     yem envanteri + seçili yem
 //   rod.selected  -> personal.rodSelected    seçili olta
 //   meta.hat      -> personal.hat            takılı şapka (görünüm)
 //   meta.outfit, meta.rodSkin -> personal    karakter renkleri ve takılı olta kaplaması (sahip olunanlar ortak: meta.hats, meta.rodSkins)
 //   maps                                     hazine haritaları (kazılmamış noktalar)
-//   settings, tutorialSeen                   ses/grafik ayarı ve öğretici: kişiye ait, dünyayı etkilemez
+//   settings, tutorialSeen, guideStep/Seen, guideBase   ses/grafik ve rehber durumu: kişiye ait
 //   (konum kalıcı değildir; MP-3'te yalnızca bellekte tutulacak)
 import { ensureContractOffers } from '../src/game/actions';
 import { parseSave } from '../src/game/parse';
 import { freshGame, type Game, type Meta } from '../src/game/state';
 
 export const SHARED_KEYS = [
-  'v', 'seen', 'coins', 'rep', 'earned', 'knife', 'bucket', 'benches', 'queueLvl', 'kulubeLvl',
+  'v', 'seen', 'coins', 'rep', 'earned', 'knife', 'bucket', 'benches', 'queueLvl', 'kulubeLvl', 'mastery',
   'shore', 'queue', 'cleanOut', 'market', 'npc', 'build', 'rail', 'boat', 'mats', 'surge', 'furnace',
   'boss', 'day', 'orders', 'orderT', 'orderId', 'mUsed', 'marketDemand',
   'contract', 'contractOffers', 'contractId', 'event', 'eventT', 'gull', 'acc', 'cl', 'flow', 'stats',
 ] as const satisfies readonly (keyof Game)[];
-export const PERSONAL_KEYS = ['kova', 'hold', 'bait', 'settings', 'tutorialSeen', 'maps'] as const satisfies readonly (keyof Game)[];
+export const PERSONAL_KEYS = ['workerAssist', 'kova', 'hold', 'bait', 'settings', 'tutorialSeen', 'guideStep', 'guideSeen', 'guideBase', 'maps'] as const satisfies readonly (keyof Game)[];
 /** Alt alanlarına bölünen üst düzey anahtarlar. */
 type SplitKey = 'rod' | 'meta';
 
@@ -42,7 +43,7 @@ const _allAssigned: [Unassigned] extends [never] ? true : Unassigned = true;
 void _allAssigned;
 
 /** meta içinde kişiye ait (görünüm) alanlar */
-const PERSONAL_META = ['hat', 'outfit', 'rodSkin'] as const;
+const PERSONAL_META = ['hat', 'outfit', 'rodSkin', 'wardrobeEquipped'] as const;
 type PersonalMeta = (typeof PERSONAL_META)[number];
 
 export type Shared = Pick<Game, (typeof SHARED_KEYS)[number]> & {
@@ -54,6 +55,7 @@ export type Personal = Pick<Game, (typeof PERSONAL_KEYS)[number]> & {
   hat: string;
   outfit: Meta['outfit'];
   rodSkin: string;
+  wardrobeEquipped: Meta['wardrobeEquipped'];
 };
 
 /** Üst düzey anahtarları birleştirir. Nesne alanları referansla paylaşılır; act sonrası splitGame çağrılmalı. */
@@ -68,6 +70,7 @@ export function composeGame(shared: Shared, personal: Personal): Game {
     hat: shared.meta.hats?.includes(personal.hat) ? personal.hat : shared.meta.hats?.[0] ?? '',
     outfit: personal.outfit,
     rodSkin: shared.meta.rodSkins?.includes(personal.rodSkin) ? personal.rodSkin : 'klasik',
+    wardrobeEquipped: personal.wardrobeEquipped ?? freshPersonal().wardrobeEquipped,
   };
   return g as unknown as Game;
 }
@@ -78,13 +81,14 @@ export function splitGame(g: Game, shared: Shared, personal: Personal): void {
   for (const k of SHARED_KEYS) s[k] = g[k];
   for (const k of PERSONAL_KEYS) p[k] = g[k];
   const { selected, ...rod } = g.rod;
-  const { hat, outfit, rodSkin, ...meta } = g.meta;
+  const { hat, outfit, rodSkin, wardrobeEquipped, ...meta } = g.meta;
   shared.rod = rod;
   shared.meta = meta;
   personal.rodSelected = selected;
   personal.hat = hat;
   personal.outfit = outfit;
   personal.rodSkin = rodSkin;
+  personal.wardrobeEquipped = wardrobeEquipped;
 }
 
 export function freshPersonal(): Personal {

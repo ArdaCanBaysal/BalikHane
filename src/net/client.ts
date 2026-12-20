@@ -1,13 +1,15 @@
 // Dünya WebSocket bağlantısı: otomatik yeniden bağlanma, komut gönderme, anlık görüntü alma.
 // DOM'a ve depoya bağımlı değildir (Node testinde de çalışır). Komutlar ASLA kuyruğa alınmaz.
-import type { Outfit } from '../data/cosmetics';
+import type { Outfit, WardrobeCategory } from '../data/cosmetics';
 import type { Personal, Shared } from '../../server/split';
+import type { BoatSnapshot } from '../../server/boat';
 
 export interface Player { id: number; name: string }
 /** Başka bir oyuncunun son bildirilen duruşu: [x, y, z, yön]. */
-export interface PeerPos extends Player { hat: string; outfit?: Outfit; p: [number, number, number, number] }
+export interface PeerPos extends Player { hat: string; outfit?: Outfit; rodSkin?: string; wardrobe?: Partial<Record<WardrobeCategory, string>>; p: [number, number, number, number] }
 export type ServerMsg =
-  | { t: 'snap'; shared: Shared; personal?: Personal; players: Player[]; members: Player[]; seq: number; reset?: boolean }
+  | { t: 'snap'; shared: Shared; personal?: Personal; players: Player[]; members: Player[]; boat: BoatSnapshot; seq: number; reset?: boolean }
+  | { t: 'boat'; boat: BoatSnapshot; event?: { type: string; userId: number } }
   | { t: 'pos'; players: PeerPos[] }
   | { t: 'reject'; name: string | null; reason: string };
 
@@ -24,7 +26,8 @@ interface Socket {
 
 export interface ClientOptions {
   url: () => string;
-  onSnap: (shared: Shared, personal: Personal | undefined, players: Player[], members: Player[], reset?: boolean) => void;
+  onSnap: (shared: Shared, personal: Personal | undefined, players: Player[], members: Player[], reset?: boolean, boat?: BoatSnapshot) => void;
+  onBoat?: (boat: BoatSnapshot) => void;
   onPos?: (players: PeerPos[]) => void;
   onReject?: (name: string | null, reason: string) => void;
   onStatus?: (status: NetStatus, reason: string) => void;
@@ -67,6 +70,12 @@ export class NetClient {
     return true;
   }
 
+  sendBoat(action: string, coords?: { x: number; z: number }): boolean {
+    if (this.status !== 'online' || !this.ws || this.ws.readyState !== 1) return false;
+    this.ws.send(JSON.stringify({ t: 'boat', action, ...coords }));
+    return true;
+  }
+
   /** Bağlantıyı bırakıp baştan kurar; yeni bağlantı tam görüntüyle başlar. */
   resync() { if (this.ws) this.lost(this.ws, 0); }
 
@@ -100,9 +109,10 @@ export class NetClient {
       if (msg.t === 'snap') {
         // İlk tam görüntü gelmeden çevrimiçi sayılmaz.
         if (this.status !== 'online' && !msg.personal) return;
-        this.o.onSnap(msg.shared, msg.personal, msg.players, msg.members, msg.reset);
+        this.o.onSnap(msg.shared, msg.personal, msg.players, msg.members, msg.reset, msg.boat);
         if (this.status !== 'online') { this.attempt = 0; this.set('online', ''); }
-      } else if (msg.t === 'pos') this.o.onPos?.(msg.players);
+      } else if (msg.t === 'boat') this.o.onBoat?.(msg.boat);
+      else if (msg.t === 'pos') this.o.onPos?.(msg.players);
       else if (msg.t === 'reject') this.o.onReject?.(msg.name, msg.reason);
     };
   }

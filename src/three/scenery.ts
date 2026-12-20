@@ -1,6 +1,7 @@
 // Sabit dünya: gökyüzü, deniz, arazi, çimen, ağaçlar, kayalar, iskeleler.
 import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
+import { GATHER } from '../data/balance';
 import { glbModel, swapFit } from './glbModels';
 import { COVE, coveD, HMAP, ISLAND_SPAN, MEYDAN, hash, inSeaFront, LAKE, PIERS, PIER_Y, PLAZAS, ROADS, SPOT, WATER_Y, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, LAMPS, nearWork, noise, offWork, pathMask, pierAt, pierCrate, railDist } from './layout';
 import { makeTerrainDetail } from './terrainDetail';
@@ -13,17 +14,24 @@ import { makeSpot, type LightSpot } from './lightPool';
 import { makeHeightMap, makeWater } from './water';
 
 export interface Obstacle { x: number; z: number; r: number }
+export interface GatherSpot { dx: number; dy: number; dz: number; left: number; life: number }
 /**
  * Toplanabilir ağaç/kaya. Toplama durumu kaydedilmez (sayfa yenilenince sıfırlanır).
- * hp: birikmiş güç · cd: sonraki vuruşa kalan sn · weak: >0 zayıf nokta görünür (kalan sn), ≤0 görünmesine kalan sn
- * crack: kayadaki çatlak (ekran oranı, kalan sn) · fall: devrilme/yeniden belirme animasyonu (0 = yok)
+ * hp: birikmiş tık · cd: sonraki vuruşa kalan sn · spots: tıklanabilir 4 nokta · fall: devrilme/yeniden belirme animasyonu (0 = yok)
  * base: özgün ölçek · t0: bu düğümdeki ilk vuruşun zamanı (süre ölçümü) · hits: vuruş sayısı
  */
 export interface Node3 {
   x: number; z: number; obj: THREE.Object3D; hits: number; shake: number;
-  hp: number; cd: number; weak: number; crack: { x: number; y: number; left: number } | null; fall: number; base: number; t0: number;
+  hp: number; cd: number; spots: GatherSpot[]; fall: number; base: number; t0: number;
+  gold: boolean; goldMarker: THREE.Object3D;
 }
-const node3 = (x: number, z: number, obj: THREE.Object3D): Node3 => ({ x, z, obj, hits: 0, shake: 0, hp: 0, cd: 0, weak: -1.5, crack: null, fall: 0, base: obj.scale.x, t0: -1 });
+const node3 = (x: number, z: number, obj: THREE.Object3D): Node3 => {
+  const goldMarker = makeLabel('ALTIN ✦', 1.5, '#ffd24c');
+  goldMarker.position.y = 4;
+  goldMarker.visible = false;
+  obj.add(goldMarker);
+  return { x, z, obj, hits: 0, shake: 0, hp: 0, cd: 0, spots: [], fall: 0, base: obj.scale.x, t0: -1, gold: false, goldMarker };
+};
 
 const sstep = THREE.MathUtils.smoothstep;
 
@@ -256,7 +264,8 @@ export interface Scenery {
   waterFloorMat: THREE.MeshBasicMaterial;
   clouds: THREE.Group[]; cloudMat: THREE.MeshStandardMaterial;
   birds: { g: THREE.Group; wl: THREE.Mesh; wr: THREE.Mesh; r: number; h: number; sp: number; ph: number }[];
-  shadowFish: { m: THREE.Mesh; cx: number; cz: number; r: number; sp: number; ph: number }[];
+  shadowFish: { cx: number; cz: number; r: number; sp: number; ph: number }[];
+  shadowFishMesh: THREE.InstancedMesh;
   obstacles: Obstacle[];
   trees: Node3[]; stones: Node3[];
   crates: { setFill: (f: number) => void }[];
@@ -344,9 +353,13 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     const [x, z] = offWork(SPOT.koru.x + Math.cos(a) * r, SPOT.koru.z + Math.sin(a) * r, 2.6);
     if (!isLand(x, z) || pathMask(x, z) > 0.2 || railDist(x, z) < 3) continue;
     const t = i % 3 === 0 ? makePine(rnd) : makeLeafy(rnd, PALETTE.terrain.koruLow, PALETTE.terrain.bushHigh);
+    mergeStatic(t);
     t.scale.setScalar(1 + rnd() * 0.5); t.position.set(x, groundY(x, z), z);
     world.add(t);
-    trees.push(node3(x, z, t));
+    const n = node3(x, z, t);
+    n.gold = rnd() < GATHER.goldChance;
+    n.goldMarker.visible = n.gold;
+    trees.push(n);
     obstacles.push({ x, z, r: 0.55 });
   }
   const l3 = makeLabel('KORU', 2.4); l3.position.set(SPOT.koru.x, groundY(SPOT.koru.x, SPOT.koru.z) + 7.5, SPOT.koru.z); scene.add(l3);
@@ -356,8 +369,13 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     const [x, z] = offWork(SPOT.taslik.x + Math.cos(a) * r, SPOT.taslik.z + Math.sin(a) * r, s + 0.8);
     const k = makeRock(s, rnd, PALETTE.stone.rockMid, PALETTE.stone.light);
     seatRock(k, x, z, 0.05);
+    mergeStatic(k);
     world.add(k);
-    stones.push(node3(x, z, k));
+    const n = node3(x, z, k);
+    n.gold = rnd() < GATHER.goldChance;
+    n.goldMarker.position.y = 2;
+    n.goldMarker.visible = n.gold;
+    stones.push(n);
     obstacles.push({ x, z, r: s * 0.85 });
   }
   const l4 = makeLabel('TAŞLIK', 2.4); l4.position.set(SPOT.taslik.x, groundY(SPOT.taslik.x, SPOT.taslik.z) + 4.5, SPOT.taslik.z); scene.add(l4);
@@ -438,8 +456,8 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     if (pierAt(x, z, 2.5)) continue;
     const pad = mesh(new THREE.CircleGeometry(0.35 + rnd() * 0.25, 9, 0.5, Math.PI * 1.8).rotateX(-Math.PI / 2), std(PALETTE.terrain.lilyPad, { side: THREE.DoubleSide }), x, WATER_Y + 0.12, z);
     pad.rotation.y = rnd() * 6;
-    scene.add(pad);
-    if (i % 4 === 0) scene.add(ball(0.09, PALETTE.accent.flowerPink, x, WATER_Y + 0.18, z));
+    world.add(pad);
+    if (i % 4 === 0) world.add(ball(0.09, PALETTE.accent.flowerPink, x, WATER_Y + 0.18, z));
   }
 
   shadows(world);
@@ -459,6 +477,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     }
     c.position.set(-400 + rnd() * 800, 60 + rnd() * 40, -400 + rnd() * 800);
     c.scale.setScalar(1.4 + rnd() * 1.6);
+    mergeStatic(c);
     c.userData.sp = 0.7 + rnd() * 0.7;
     scene.add(c);
     clouds.push(c);
@@ -478,16 +497,17 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     birds.push({ g, wl, wr: wrr, r: 40 + rnd() * 50, h: 13 + rnd() * 12, sp: (0.07 + rnd() * 0.08) * (i % 2 ? 1 : -1), ph: rnd() * 6 });
   }
 
-  // --- su altında gezinen balık gölgeleri ---
+  // --- su altında gezinen balık gölgeleri (InstancedMesh: tek draw call) ---
   const shadowFish: Scenery['shadowFish'] = [];
   const sm = new THREE.MeshBasicMaterial({ color: PALETTE.water.shadowFish, transparent: true, opacity: 0.38, depthWrite: false });
   const sg = new THREE.CircleGeometry(0.5, 10).rotateX(-Math.PI / 2).scale(1, 1, 0.3);
   for (const p of PIERS) for (let i = 0; i < 5; i++) {
-    const m = mesh(sg, sm);
-    m.renderOrder = 1;
-    scene.add(m);
-    shadowFish.push({ m, cx: p.x + p.dx * (p.len + 2 + rnd() * 5) + (rnd() - 0.5) * 6, cz: p.z + p.dz * (p.len + 2 + rnd() * 5) + (rnd() - 0.5) * 6, r: 1.5 + rnd() * 3, sp: (0.25 + rnd() * 0.4) * (i % 2 ? 1 : -1), ph: rnd() * 6 });
+    shadowFish.push({ cx: p.x + p.dx * (p.len + 2 + rnd() * 5) + (rnd() - 0.5) * 6, cz: p.z + p.dz * (p.len + 2 + rnd() * 5) + (rnd() - 0.5) * 6, r: 1.5 + rnd() * 3, sp: (0.25 + rnd() * 0.4) * (i % 2 ? 1 : -1), ph: rnd() * 6 });
   }
+  const shadowFishMesh = new THREE.InstancedMesh(sg, sm, shadowFish.length);
+  shadowFishMesh.renderOrder = 1;
+  shadowFishMesh.frustumCulled = false;
+  scene.add(shadowFishMesh);
 
-  return { sky, skyU, stars, waterU, waterFloorMat, clouds, cloudMat, birds, shadowFish, obstacles, trees, stones, crates, lights };
+  return { sky, skyU, stars, waterU, waterFloorMat, clouds, cloudMat, birds, shadowFish, shadowFishMesh, obstacles, trees, stones, crates, lights };
 }

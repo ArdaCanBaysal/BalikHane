@@ -1,7 +1,7 @@
 // Bütün denge sayıları ve tablolar burada. Oyunu hızlandırmak/yavaşlatmak için bu dosyaya dokun,
 // sonra `npm run denge` ile dönüm noktalarına bak.
 
-export const MAX_LEVEL = 50;
+export const MAX_LEVEL = 100;
 export const SUB_MAX = 20;
 
 export type SizeId = 'normal' | 'iri' | 'dev' | 'altin';
@@ -23,8 +23,8 @@ export const LEVEL_ROLL = [
   { off: 2, base: 0.05, lucky: 0.12 },
 ];
 
-export const PRICE = { base: 3, growth: 1.4 };
-export const CLEAN = { mult: 2.5, tidyMult: 3, cleanCatch: 1.2 };
+export const PRICE = { base: 2, growth: 1.35 };
+export const CLEAN = { mult: 2.0, tidyMult: 2.4, cleanCatch: 1.15 };
 export const CLEAN_QUALITY = { maxEmptyClickRate: 0.25, minTargetHits: 3 };
 export const CLEAN_TARGET = {
   durationBase: 1.2, durationKnifeStep: 0.014, durationToolStep: 0.018, durationMax: 2.1,
@@ -42,17 +42,30 @@ export const MARKET_DEMAND = {
   firstIn: 60, duration: 300, cooldown: 60, satRelief: 0.5, quotaBase: 8, quotaStep: 2, rodStep: 4, quotaMax: 20,
   multipliers: { big: 1.4, clean_catch: 1.45, cleaned: 1.35, behavior: 1.35 },
 };
+export const MASTER_ORDER = { coinMultiplier: 2.5 };
 /**
- * Elle odun/taş toplama (toplam güç modeli). Bir ağaç/kaya `need` güç ister; Alet seviyesi ihtiyacı
- * (1 + tool × toolStep) ile böler (Alet 15'te ~%47 kısa). Ölçü: tam güçte bir balta darbesi = 1.
- * Odun: fareyi basılı tutup aşağı çekip bırakmak = darbe. Güç = half + (1 − half) × min(mesafe/fullDist, hız/fullSpeed),
- *   düz tık/E = tap; zayıf noktaya denk gelen darbe × weakMult.
- * Taş: ilk vuruş `first` güç verir ve çatlak açar; çatlağa isabet `crackHit`, kaçırma `crackMiss`.
+ * Elle odun/taş toplama (4 nokta tıklamalı). Alet seviyesi nokta ömrünü/yarıçapını
+ * ve yieldTiers'a göre ödülü artırır; her düğüm dört isabette tamamlanır.
  */
 export const GATHER = {
-  wood: { need: 11, half: 0.5, tap: 0.15, fullDist: 90, fullSpeed: 900, minDist: 12, cooldown: 0.5, weakMult: 1.8, weakOn: 0.55, weakOnTool: 0.03, weakOff: [1.4, 2.4] as [number, number] },
-  stone: { need: 40, first: 1, crackHit: 3.5, crackMiss: 0.4, cooldown: 0.4, crackLife: 1.3, crackLifeTool: 0.08, crackR: 22, crackRTool: 1.5 },
-  toolStep: 0.06,
+  wood: { need: 4, spotLife: 2.2, spotLifeTool: 0.08, spotR: 24, spotRTool: 1.2 },
+  stone: { need: 4, spotLife: 1.9, spotLifeTool: 0.08, spotR: 22, spotRTool: 1.2 },
+  spotCount: 4,
+  yieldTiers: [
+    { level: 3, amount: 4 },
+    { level: 6, amount: 8 },
+    { level: 9, amount: 16 },
+    { level: 12, amount: 32 },
+    { level: 15, amount: 64 },
+    { level: 18, amount: 128 },
+    { level: 21, amount: 256 },
+    { level: 24, amount: 512 },
+    { level: 27, amount: 1024 },
+    { level: 30, amount: 2048 },
+    { level: 35, amount: 4096 },
+  ],
+  goldChance: 0.025,
+  goldMultiplier: 4,
 };
 /** Balık seviyesi − bıçak seviyesi → Normal boy için tık sayısı. */
 export const CLICK_TABLE: Record<number, number> = { [-3]: 1, [-2]: 2, [-1]: 3, 0: 4, 1: 6, 2: 9, 3: 14 };
@@ -91,19 +104,31 @@ export const BAITS: BaitDef[] = [
 // fiyat = base × growth^seviye
 export const COST = {
   rod: { base: 15, growth: 1.5 }, knife: { base: 20, growth: 1.5 },
-  reel: { base: 40, growth: 2.75, max: 20 }, line: { base: 40, growth: 2.75, max: 20 }, luck: { base: 60, growth: 2.75, max: 20 },
-  bucket: { base: 25, growth: 1.8, max: 30 },
-  crit: { base: 50, growth: 2.75, max: 20 }, auto: { base: 80, growth: 3, max: 10 }, tool: { base: 60, growth: 2.2, max: 15 },
-  queue: { base: 200, growth: 2, max: 10 },
+  reel: { base: 40, growth: 2.75, max: 30 }, line: { base: 40, growth: 2.75, max: 30 }, luck: { base: 60, growth: 2.75, max: 20 },
+  bucket: { base: 25, growth: 1.8, max: 50 },
+  crit: { base: 50, growth: 2.75, max: 20 }, auto: { base: 80, growth: 3, max: 10 }, tool: { base: 60, growth: 2.2, max: 40 },
+  queue: { base: 200, growth: 2, max: 25 },
   bench: { base: 150, growth: 3 },
   /** Kulübe seviyesi (hepsine ortak, L1→L2 ilk): sikke base×growth^(sv-1); malzeme [taban, büyüme] */
   kulubeLvl: { base: 1_500_000, growth: 3, max: 5, wood: [400, 1.6], stone: [300, 1.6], iron: [120, 1.6], tugla: [80, 1.5] },
   npcHire: { base: 150, growth: 2 },
-  classUp: { base: 300, growth: 1.6, max: 30 },
-  haggle: { base: 400, growth: 1.7, max: 15 },
-  fisherMastery: { base: 60, growth: 1.5 }, cleanerMastery: { base: 80, growth: 1.5 }, machineLevel: { base: 400, growth: 1.5 },
+  classUp: { base: 300, growth: 1.6, max: 50 },
+  haggle: { base: 400, growth: 1.7, max: 25 },
+  fisherMastery: { base: 60, growth: 1.25 }, cleanerMastery: { base: 80, growth: 1.25 }, machineLevel: { base: 400, growth: 1.5 },
   machineSpeed: { base: 200000, growth: 2, max: 30 },
 };
+
+/** 15 sonrası alet seviyeleri: 1–15 fiyatı değişmez; 16+ daha yumuşak büyür ve satış/işçi verimini artırır. */
+export const TOOL_AFTER_15 = { baseLvl: 15, growth: 1.9, bonusPerLvl: 0.03 };
+
+export const MASTERY_MAX = 100;
+export type MasteryId = 'value' | 'worker' | 'gather' | 'market';
+export const MASTERY: readonly { id: MasteryId; name: string; desc: string; base: number; growth: number }[] = [
+  { id: 'value', name: 'Değer Ustalığı', desc: 'Balık satış değerini her seviyede +%3 artırır', base: 140_000_000_000, growth: 1.06 },
+  { id: 'worker', name: 'İşçi Ustalığı', desc: 'Köylü ve işçi hızını her seviyede +%3 artırır', base: 140_000_000_000, growth: 1.06 },
+  { id: 'gather', name: 'Toplama Ustalığı', desc: 'Odun ve taş toplama verimini her seviyede +%3 artırır', base: 140_000_000_000, growth: 1.06 },
+  { id: 'market', name: 'Pazar Ustalığı', desc: 'Pazar tam fiyat kapasitesini her seviyede +%5 artırır', base: 140_000_000_000, growth: 1.06 },
+];
 
 export type Mats = { coins: number; wood?: number; stone?: number; iron?: number; tugla?: number };
 
@@ -133,8 +158,8 @@ export const BUILDINGS: BuildingDef[] = [
   { id: 'bicakci', name: 'Bıçakçı', icon: '⚒️', max: 4, vlvl: 2, desc: 'Bıçak seviye tavanını yükseltir.', coins: [1400, 30], wood: [10, 1.8], stone: [10, 1.8], iron: [6, 1.8, 1], effect: (l) => `Bıçak tavanı ${10 + l * 10}` },
   { id: 'oduncuKampi', name: 'Oduncu Kampı', icon: '🪓', max: 5, vlvl: 2, desc: 'İşçi sınıfını açar; işçiler burada odun keser.', coins: [500, 4.5], wood: [10, 1.65], effect: (l) => `${l * 2} oduncu yeri` },
   { id: 'tasOcagi', name: 'Taş Ocağı', icon: '⛏️', max: 5, vlvl: 3, desc: 'İşçiler taş çıkarır; tuğla fırınını ve ocakçıyı açar; 3. seviyede demir de çıkar.', coins: [1500, 5], wood: [25, 2], stone: [10, 2], effect: (l) => `${l * 2} taşçı yeri, ${l} fırın yuvası ve ocakçı yeri${l >= 3 ? ', demir açık' : ''}` },
-  { id: 'pazar', name: 'Pazar', icon: '🪙', max: 12, vlvl: 2, desc: 'Dakikalık tam fiyat sınırını ve fiyatı artırır.', coins: [800, 5.5], wood: [12, 1.45], stone: [8, 1.45], iron: [6, 1.45, 3], effect: (l) => `Fiyat +%${l * 5}, kapasite ×${Math.pow(5, l).toLocaleString('tr-TR')}` },
-  { id: 'lonca', name: 'Lonca', icon: '📜', max: 5, vlvl: 4, desc: 'Sipariş panosunu açar, NPC sınıf yükseltme tavanını artırır.', coins: [8000, 9], wood: [60, 2], stone: [40, 2], effect: (l) => `Sınıf yükseltme tavanı ${5 + l * 5}` },
+  { id: 'pazar', name: 'Pazar', icon: '🪙', max: 18, vlvl: 2, desc: 'Dakikalık tam fiyat sınırını ve fiyatı artırır.', coins: [800, 5.5], wood: [12, 1.45], stone: [8, 1.45], iron: [6, 1.45, 3], effect: (l) => `Fiyat +%${l * 5}, kapasite ×${Math.pow(5, l).toLocaleString('tr-TR')}` },
+  { id: 'lonca', name: 'Lonca', icon: '📜', max: 9, vlvl: 4, desc: 'Sipariş panosunu açar, NPC sınıf yükseltme tavanını artırır.', coins: [8000, 9], wood: [60, 2], stone: [40, 2], effect: (l) => `Sınıf yükseltme tavanı ${5 + l * 5}` },
   { id: 'rayAtolyesi', name: 'Ray Atölyesi', icon: '🛤️', max: 3, vlvl: 5, desc: '1: ray hatları · 2: dağıtıcı, ayıklayıcı, pazar rayı · 3: soyma makinesi.', coins: [15000, 20], wood: [25, 1.7], stone: [30, 1.7], iron: [15, 1.7], effect: (l) => ['—', 'Ray hatları', 'Dağıtıcı ve ayıklayıcı', 'Soyma makinesi'][l] },
   { id: 'tersane', name: 'Tersane', icon: '⛵', max: 4, vlvl: 5, desc: 'Tekneyi ve kademelerini açar; 2. seviyede balıkçılara tekne alınır.', coins: [120000, 18], wood: [45, 1.7], iron: [20, 1.7], effect: (l) => `Tekne gövdesi ${l}. kademeye kadar` },
   { id: 'denizFeneri', name: 'Deniz Feneri', icon: '🗼', max: 4, vlvl: 7, desc: 'Şans tavanını ve günün balığı bonusunu artırır.', coins: [400000, 12], stone: [300, 2], iron: [100, 2], effect: (l) => `Şans tavanı ${8 + l * 3}, günün balığı ×${2 + l * 0.5}` },
@@ -176,6 +201,8 @@ export const TALENTS = [
   { id: 'start', name: 'Miras', desc: 'Başlangıç sikkesi ×10 (500\'den)', max: 5, cost: 2 },
   { id: 'starter', name: 'Eski Dostlar', desc: 'Kulübe, tezgâh, bir balıkçı ve bir soyucuyla başla', max: 1, cost: 6 },
   { id: 'rail', name: 'Hurda Demir', desc: 'Ray maliyeti −%15', max: 4, cost: 3 },
+  { id: 'harvest', name: 'Bereketli Ağ', desc: 'Balık satış geliri +%5', max: 10, cost: 5 },
+  { id: 'gather', name: 'Usta Toplayıcı', desc: 'Odun ve taş noktaları %8 daha uzun kalır', max: 5, cost: 3 },
 ] as const;
 export type TalentId = (typeof TALENTS)[number]['id'];
 
@@ -183,7 +210,7 @@ export const TRAITS = [
   { id: 'bereketli', name: 'Bereketli Kıyı', desc: 'İri balık iki kat sık; bıçak maliyeti +%30' },
   { id: 'ruzgarli', name: 'Rüzgârlı Kıyı', desc: 'Isırma %30 hızlı; pazar kapasitesi −%20' },
   { id: 'zengin', name: 'Zengin Kıyı', desc: 'Fiyatlar +%15; NPC alımı +%25 pahalı' },
-  { id: 'tasli', name: 'Taşlı Kıyı', desc: 'Taş iki kat hızlı toplanır; odun yarı hızda' },
+  { id: 'tasli', name: 'Taşlı Kıyı', desc: 'Elle toplamada taş iki kat ödül verir (×2); odun yarı ödül (÷2)' },
   { id: 'sakin', name: 'Sakin Kıyı', desc: 'Çekme daha kolay; balık değeri −%5' },
 ] as const;
 export type TraitId = (typeof TRAITS)[number]['id'];
@@ -204,7 +231,7 @@ export const HAT_PASSIVE_TEXT: Record<HatPassiveKind, (v: number) => string> = {
   weird: (v) => `Nadir tuhaf av şansı +%${Math.round(v * 100)}`,
   boss: (v) => `Boss mücadelesi +%${Math.round(v * 100)} kolay`,
   size: (v) => `İri balık şansı +%${Math.round(v * 100)}`,
-  gather: (v) => `Odun/taş toplama gücü −%${Math.round(v * 100)} iş`,
+  gather: (v) => `Odun/taş noktaları %${Math.round(v * 100)} daha uzun kalır`,
 };
 export interface HatDef { id: string; name: string; color: number; band: number; style: HatStyleId; source: HatSource; passive: { kind: HatPassiveKind; value: number } }
 /** Yeni şapka eklemek: yalnız bu listeye satır ekle. Şekil humans.ts'te style ile seçilir. */
