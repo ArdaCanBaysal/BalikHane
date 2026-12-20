@@ -47,7 +47,7 @@ import { eventDef } from '../data/events';
 import { DIG_SPOTS, DIG_TIME } from '../data/crates';
 import { openCrateUi } from '../game/crate';
 import { LightPool, makeSpot, releaseFxLights, type LightSpot } from './lightPool';
-import { cyl, glowMats, isSharedGeometry, isSharedMaterial, makeBoat, lantern, makeCharacter, makeLabel, makeRod, windowGlass, type Character } from './models';
+import { cyl, glowMats, isSharedGeometry, isSharedMaterial, makeBoat, boatStand, lantern, makeCharacter, makeLabel, makeRod, windowGlass, type Character } from './models';
 import { PALETTE } from './palette';
 import { Peers } from '../net/peers3d';
 import { PlayerCamera, RUN, WALK, type PlayerCameraContext } from './playerCamera';
@@ -1372,7 +1372,7 @@ export class World {
     this.boat.rotation.order = 'YXZ';
     this.boat.position.set(this.boatPos.x, wy + 0.5, this.boatPos.z);
     this.boat.rotation.set(-Math.atan2(hBow - hStern, 3.2) * 0.85, this.boatYaw, Math.atan2(hRight - hLeft, 2.0) * 0.85);
-    if (active) this.pos.set(this.boatPos.x - sx * 0.6, wy + 0.5, this.boatPos.z - cz * 0.6);
+    if (active) { const [ox, oy, oz] = boatStand(this.boat).map((v) => v * 1.25); this.pos.set(this.boatPos.x + ox * cz + oz * sx, wy + 0.5 + oy, this.boatPos.z - ox * sx + oz * cz); }
   }
 
   // ====================================================================== oyuncu ve kamera

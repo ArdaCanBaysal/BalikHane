@@ -7,8 +7,8 @@ import { villageLevel, cleanerCps } from '../game/logic';
 import type { Game } from '../game/state';
 import { ROUTE_RING } from './boatRoute';
 import { BENCHES, DOOR_R, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_CRATE, MARKET_PATH, PIERS, PIER_Y, PORTER_ROUTE, RAIL_PATHS, SLOTS, SORTER_SLOT, SPOT, WATER_Y, groundH, type Route } from './layout';
-import { isSharedGeometry, isSharedMaterial, makeBench, makeBoat, makeBuilding, makeCart, makeCharacter, makeCrate, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, type Character } from './models';
-import { play, skinCharacter, type Clip, type Skin } from './npcSkin';
+import { isSharedGeometry, isSharedMaterial, makeBench, makeBoat, boatStand, makeBuilding, makeCart, makeCharacter, makeCrate, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, type Character } from './models';
+import { play, skinCharacter, type Clip, type Skin, holdLoad } from './npcSkin';
 import { getNpcLook, npcTier, type NpcKind, type WorkerVariant } from './npcVisuals';
 import type { Obstacle } from './scenery';
 import { animateSmoke } from './buildings';
@@ -259,8 +259,14 @@ export class Village {
       }
       for (let i = 0; i < shownP; i++) {
         const npc = add('porter', 0, 0, 0);
-        if (g.npc.porter.cart) { npc.extra = makeWheelbarrow(); npc.c.group.add(npc.extra); }
+        if (g.npc.porter.cart) { npc.extra = makeWheelbarrow();
+          if (npc.extra.userData.glb) { // model yan duruyor: tutamaklar hamala, teker öne; tutamak ucu ellerin hizasına
+            npc.extra.rotation.y = Math.PI / 2;
+            npc.extra.position.z = 0.2 - new THREE.Box3().setFromObject(npc.extra).min.z;
+          }
+          npc.c.group.add(npc.extra); }
         else { const crate = makeCrate(0.7).group; crate.rotation.y = Math.PI / 2; crate.position.set(0, 0.9, 0.38); crate.userData.carry = 0.9; npc.extra = crate; npc.c.group.add(crate); }
+        if (npc.skin) holdLoad(npc.skin, g.npc.porter.cart ? 0.5 : 0);
         this.porters.push({ npc, ph: i / shownP, walk: 0 });
       }
       const ps = SLOTS.pazar;
@@ -289,7 +295,7 @@ export class Village {
       for (let i = 0; i < nb; i++) {
         const obj = makeBoat(2);
         const c = makeCharacter(getNpcLook('fisher', npcTier(g, 'fisher')));
-        c.group.position.set(0, -0.15, -0.2); // güvertede ayakta, ölçek 1
+        c.group.position.fromArray(obj.userData.stand ? boatStand(obj) : [0, -0.15, -0.2]); // güvertede ayakta, ölçek 1
         poseAngle(c.armR, 'x', -1.05, 1); poseAngle(c.armL, 'x', -0.82, 1);
         const rod = makeRod(); rod.setTier(f.mastery);
         rod.rod.rotation.x = 1.9; rod.rod.scale.setScalar(0.85);

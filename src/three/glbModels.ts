@@ -15,8 +15,8 @@ let version = 0;
 /** Yeni bir model yüklendikçe artar; köy bunu görünce binaları yeniden kurar. */
 export const modelsVersion = () => version;
 
-// Açılışta beklenenler: sahne bir kez kurulan doğa/eşya modelleri. Binalar gerektikçe arka planda gelir.
-const EAGER = /^(npc\/|agac_|kaya_|cali_|arsa_|olta_sap_|makeBoat_tier|kuyu$|makeBench$|makeSorter$|makeWheelbarrow$)/;
+// Açılışta beklenenler: doğa/eşya modelleri ve modüler bina parçaları (yoksa köy önce eski kod modelleriyle görünüp sonra değişiyor).
+const EAGER = /^(npc\/|mod\/(?!tente_)|agac_|kaya_|cali_|arsa_|olta_sap_|makeBoat_tier|kuyu$|makeBench$|makeSorter$|makeWheelbarrow$)/;
 
 async function load(n: string) {
   pending.add(n);
@@ -38,8 +38,10 @@ async function load(n: string) {
   pending.delete(n);
 }
 
-/** Model listesini ve açılışta gereken küçük modelleri yükler; hata olursa sessizce boş kalır (kod modelleri devrede). */
-export async function loadModels(): Promise<void> {
+/** Model listesini ve açılışta gereken modelleri (bir kez) yükler; hata olursa sessizce boş kalır (kod modelleri devrede). */
+let ready: Promise<void> | undefined;
+export const loadModels = () => (ready ??= loadAll());
+async function loadAll(): Promise<void> {
   try {
     const r = await fetch(base() + 'index.json');
     if (r.ok) for (const n of (await r.json()) as string[]) known.add(n);
@@ -129,3 +131,5 @@ export function pickModel(prefix: string, k: number): THREE.Group | null {
   const list = [...cache.keys()].filter((n) => n.startsWith(prefix)).sort();
   return list.length ? glbModel(list[Math.abs(Math.floor(k)) % list.length]) : null;
 }
+
+void loadModels(); // sayfa açılır açılmaz başlasın: oyuncu menüdeyken iner
