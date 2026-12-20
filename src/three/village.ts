@@ -76,7 +76,7 @@ const NPC_MODEL: Record<string, [string, Clip]> = {
   fisher: ['balikci', 'Fishing_Idle'], cleaner: ['temizleyici', 'Idle'], porter: ['hamal', 'Walking'],
   seller: ['satici', 'Idle'], lumber: ['oduncu', 'Idle'], miner: ['madenci', 'Idle'],
 };
-interface Npc { skin?: Skin; c: Character; kind: NpcKind; ph: number; idx: number; task?: ForemanTask; extra?: THREE.Object3D; label?: THREE.Sprite; labelName?: string; foremanIcon?: THREE.Sprite }
+interface Npc { skin?: Skin; c: Character; kind: NpcKind; ph: number; idx: number; task?: ForemanTask; extra?: THREE.Object3D; label?: THREE.Sprite; labelName?: string; note?: string; foremanIcon?: THREE.Sprite }
 
 /** Binanın çarpışma daireleri: gövdeye (kit ölçüsüne) oturan küçük daireler; eskiden süsleri de kapsayan tek büyük daireydi. */
 function bodyObs(id: string, s: { x: number; z: number; ry?: number; r?: number }, obj: THREE.Object3D | undefined, fallback: number): Obstacle[] {
@@ -272,6 +272,7 @@ export class Village {
     const f = g.npc.fisher;
     const shownF = [0, 1, 2].map((r) => Math.min(4, f.assign[r]));
     const shownC = Math.min(g.npc.cleaner.n, g.benches, 9);
+    const idleC = Math.min(g.npc.cleaner.n - shownC, BENCHES.length - g.benches); // tezgâhı olmayan soyucular: kurulmamış tezgâhın yerinde bekler
     const shownP = Math.min(6, g.npc.porter.n);
     const shownS = 1 + Math.min(2, Math.max(0, g.npc.seller.n - 1), Math.floor(g.build.pazar / 3));
     const shownWood = Math.min(3, g.npc.worker.wood);
@@ -288,7 +289,7 @@ export class Village {
     const cleanerKnifeTier = Math.min(4, Math.floor((g.npc.cleaner.mastery - 1) / 10));
     const rodTier = Math.min(4, Math.floor((f.mastery - 1) / 10));
     const key = [
-      shownF, shownC, shownP, shownS, shownWood, shownStone, shownIron, shownB,
+      shownF, shownC, idleC, shownP, shownS, shownWood, shownStone, shownIron, shownB,
       g.npc.porter.cart, g.benches, g.build.pazar,
       tiers.fisher, tiers.cleaner, tiers.porter, tiers.seller, tiers.worker, cleanerKnifeTier, rodTier,
     ].join('|');
@@ -336,6 +337,7 @@ export class Village {
         npc.c.hand.add(knife);
         this.cleaners.push({ npc });
       }
+      for (let i = 0; i < idleC; i++) { const b = BENCHES[g.benches + i]; add('cleaner', b.x, b.z - 0.4, 0).note = 'tezgâh bekliyor'; }
       for (let i = 0; i < shownP; i++) {
         const npc = add('porter', 0, 0, 0);
         npc.task = 'porter';
@@ -412,7 +414,7 @@ export class Village {
       n.foremanIcon = updateForemanIcon(n.c.group, n.foremanIcon, active);
       const p = n.c.group.position, dx = p.x - px, dz = p.z - pz, near = dx * dx + dz * dz < R2;
       if (!near) { if (n.label) n.label.visible = false; continue; }
-      const name = g.npc[n.kind].names[n.idx] || defaultNpcName(n.kind, n.idx);
+      const name = (g.npc[n.kind].names[n.idx] || defaultNpcName(n.kind, n.idx)) + (n.note ? ` (${n.note})` : '');
       if (n.labelName !== name) {
         if (n.label) { n.c.group.remove(n.label); disposeTree(n.label); }
         n.label = makeLabel(name, 1.5);
