@@ -252,7 +252,7 @@ export class World {
     this.octx = overlay.getContext('2d')!;
     const s = this.scene;
     this.waterEffects = new WaterEffects(s);
-    s.fog = new THREE.Fog(PALETTE.sky.horizon, 70, 300);
+    s.fog = new THREE.Fog(PALETTE.sky.horizon, 90, 420);
 
     const pm = new THREE.PMREMGenerator(this.renderer);
     const envScene = new THREE.Scene();
@@ -1608,8 +1608,8 @@ export class World {
     sc.skyU.zenith.value.copy(zen); sc.skyU.horizon.value.copy(hor); sc.skyU.sunCol.value.copy(skySunCol); sc.skyU.sunDir.value.copy(lightDir);
     const fog = this.scene.fog as THREE.Fog;
     fog.color.copy(hor);
-    fog.near = lerp(60, 82, D) - dawn * 6 - sunset * 8 - fg * 36;
-    fog.far = lerp(220, 340, D) - dawn * 28 - sunset * 48 - fg * 110;
+    fog.near = lerp(85, 115, D) - dawn * 6 - sunset * 8 - fg * 36;
+    fog.far = lerp(320, 480, D) - dawn * 28 - sunset * 48 - fg * 110;
     this.fadeLabels(dt, fog, st);
     const u = sc.waterU;
     u.uTime.value = this.t; u.uStorm.value = st; u.uDay.value = D; u.uRain.value = rn;

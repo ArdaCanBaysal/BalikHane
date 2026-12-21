@@ -3,7 +3,7 @@ import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
 import { GATHER } from '../data/balance';
 import { glbModel, swapFit } from './glbModels';
-import { COVE, coveD, HMAP, ISLAND_SPAN, MEYDAN, hash, inSeaFront, LAKE, PIERS, PIER_Y, PLAZAS, ROADS, SPOT, WATER_Y, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, LAMPS, nearWork, noise, offWork, pathMask, pierAt, pierCrate, railDist } from './layout';
+import { COVE, coveD, HMAP, VILLAGE_SPAN, MEYDAN, hash, inSeaFront, LAKE, PIERS, PIER_Y, PLAZAS, ROADS, SPOT, WATER_Y, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, LAMPS, nearWork, noise, offWork, pathMask, pierAt, pierCrate, railDist } from './layout';
 import { makeTerrainDetail } from './terrainDetail';
 import { ball, box, cyl, gradientColors, lampPost, hangLantern, lantern, makeCrate, makeBush, makeLabel, makeLeafy, makeReedClump, makePine, makeRock, seatRock, mesh, rng, roofMat, shadows } from './models';
 import { PALETTE, ROUGHNESS, std, vertexStd } from './palette';
@@ -154,7 +154,8 @@ function makeTerrain() {
     c.lerp(stone, sstep(SPOT.taslik.r + 1 - dt, 0, 3) * 0.6);
     const sl = slopeAt(x, z), rk = sstep(sl, 0.55, 1.0) * (h > -1.2 ? 1 : 0), cwl = cliffW(x, z) * sstep(h, 0.3, 1.5) * (1 - sstep(coastSd(x, z), 4, 9));
     if (rk > 0 || cwl > 0) { // falez/dik yamaç: gri-kahve faset (küçük döndürülmüş hücre başına ton)
-      const rp = hash(Math.floor((x * 0.7 - z * 0.7) / 1.3), Math.floor((x * 0.7 + z * 0.7) / 1.3));
+      // ton yüksekliğe göre katmanlanır (dik yarda yatay hücre değişmez; yoksa dikey çizgi olur): taş katmanları
+      const rp = hash(Math.floor((x * 0.6 + z * 0.8) / 3.2), Math.floor((h + noise(x * 0.3, z * 0.3) * 0.8) / 1.1));
       pc.copy(rockMidC).lerp(rockBrown, noise(x * 0.25 + 4, z * 0.25) * 0.8).multiplyScalar(0.8 + rp * 0.35);
       c.lerp(pc, Math.max(rk, cwl * 0.7));
     }
@@ -383,7 +384,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   // --- süs ağaçları, çalılar, kayalar ---
   let placed = 0;
   for (let tries = 0; placed < 220 && tries < 9000; tries++) {
-    const x = (rnd() - 0.5) * ISLAND_SPAN * 2, z = (rnd() - 0.5) * ISLAND_SPAN * 2;
+    const x = (rnd() - 0.5) * VILLAGE_SPAN * 2, z = (rnd() - 0.5) * VILLAGE_SPAN * 2;
     if (!isLand(x, z) || groundH(x, z) < -0.01 || pathMask(x, z) > 0 || railDist(x, z) < 3 || blocked(x, z, 2.2) || nearWork(x, z, 2.8)) continue;
     if (Math.abs(x) < 4 && z > 0) continue; // ana yol
     if (z > MEYDAN.z0 && z < MEYDAN.z1 && x > MEYDAN.x0 && x < MEYDAN.x1) continue; // meydan
@@ -398,8 +399,16 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     obstacles.push({ x, z, r: 0.5 });
     placed++;
   }
+  // dağ ormanı: köyün arkasındaki yamaçlar ve kaya basamakları (çoğu çam)
+  for (let tries = 0, n = 0; n < 190 && tries < 6000; tries++) {
+    const x = (rnd() - 0.5) * 230, z = -58 - rnd() * 92, h = groundH(x, z);
+    if (h < 9 || slopeAt(x, z) > 0.7 || pathMask(x, z) > 0 || blocked(x, z, 2) || obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 1.6)) continue;
+    const t = n % 5 === 2 ? makeLeafy(rnd) : makePine(rnd);
+    t.scale.setScalar(1 + rnd() * 0.9); t.position.set(x, groundY(x, z), z); t.rotation.y = rnd() * 6;
+    world.add(t); obstacles.push({ x, z, r: 0.5 }); n++;
+  }
   for (let i = 0; i < 260; i++) {
-    const x = (rnd() - 0.5) * ISLAND_SPAN * 2, z = (rnd() - 0.5) * ISLAND_SPAN * 2;
+    const x = (rnd() - 0.5) * VILLAGE_SPAN * 2, z = (rnd() - 0.5) * VILLAGE_SPAN * 2;
     if (!isLand(x, z) || inSeaFront(x, z, 0.5) || pathMask(x, z) > 0 || railDist(x, z) < 1.2 || blocked(x, z, 0.6) || nearWork(x, z, 1.2) || slopeAt(x, z) > 0.55 || obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.6)) continue;
     const s = 0.3 + rnd() * 0.35;
     const b = makeBush(s, Math.floor(hash(x * 3.1, z * 1.7) * 3));

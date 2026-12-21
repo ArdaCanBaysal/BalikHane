@@ -1,8 +1,8 @@
 import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
-import { coveD, ISLAND_SPAN, KULUBE_SLOTS, LAKE, SHED, SLOTS, SPOT, groundH, hash, inSeaFront, islandR, isLand, noise, onStair, pathMask, slopeAt } from './layout';
+import { coveD, VILLAGE_SPAN, KULUBE_SLOTS, LAKE, SHED, SLOTS, SPOT, groundH, hash, inSeaFront, islandR, isLand, noise, onStair, pathMask, slopeAt } from './layout';
 
-const SPAN = ISLAND_SPAN * 2;
+const SPAN = VILLAGE_SPAN * 2; // köy alanı: çimen yoğunluğu ada büyümeden önceki gibi
 import { rng } from './models';
 import { PALETTE, SHADING } from './palette';
 

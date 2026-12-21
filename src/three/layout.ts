@@ -32,6 +32,8 @@ export const seaDist = (x: number, z: number) => Math.hypot(x, z) - islandGrow(M
 export const islandR = (theta: number) => islandGrow(theta) + 78 + 4 * Math.sin(3 * theta + 1) + 2.5 * Math.sin(5 * theta) + 8 * Math.exp(-(((theta - 1.15) / 0.6) ** 2)); // güney-doğuda liman şeridi için çıkıntı
 /** Ada çevresinde dağıtım (ağaç, çimen, kaya) için yarı genişlik: en geniş kıyı + payı. */
 export const ISLAND_SPAN = 150;
+/** Köy süslemesinin (süs ağacı, çalı, çimen) dağıtıldığı yarı genişlik: ada büyümeden önceki alan, yoğunluk korunur. */
+export const VILLAGE_SPAN = 100;
 /** Zemin yüksekliği (teras/rampa/tepe/falez dahil); tek kaynak: tüm yerleştirmeler, oyuncu, NPC, kamera bunu kullanır. Arazi ızgarasıyla (0.6 m) birebir. */
 export function groundH(x: number, z: number): number {
   if (!HM) buildTerrain();
@@ -333,6 +335,7 @@ export interface Ramp { id: string; ax: number; az: number; bx: number; bz: numb
 type RoadProf = { r: Road; len: number; h: Float32Array };
 const RS = 0.5;
 const WALL_W = 0.7;
+const STRATA = 4.5; // dağ kaya kademesi yüksekliği (m)
 /** Dağ zirveleri [x, z, yükseklik, yarıçap]: köy üst teraslarının (z≈-67) kuzeyi. */
 const PEAKS: [number, number, number, number][] = [[-15, -122, 44, 34], [35, -112, 34, 28], [-62, -96, 26, 24], [64, -88, 20, 20], [5, -96, 22, 26]]; // teras duvarının yarı genişliği (m)
 let PROFS: RoadProf[] = [];
@@ -406,7 +409,13 @@ function rawH(x: number, z: number, rb: number[]): number {
   // dağ: köyün arkasında (kuzey) yükselen kütle; platolardan uzakta, kıyıda yarla denize iner
   let m = 0;
   for (const [px, pz, ph, pr] of PEAKS) m = Math.max(m, ph * Math.exp(-((x - px) ** 2 + (z - pz) ** 2) / (pr * pr)));
-  if (m > 0.5) h = lerpN(h, Math.max(h, m * (0.82 + 0.36 * noise(x * 0.07 + 11, z * 0.07))), sstep(minD, 4, 22));
+  if (m > 0.5) {
+    // sırtlar (ridged gürültü) + kaya kademeleri (4.5 m'lik katmanlar, düz basamakta ağaç büyür)
+    const rg = 1 - Math.abs(2 * noise(x * 0.045 + 5, z * 0.045) - 1), rg2 = 1 - Math.abs(2 * noise(x * 0.11 + 9, z * 0.11 + 3) - 1);
+    const mm = m * (0.62 + 0.38 * rg + 0.16 * rg2), f = mm / STRATA, fl = Math.floor(f);
+    const hm = lerpN(mm, (fl + sstep(f - fl, 0.45, 1)) * STRATA, 0.8 * sstep(mm, 3, 8));
+    h = lerpN(h, Math.max(h, hm), sstep(minD, 4, 22));
+  }
   // teras duvarı: farklı yükseklikte iki yakın plato arasında zemin her iki platonun düzlüğünü boşluğun ortasına kadar korur,
   // ortada ~1.4 m'lik dik duvarla iner (konseptteki istinat duvarları). Yollar sonra uygulanır: duvarı merdivenle keser.
   let dA = 99, hA = 0, dB = 99, hB = 0;
