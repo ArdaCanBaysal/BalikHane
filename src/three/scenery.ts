@@ -90,11 +90,11 @@ function roadKind(x: number, z: number): number {
   return kind;
 }
 function roadTextures(mat: THREE.MeshStandardMaterial) {
-  const u = { tCob: { value: null as THREE.Texture | null }, tDirt: { value: null as THREE.Texture | null }, tGrass: { value: null as THREE.Texture | null }, uRoad: { value: 0 } };
+  const u = { tCob: { value: null as THREE.Texture | null }, tDirt: { value: null as THREE.Texture | null }, tGrass: { value: null as THREE.Texture | null }, tRock: { value: null as THREE.Texture | null }, uRoad: { value: 0 } };
   const tl = new THREE.TextureLoader(), base = import.meta.env.BASE_URL + 'models/mod/doku_';
   let n = 0;
-  const done = () => { if (++n === 3) { u.uRoad.value = 1; mat.needsUpdate = true; } };
-  for (const [k, f] of [['tCob', 'arnavut'], ['tDirt', 'toprak_yol'], ['tGrass', 'cimen_cicekli']] as const)
+  const done = () => { if (++n === 4) { u.uRoad.value = 1; mat.needsUpdate = true; } };
+  for (const [k, f] of [['tCob', 'arnavut'], ['tDirt', 'toprak_yol'], ['tGrass', 'cimen_cicekli'], ['tRock', 'kaya']] as const)
     tl.load(base + f + '.jpg', (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; u[k].value = t; done(); }, undefined, () => {}); // doku yoksa (tek dosya build) eski renk kalır
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
@@ -102,7 +102,7 @@ function roadTextures(mat: THREE.MeshStandardMaterial) {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 road;\nattribute vec2 rock;\nvarying vec3 vRoad;\nvarying vec2 vRoadXZ;\nvarying vec2 vRock;\nvarying vec3 vWP;\nvarying vec3 vWN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = road;\nvRock = rock;\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvRoadXZ = vWP.xz;\nvWN = normalize(mat3(modelMatrix) * objectNormal);');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tCob;\nuniform sampler2D tDirt;\nuniform sampler2D tGrass;\nuniform float uRoad;\nvarying vec3 vRoad;\nvarying vec2 vRoadXZ;\nvarying vec2 vRock;\nvarying vec3 vWP;\nvarying vec3 vWN;\nfloat rh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tCob;\nuniform sampler2D tDirt;\nuniform sampler2D tGrass;\nuniform sampler2D tRock;\nuniform float uRoad;\nvarying vec3 vRoad;\nvarying vec2 vRoadXZ;\nvarying vec2 vRock;\nvarying vec3 vWP;\nvarying vec3 vWN;\nfloat rh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }')
       .replace('#include <color_fragment>', `#include <color_fragment>
       if (uRoad > 0.5 && vRoad.x > 0.01) {
         vec3 cob = texture2D(tCob, vRoadXZ / 2.4).rgb, dirt = texture2D(tDirt, vRoadXZ / 3.2).rgb;
@@ -136,6 +136,11 @@ function roadTextures(mat: THREE.MeshStandardMaterial) {
         vec3 st = base * (0.82 + tone * 0.3) * (1.0 - 0.12 * (1.0 - smoothstep(0.05, 0.22, e)));
         st *= 1.0 - (1.0 - built) * 0.15 * smoothstep(0.55, 1.0, f.y); // kaya katmanının alt kenarı gölgeli
         st = mix(st, base * 0.45, mortar * mix(0.4, 0.85, built));
+        if (uRoad > 0.5 && built < 0.5) { // doğal yar: gerçek kaya yüzeyinin çatlak/yüzey detayı (doku_kaya: Poly Haven rock_face_03, CC0; yalnız parlaklık), iki ölçek
+          float d1 = texture2D(tRock, vec2(u, yy) / 6.0).r, d2 = texture2D(tRock, vec2(u * 0.63 + 0.31, yy * 0.71) / 13.0).r;
+          float det = mix(d1, d2, 0.35) * 2.0; // ~1 ortalama
+          st *= mix(1.0, det, 0.65);
+        }
         diffuseColor.rgb = mix(diffuseColor.rgb, st, wallW);
       }`);
   };
