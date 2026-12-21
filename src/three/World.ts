@@ -39,7 +39,7 @@ import { INPUT_LAG, drawMinigameResult } from './minigames/shared';
 import { applyLook } from './humans';
 import { applyRodWardrobe, applyWardrobe, makeBoatFigurehead } from './wardrobeModels';
 import { makeCompanion, type Companion3D } from './wardrobeCompanions';
-import { routeTarget, steerYaw } from './boatRoute';
+import { autoSpeed, routeTarget, steerYaw } from './boatRoute';
 import { SeaEvents } from './seaEvents';
 import { EventVisuals } from './eventVisuals';
 import { Gull } from './gull';
@@ -1336,9 +1336,9 @@ export class World {
       if (this.autoReturn) {
         // Süre dolduğunda tekne otomatik olarak iskeleye döner.
         const w = routeTarget(this.boatPos.x, this.boatPos.z);
-        const dd = Math.hypot(this.boatPos.x - SPOT.boat.x, this.boatPos.z - SPOT.boat.z);
+        const dd = Math.hypot(this.boatPos.x - w.dock.x, this.boatPos.z - w.dock.z); // en yakın (en ucuz yollu) iskele
         this.boatYaw = steerYaw(this.boatYaw, this.boatPos.x, this.boatPos.z, w.x, w.z, dt);
-        wantSpeed = max * (w.docking ? clamp(dd / 18, 0.35, 1) : 1);
+        wantSpeed = max * (w.docking ? clamp(dd / 18, 0.35, 1) : 1) * autoSpeed(this.boatYaw, this.boatPos.x, this.boatPos.z, w.x, w.z);
         this.autoT += dt;
         if (dd < 6 || this.autoT > 150) { this.autoReturn = false; this.leaveBoat(); setUi({ stormWarn: 0 }); toast('⚓ Tekne güvenle iskeleye döndü.'); return; }
         this.boatSpeed += (wantSpeed - this.boatSpeed) * (1 - Math.exp(-0.9 * dt));

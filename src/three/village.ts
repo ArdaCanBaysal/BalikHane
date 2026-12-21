@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { BUILDINGS, type BuildingId } from '../data/balance';
 import { villageLevel, cleanerCps } from '../game/logic';
 import type { Game } from '../game/state';
-import { ROUTE_RING } from './boatRoute';
+import { ringAt } from './boatRoute';
 import { BENCHES, DOOR_R, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_CRATE, MARKET_PATH, PIERS, pierY, railY, PORTER_ROUTE, RAIL_PATHS, SLOTS, SORTER_SLOT, WATER_Y, groundH, workSpot, type Route } from './layout';
 import { isSharedGeometry, isSharedMaterial, makeBench, makeBoat, boatStand, makeBuilding, makeCart, makeCharacter, makeCrate, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, type Character } from './models';
 import { play, skinCharacter, type Clip, type Skin, holdLoad, reach, aimTool, aimHand } from './npcSkin';
@@ -147,7 +147,8 @@ export class Village {
   private porters: { npc: Npc; ph: number; walk: number }[] = [];
   private sellers: { npc: Npc }[] = [];
   private workers: { npc: Npc; target: THREE.Group; kind: 'lumber' | 'miner'; hit: number }[] = [];
-  private npcBoats: { obj: THREE.Group; ph: number; r: number; crew: Character; task: ForemanTask; foremanIcon?: THREE.Sprite; skin?: Skin }[] = [];
+  /** r: güvenli rota halkasının (adanın biçimine göre, ringAt) dışına ek uzaklık; cur: o anki yarıçap (yumuşak) */
+  private npcBoats: { obj: THREE.Group; ph: number; r: number; cur?: number; crew: Character; task: ForemanTask; foremanIcon?: THREE.Sprite; skin?: Skin }[] = [];
   private routePoint = { x: 0, z: 0, ang: 0 };
   private boatKey = '';
   private smokes: THREE.Object3D[] = [];
@@ -397,7 +398,7 @@ export class Village {
         if (skin) rod.rod.rotation.x = GRIP;
         this.root.add(obj);
         this.npcBoats.push({
-          obj, crew: c, skin, ph: i * 2.1, r: ROUTE_RING + 4 + i * 22,
+          obj, crew: c, skin, ph: i * 2.1, r: 4 + i * 22,
           task: fisherForemanTask(i < f.assign[3] ? 3 : 4),
         });
       }
@@ -579,8 +580,9 @@ export class Village {
     const mf = Math.ceil(this.mfill * 9);
     if (mf !== this.mfillShown) { this.mfillShown = mf; this.mcrate.setFill(mf / 9); }
     for (const b of this.npcBoats) {
-      const a = t * 0.03 + b.ph;
-      b.obj.position.set(Math.cos(a) * b.r, WATER_Y + 0.35 + Math.sin(t * 1.2 + b.ph) * 0.08, Math.sin(a) * b.r);
+      const a = t * 0.03 + b.ph, want = ringAt(Math.atan2(Math.cos(a), Math.sin(a))) + b.r; // ada daire değil: kemer/kaya/koyun dışından dolaş
+      b.cur = b.cur === undefined ? want : b.cur + (want - b.cur) * Math.min(1, dt * 0.4);
+      b.obj.position.set(Math.cos(a) * b.cur, WATER_Y + 0.35 + Math.sin(t * 1.2 + b.ph) * 0.08, Math.sin(a) * b.cur);
       b.obj.rotation.y = -a;
       b.obj.rotation.z = Math.sin(t * 1.1 + b.ph) * 0.05;
     }
