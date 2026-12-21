@@ -1,7 +1,7 @@
 // Arazi ayrıntıları: istinat duvarları, rampa merdivenleri, falez/koy kayaları ve deniz kayalıkları (hepsi sabit, tek malzeme).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { groundH, hash, islandR, cliffW, pathMask, PIERS, pierAt, railDist, rampSegs, STAIR_GRADE, type Ramp, WATER_Y } from './layout';
+import { groundH, hash, islandR, SEA_STACKS, cliffW, pathMask, PIERS, pierAt, railDist, rampSegs, STAIR_GRADE, type Ramp, WATER_Y } from './layout';
 import { makeLeafy, makePine, makeRock, rng, seatRock } from './models';
 import { glbModel } from './glbModels';
 import { KEMER_A, KEMER_B, KEMER_SIRT } from './kemerSirt';
@@ -114,11 +114,9 @@ export function makeTerrainDetail(): THREE.Group {
     seatRock(k, px, pz);
     out.add(k); placed++;
   }
-  const stacks: [number, number][] = [];
-  for (const th of [-2.5, -2.1, -1.75, -1.3, -0.95, -0.6]) { const rr = islandR(th) + 5 + rnd() * 4; stacks.push([Math.cos(th) * rr, Math.sin(th) * rr]); }
-  stacks.push([76, 43], [80, 58], [74, 61]);
+  const stacks: [number, number][] = SEA_STACKS.slice(0, 9).map(([x, z]) => [x, z]); // yerleri layout'ta (tekne çarpışması da oradan)
   // Kayalık Koy ağzı: denizden yükselen iri sütunlar 
-  for (const [x, z, hh] of [[-4, -160, 9], [24, -156, 17], [-17, -162, 6]] as [number, number, number][]) {
+  for (const [x, z, hh] of SEA_STACKS.slice(9).map(([x, z], i) => [x, z, [9, 17, 6][i]])) {
     const k = makeRock(2.4, rnd, brown[Math.floor(rnd() * 3)], PALETTE.stone.rockHigh);
     k.scale.set(2.6 + rnd(), hh / 1.6, 2.4 + rnd()); seatRock(k, x, z); k.position.y = WATER_Y - 1.5 + hh * 0.42; out.add(k);
   }

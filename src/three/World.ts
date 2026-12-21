@@ -32,7 +32,7 @@ import { fishFeelScale } from './fishFeel';
 import { FirstPersonView } from './firstPersonView';
 import { FishingCameraFeedback } from './fishingCameraFeedback';
 import { shoreCastDir } from './castDir';
-import { BENCHES, COVE, DOCKS, dockAt, waterLevel, islandGrow, seaDist, coveD, ISLAND_SPAN, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, RAIL_PATHS, SLOTS, SPOT, WATER_Y, eventPos, groundH, islandR, pierAt, pierCrate, pierEnd, waterH } from './layout';
+import { BENCHES, COVE, DOCKS, dockAt, seaRockAt, waterLevel, islandGrow, seaDist, coveD, ISLAND_SPAN, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, RAIL_PATHS, SLOTS, SPOT, WATER_Y, eventPos, groundH, islandR, pierAt, pierCrate, pierEnd, waterH } from './layout';
 import type { Minigame } from './minigames';
 import { INPUT_LAG, drawMinigameResult } from './minigames/shared';
 import { applyLook } from './humans';
@@ -1328,7 +1328,7 @@ export class World {
         this.boatYaw -= inp.x * dt * 0.9 * clamp(Math.abs(this.boatSpeed) / 3, 0.25, 1);
       }
       const nx = this.boatPos.x + Math.sin(this.boatYaw) * this.boatSpeed * dt, nz = this.boatPos.z + Math.cos(this.boatYaw) * this.boatSpeed * dt;
-      if (groundH(nx, nz) > -1.5 || pierAt(nx, nz, 1.6) || Math.hypot(nx - LAKE.x, nz - LAKE.z) < LAKE.r + 3) this.boatSpeed *= -0.3;
+      if (groundH(nx, nz) > -1.5 || pierAt(nx, nz, 1.6) || seaRockAt(nx, nz) || Math.hypot(nx - LAKE.x, nz - LAKE.z) < LAKE.r + 3) this.boatSpeed *= -0.3;
       else {
         this.boatPos.x = nx; this.boatPos.z = nz;
       }

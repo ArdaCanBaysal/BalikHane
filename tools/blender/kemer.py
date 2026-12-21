@@ -75,14 +75,14 @@ def lin(c): return tuple((x / 12.92) if x <= 0.04045 else ((x + 0.055) / 1.055) 
 col = ob.data.color_attributes.new('Col', 'BYTE_COLOR', 'CORNER')
 for p in ob.data.polygons:
     z, nz = p.center.z, p.normal.z
-    if nz > 0.62 and z > 6: c = tuple(x * (0.97 + random.random() * 0.06) for x in grass[0])
-    elif nz > 0.35 and z > 6: c = dirt
+    tx = max(0.0, min(1.0, p.center.x / L)); topz = ring(tx)[0]
+    if nz > 0.55 and z > topz - 1.8: c = grass[0]  # çimen yalnız sırtta (yan çıkıntılarda yeşil leke yok)
+    elif nz > 0.3 and z > topz - 2.6: c = dirt
     else:
-        # sakin kaya katmanları: her 2.4 m'lik bant tek ton, komşu bantlar yakın tonlar; yüz başına çok hafif oynama
-        bz = (z + noise.noise(p.center * 0.04) * 1.2) / 2.4
-        c = rock[math.floor(bz) % len(rock)]
-        f = 0.96 + random.random() * 0.06; c = tuple(x * f for x in c)
-        if z < 1.2: c = tuple(a * 0.5 + b * 0.5 for a, b in zip(c, wet))
+        # kaya: yüksekliğe göre yumuşak geçişli katman tonu (yüz başına rastgele renk yok: mozaik görünmez)
+        u = 0.5 + 0.5 * math.sin(z * 0.75 + noise.noise(p.center * 0.03) * 2.0)
+        c = tuple(a * (1 - u) + b * u for a, b in zip((0.63, 0.57, 0.50), (0.52, 0.46, 0.40)))
+        if z < 1.2: c = tuple(a * 0.55 + b * 0.45 for a, b in zip(c, wet))
     lc = lin(c) + (1.0,)
     for li in p.loop_indices: col.data[li].color = lc
 mat = bpy.data.materials.new('kaya_kemer'); mat.use_nodes = True

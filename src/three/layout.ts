@@ -1,5 +1,6 @@
 // Adanın planı: kıyı çizgisi, göl, koy, iskeleler, bina yuvaları, yollar, ray güzergâhları.
 // Saf veri ve geometri; hem sahne kurulumu hem oyuncu/NPC hareketi bunu kullanır.
+import { KEMER_A, KEMER_B } from './kemerSirt';
 import type { BuildingId } from '../data/balance';
 
 export const WATER_Y = -0.6;
@@ -127,6 +128,18 @@ export const DOCKS = [
   { boat: { x: NCOVE.ax + 4.3, z: NCZ + 4 - 24.5 }, land: { x: NCOVE.ax + 0.8, z: NCZ + 4 - 24.5 } }, // Kayalık Koy iskele ucu
 ];
 /** (x,z)'ye r içindeki yanaşma yeri (yoksa -1). */
+/** Denizdeki kaya sütunları [x, z, yarıçap]: terrainDetail çizer, tekne çarpar. İlk altısı ada çevresinde, sonrakiler doğu kıyısı, son üçü Kayalık Koy ağzı (iri). */
+export const SEA_STACKS: [number, number, number][] = [
+  ...[-2.5, -2.1, -1.75, -1.3, -0.95, -0.6].map((th, i): [number, number, number] => { const rr = islandR(th) + 5 + hash(i, 77) * 4; return [Math.cos(th) * rr, Math.sin(th) * rr, 2.6]; }),
+  [76, 43, 2.6], [80, 58, 2.6], [74, 61, 2.6], [-4, -160, 3.6], [24, -156, 4], [-17, -162, 3.4],
+];
+/** Kemer gövdesinin dolu kısmı (uçlar; açıklık hariç) ve kaya sütunları: tekne geçemez. */
+export function seaRockAt(x: number, z: number): boolean {
+  for (const [sx, sz, r] of SEA_STACKS) if (Math.hypot(x - sx, z - sz) < r && groundH(sx, sz) <= -1.2) return true;
+  const [ax, az] = KEMER_A, [bx, bz] = KEMER_B, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = ((x - ax) * dx + (z - az) * dz) / l2;
+  if (t < 0 || t > 1 || (t > 0.29 && t < 0.69)) return false;
+  return Math.hypot(x - ax - dx * t, z - az - dz * t) < 5.2 + 5.5 * (1 - Math.sin(Math.PI * t)) ** 2;
+}
 export const dockAt = (x: number, z: number, r: number) => DOCKS.findIndex((d) => Math.hypot(x - d.boat.x, z - d.boat.z) <= r);
 /** Meydan: ağaç/çalı konmayan, yol kesişim alanı (pano, dolap, pazar, balıkhane). */
 export const MEYDAN = { x0: -16, x1: 36, z0: 20, z1: 60 };
@@ -165,8 +178,8 @@ const HZ2 = -60, SOK2 = -51; // 2. kulübe sırası ve sokağı (1. sıra S1Z k�
 /** Kırık çizgi (x -> z): sokaklar ızgara gibi dümdüz değil, hafifçe kıvrılır. */
 const bendZ = (pts: [number, number][]) => (x: number) => { let i = 0; while (i < pts.length - 2 && x > pts[i + 1][0]) i++; const [ax, az] = pts[i], [bx, bz] = pts[i + 1]; return az + (bz - az) * Math.max(0, Math.min(1, (x - ax) / (bx - ax))); };
 /** Ana doğu-batı caddesi ve 1. kulübe sokağının kıvrımı. */
-const DBZ = bendZ([[-60, 4.5], [-30, 1.5], [0, 2], [30, 3.5], [66, 5.5]]), S1Z = bendZ([[-44, -25.5], [-13, -27.5], [13, -26.5], [54, -28.5]]);
-const HUT_JIT = [0.8, -0.6, 0.4, 0, -0.9, 0.5, -0.4]; // kulübeler sokaktan aynı uzaklıkta dizilmesin
+const DBZ = bendZ([[-60, 6], [-30, 0.5], [0, 2], [30, 4.5], [66, 7]]), S1Z = bendZ([[-44, -24.5], [-13, -28], [13, -26], [54, -29.5]]);
+const HUT_JIT = [1.3, -1.1, 0.6, 0, -1.4, 0.9, -0.7]; // kulübeler sokaktan aynı uzaklıkta dizilmesin
 export const KULUBE_SLOTS = HUT_ROW1_X.map((x, i) => ({ x, z: S1Z(x) - 9 + HUT_JIT[i] })).concat(HUT_ROW2_X.map((x) => ({ x, z: HZ2 })));
 
 /** Yollar: [kimlik, x0, z0, x1, z1, genişlik]. Tek kaynak: pathMask, ağaç dışlama, minimap ve test (tools/yerlesim-testi.ts) bundan türer.
@@ -194,9 +207,9 @@ export const ROADS: Road[] = [
   ...KULUBE_SLOTS.slice(0, 7).map((k): Road => ['kulube-' + k.x, k.x, S1Z(k.x), k.x, k.z + 2.4, 1.8]),
   ...HUT_ROW2_X.map((x): Road => ['kulube2-' + x, x, SOK2, x, HZ2 + 2.4, 1.8]),
   ['muze-yol', -52, DBZ(-52), -52, SLOTS.muze.z + 3.6, 2],
-  ['bicakci-yol', -36, DBZ(-36), -36, SLOTS.bicakci.z + 2.4, 2],
-  ['olta-yol', -19, DBZ(-19), -19, SLOTS.oltaAtolyesi.z + 2.4, 2],
-  ['ray-yol', 22, DBZ(22), 22, SLOTS.rayAtolyesi.z + 2.4, 2],
+  ['bicakci-yol', -40, DBZ(-40), -36, SLOTS.bicakci.z + 2.4, 2],
+  ['olta-yol', -23, DBZ(-23), -19, SLOTS.oltaAtolyesi.z + 2.4, 2],
+  ['ray-yol', 18, DBZ(18), 22, SLOTS.rayAtolyesi.z + 2.4, 2],
   ['oduncu-yol', -29, DBZ(-29), -29, SLOTS.oduncuKampi.z - 1.6, 2],
 ];
 /** Yol gibi düz zeminler (balıkhane zemini, pazar zemini). rect: merkez + yarı ölçüler; circle: yarıçap hx. */
