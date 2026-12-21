@@ -1,8 +1,8 @@
 import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
-import { coveD, ISLAND_SPAN, KULUBE_SLOTS, LAKE, SHED, SLOTS, SPOT, groundH, hash, inSeaFront, islandR, isLand, noise, onStair, pathMask, slopeAt } from './layout';
+import { coveD, VILLAGE_SPAN, KULUBE_SLOTS, LAKE, SHED, SLOTS, SPOT, groundH, hash, inSeaFront, islandR, isLand, noise, onStair, pathMask, slopeAt } from './layout';
 
-const SPAN = ISLAND_SPAN * 2;
+const SPAN = VILLAGE_SPAN * 2; // köy alanı: çimen yoğunluğu ada büyümeden önceki gibi
 import { rng } from './models';
 import { PALETTE, SHADING } from './palette';
 
@@ -22,7 +22,8 @@ export function coastSd(x: number, z: number) {
   return Math.min(islandR(Math.atan2(z, x)) - Math.hypot(x, z), Math.hypot(x - LAKE.x, z - LAKE.z) - LAKE.r, coveD(x, z));
 }
 
-export function makeGrass(count: number, uTime: { value: number }) {
+/** extra: zemin dışı çimen yerleri (ör. kaya kemerinin sırtı), dünya koordinatında [x, y, z]. */
+export function makeGrass(count: number, uTime: { value: number }, extra: [number, number, number][] = []) {
   const rnd = rng(21);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.03, 0, 0, 0.03, 0, 0, 0.01, 0.16, 0.015, -0.03, 0, 0, 0.01, 0.16, 0.015, 0, 0.3, 0.05]), 3));
@@ -34,7 +35,7 @@ export function makeGrass(count: number, uTime: { value: number }) {
       float sw = sin(uTime*1.7 + instanceMatrix[3].x*0.6 + instanceMatrix[3].z*0.45) + sin(uTime*2.9 + instanceMatrix[3].x*1.3)*0.4;
       transformed.x += sw * 0.09 * position.y * 2.2; transformed.z += sw * 0.05 * position.y * 2.2;`);
   };
-  const inst = new THREE.InstancedMesh(geo, material, count);
+  const inst = new THREE.InstancedMesh(geo, material, count + extra.length);
   const d = new THREE.Object3D(), c = new THREE.Color();
   const a = new THREE.Color(PALETTE.terrain.grassBladeA), b = new THREE.Color(PALETTE.terrain.grassBladeB);
   let n = 0;
@@ -51,6 +52,11 @@ export function makeGrass(count: number, uTime: { value: number }) {
     inst.setMatrixAt(n, d.matrix);
     inst.setColorAt(n, c.copy(a).lerp(b, rnd() * 0.7 + clump * 0.3).multiplyScalar(0.94 + variation * 0.12));
     n++;
+  }
+  for (const [x, y, z] of extra) {
+    const variation = rnd(), clump = noise(x * 0.35, z * 0.35);
+    d.position.set(x, y, z); d.rotation.y = variation * Math.PI * 2; d.scale.setScalar((0.6 + rnd() * 0.7 + clump * 0.4) * (0.85 + variation * 0.3)); d.updateMatrix();
+    inst.setMatrixAt(n, d.matrix); inst.setColorAt(n, c.copy(a).lerp(b, rnd() * 0.7 + clump * 0.3).multiplyScalar(0.94 + variation * 0.12)); n++;
   }
   // Çimen 6×6 hücreye bölünür: kamera dışındaki hücreler çizilmez (rüzgâr kayması için sınır küresi biraz genişletilir).
   const CELLS = 8, cellOf = (i: number) => {

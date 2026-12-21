@@ -130,7 +130,7 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
     let recovered: number[] = [];
     if (msg.action === 'board') {
       const p = room.poses.get(user.id);
-      const atDock = !!p && isAtBoatDock(p[0], p[2]);
+      const atDock = !!p && isAtBoatDock(p[0], p[2], room.boat.position);
       const reason = boardBoat(room.boat, user.id, room.shared.boat.hull, atDock);
       if (reason) return fail(reason);
     } else if (msg.action === 'leave') {

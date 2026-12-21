@@ -1,6 +1,6 @@
 // Su ve kıyı görünümü: deniz, göl ve koy için low-poly dalga, derinlik rengi, kıyı köpüğü ve yükseklik haritası.
 import * as THREE from 'three';
-import { COVE, HMAP, LAKE, WATER_Y, groundH } from './layout';
+import { COVE, FALL, HMAP, LAKE, LAKE_Y, WATER_Y, groundH } from './layout';
 import { PALETTE } from './palette';
 
 export function makeHeightMap(): THREE.DataTexture {
@@ -10,8 +10,8 @@ export function makeHeightMap(): THREE.DataTexture {
     for (let i = 0; i < N; i++) {
       const x = ((i + 0.5) / N - 0.5) * HMAP * 2;
       const z = ((j + 0.5) / N - 0.5) * HMAP * 2;
-      const v = Math.max(0, Math.min(255, Math.round(((groundH(x, z) + 3) / 4) * 255)));
-      data.set([v, v, v, 255], (j * N + i) * 4);
+      const h = groundH(x, z), v = Math.max(0, Math.min(255, Math.round(((h + 3) / 4) * 255))), w = Math.max(0, Math.min(255, Math.round(((h + 3) / 16) * 255)));
+      data.set([v, w, v, 255], (j * N + i) * 4); // r: -3..1 m ince (deniz kıyısı), g: -3..13 m kaba (yüksek göl)
     }
   }
   const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
@@ -28,6 +28,7 @@ export function makeWater(hmap: THREE.DataTexture) {
     uDay: { value: 1 },
     uRain: { value: 0 },
     hmap: { value: hmap },
+    uLevel: { value: WATER_Y },
     shallow: { value: new THREE.Color(PALETTE.water.shallow) },
     deep: { value: new THREE.Color(PALETTE.water.deep) },
     skyCol: { value: new THREE.Color(PALETTE.sky.waterReflection) },
@@ -41,10 +42,11 @@ export function makeWater(hmap: THREE.DataTexture) {
   const waves = `
     uniform float uStorm;
     uniform sampler2D hmap;
+    uniform float uLevel;
     // Zemin yüksekliği (groundH'nin dokusu); dalga genliği sığlıkta ve kıyıda sönsün diye.
     float groundAt(vec2 p) {
       vec2 uv = p / ${(HMAP * 2).toFixed(1)} + 0.5;
-      return (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? -3.0 : texture2D(hmap, uv).r * 4.0 - 3.0;
+      return (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? -3.0 : (texture2D(hmap, uv).r < 0.995 ? texture2D(hmap, uv).r * 4.0 - 3.0 : texture2D(hmap, uv).g * 16.0 - 3.0);
     }
     float regionMask(vec2 p, vec2 c, float r0, float r1) {
       return 1.0 - smoothstep(r0, r1, length(p - c));
@@ -58,7 +60,7 @@ export function makeWater(hmap: THREE.DataTexture) {
       float coveM = capMask(p, vec2(${COVE.x.toFixed(1)}, ${COVE.z.toFixed(1)}), vec2(${(COVE.x + COVE.len).toFixed(1)}, ${COVE.z.toFixed(1)}), ${(COVE.r - 1).toFixed(1)}, ${(COVE.r + 5.5).toFixed(1)});
       float shelter = mix(1.0, 0.28, lakeM) * mix(1.0, 0.62, coveM);
       // suyun altındaki derinlik (durgun seviyeye göre): kumsalda 0 -> dalga yok, su kıyıdan taşmaz
-      float shore = smoothstep(0.05, 1.5, ${WATER_Y.toFixed(2)} - groundAt(p));
+      float shore = smoothstep(0.05, 1.5, uLevel - groundAt(p));
       float a = (1.0 + uStorm * 2.2) * shelter * shore;
       float seaW = sin(p.x * 0.21 + t * 1.1) * 0.09
         + sin(p.y * 0.17 + t * 0.8) * 0.09
@@ -188,5 +190,38 @@ export function makeWater(hmap: THREE.DataTexture) {
   const floor = new THREE.Mesh(new THREE.CircleGeometry(1000, 40).rotateX(-Math.PI / 2), floorMat);
   floor.position.set(0, -2.65, 0);
 
-  return { water, floor, floorMat, uniforms };
+  // yüksek göl: aynı su görünümü, kendi seviyesinde (uLevel)
+  const lakeMat = material.clone();
+  lakeMat.uniforms = { ...uniforms, uLevel: { value: LAKE_Y } };
+  const lake = new THREE.Mesh(new THREE.RingGeometry(0, LAKE.r + 1.2, 48, 10).rotateX(-Math.PI / 2), lakeMat);
+  lake.position.set(LAKE.x, LAKE_Y, LAKE.z);
+  lake.renderOrder = 2;
+
+  // şelale: çentikten yarığa dökülen akan su perdesi + dipte köpük
+  const fallH = LAKE_Y - WATER_Y + 0.25;
+  const fallMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: uniforms.uTime },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform float uTime; varying vec2 vUv;
+      float h(float x) { return fract(sin(x * 91.7) * 4375.5); }
+      void main() {
+        float col = floor(vUv.x * 14.0), sp = 1.1 + h(col) * 0.9;
+        float s = fract(vUv.y * 2.2 + uTime * sp + h(col + 3.0));
+        float streak = smoothstep(0.0, 0.25, s) * (1.0 - smoothstep(0.55, 1.0, s));
+        float edge = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x);
+        vec3 c = mix(vec3(0.62, 0.84, 0.92), vec3(0.96, 0.99, 1.0), streak);
+        gl_FragColor = vec4(c, (0.62 + 0.3 * streak) * edge);
+      }`,
+  });
+  const fall = new THREE.Group();
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2.4, fallH, 1, 1), fallMat);
+  sheet.position.set(0, (LAKE_Y + WATER_Y) / 2, 0.25); sheet.rotation.x = -0.08;
+  const foam = new THREE.Mesh(new THREE.CircleGeometry(1.9, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf2fbff, transparent: true, opacity: 0.55, depthWrite: false }));
+  foam.position.set(0, WATER_Y + 0.06, 1.3);
+  fall.add(sheet, foam);
+  fall.position.set(FALL.x, 0, FALL.z); fall.rotation.y = FALL.ang;
+  fall.renderOrder = 3;
+
+  return { water, floor, floorMat, uniforms, lake, fall };
 }

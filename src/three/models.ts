@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { glbModel, pickModel, swapFit } from './glbModels';
 import type { RodId } from '../data/balance';
 import { boatFlagDef, boatPaintDef, rodSkinDef, type BoatFlag } from '../data/cosmetics';
-import { groundH, hash, roadCrossings } from './layout';
+import { groundH, hash, railY, roadCrossings, TUNNEL_D, WATER_Y } from './layout';
 import {
   PALETTE,
   ROUGHNESS,
@@ -754,7 +754,7 @@ function bentTrack(route: [number, number][]): THREE.Mesh | null {
       const s = (k + (p0.getX(i) - bb.min.x) / Lp) * step, [x, z] = at(s), a = at(s - 0.35), b = at(s + 0.35);
       const tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1, side = p0.getZ(i) * kz;
       const X = x - (tz / tl) * side, Z = z + (tx / tl) * side;
-      p.setXYZ(i, X, groundH(x, z) + p0.getY(i) - bb.min.y - 0.03, Z);
+      p.setXYZ(i, X, railY(x, z) + p0.getY(i) - bb.min.y - 0.03, Z);
     }
     g.computeVertexNormals(); parts.push(g);
   }
@@ -764,7 +764,7 @@ function bentTrack(route: [number, number][]): THREE.Mesh | null {
 }
 export function makeTrack(route: [number, number][]): THREE.Group {
   const g = new THREE.Group(), bent = bentTrack(route);
-  if (bent) { g.add(bent); addCrossings(g, route); return g; }
+  if (bent) { g.add(bent); addCrossings(g, route); addTrestle(g, route); addPortals(g, route); return g; }
   const rail = cmat(PALETTE.metal.iron, { metalness: 0.45, roughness: 0.55 }), sleeper = trackSleeperMat, ballast = cmat(0xa4926f, { roughness: ROUGHNESS.matte });
   const railGeo = sharedGeometry('track-rail', () => new THREE.BoxGeometry(0.07, 0.08, 1));
   const sleeperGeo = sharedGeometry('track-sleeper2', () => {
@@ -777,7 +777,7 @@ export function makeTrack(route: [number, number][]): THREE.Group {
     const [ax, az] = route[i], [bx, bz] = route[i + 1];
     const len = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az);
     const seg = new THREE.Group();
-    const ya = groundH(ax, az), yb = groundH(bx, bz);
+    const ya = railY(ax, az), yb = railY(bx, bz);
     seg.position.set((ax + bx) / 2, (ya + yb) / 2 + 0.02, (az + bz) / 2);
     seg.rotation.order = 'YXZ'; seg.rotation.y = ang; seg.rotation.x = -Math.atan2(yb - ya, len || 1);
     const bl = mesh(ballastGeo, ballast, 0, 0.0, 0); bl.scale.z = len + 0.1; bl.receiveShadow = true; seg.add(bl);
@@ -795,7 +795,52 @@ export function makeTrack(route: [number, number][]): THREE.Group {
     g.add(seg);
   }
   addCrossings(g, route);
+  addTrestle(g, route); addPortals(g, route);
   return g;
+}
+/** Ahşap estakat: ray zeminden yükseldiği yerde (yarık köprüsü, göl yokuşu) her 1.6 m'de iki direk + kiriş. */
+function addTrestle(g: THREE.Group, route: [number, number][]) {
+  const wood = cmat(PALETTE.wood.oakDark, { roughness: ROUGHNESS.matte });
+  const post = sharedGeometry('trestle-post', () => new THREE.BoxGeometry(0.16, 1, 0.16)), beam = sharedGeometry('trestle-beam', () => new THREE.BoxGeometry(1.4, 0.12, 0.14));
+  let carry = 0;
+  for (let i = 0; i < route.length - 1; i++) {
+    const [ax, az] = route[i], [bx, bz] = route[i + 1], len = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az);
+    for (let s = carry; s < len; s += 1.6) {
+      const x = ax + ((bx - ax) * s) / len, z = az + ((bz - az) * s) / len, top = railY(x, z) - 0.03, gh = Math.max(groundH(x, z), WATER_Y - 1.4), hh = top - gh;
+      if (hh < 0.45) continue;
+      const bent = new THREE.Group(); bent.position.set(x, 0, z); bent.rotation.y = ang;
+      for (const sx of [-0.6, 0.6]) { const p = mesh(post, wood, sx, gh + hh / 2, 0); p.scale.y = hh; bent.add(p); }
+      bent.add(mesh(beam, wood, 0, top - 0.06, 0));
+      if (hh > 1.6) bent.add(mesh(beam, wood, 0, gh + hh * 0.45, 0));
+      g.add(bent);
+    }
+    carry = (carry + Math.ceil((len - carry) / 1.6) * 1.6) - len;
+  }
+}
+/** Tünel ağzı: ray arazinin TUNNEL_D altına girdiği/çıktığı yerde taş kemer + karanlık ağız (vagon kayaya girer). */
+function addPortals(g: THREE.Group, route: [number, number][]) {
+  const stone = cmat(0x8f8173, { roughness: ROUGHNESS.matte }), key = cmat(0x7a6d60, { roughness: ROUGHNESS.matte }), beamM = cmat(PALETTE.wood.oakDark, { roughness: ROUGHNESS.matte }), dark = new THREE.MeshBasicMaterial({ color: 0x050404, side: THREE.DoubleSide, fog: false });
+  // kemerli ağız: iki ayak + yarım daire taş blokları (kilit taşı koyu) + içte ahşap destek çerçevesi
+  const post = sharedGeometry('portal-post', () => new THREE.BoxGeometry(0.75, 2.2, 1)), vous = sharedGeometry('portal-voussoir', () => new THREE.BoxGeometry(0.62, 0.75, 1.05));
+  const hole = sharedGeometry('portal-hole', () => { const s = new THREE.Shape(); s.moveTo(-1.18, 0); s.lineTo(-1.18, 2.2); s.absarc(0, 2.2, 1.18, Math.PI, 0, true); s.lineTo(1.18, 0); s.lineTo(-1.18, 0); return new THREE.ShapeGeometry(s, 12); });
+  const beam = sharedGeometry('portal-beam', () => new THREE.BoxGeometry(0.18, 2.3, 0.18)), cap = sharedGeometry('portal-cap', () => new THREE.BoxGeometry(2.3, 0.18, 0.2));
+  const inT = (x: number, z: number) => (z < -60 || x > 64) && groundH(x, z) - railY(x, z) > TUNNEL_D - 0.6;
+  let prev: boolean | null = null;
+  for (let i = 0; i < route.length - 1; i++) {
+    const [ax, az] = route[i], [bx, bz] = route[i + 1], len = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az);
+    for (let s = 0; s < len; s += 0.25) {
+      const x = ax + ((bx - ax) * s) / len, z = az + ((bz - az) * s) / len, t = inT(x, z);
+      if (prev !== null && t !== prev) {
+        const y = railY(x, z), p = new THREE.Group(); p.position.set(x, y, z); p.rotation.y = ang + (t ? 0 : Math.PI); p.translateZ(-1.8); p.position.y = railY(p.position.x, p.position.z); // ağız tünelin dışına bakar; kaya yüzünün 1.8 m önünde (panelin önüne arazi çıkmaz)
+        p.add(mesh(post, stone, -1.55, 1.1, 0.2), mesh(post, stone, 1.55, 1.1, 0.2));
+        for (let k = 0; k <= 8; k++) { const a = Math.PI * (k / 8), v = mesh(vous, k === 4 ? key : stone, Math.cos(a) * 1.55, 2.2 + Math.sin(a) * 1.55, 0.2); v.rotation.z = a - Math.PI / 2; p.add(v); }
+        p.add(mesh(beam, beamM, -1.05, 1.15, 0.55), mesh(beam, beamM, 1.05, 1.15, 0.55), mesh(cap, beamM, 0, 2.3, 0.55));
+        const hl = mesh(hole, dark, 0, 0, -0.05); hl.rotation.y = Math.PI; hl.renderOrder = 1; p.add(hl); // kemerin içinde, arkasındaki kaya yüzünün önünde: vagon karanlığa girer/karanlıktan çıkar
+        g.add(p);
+      }
+      prev = t;
+    }
+  }
 }
 function addCrossings(g: THREE.Group, route: [number, number][]) {
   // hemzemin geçit: yol genişliği boyunca raylar arası ve çevresi tahta kaplama

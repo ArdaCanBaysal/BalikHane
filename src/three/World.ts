@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { audio } from '../audio';
 import { BAITS, BOAT, BUILDINGS, DAY_LENGTH, FISHING, SIZES, type BaitDef } from '../data/balance';
@@ -32,13 +33,13 @@ import { fishFeelScale } from './fishFeel';
 import { FirstPersonView } from './firstPersonView';
 import { FishingCameraFeedback } from './fishingCameraFeedback';
 import { shoreCastDir } from './castDir';
-import { BENCHES, COVE, coveD, ISLAND_SPAN, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, RAIL_PATHS, SLOTS, SPOT, WATER_Y, eventPos, groundH, islandR, pierAt, pierCrate, pierEnd, waterH } from './layout';
+import { BENCHES, COVE, DOCKS, dockAt, seaRockAt, waterLevel, islandGrow, seaDist, coveD, ISLAND_SPAN, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, RAIL_PATHS, SLOTS, SPOT, WATER_Y, eventPos, groundH, islandR, pierAt, pierCrate, pierEnd, waterH } from './layout';
 import type { Minigame } from './minigames';
 import { INPUT_LAG, drawMinigameResult } from './minigames/shared';
 import { applyLook } from './humans';
 import { applyRodWardrobe, applyWardrobe, makeBoatFigurehead } from './wardrobeModels';
 import { makeCompanion, type Companion3D } from './wardrobeCompanions';
-import { routeTarget, steerYaw } from './boatRoute';
+import { autoSpeed, routeTarget, steerYaw } from './boatRoute';
 import { SeaEvents } from './seaEvents';
 import { EventVisuals } from './eventVisuals';
 import { Gull } from './gull';
@@ -110,6 +111,8 @@ export class World {
   private renderer: THREE.WebGLRenderer;
   private composer: EffectComposer;
   private bloom: UnrealBloomPass | null = null;
+  /** Ortam gölgesi (GTAO): kaya, bina, ağaç diplerine derinlik. Yalnız Yüksek ayarda, yarım çözünürlükte. */
+  private ao: GTAOPass | null = null;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(60, 1, 0.1, 2200);
   private octx: CanvasRenderingContext2D;
@@ -231,6 +234,8 @@ export class World {
   // tekne
   private boat: THREE.Group | null = null; private boatHull = 0; private boatLamp = 0; private boatSpot: LightSpot | null = null; private lightPool: LightPool; private poolHuts: LightSpot[] | null = null; private poolBoat: LightSpot | null = null; private lightFwd = new THREE.Vector3(); private boatCabins: THREE.Mesh[] = []; private boatSail: number | null = null; private sailPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
   private boatPos = new THREE.Vector3(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z);
+  /** Yerel oyunda teknenin bağlı olduğu yanaşma yeri (DOCKS sırası). */
+  private boatDock = 0;
   private boatYaw = 0; private boatSpeed = 0;
   private sharedBoatMotion = new SharedBoatMotion();
   private rain: THREE.LineSegments;
@@ -252,7 +257,7 @@ export class World {
     this.octx = overlay.getContext('2d')!;
     const s = this.scene;
     this.waterEffects = new WaterEffects(s);
-    s.fog = new THREE.Fog(PALETTE.sky.horizon, 70, 300);
+    s.fog = new THREE.Fog(PALETTE.sky.horizon, 90, 420);
 
     const pm = new THREE.PMREMGenerator(this.renderer);
     const envScene = new THREE.Scene();
@@ -279,6 +284,20 @@ export class World {
     });
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(s, this.camera));
+    this.ao = new GTAOPass(s, this.camera, 1, 1);
+    this.ao.updateGtaoMaterial({ radius: 1.2, distanceExponent: 2, thickness: 1.5, scale: 1, samples: 16 });
+    { const ao = this.ao, full = ao.setSize.bind(ao); ao.setSize = (w: number, h: number) => full(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2))); }
+    this.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 12, rings: 3, samples: 24 }); // kumlanmayı yumuşat
+    { // etiket/sprite ve derinlik yazmayan saydam yüzeyler AO'ya girmesin (yoksa arkalarında siyah kutu)
+      const ao = this.ao as unknown as { scene: THREE.Scene; _visibilityCache: THREE.Object3D[]; _overrideVisibility: () => void };
+      ao._overrideVisibility = () => ao.scene.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+        if (o.visible && ((o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite || (m && !Array.isArray(m) && m.transparent && !m.depthWrite))) { o.visible = false; ao._visibilityCache.push(o); }
+      });
+    }
+    this.ao.blendIntensity = 0.8;
+    this.ao.enabled = gfx === 2;
+    this.composer.addPass(this.ao);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), gfx > 0 ? 0.22 : 0, 0.75, 1.05);
     this.bloom.enabled = gfx > 0;
     this.composer.addPass(this.bloom);
@@ -288,7 +307,9 @@ export class World {
       fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
         void main(){ vec4 c = texture2D(tDiffuse, vUv);
           float l = dot(c.rgb, vec3(0.2126,0.7152,0.0722));
-          c.rgb = mix(vec3(l), c.rgb, 1.03);
+          c.rgb = mix(vec3(l), c.rgb, 1.12);                                   // konsept paleti gibi daha doygun
+          c.rgb = 0.18 * pow(max(c.rgb, 0.0) / 0.18, vec3(1.07));             // hafif kontrast (orta gri sabit)
+          c.rgb *= mix(vec3(0.96, 0.99, 1.04), vec3(1.04, 1.0, 0.95), smoothstep(0.03, 0.5, l)); // gölge serin, ışık sıcak
           vec2 d = vUv - 0.5; c.rgb *= 1.0 - dot(d,d) * 0.42;
           gl_FragColor = c; }`,
     }));
@@ -405,6 +426,7 @@ export class World {
       this.bloom.enabled = gfx > 0;
       this.bloom.strength = gfx > 0 ? 0.32 : 0;
     }
+    if (this.ao) this.ao.enabled = gfx === 2;
     this.seasons.setParticles(gfx > 0);
     this.resize();
   }
@@ -419,7 +441,7 @@ export class World {
     this.cleaning.reset();
     this.pos.set(SPOT.spawn.x, groundH(SPOT.spawn.x, SPOT.spawn.z), SPOT.spawn.z); this.vel.set(0, 0);
     this.camPos.copy(this.pos); this.yaw = Math.PI; this.smoothYaw = Math.PI;
-    this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatSpeed = 0;
+    this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatSpeed = 0; this.boatDock = 0;
     this.keys.clear(); this.held = false; this.tap = false; this.dir = 0; this.touchInput.set(0, 0); this.lastMinigameBehavior = null;
     this.stormOn = false; this.storm = 0; this.stormT = 200; this.autoReturn = false; this.stormRiskT = 0; this.sea.clear();
     this.unlock(); this.locked = false;
@@ -647,14 +669,14 @@ export class World {
     let e: Zone | null = null, f: Zone | null = null;
     const near = (x: number, z: number, r: number) => Math.hypot(p.x - x, p.z - z) < r;
     if (ui.mode === 'boat') {
-      const d = Math.hypot(this.boatPos.x, this.boatPos.z);
+      const d = seaDist(this.boatPos.x, this.boatPos.z);
       const r = d >= BOAT.band5 && g.boat.hull >= 3 ? 4 : d >= BOAT.band4 ? 3 : 0;
       const shared = getSharedBoat(), self = getSession()?.user.id;
       const canFish = shared ? (!shared.moving || shared.captain === self) : Math.abs(this.boatSpeed) < 1.5;
       this.region = r;
       if (canFish) e = { text: `[E] Olta at · ${REGIONS[r].name} (sv ${REGIONS[r].min}–${REGIONS[r].max})`, run: () => this.startAim() };
       if (this.sea.chestNear(this.boatPos.x, this.boatPos.z) && Math.abs(this.boatSpeed) < 2.5) e = { text: '[E] Yüzen sandığı al', run: () => this.takeFloatingChest() };
-      if ((getSharedBoat()?.docked ?? Math.hypot(this.boatPos.x - SPOT.boat.x, this.boatPos.z - SPOT.boat.z) < 9)) f = { text: '[F] İskeleye yanaş', run: () => this.leaveBoat() };
+      if ((getSharedBoat()?.docked ?? dockAt(this.boatPos.x, this.boatPos.z, 9) >= 0)) f = { text: '[F] İskeleye yanaş', run: () => this.leaveBoat() };
       else if (d >= BOAT.band4 && !regionUnlocked(g, d >= BOAT.band5 ? 4 : 3)) { const lr = d >= BOAT.band5 ? 4 : 3; f = { text: `🔒 ${REGIONS[lr].name}: ${reqText(g, lr)}`, run: () => {} }; }
     } else {
       const pa = pierAt(p.x, p.z);
@@ -666,7 +688,7 @@ export class World {
             ? { text: `[E] Olta at · ${REGIONS[r].name} (sv ${REGIONS[r].min}–${REGIONS[r].max})`, run: () => this.startAim() }
             : { text: `🔒 ${REGIONS[r].name}: ${reqText(g, r)}`, run: () => toast(`Bu bölge kilitli: ${reqText(g, r)}`) };
         }
-        if (r === 0 && g.boat.hull > 0 && near(SPOT.boat.x, SPOT.boat.z, 5)) e = { text: '[E] Gemiye bin', run: () => { if (isRemote()) sendBoatAction('board'); else this.enterBoat(); } };
+        if (g.boat.hull > 0 && DOCKS.some((d, i) => near(d.boat.x, d.boat.z, 5) && (getSharedBoat() ? Math.hypot(getSharedBoat()!.position.x - d.boat.x, getSharedBoat()!.position.z - d.boat.z) < 2.5 : i === this.boatDock))) e = { text: '[E] Gemiye bin', run: () => { if (isRemote()) sendBoatAction('board'); else this.enterBoat(); } };
       }
       if (!f) PIERS.forEach((pier, i) => {
         const { x: cx, z: cz } = pierCrate(pier);
@@ -1095,7 +1117,8 @@ export class World {
     this.endFishing();
     this.boatMode = true;
     setUi({ mode: 'boat' });
-    this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatYaw = 0; this.boatSpeed = 0;
+    const dk = DOCKS[this.boatDock].boat; // tekne en son bağlandığı yanaşma yerinde
+    this.boatPos.set(dk.x, WATER_Y + 0.42, dk.z); this.boatYaw = 0; this.boatSpeed = 0;
     this.vel.set(0, 0);
     this.yaw = 0; this.targetDist = 11;
     audio.play('horn');
@@ -1107,7 +1130,8 @@ export class World {
     this.boatMode = false;
     setUi({ mode: 'walk', stormWarn: 0 });
     this.autoReturn = false; this.stormRiskT = 0; this.sea.clear();
-    this.pos.set(PIERS[0].x + 0.6, PIER_Y, SPOT.boat.z);
+    this.boatDock = Math.max(0, dockAt(this.boatPos.x, this.boatPos.z, 9));
+    { const ld = DOCKS[this.boatDock].land; this.pos.set(ld.x, PIER_Y, ld.z); }
     this.vel.set(0, 0);
     this.targetDist = 6.5;
     audio.play('horn');
@@ -1252,7 +1276,7 @@ export class World {
     if (shared && aboard && !this.boatMode) { this.boatMode = true; setUi({ mode: 'boat' }); this.targetDist = 11; this.vel.set(0, 0); }
     else if (shared && !aboard && this.boatMode) {
       this.endFishing(); this.boatMode = false; setUi({ mode: 'walk' });
-      if (shared.docked) this.pos.set(PIERS[0].x + 0.6, PIER_Y, SPOT.boat.z);
+      if (shared.docked) { const ld = DOCKS[Math.max(0, dockAt(shared.position.x, shared.position.z, 9))].land; this.pos.set(ld.x, PIER_Y, ld.z); }
     }
     const boatFigure = (shared?.captain && shared.captain !== self ? getPeer(shared.captain)?.wardrobe?.boatFigure : undefined) ?? g.meta.wardrobeEquipped.boatFigure;
     const lookKey = `${g.boat.name}|${g.boat.paint}|${g.boat.flag}|${boatFigure}`;
@@ -1312,9 +1336,9 @@ export class World {
       if (this.autoReturn) {
         // Süre dolduğunda tekne otomatik olarak iskeleye döner.
         const w = routeTarget(this.boatPos.x, this.boatPos.z);
-        const dd = Math.hypot(this.boatPos.x - SPOT.boat.x, this.boatPos.z - SPOT.boat.z);
+        const dd = Math.hypot(this.boatPos.x - w.dock.x, this.boatPos.z - w.dock.z); // en yakın (en ucuz yollu) iskele
         this.boatYaw = steerYaw(this.boatYaw, this.boatPos.x, this.boatPos.z, w.x, w.z, dt);
-        wantSpeed = max * (w.docking ? clamp(dd / 18, 0.35, 1) : 1);
+        wantSpeed = max * (w.docking ? clamp(dd / 18, 0.35, 1) : 1) * autoSpeed(this.boatYaw, this.boatPos.x, this.boatPos.z, w.x, w.z);
         this.autoT += dt;
         if (dd < 6 || this.autoT > 150) { this.autoReturn = false; this.leaveBoat(); setUi({ stormWarn: 0 }); toast('⚓ Tekne güvenle iskeleye döndü.'); return; }
         this.boatSpeed += (wantSpeed - this.boatSpeed) * (1 - Math.exp(-0.9 * dt));
@@ -1324,13 +1348,13 @@ export class World {
         this.boatYaw -= inp.x * dt * 0.9 * clamp(Math.abs(this.boatSpeed) / 3, 0.25, 1);
       }
       const nx = this.boatPos.x + Math.sin(this.boatYaw) * this.boatSpeed * dt, nz = this.boatPos.z + Math.cos(this.boatYaw) * this.boatSpeed * dt;
-      if (groundH(nx, nz) > -1.5 || pierAt(nx, nz, 1.6) || Math.hypot(nx - LAKE.x, nz - LAKE.z) < LAKE.r + 3) this.boatSpeed *= -0.3;
+      if (groundH(nx, nz) > -1.5 || pierAt(nx, nz, 1.6) || seaRockAt(nx, nz) || Math.hypot(nx - LAKE.x, nz - LAKE.z) < LAKE.r + 3) this.boatSpeed *= -0.3;
       else {
         this.boatPos.x = nx; this.boatPos.z = nz;
       }
       setUi({ region: this.region });
     } else if (!active) {
-      this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatYaw = 0; this.boatSpeed = 0;
+      this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatYaw = 0; this.boatSpeed = 0; this.boatDock = 0;
     } else this.boatSpeed *= Math.pow(0.2, dt);
     const wy = waterH(this.boatPos.x, this.boatPos.z, this.t, this.storm);
     this.boatPos.y = wy + 0.42;
@@ -1608,14 +1632,14 @@ export class World {
     sc.skyU.zenith.value.copy(zen); sc.skyU.horizon.value.copy(hor); sc.skyU.sunCol.value.copy(skySunCol); sc.skyU.sunDir.value.copy(lightDir);
     const fog = this.scene.fog as THREE.Fog;
     fog.color.copy(hor);
-    fog.near = lerp(60, 82, D) - dawn * 6 - sunset * 8 - fg * 36;
-    fog.far = lerp(220, 340, D) - dawn * 28 - sunset * 48 - fg * 110;
+    fog.near = lerp(100, 150, D) - dawn * 6 - sunset * 8 - fg * 50; // ada büyüdü: karşı kıyı süt beyazına gömülmesin
+    fog.far = lerp(380, 620, D) - dawn * 28 - sunset * 48 - fg * 170;
     this.fadeLabels(dt, fog, st);
     const u = sc.waterU;
     u.uTime.value = this.t; u.uStorm.value = st; u.uDay.value = D; u.uRain.value = rn;
     u.skyCol.value.copy(hor).lerp(zen, 0.35); u.sunCol.value.copy(skySunCol); u.fogCol.value.copy(hor); u.sunDir.value.copy(lightDir);
-    u.fogNear.value = lerp(80, 110, D) - dawn * 7 - sunset * 10 - fg * 45;
-    u.fogFar.value = lerp(280, 430, D) - dawn * 35 - sunset * 55 - fg * 140;
+    u.fogNear.value = lerp(95, 145, D) - dawn * 7 - sunset * 10 - fg * 55; // sahne sisiyle aynı oranda uzak
+    u.fogFar.value = lerp(350, 580, D) - dawn * 35 - sunset * 55 - fg * 190;
     u.shallow.value.copy(PAL.shallowNight).lerp(PAL.shallow, D)
       .lerp(PAL.shallowDawn, dawn * 0.6)
       .lerp(PAL.shallowSunset, sunset * 0.75)
@@ -1667,7 +1691,7 @@ export class World {
     for (let i = 0; i < sc.shadowFish.length; i++) {
       const s = sc.shadowFish[i];
       const a = this.t * s.sp + s.ph;
-      this.shadowFishDummy.position.set(s.cx + Math.cos(a) * s.r, WATER_Y - 0.25, s.cz + Math.sin(a) * s.r * 0.7);
+      this.shadowFishDummy.position.set(s.cx + Math.cos(a) * s.r, waterLevel(s.cx, s.cz) - 0.25, s.cz + Math.sin(a) * s.r * 0.7);
       this.shadowFishDummy.rotation.set(0, -a + (s.sp > 0 ? -Math.PI / 2 : Math.PI / 2), 0);
       this.shadowFishDummy.updateMatrix();
       sc.shadowFishMesh.setMatrixAt(i, this.shadowFishDummy.matrix);
@@ -1771,8 +1795,9 @@ export class World {
     c.fillStyle = sea; c.fillRect(0, 0, R * 2, R * 2);
     if (boat) {
       c.lineWidth = 1; c.setLineDash(MAP_DASH);
-      if (open[3]) { c.strokeStyle = 'rgba(255,255,255,0.35)'; c.beginPath(); c.arc(R, R, BOAT.band4 * k, 0, 7); c.stroke(); }
-      if (open[4]) { c.strokeStyle = 'rgba(255,201,60,0.5)'; c.beginPath(); c.arc(R, R, BOAT.band5 * k, 0, 7); c.stroke(); }
+      const ring = (b: number) => { c.beginPath(); for (let i = 0; i <= 72; i++) { const a = (i / 72) * Math.PI * 2, rr = b + islandGrow(a); i ? c.lineTo(X(Math.cos(a) * rr), Y(Math.sin(a) * rr)) : c.moveTo(X(Math.cos(a) * rr), Y(Math.sin(a) * rr)); } c.stroke(); };
+      if (open[3]) { c.strokeStyle = 'rgba(255,255,255,0.35)'; ring(BOAT.band4); }
+      if (open[4]) { c.strokeStyle = 'rgba(255,201,60,0.5)'; ring(BOAT.band5); }
       c.setLineDash([]);
     }
     const coast = () => { c.beginPath(); this.outline.forEach((p, i) => (i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1])))); c.closePath(); };
@@ -1810,7 +1835,7 @@ export class World {
       if (id === 'ray-yol') return has('rayAtolyesi');
       if (id === 'lonca-yol') return has('lonca');
       if (id === 'gol-yol') return open[1];
-      if (id === 'koy-yol') return open[2];
+      if (id.startsWith('koy-yol')) return open[2];
       if (id === 'tas-ocagi') return has('tasOcagi');
       if (id === 'tersane-yol') return has('tersane');
       if (id === 'fener') return has('denizFeneri');
