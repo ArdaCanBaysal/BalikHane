@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { glbModel, pickModel, swapFit } from './glbModels';
 import type { RodId } from '../data/balance';
 import { boatFlagDef, boatPaintDef, rodSkinDef, type BoatFlag } from '../data/cosmetics';
-import { groundH, hash, railY, roadCrossings, WATER_Y } from './layout';
+import { groundH, hash, railY, roadCrossings, TUNNEL_D, WATER_Y } from './layout';
 import {
   PALETTE,
   ROUGHNESS,
@@ -764,7 +764,7 @@ function bentTrack(route: [number, number][]): THREE.Mesh | null {
 }
 export function makeTrack(route: [number, number][]): THREE.Group {
   const g = new THREE.Group(), bent = bentTrack(route);
-  if (bent) { g.add(bent); addCrossings(g, route); addTrestle(g, route); return g; }
+  if (bent) { g.add(bent); addCrossings(g, route); addTrestle(g, route); addPortals(g, route); return g; }
   const rail = cmat(PALETTE.metal.iron, { metalness: 0.45, roughness: 0.55 }), sleeper = trackSleeperMat, ballast = cmat(0xa4926f, { roughness: ROUGHNESS.matte });
   const railGeo = sharedGeometry('track-rail', () => new THREE.BoxGeometry(0.07, 0.08, 1));
   const sleeperGeo = sharedGeometry('track-sleeper2', () => {
@@ -795,7 +795,7 @@ export function makeTrack(route: [number, number][]): THREE.Group {
     g.add(seg);
   }
   addCrossings(g, route);
-  addTrestle(g, route);
+  addTrestle(g, route); addPortals(g, route);
   return g;
 }
 /** Ahşap estakat: ray zeminden yükseldiği yerde (yarık köprüsü, göl yokuşu) her 1.6 m'de iki direk + kiriş. */
@@ -815,6 +815,26 @@ function addTrestle(g: THREE.Group, route: [number, number][]) {
       g.add(bent);
     }
     carry = (carry + Math.ceil((len - carry) / 1.6) * 1.6) - len;
+  }
+}
+/** Tünel ağzı: ray arazinin TUNNEL_D altına girdiği/çıktığı yerde taş kemer + karanlık ağız (vagon kayaya girer). */
+function addPortals(g: THREE.Group, route: [number, number][]) {
+  const stone = cmat(PALETTE.stone.rockHigh, { roughness: ROUGHNESS.matte }), dark = new THREE.MeshBasicMaterial({ color: 0x0b0a09 });
+  const post = sharedGeometry('portal-post', () => new THREE.BoxGeometry(0.7, 3.4, 0.9)), lintel = sharedGeometry('portal-lintel', () => new THREE.BoxGeometry(3.8, 0.8, 1)), hole = sharedGeometry('portal-hole', () => new THREE.PlaneGeometry(2.4, 3));
+  const inT = (x: number, z: number) => groundH(x, z) - railY(x, z) > TUNNEL_D - 0.6;
+  let prev: boolean | null = null;
+  for (let i = 0; i < route.length - 1; i++) {
+    const [ax, az] = route[i], [bx, bz] = route[i + 1], len = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az);
+    for (let s = 0; s < len; s += 0.25) {
+      const x = ax + ((bx - ax) * s) / len, z = az + ((bz - az) * s) / len, t = inT(x, z);
+      if (prev !== null && t !== prev) {
+        const y = railY(x, z), p = new THREE.Group(); p.position.set(x, y, z); p.rotation.y = ang + (t ? 0 : Math.PI); // ağız tünelin dışına bakar
+        p.add(mesh(post, stone, -1.55, 1.6, 0.2), mesh(post, stone, 1.55, 1.6, 0.2), mesh(lintel, stone, 0, 3.4, 0.2));
+        const hl = mesh(hole, dark, 0, 1.5, 0.75); hl.rotation.y = Math.PI; p.add(hl);
+        g.add(p);
+      }
+      prev = t;
+    }
   }
 }
 function addCrossings(g: THREE.Group, route: [number, number][]) {

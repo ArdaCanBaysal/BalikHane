@@ -23,7 +23,11 @@ export const ravineD = (x: number, z: number) => segDist(x, z, RAV.ax, RAV.az, R
 /** Kayalık Koy: karaya doğru uzanan dar koy. (x,z) iç uç merkezi; kapsül ekseni +x yönünde `len` uzar (denize açılır). */
 export const COVE = { x: 54, z: 50.7, r: 6.5, len: 46 };
 /** Kayalık Koy (kuzey): dağın arkasında kuzeye açılan derin koy. (ax,az) iç uç, (bx,bz) ağız; yarıçap ağza doğru r0 -> r1 genişler. */
-export const NCOVE = { ax: 6.5, az: -105, bx: 6.5, bz: -152, r0: 7, r1: 17 }; // iç uç kulübe terasından ~30 m: merdiven yokuşu terasa taşmaz
+export const NCOVE = { ax: 6.5, az: -110, bx: 6.5, bz: -152, r0: 12, r1: 22 }; // iç kıyı z=-98: üst kulübe terasından (z=-67) 31 m, aradaki 4 kat terasa yetir
+/** İskele/sahanlık/ray başının bağlandığı taban z (iç kıyının 7 m denizi). */
+const NCZ = NCOVE.az + NCOVE.r0 - 7;
+/** Koya inen zikzak yolun sahanlıkları [h, kıyıdan uzaklık, açı]: her katın ortasında, sırayla sağ/sol (yol katlarda düzleşir, aradaki duvarı merdivenle iner). */
+export const KOY_LAND = ([[14, 28.3, 0], [10.5, 21.3, 0.35], [7, 14.3, -0.35], [3.5, 7.3, 0.35]] as [number, number, number][]).map(([h, dn, a]) => ({ h, x: NCOVE.ax + (NCOVE.r0 + dn) * Math.sin(a), z: NCOVE.az + (NCOVE.r0 + dn) * Math.cos(a) }));
 /** Kuzey koyun kıyısına işaretli uzaklık (<0 su içi). */
 export const ncoveD = (x: number, z: number) => { const dx = NCOVE.bx - NCOVE.ax, dz = NCOVE.bz - NCOVE.az, t = Math.max(0, Math.min(1, ((x - NCOVE.ax) * dx + (z - NCOVE.az) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - NCOVE.ax - dx * t, z - NCOVE.az - dz * t) - (NCOVE.r0 + (NCOVE.r1 - NCOVE.r0) * t); };
 /** Koy kıyısına işaretli uzaklık (<0 su içi): kapsül ekseni boyunca. */
@@ -69,7 +73,7 @@ export interface PierDef extends Pier { side: 1 | -1 }
 export const PIERS: PierDef[] = [
   { region: 0, x: 0, z: Math.round((islandR(Math.PI / 2) - 4) * 2) / 2, dx: 0, dz: 1, len: 27, halfW: 1.5, name: 'İSKELE', side: -1 }, // başı kıyıdan 4 içeride; ray doğudan, yol kuzeyden
   { region: 1, x: LAKE.x, z: LAKE.z - LAKE.r - 1.6, dx: 0, dz: 1, len: 10, halfW: 1.2, name: 'GÖL', side: 1 }, // kuzey kıyıdan göle; yol kuzeyden, ray batıdan
-  { region: 2, x: NCOVE.ax, z: NCOVE.az + 4, dx: 0, dz: -1, len: 26, halfW: 1.4, name: 'KAYALIK KOY', side: 1 }, // dağın arkasında, kuzey koyunun dibinden koya; yol güneyden (üst kulübe sokağı)
+  { region: 2, x: NCOVE.ax, z: NCZ + 4, dx: 0, dz: -1, len: 26, halfW: 1.4, name: 'KAYALIK KOY', side: 1 }, // dağın arkasında, kuzey koyunun dibinden koya; yol güneyden (üst kulübe sokağı)
 ];
 export const CRATE_OFF = 3.4; // kıyı kasasının iskele eksenine yan uzaklığı (yol kenarından ray payı için)
 /** Kıyı kasası: iskele başının yanında, yan tarafı `side`, 2.2 geride. */
@@ -81,7 +85,7 @@ export const pierY = (p: Pier) => (p.region === 1 ? LAKE_Y + (PIER_Y - WATER_Y) 
 export const pierDeckAt = (x: number, z: number, pad = 0) => { const q = pierAt(x, z, pad); return q ? pierY(q.pier) : null; };
 /** (x,z) bir iskelenin üstündeyse o iskeleyi ve uç yönündeki mesafeyi döndürür. */
 /** Kayalık Koy iskelesinin kolları: her biri ayrı olta noktası (bölge 2). PIERS'ten ayrı: kasa/ray/stok iskele sırasına bağlıdır. */
-export const COVE_ARMS: PierDef[] = ([[8, 1], [13, -1], [18, 1]] as [number, 1 | -1][]).map(([t, s]) => ({ region: 2, x: NCOVE.ax + s * 1.4, z: NCOVE.az + 4 - t, dx: s, dz: 0, len: 5.5, halfW: 1.1, name: 'KAYALIK KOY', side: s }));
+export const COVE_ARMS: PierDef[] = ([[8, 1], [13, -1], [18, 1]] as [number, 1 | -1][]).map(([t, s]) => ({ region: 2, x: NCOVE.ax + s * 1.4, z: NCZ + 4 - t, dx: s, dz: 0, len: 5.5, halfW: 1.1, name: 'KAYALIK KOY', side: s }));
 export function pierAt(x: number, z: number, pad = 0): { pier: Pier; t: number } | null {
   for (const p of [...PIERS, ...COVE_ARMS]) {
     const rx = x - p.x, rz = z - p.z;
@@ -117,7 +121,7 @@ export const SPOT = {
 /** Teknenin yanaşabildiği yerler: boat = teknenin durduğu nokta, land = inince oyuncunun çıktığı güverte noktası. 0: ana iskele (fırtına dönüşü buraya). */
 export const DOCKS = [
   { boat: SPOT.boat, land: { x: PIERS[0].x + 0.6, z: SPOT.boat.z } },
-  { boat: { x: NCOVE.ax + 4.3, z: NCOVE.az + 4 - 24.5 }, land: { x: NCOVE.ax + 0.8, z: NCOVE.az + 4 - 24.5 } }, // Kayalık Koy iskele ucu
+  { boat: { x: NCOVE.ax + 4.3, z: NCZ + 4 - 24.5 }, land: { x: NCOVE.ax + 0.8, z: NCZ + 4 - 24.5 } }, // Kayalık Koy iskele ucu
 ];
 /** (x,z)'ye r içindeki yanaşma yeri (yoksa -1). */
 export const dockAt = (x: number, z: number, r: number) => DOCKS.findIndex((d) => Math.hypot(x - d.boat.x, z - d.boat.z) <= r);
@@ -172,7 +176,8 @@ export const ROADS: Road[] = [
   ['meydan-koru', 0, 24.5, -36.5, 26.5, 2.6],
   ['kulube-sokak', -42, SOK1, 52, SOK1, 2.6],
   ['gol-yol', LAKE.x, 2, LAKE.x, LZ, 1.8],
-  ['koy-yol', NCOVE.ax, SOK2, NCOVE.ax, PIERS[2].z, 2.6], // üst kulübe sokağından dağın içinden kuzey koya iner (ahşap merdiven)
+  ['koy-yol', NCOVE.ax, SOK2, KOY_LAND[0].x, KOY_LAND[0].z, 2.6], // üst kulübe sokağından koyun en üst katına; sonra katlar boyunca zikzakla iner (ahşap merdiven)
+  ...KOY_LAND.map((p, i): Road => { const q = KOY_LAND[i + 1] ?? { x: NCOVE.ax, z: PIERS[2].z }; return ['koy-yol' + (i + 2), p.x, p.z, q.x, q.z, 2.2]; }),
   ['kulube2-yol', 6.5, SOK1, 6.5, SOK2, 2.6],
   ['kulube2-sokak', -13, SOK2, 13, SOK2, 2.6],
   ['tas-ocagi', 40, 2, 40, SLOTS.tasOcagi.z + 2.4, 2.2],
@@ -234,8 +239,8 @@ const c0 = pierCrate(PIERS[0]), c1 = pierCrate(PIERS[1]);
 /** Kayalık Koy hattı [x, z, ray yüksekliği]: koy kasasından doğu yarın dibinde suyun üstünde tırmanır, yarın üstünden
  *  iki zirve arasındaki geçide (~17 m), köyün doğusundan (yollara değmeden, x=68) iner, yarığı köprüyle geçip koridora bağlanır. */
 const KOY_RAIL: [number, number, number][] = [
-  [NCOVE.ax + 4.5, NCOVE.az + 6.2, 0.75], [13.5, -107, 0.9], [15.5, -124, 7.1], [24, -129, 10.2], [40, -112, 15.8], [54, -93, 16.5],
-  [66, -70, 13], [68, -40, 9.5], [68, -5, 7.2], [68, 34, 6.5], [61, 41, 3.5], [RX, 41, 0.15], // 0.15 = LOW_H (burada henüz tanımsız): göl hattına aynı yükseklikte bağlanır
+  [NCOVE.ax + 4.5, NCZ + 6.2, 0.15], [19.5, -104, 0.6], [25.5, -113, 3.5], [27, -119, 3.5], [36, -117, 4], [56, -100, 7], // rıhtım, rampa, 1. kat; 2. kat duvarında tünel ağzı (tünel doğu yamaçta çıkar)
+  [66, -68, 8.5], [68, -40, 9.5], [68, -5, 7.2], [68, 34, 6.5], [61, 41, 3.5], [RX, 41, 0.15], // 0.15 = LOW_H (burada henüz tanımsız): göl hattına aynı yükseklikte bağlanır
 ];
 /** Hatların elle verilmiş yükseklik noktaları (hat sırası -> [x, z, h]); verilmeyen hatlar sahanlıktan iner. */
 const RAIL_ANCHORS: Record<number, [number, number, number][]> = { 2: KOY_RAIL };
@@ -273,6 +278,8 @@ export function smoothRoute(r: RailPt[], rad = 3.2, steps = 8): Route {
 export const RAIL_PATHS: Route[] = RAIL_ROUTES.map((r) => smoothRoute(r));
 export const MARKET_PATH: Route = smoothRoute(MARKET_RAIL);
 /** (x,z) noktasının tüm ray hatlarına en kısa uzaklığı. */
+/** Ray bu kadar derin bir yarmaya girecekse yarma açılmaz, tünel olur (ağız: models.addPortals). */
+export const TUNNEL_D = 3;
 const RAIL_GRADE = 0.36; // ray en fazla merdiven kadar dik tırmanır (STAIR_GRADE..rampa 0.4)
 let RAILPROF: { r: Route; s: Float32Array; top: number; anc: [number, number][] | null }[] | null = null;
 /** Ray profilleri: hat başı (iskele kasası) bir sahanlıktaysa oradan RAIL_GRADE ile liman düzeyine iner. */
@@ -373,7 +380,8 @@ export const FESTIVAL = {
 /** İskele kıyı sahanlıkları: plato üstünü keser (merdivenle inilen düz alan, iskele güvertesi düzeyinde). */
 export const LEDGES: Plateau[] = [
   { id: 'gol-iskele', shape: 'circle', x: LAKE.x, z: 11.6, hx: 3.2, hz: 3.2, h: LAKE_Y + 0.75, hint: LAKE_Y + 0.75, note: 'göl iskelesi başı (göl seviyesinde)' },
-  { id: 'kuzey-koy', shape: 'rect', x: NCOVE.ax, z: NCOVE.az + 5.5, hx: 5.5, hz: 2.2, h: LOW_H, hint: LOW_H, note: 'Kayalık Koy iskele başı: kuzey koyun dibi, dağ geçidinden merdivenle inilir' },
+  ...KOY_LAND.map((p, i): Plateau => ({ id: 'koy-kat' + (4 - i), shape: 'rect', x: p.x, z: p.z, hx: 2, hz: 2, h: p.h, hint: p.h, note: 'Kayalık Koy terası: zikzak merdivenin sahanlığı' })),
+  { id: 'kuzey-koy', shape: 'rect', x: NCOVE.ax, z: NCZ + 5.5, hx: 5.5, hz: 2.2, h: LOW_H, hint: LOW_H, note: 'Kayalık Koy iskele başı: kuzey koyun dibi, dağ geçidinden merdivenle inilir' },
 ];
 /** Plato arası geçiş yolları (merdiven/rampa yeri): id -> [alt, üst]. Rampa yüksekliği yol boyunca arazi tarafından hesaplanır (rampSegs). */
 export const RAMPS: Record<string, [string, string]> = {
@@ -381,7 +389,7 @@ export const RAMPS: Record<string, [string, string]> = {
   'kuzey-yol': ['cekirdek', 'kulube-alt'],
   'kulube2-yol': ['kulube-alt', 'kulube-ust'],
   'meydan-koru': ['meydan', 'koru'],
-  'koy-yol': ['kulube-ust', 'kuzey-koy'],
+  'koy-yol': ['kulube-ust', 'koy-kat4'], 'koy-yol2': ['koy-kat4', 'koy-kat3'], 'koy-yol3': ['koy-kat3', 'koy-kat2'], 'koy-yol4': ['koy-kat2', 'koy-kat1'], 'koy-yol5': ['koy-kat1', 'kuzey-koy'],
   'gol-yol': ['cekirdek', 'gol-iskele'],
   'pazar-yol': ['meydan', 'pazar'],
   'fener': ['cekirdek', 'fener'],
@@ -404,7 +412,7 @@ const RS = 0.5;
 const WALL_W = 0.7;
 const STRATA = 4.5; // dağ kaya kademesi yüksekliği (m)
 /** Dağ zirveleri [x, z, yükseklik, yarıçap]: köy üst teraslarının (z≈-67) kuzeyi. */
-const PEAKS: [number, number, number, number][] = [[-15, -122, 44, 34], [35, -112, 34, 28], [-62, -96, 26, 24], [64, -88, 20, 20]]; // teras duvarının yarı genişliği (m)
+const PEAKS: [number, number, number, number][] = [[-42, -120, 44, 32], [56, -118, 34, 26], [-66, -92, 26, 22], [64, -88, 20, 20]]; // koyun iki yanında: arada kat kat inen koy // teras duvarının yarı genişliği (m)
 let PROFS: RoadProf[] = [];
 let RAMP_LIST: Ramp[] = [];
 /** Rampa/merdiven yerleri (eğimli yol parçaları); arazi kurulduktan sonra dolu. */
@@ -457,7 +465,7 @@ function buildRoadProfiles() {
       const s0 = a * RS - ea, s1 = b * RS + eb2;
       for (let k = 0; k < n; k++) { const s = k * RS; if (s >= s0 - 1e-6 && s <= s1 + 1e-6) h[k] = ha + (hb - ha) * Math.max(0, Math.min(1, (s - s0) / (s1 - s0))); }
       const u0 = s0 / len, u1 = Math.min(1, s1 / len);
-      RAMP_LIST.push({ id, ax: ax + (bx - ax) * u0, az: az + (bz - az) * u0, bx: ax + (bx - ax) * u1, bz: az + (bz - az) * u1, w, ha, hb, grade: Math.abs(hb - ha) / (s1 - s0), wood: id === 'koy-yol' });
+      RAMP_LIST.push({ id, ax: ax + (bx - ax) * u0, az: az + (bz - az) * u0, bx: ax + (bx - ax) * u1, bz: az + (bz - az) * u1, w, ha, hb, grade: Math.abs(hb - ha) / (s1 - s0), wood: id.startsWith('koy-yol') });
     }
     PROFS.push({ r, len, h });
   }
@@ -492,9 +500,13 @@ function rawH(x: number, z: number, rb: number[]): number {
   h += (noise(x * 0.9 + 2, z * 0.9) - 0.5) * 1.1 * cw * (1 - sstep(inl, 2, 8)); // falez tırtığı
   h = lerpN(h, -2.6, sstep(sd, 0, 12 - 9 * cw));
   h = lerpN(h, -2.4, sstep(1 - dc, 0, 2.2));
-  // Kayalık Koy (kuzey): yakaları 15-22 m yar, içi deniz
+  // Kayalık Koy (kuzey): kıyıdan dağa 3.5 m'lik kat kat teraslar (rıhtım 0.6, sonra 3.5/7/10.5/14; her kat ~5.4 m düz, 1.6 m kaya duvar), üstte dağa karışır
   const dn = ncoveD(x, z);
-  if (dn < 12) { h = Math.max(h, lerpN(h, 15 + 7 * noise(x * 0.12 + 2, z * 0.12), (1 - sstep(dn, 3, 12)) * sstep(-z, 92, 100))); h = lerpN(h, -2.4, sstep(1 - dn, 0, 2.2)); }
+  if (dn < 40) {
+    const st = (a: number) => sstep(dn, a, a + 1.6), hT = 0.6 + 2.9 * st(3) + 3.5 * (st(10) + st(17) + st(24)) + (noise(x * 0.3, z * 0.3) - 0.5) * 0.2;
+    h = lerpN(h, lerpN(hT, Math.max(h, hT), sstep(dn, 31, 39)), sstep(-z, 67, 72) * sstep(h, -1.5, 0.5));
+    h = lerpN(h, -2.4, sstep(1 - dn, 0, 2.2));
+  }
   // yol koridoru: yol eğimi izler (rampa), kenarlar yumuşak
   let bw = 0, bh = 0;
   for (const p of PROFS) {
@@ -505,7 +517,7 @@ function rawH(x: number, z: number, rb: number[]): number {
     if (ww > bw) { bw = ww; const f = (t * p.len) / RS, k = Math.min(p.h.length - 2, Math.floor(f)); bh = lerpN(p.h[k], p.h[k + 1], f - k); }
   }
   if (bw > 0) h = lerpN(h, bh, bw);
-  if (x > rb[0] && x < rb[1] && z > rb[2] && z < rb[3]) { const rn = railNear(x, z), w = 1 - sstep(rn.d, 1.7, 4.6); if (w > 0) h = lerpN(h, h > rn.h || rn.h - h < 0.8 ? rn.h : h, w); } // ray koridoru: tepeyi yarar, küçük çukuru doldurur; derin çukurda ray estakata çıkar
+  if (x > rb[0] && x < rb[1] && z > rb[2] && z < rb[3]) { const rn = railNear(x, z), w = 1 - sstep(rn.d, 1.7, 4.6); if (w > 0 && h - rn.h < TUNNEL_D) h = lerpN(h, h > rn.h || rn.h - h < 0.8 ? rn.h : h, w); } // ray koridoru: tepeyi yarar (TUNNEL_D'den derinde tünel: arazi kesilmez), küçük çukuru doldurur; derin çukurda ray estakata çıkar
   // göl: çevresinde set (su taşmaz), içinde yatak; ray koridorundan sonra (set rayla bozulmasın)
   const dL = Math.hypot(x - LAKE.x, z - LAKE.z) - LAKE.r, bank = 1 - sstep(dL, 1.6, 2.6);
   if (bank > 0) h = lerpN(h, Math.max(h, LAKE_Y + 0.6), bank);

@@ -1815,7 +1815,7 @@ export class World {
       if (id === 'ray-yol') return has('rayAtolyesi');
       if (id === 'lonca-yol') return has('lonca');
       if (id === 'gol-yol') return open[1];
-      if (id === 'koy-yol') return open[2];
+      if (id.startsWith('koy-yol')) return open[2];
       if (id === 'tas-ocagi') return has('tasOcagi');
       if (id === 'tersane-yol') return has('tersane');
       if (id === 'fener') return has('denizFeneri');
