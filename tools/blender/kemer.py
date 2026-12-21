@@ -64,7 +64,7 @@ bm.to_mesh(ob.data); bm.free()
 # 4) az poligonlu faset
 m = ob.modifiers.new('dc', 'DECIMATE'); m.ratio = 0.06
 bpy.ops.object.modifier_apply(modifier='dc')
-for p in ob.data.polygons: p.use_smooth = False
+bpy.ops.object.shade_smooth_by_angle(angle=math.radians(38))  # ince üçgen kırıkları yumuşar, keskin kaya kenarları kalır
 
 # 5) renk: yukarı bakan yüz çimen (kenarı toprak), yanlar katmanlı kaya, dipte ıslak koyu (konsept paleti)
 grass = [(0.42, 0.52, 0.26), (0.37, 0.47, 0.24), (0.47, 0.55, 0.30)]
