@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { groundH, hash, islandR, cliffW, pathMask, PIERS, pierAt, railDist, rampSegs, STAIR_GRADE, type Ramp, WATER_Y } from './layout';
 import { makeLeafy, makePine, makeRock, rng, seatRock } from './models';
+import { glbModel } from './glbModels';
+import { KEMER_A, KEMER_B, KEMER_SIRT } from './kemerSirt';
 import { PALETTE, ROUGHNESS, vertexStd } from './palette';
 
 const mat = vertexStd({ roughness: ROUGHNESS.matte, flatShading: true });
@@ -136,6 +138,17 @@ export function makeTerrainDetail(): THREE.Group {
  *  iner; altı tekne boyu açık kavis, üstü çimenli ve ağaçlı. Sırtı hafif sarkar, uçlar kalın, ortası incelir. */
 function makeSeaArch(rnd: () => number): THREE.Group {
   const g = new THREE.Group();
+  // Blender modeli (tools/blender/kemer.py): yerel +x kemer boyunca A'dan B'ye; yoksa aşağıdaki kod kemeri
+  const glb = glbModel('kaya_kemer');
+  if (glb) {
+    const A = { x: KEMER_A[0], z: KEMER_A[1] }, B = { x: KEMER_B[0], z: KEMER_B[1] }, l = Math.hypot(B.x - A.x, B.z - A.z), ux = (B.x - A.x) / l, uz = (B.z - A.z) / l;
+    glb.position.set(A.x, 0, A.z); glb.rotation.y = Math.atan2(-uz, ux); g.add(glb);
+    for (const [bx, by, bz] of KEMER_SIRT.slice(0, 60)) { // Blender (x, y, z) -> three yerel (x, z, -y) -> dünya
+      const lx = bx, lz = -by, t = rnd() < 0.7 ? makePine(rnd) : makeLeafy(rnd);
+      t.scale.setScalar(0.9 + rnd() * 0.7); t.position.set(A.x + lx * ux - lz * uz, bz - 0.1, A.z + lx * uz + lz * ux); t.rotation.y = rnd() * 6; g.add(t);
+    }
+    return g;
+  }
   const ax = 45, az = -121, bx = -10, bz = -150, // doğu 14 m katından koy ağzının üstünden batıdaki deniz ayağına: tekne altından geçer
     len = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / len, dz = (bz - az) / len, sx = -dz, sz = dx;
   const N = 30, rings: [number, number, number][][] = [], tops: { x: number; z: number; y: number; w: number }[] = [];

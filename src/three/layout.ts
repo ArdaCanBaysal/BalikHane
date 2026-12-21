@@ -47,7 +47,10 @@ export function noise(x: number, z: number) {
 export const islandGrow = (theta: number) => { const d = Math.atan2(Math.sin(theta + Math.PI / 2), Math.cos(theta + Math.PI / 2)); return 50 * Math.exp(-((d / 0.9) ** 2)) + 12 * Math.exp(-((d / 1.7) ** 2)); };
 /** Teknenin bölge uzaklığı: merkezden uzaklık eksi adanın o yöndeki büyümesi (güneyde eskisiyle aynı). */
 export const seaDist = (x: number, z: number) => Math.hypot(x, z) - islandGrow(Math.atan2(z, x));
-export const islandR = (theta: number) => islandGrow(theta) + 78 + 4 * Math.sin(3 * theta + 1) + 2.5 * Math.sin(5 * theta) + 8 * Math.exp(-(((theta - 1.15) / 0.6) ** 2)); // güney-doğuda liman şeridi için çıkıntı
+/** Kıyı girinti/çıkıntıları [açı (atan2(z,x)), m, açısal genişlik]: tersane (1.92) ve fener (3.11) arası ve fenerin kuzeyi. */
+const COAST_FX: [number, number, number][] = [[2.22, 7, 0.07], [2.45, -8, 0.09], [2.68, 6, 0.06], [2.86, -6, 0.07], [-2.9, 7, 0.08], [-2.62, -6, 0.08]];
+export const islandR = (theta: number) => islandGrow(theta) + 78 + 4 * Math.sin(3 * theta + 1) + 2.5 * Math.sin(5 * theta) + 8 * Math.exp(-(((theta - 1.15) / 0.6) ** 2)) // güney-doğuda liman şeridi için çıkıntı
+  + COAST_FX.reduce((a, [t0, amp, w]) => { const d = Math.atan2(Math.sin(theta - t0), Math.cos(theta - t0)); return a + amp * Math.exp(-((d / w) ** 2)); }, 0); // batı kıyısında koylar ve kayalık burunlar
 /** Ada çevresinde dağıtım (ağaç, çimen, kaya) için yarı genişlik: en geniş kıyı + payı. */
 export const ISLAND_SPAN = 150;
 /** Köy süslemesinin (süs ağacı, çalı, çimen) dağıtıldığı yarı genişlik: ada büyümeden önceki alan, yoğunluk korunur. */
@@ -410,7 +413,9 @@ export interface Ramp { id: string; ax: number; az: number; bx: number; bz: numb
 type RoadProf = { r: Road; len: number; h: Float32Array };
 const RS = 0.5;
 const WALL_W = 0.7;
-const STRATA = 4.5; // dağ kaya kademesi yüksekliği (m)
+const STRATA = 4.5;
+/** Tepeler [x, z, yükseklik, yarıçap]: batı çayırı ve koru arkası; doğuda (70,-20) ray bu tepeyi tünelle geçer. */
+const HILLS: [number, number, number, number][] = [[-66, 46, 7, 13], [-50, 62, 4, 9], [-72, -22, 6, 12], [-30, -30, 3, 8], [72, -21, 10, 8]]; // dağ kaya kademesi yüksekliği (m)
 /** Dağ zirveleri [x, z, yükseklik, yarıçap]: köy üst teraslarının (z≈-67) kuzeyi. */
 const PEAKS: [number, number, number, number][] = [[-42, -120, 44, 32], [56, -118, 34, 26], [-66, -92, 26, 22], [64, -88, 20, 20]]; // koyun iki yanında: arada kat kat inen koy // teras duvarının yarı genişliği (m)
 let PROFS: RoadProf[] = [];
@@ -498,9 +503,16 @@ function rawH(x: number, z: number, rb: number[]): number {
   let dA = 99, hA = 0, dB = 99, hB = 0;
   for (const p of PLATEAUS) { const d = pD(p, x, z); if (d < dA) { if (Math.abs(p.h - hA) > 0.01) { dB = dA; hB = hA; } dA = d; hA = p.h; } else if (d < dB && Math.abs(p.h - hA) > 0.01) { dB = d; hB = p.h; } }
   if (dB < 15) h = lerpN(h, lerpN(hA, hB, sstep(dA - dB, -WALL_W, WALL_W)), (1 - sstep(dB, 9, 15)) * sstep(inl, 2, 6));
-  h += (noise(x * 0.045, z * 0.045) * 0.65 + noise(x * 0.11 + 7, z * 0.11) * 0.35 - 0.5) * 3.2 * sstep(minD, 5, 16) * sstep(inl, 6, 18); // açık alanlarda yumuşak tepeler
+  h += (noise(x * 0.045, z * 0.045) * 0.65 + noise(x * 0.11 + 7, z * 0.11) * 0.35 - 0.5) * (3.2 + 4 * sstep(-x, 15, 45)) * sstep(minD, 5, 16) * sstep(inl, 6, 18); // açık alanlarda yumuşak tepeler (batıda daha dalgalı)
+  // batı ve güney-batı tepeleri (düz çayırı kırar), doğu kıyısında ray tünelli tepe
+  for (const [hx, hz, hh, hr] of HILLS) h += hh * Math.exp(-((x - hx) ** 2 + (z - hz) ** 2) / (hr * hr)) * sstep(minD, 3, 9) * sstep(inl, 2, 10);
   h += (noise(x * 0.9 + 2, z * 0.9) - 0.5) * 1.1 * cw * (1 - sstep(inl, 2, 8)); // falez tırtığı
+  // yüksek kıyı: tek dik duvar yerine 3.5 m'lik kaya kademeleriyle denize iner (pasta dilimi görüntüsü yerine)
+  { const e = Math.max(0, inl) * 0.95 / 3.5, fl = Math.floor(e), env = 0.8 + 3.5 * (fl + sstep(e - fl, 0.72, 1)), cw2 = Math.max(cw, sstep(h, 4, 8)) * (1 - sstep(inl, 26, 34)) * sstep(minD, 2, 8); // yapı platolarına dokunmaz
+    if (h > env) h = lerpN(h, env, cw2); }
   h = lerpN(h, -2.6, sstep(sd, 0, 12 - 9 * cw));
+  // doğu kıyısında dere ağzı: rayın altından denize iner (ray ahşap köprüyle geçer)
+  { const dC = segDist(x, z, 62, 27, 96, 31) - 2.2; if (dC < 2.5) h = lerpN(h, Math.min(h, -1.6), 1 - sstep(dC, 0, 2.5)); }
   h = lerpN(h, -2.4, sstep(1 - dc, 0, 2.2));
   // Kayalık Koy (kuzey): kıyıdan dağa 3.5 m'lik kat kat teraslar (rıhtım 0.6, sonra 3.5/7/10.5/14; her kat ~5.4 m düz, 1.6 m kaya duvar), üstte dağa karışır
   const dn = ncoveD(x, z);
