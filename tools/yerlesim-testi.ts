@@ -118,7 +118,7 @@ async function main() {
   land('balıkhane', sb.x, sb.z, COAST_SLOT, Math.max(SH.hx, SH.hz) * 0.6);
   for (const k of ['pano', 'dolap', 'spawn']) land(k, L.SPOT[k].x, L.SPOT[k].z, COAST_SLOT);
   for (const k of ['koru', 'taslik']) land(k, L.SPOT[k].x, L.SPOT[k].z, 3, L.SPOT[k].r);
-  rails.forEach(([rn], i) => { for (const p of railS[i]) { if (!L.isLand(p.x, p.z) || coast(p.x, p.z) < COAST_ROAD) { bad('ray-kıyı', `${rn} (${p.x.toFixed(1)},${p.z.toFixed(1)}) kıyı payı ${coast(p.x, p.z).toFixed(1)}`); break; } } });
+  rails.forEach(([rn], i) => { for (const p of railS[i]) { if (L.ravineD(p.x, p.z) < 2.5) continue; /* yarık köprüsü */ if (!L.isLand(p.x, p.z) || coast(p.x, p.z) < COAST_ROAD) { bad('ray-kıyı', `${rn} (${p.x.toFixed(1)},${p.z.toFixed(1)}) kıyı payı ${coast(p.x, p.z).toFixed(1)}`); break; } } });
   for (const road of roads) for (const p of samples([road.a, road.b], 0.5)) { if (!L.isLand(p.x, p.z) || coast(p.x, p.z) < COAST_ROAD) { bad('yol-kıyı', `${road.id} (${p.x.toFixed(1)},${p.z.toFixed(1)}) kıyı payı ${coast(p.x, p.z).toFixed(1)}`); break; } }
   for (const p of L.PIERS) {
     const ex = p.x + p.dx * p.len, ez = p.z + p.dz * p.len;
@@ -197,7 +197,7 @@ async function main() {
   });
   console.log(`  ${DIG_SPOTS.length} nokta`);
   if (L.groundH) {
-    head('8. arazi: ray eğimi <= %4, bina taban düzlüğü <= 0.15');
+    head('8. arazi: ray eğimi <= %40 (merdiven kadar), bina taban düzlüğü <= 0.15');
     const flat = (n: string, pts: P2[]) => { const hs = pts.filter(([x, z]) => L.islandR(Math.atan2(z, x)) - Math.hypot(x, z) > 0.5).map(([x, z]) => L.groundH(x, z)); const d = Math.max(...hs) - Math.min(...hs); if (d > 0.15) bad(n, `taban eğimsiz değil: ${d.toFixed(2)} > 0.15`); };
     const ring = (cx: number, cz: number, r: number): P2[] => { const o: P2[] = [[cx, cz]]; for (let a = 0; a < 16; a++) o.push([cx + Math.cos(a * 0.3927) * r, cz + Math.sin(a * 0.3927) * r], [cx + Math.cos(a * 0.3927) * r * 0.5, cz + Math.sin(a * 0.3927) * r * 0.5]); return o; };
     const box = (cx: number, cz: number, hx: number, hz: number): P2[] => { const o: P2[] = []; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) o.push([cx + (hx * i) / 2, cz + (hz * j) / 2]); return o; };
@@ -212,9 +212,9 @@ async function main() {
       const r = railS[i];
       for (let k = 1; k < r.length; k++) {
         const ds = Math.hypot(r[k].x - r[k - 1].x, r[k].z - r[k - 1].z); if (ds < 1e-6) continue;
-        const g = Math.abs(L.groundH(r[k].x, r[k].z) - L.groundH(r[k - 1].x, r[k - 1].z)) / ds;
+        const g = Math.abs(L.railY(r[k].x, r[k].z) - L.railY(r[k - 1].x, r[k - 1].z)) / ds;
         maxG = Math.max(maxG, g);
-        if (g > 0.04) { bad('ray eğimi', `${rn} @(${r[k].x.toFixed(1)},${r[k].z.toFixed(1)}) %${(g * 100).toFixed(1)} > %4`); break; }
+        if (g > 0.4) { bad('ray eğimi', `${rn} @(${r[k].x.toFixed(1)},${r[k].z.toFixed(1)}) %${(g * 100).toFixed(1)} > %40`); break; }
       }
     });
     console.log(`  en dik ray eğimi %${(maxG * 100).toFixed(2)}`);

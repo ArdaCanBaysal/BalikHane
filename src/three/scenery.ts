@@ -3,7 +3,7 @@ import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
 import { GATHER } from '../data/balance';
 import { glbModel, swapFit } from './glbModels';
-import { COVE, coveD, HMAP, VILLAGE_SPAN, MEYDAN, hash, inSeaFront, LAKE, PIERS, PIER_Y, PLAZAS, ROADS, SPOT, WATER_Y, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, LAMPS, nearWork, noise, offWork, pathMask, pierAt, pierCrate, railDist } from './layout';
+import { COVE, coveD, HMAP, VILLAGE_SPAN, MEYDAN, hash, inSeaFront, LAKE, LAKE_Y, PIERS, PIER_Y, pierY, PLAZAS, ROADS, SPOT, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, LAMPS, nearWork, noise, offWork, pathMask, pierAt, pierCrate, railDist } from './layout';
 import { makeTerrainDetail } from './terrainDetail';
 import { ball, box, cyl, gradientColors, lampPost, hangLantern, lantern, makeCrate, makeBush, makeLabel, makeLeafy, makeReedClump, makePine, makeRock, seatRock, mesh, rng, roofMat, shadows } from './models';
 import { PALETTE, ROUGHNESS, std, vertexStd } from './palette';
@@ -283,10 +283,10 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   const stars = makeStars();
   scene.add(sky, stars);
   const hmap = makeHeightMap();
-  const { water, floor, floorMat: waterFloorMat, uniforms: waterU } = makeWater(hmap);
+  const { water, floor, floorMat: waterFloorMat, uniforms: waterU, lake, fall } = makeWater(hmap);
   const terrain = makeTerrain();
   terrain.matrixAutoUpdate = false; terrain.updateMatrix(); // hiç hareket etmez
-  scene.add(water, floor, terrain);
+  scene.add(water, floor, terrain, lake, fall);
   world.add(makeTerrainDetail());
 
   // --- iskeleler ve kıyı kasaları ---
@@ -294,7 +294,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   const lights: LightSpot[] = [];
   const crateGroups: THREE.Object3D[] = [];
   for (const p of PIERS) {
-    world.add(makePier(p, rnd));
+    { const pg = makePier(p, rnd); pg.position.y += pierY(p) - PIER_Y; world.add(pg); } // göl iskelesi göl seviyesinde
     const l = makeLabel(p.name, 2.6); l.position.set(p.x + p.dx * 2, 4.6, p.z + p.dz * 2); scene.add(l);
     const c = makeCrate(1.3);
     const cp = pierCrate(p); c.group.position.set(cp.x, groundY(cp.x, cp.z), cp.z);
@@ -463,10 +463,10 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     const a = rnd() * Math.PI * 2, r = rnd() * (LAKE.r - 4);
     const x = LAKE.x + Math.cos(a) * r, z = LAKE.z + Math.sin(a) * r;
     if (pierAt(x, z, 2.5)) continue;
-    const pad = mesh(new THREE.CircleGeometry(0.35 + rnd() * 0.25, 9, 0.5, Math.PI * 1.8).rotateX(-Math.PI / 2), std(PALETTE.terrain.lilyPad, { side: THREE.DoubleSide }), x, WATER_Y + 0.12, z);
+    const pad = mesh(new THREE.CircleGeometry(0.35 + rnd() * 0.25, 9, 0.5, Math.PI * 1.8).rotateX(-Math.PI / 2), std(PALETTE.terrain.lilyPad, { side: THREE.DoubleSide }), x, LAKE_Y + 0.12, z);
     pad.rotation.y = rnd() * 6;
     world.add(pad);
-    if (i % 4 === 0) world.add(ball(0.09, PALETTE.accent.flowerPink, x, WATER_Y + 0.18, z));
+    if (i % 4 === 0) world.add(ball(0.09, PALETTE.accent.flowerPink, x, LAKE_Y + 0.18, z));
   }
 
   shadows(world);

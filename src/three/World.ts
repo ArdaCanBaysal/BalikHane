@@ -32,7 +32,7 @@ import { fishFeelScale } from './fishFeel';
 import { FirstPersonView } from './firstPersonView';
 import { FishingCameraFeedback } from './fishingCameraFeedback';
 import { shoreCastDir } from './castDir';
-import { BENCHES, COVE, islandGrow, seaDist, coveD, ISLAND_SPAN, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, RAIL_PATHS, SLOTS, SPOT, WATER_Y, eventPos, groundH, islandR, pierAt, pierCrate, pierEnd, waterH } from './layout';
+import { BENCHES, COVE, waterLevel, islandGrow, seaDist, coveD, ISLAND_SPAN, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, RAIL_PATHS, SLOTS, SPOT, WATER_Y, eventPos, groundH, islandR, pierAt, pierCrate, pierEnd, waterH } from './layout';
 import type { Minigame } from './minigames';
 import { INPUT_LAG, drawMinigameResult } from './minigames/shared';
 import { applyLook } from './humans';
@@ -1667,7 +1667,7 @@ export class World {
     for (let i = 0; i < sc.shadowFish.length; i++) {
       const s = sc.shadowFish[i];
       const a = this.t * s.sp + s.ph;
-      this.shadowFishDummy.position.set(s.cx + Math.cos(a) * s.r, WATER_Y - 0.25, s.cz + Math.sin(a) * s.r * 0.7);
+      this.shadowFishDummy.position.set(s.cx + Math.cos(a) * s.r, waterLevel(s.cx, s.cz) - 0.25, s.cz + Math.sin(a) * s.r * 0.7);
       this.shadowFishDummy.rotation.set(0, -a + (s.sp > 0 ? -Math.PI / 2 : Math.PI / 2), 0);
       this.shadowFishDummy.updateMatrix();
       sc.shadowFishMesh.setMatrixAt(i, this.shadowFishDummy.matrix);

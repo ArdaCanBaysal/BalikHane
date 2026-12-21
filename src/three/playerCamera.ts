@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { audio } from '../audio';
 import { getUi } from '../game/ui';
-import { BENCHES, PIER_Y, groundH, isLand, pierAt, WATER_Y } from './layout';
+import { BENCHES, groundH, isLand, pierAt, pierDeckAt, waterLevel } from './layout';
 import { cameraEase, smoothCameraValue, smoothCameraVector } from './playerFeedback';
 
 export const WALK = 4.4, RUN = 7.4;
@@ -149,7 +149,7 @@ export class PlayerCamera {
       }
     }
     if (ui.mode !== 'boat' && !world.boatMode) {
-      world.pos.y = lerp(world.pos.y, pierAt(world.pos.x, world.pos.z, 0.2) ? PIER_Y : Math.max(groundH(world.pos.x, world.pos.z), -0.1), 1 - Math.exp(-16 * dt));
+      world.pos.y = lerp(world.pos.y, pierDeckAt(world.pos.x, world.pos.z, 0.2) ?? Math.max(groundH(world.pos.x, world.pos.z), -0.1), 1 - Math.exp(-16 * dt));
     }
     return { canMove, maxSp, speed };
   }
@@ -180,7 +180,7 @@ export class PlayerCamera {
     else world.camDist = smoothCameraValue(world.camDist, clippedDist, dt, 7);
 
     const tpEye = this.tpEye.copy(target).addScaledVector(fwd, -world.camDist);
-    const tpFloor = pierAt(tpEye.x, tpEye.z, 0.2) ? PIER_Y : Math.max(groundH(tpEye.x, tpEye.z), WATER_Y);
+    const tpFloor = pierDeckAt(tpEye.x, tpEye.z, 0.2) ?? Math.max(groundH(tpEye.x, tpEye.z), waterLevel(tpEye.x, tpEye.z));
     tpEye.y = Math.max(tpEye.y, tpFloor + 0.5);
     const tpLook = target;
 
@@ -189,7 +189,7 @@ export class PlayerCamera {
     const eye = this.cameraEye.copy(tpEye).lerp(fpEye, vk);
     const look = this.cameraLook.copy(tpLook).lerp(fpLook, vk);
     if (vk > 0 && vk < 1) {
-      const eyeFloor = pierAt(eye.x, eye.z, 0.2) ? PIER_Y : Math.max(groundH(eye.x, eye.z), WATER_Y);
+      const eyeFloor = pierDeckAt(eye.x, eye.z, 0.2) ?? Math.max(groundH(eye.x, eye.z), waterLevel(eye.x, eye.z));
       eye.y = Math.max(eye.y, eyeFloor + 0.5);
     }
 

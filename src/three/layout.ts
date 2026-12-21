@@ -7,9 +7,19 @@ export function waveH(x: number, z: number, t: number, storm = 0): number {
   const a = 1 + storm * 2.2;
   return (Math.sin(x * 0.21 + t * 1.1) * 0.09 + Math.sin(z * 0.17 + t * 0.8) * 0.09 + Math.sin((x + z) * 0.43 + t * 1.7) * 0.035) * a;
 }
-export const waterH = (x: number, z: number, t: number, storm = 0) => WATER_Y + waveH(x, z, t, storm);
+/** Su yüzeyi: göl içinde göl seviyesi (dalgası küçük), dışında deniz. Olta, şamandıra ve sıçramalar bunu kullanır. */
+export const waterH = (x: number, z: number, t: number, storm = 0) => inLake(x, z) ? LAKE_Y + waveH(x, z, t, storm) * 0.3 : WATER_Y + waveH(x, z, t, storm);
 export const HMAP = 190; // yükseklik haritası ±HMAP'i kapsar (kuzeye büyüyen dağ dahil)
 export const LAKE = { x: 50, z: 22, r: 9 };
+/** Göl su yüzeyi: köy çekirdeğinin (7 m) hemen altında; güney ucundaki çentikten şelaleyle yarığa dökülür. */
+export const LAKE_Y = 6;
+export const inLake = (x: number, z: number) => Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 1.5;
+export const waterLevel = (x: number, z: number) => (inLake(x, z) ? LAKE_Y : WATER_Y);
+/** Şelale: gölün güney kenarındaki çentikten (x, z) yarığa döküldüğü yer; ang: yarık yönü (atan2(dx, dz)). */
+export const FALL = { x: LAKE.x + 0.4, z: LAKE.z + LAKE.r + 1.2, ang: Math.atan2(4, 14) };
+/** Yarık: şelalenin dibinden Kayalık Koy'un iç ucuna; tabanı deniz altında, deniz suyuyla dolar. */
+const RAV = { ax: FALL.x + Math.sin(FALL.ang) * 2.4, az: FALL.z + Math.cos(FALL.ang) * 2.4, bx: 54.5, bz: 48, w: 2.3 };
+export const ravineD = (x: number, z: number) => segDist(x, z, RAV.ax, RAV.az, RAV.bx, RAV.bz) - RAV.w;
 /** Kayalık Koy: karaya doğru uzanan dar koy. (x,z) iç uç merkezi; kapsül ekseni +x yönünde `len` uzar (denize açılır). */
 export const COVE = { x: 54, z: 50.7, r: 6.5, len: 46 };
 /** Koy kıyısına işaretli uzaklık (<0 su içi): kapsül ekseni boyunca. */
@@ -46,7 +56,8 @@ export function groundH(x: number, z: number): number {
 export const groundY = groundH;
 /** Eğim (|∇h|, 1 = 45°). */
 export const slopeAt = (x: number, z: number) => Math.hypot(groundH(x + 0.4, z) - groundH(x - 0.4, z), groundH(x, z + 0.4) - groundH(x, z - 0.4)) / 0.8;
-export const isLand = (x: number, z: number) => groundH(x, z) > -0.1;
+/** Kara: zemin o noktadaki su seviyesinin üstünde (göl yatağı su sayılır). */
+export const isLand = (x: number, z: number) => groundH(x, z) > waterLevel(x, z) + 0.5;
 
 export interface Pier { region: number; x: number; z: number; dx: number; dz: number; len: number; halfW: number; name: string }
 /** side: kıyı kasasının ve rayın çıktığı yan (+1: (-dz,dx) yönü, -1: tersi). Yol iskele başına diğer yandan gelir. */
@@ -60,6 +71,10 @@ export const CRATE_OFF = 3.4; // kıyı kasasının iskele eksenine yan uzaklı�
 /** Kıyı kasası: iskele başının yanında, yan tarafı `side`, 2.2 geride. */
 export const pierCrate = (p: PierDef) => ({ x: p.x - p.dz * CRATE_OFF * p.side - p.dx * 2.2, z: p.z + p.dx * CRATE_OFF * p.side - p.dz * 2.2 });
 export const PIER_Y = 0.22;
+/** İskele güverte yüksekliği: göl iskelesi göl suyunun üstünde, diğerleri deniz üstünde. */
+export const pierY = (p: Pier) => (p.region === 1 ? LAKE_Y + (PIER_Y - WATER_Y) : PIER_Y);
+/** (x,z) bir iskele üstündeyse güverte yüksekliği, değilse null. */
+export const pierDeckAt = (x: number, z: number, pad = 0) => { const q = pierAt(x, z, pad); return q ? pierY(q.pier) : null; };
 /** (x,z) bir iskelenin üstündeyse o iskeleyi ve uç yönündeki mesafeyi döndürür. */
 export function pierAt(x: number, z: number, pad = 0): { pier: Pier; t: number } | null {
   for (const p of PIERS) {
@@ -237,6 +252,30 @@ export function smoothRoute(r: RailPt[], rad = 3.2, steps = 8): Route {
 export const RAIL_PATHS: Route[] = RAIL_ROUTES.map((r) => smoothRoute(r));
 export const MARKET_PATH: Route = smoothRoute(MARKET_RAIL);
 /** (x,z) noktasının tüm ray hatlarına en kısa uzaklığı. */
+const RAIL_GRADE = 0.36; // ray en fazla merdiven kadar dik tırmanır (STAIR_GRADE..rampa 0.4)
+let RAILPROF: { r: Route; s: Float32Array; top: number }[] | null = null;
+/** Ray profilleri: hat başı (iskele kasası) bir sahanlıktaysa oradan RAIL_GRADE ile liman düzeyine iner. */
+function railProf() {
+  if (RAILPROF) return RAILPROF;
+  RAILPROF = [...RAIL_PATHS, MARKET_PATH].map((r) => {
+    const s = new Float32Array(r.length);
+    for (let i = 1; i < r.length; i++) s[i] = s[i - 1] + Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]);
+    const led = LEDGES.find((p) => pD(p, r[0][0], r[0][1]) <= 1.5);
+    return { r, s, top: led ? led.h : LOW_H };
+  });
+  return RAILPROF;
+}
+/** En yakın ray noktası: uzaklık ve o noktadaki ray yüksekliği (zeminden bağımsız; yarık üstünde köprü). */
+export function railNear(x: number, z: number) {
+  let d = 99, h = LOW_H;
+  for (const p of railProf()) for (let i = 0; i < p.r.length - 1; i++) {
+    const [ax, az] = p.r[i], [bx, bz] = p.r[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), dd = Math.hypot(x - ax - dx * t, z - az - dz * t);
+    if (dd < d) { d = dd; h = Math.max(LOW_H, p.top - RAIL_GRADE * Math.max(0, p.s[i] + t * (p.s[i + 1] - p.s[i]) - 2.5)); }
+  }
+  return { d, h };
+}
+export const railY = (x: number, z: number) => railNear(x, z).h;
 export function railDist(x: number, z: number) {
   let d = 99;
   for (const r of [...RAIL_PATHS, MARKET_PATH]) for (let i = 0; i < r.length - 1; i++) d = Math.min(d, segDist(x, z, r[i][0], r[i][1], r[i + 1][0], r[i + 1][1]));
@@ -274,7 +313,7 @@ export const LOW_H = 0.15; // teraslar 3.5 m arayla yükselir (konsept ölçeği
 export const PLATEAUS: Plateau[] = [
   { id: 'liman', shape: 'rect', x: 18, z: 58, hx: 22, hz: 14, h: LOW_H, hint: 0.5, note: 'liman düzeyi: balıkhane+makineler+sıralayıcı, ray şeridi (z~64), ana iskele başı; raylar bu düzeyde kalır' },
   { id: 'pazar', shape: 'rect', x: 26.5, z: 36.5, hx: 7.5, hz: 8.5, h: LOW_H, hint: 0.5, note: 'pazar tezgâhı ve pazar rayının ucu: liman düzeyinde' },
-  { id: 'ray-koridoru', shape: 'rect', x: 36, z: 33, hx: 4, hz: 23, h: LOW_H, hint: 0.5, note: 'R1/R2 güney koridoru (x=36.5, z 10..56): düz, liman düzeyi' },
+  { id: 'ray-koridoru', shape: 'rect', x: 36, z: 48, hx: 4, hz: 8, h: LOW_H, hint: 0.5, note: 'R1/R2 güney koridoru (x=36.5, z 40..56): düz, liman düzeyi; kuzeyde göl rayı tırmanır' },
   { id: 'meydan', shape: 'rect', x: 2.75, z: 30, hx: 11.5, hz: 12, h: 3.5, hint: 3.5, note: 'meydan: pano, dolap, spawn; doğu kenarı pazar terasına 3.5 m duvarla iner' },
   { id: 'meydan-bati', shape: 'rect', x: -12.375, z: 30, hx: 3.625, hz: 12, h: 3.5, hint: 3.5, note: 'meydanın batı ucu (meydanla aynı kat)' },
   { id: 'cekirdek', shape: 'rect', x: -4, z: -7.5, hx: 56, hz: 14.5, h: 7, hint: 7, note: 'köy çekirdeği: lonca, atölyeler, müze, doğu-batı yolu (z=2)' },
@@ -305,7 +344,7 @@ export const FESTIVAL = {
 };
 /** İskele kıyı sahanlıkları: plato üstünü keser (merdivenle inilen düz alan, iskele güvertesi düzeyinde). */
 export const LEDGES: Plateau[] = [
-  { id: 'gol-iskele', shape: 'circle', x: 50, z: 11.6, hx: 3.2, hz: 3.2, h: LOW_H, hint: LOW_H, note: 'göl iskelesi başı' },
+  { id: 'gol-iskele', shape: 'circle', x: LAKE.x, z: 11.6, hx: 3.2, hz: 3.2, h: LAKE_Y + 0.75, hint: LAKE_Y + 0.75, note: 'göl iskelesi başı (göl seviyesinde)' },
   { id: 'koy-iskele', shape: 'rect', x: 64, z: 41.9, hx: 6.5, hz: 2.3, h: LOW_H, hint: LOW_H, note: 'koy iskelesi başı: falezden tahta merdivenle inilir' },
 ];
 /** Plato arası geçiş yolları (merdiven/rampa yeri): id -> [alt, üst]. Rampa yüksekliği yol boyunca arazi tarafından hesaplanır (rampSegs). */
@@ -424,7 +463,6 @@ function rawH(x: number, z: number, rb: number[]): number {
   h += (noise(x * 0.045, z * 0.045) * 0.65 + noise(x * 0.11 + 7, z * 0.11) * 0.35 - 0.5) * 3.2 * sstep(minD, 5, 16) * sstep(inl, 6, 18); // açık alanlarda yumuşak tepeler
   h += (noise(x * 0.9 + 2, z * 0.9) - 0.5) * 1.1 * cw * (1 - sstep(inl, 2, 8)); // falez tırtığı
   h = lerpN(h, -2.6, sstep(sd, 0, 12 - 9 * cw));
-  const sl = sstep(LAKE.r + 1.6 - Math.hypot(x - LAKE.x, z - LAKE.z), 0, 6); h = lerpN(h, -2.2, sl);
   h = lerpN(h, -2.4, sstep(1 - dc, 0, 2.2));
   // yol koridoru: yol eğimi izler (rampa), kenarlar yumuşak
   let bw = 0, bh = 0;
@@ -436,7 +474,16 @@ function rawH(x: number, z: number, rb: number[]): number {
     if (ww > bw) { bw = ww; const f = (t * p.len) / RS, k = Math.min(p.h.length - 2, Math.floor(f)); bh = lerpN(p.h[k], p.h[k + 1], f - k); }
   }
   if (bw > 0) h = lerpN(h, bh, bw);
-  if (x > rb[0] && x < rb[1] && z > rb[2] && z < rb[3]) h = lerpN(h, LOW_H, 1 - sstep(railDist(x, z), 1.7, 4.6)); // ray koridoru düz
+  if (x > rb[0] && x < rb[1] && z > rb[2] && z < rb[3]) { const rn = railNear(x, z); h = lerpN(h, rn.h, 1 - sstep(rn.d, 1.7, 4.6)); } // ray koridoru: ray profilini izler
+  // göl: çevresinde set (su taşmaz), içinde yatak; ray koridorundan sonra (set rayla bozulmasın)
+  const dL = Math.hypot(x - LAKE.x, z - LAKE.z) - LAKE.r, bank = 1 - sstep(dL, 1.6, 2.6);
+  if (bank > 0) h = lerpN(h, Math.max(h, LAKE_Y + 0.6), bank);
+  h = lerpN(h, LAKE_Y - 2.2, sstep(1.6 - dL, 0, 6));
+  // şelale çentiği: göl suyu kenara kadar gelir; yarık: dik duvarlı, tabanı deniz altında (rayı köprüyle geçer)
+  const dN = segDist(x, z, LAKE.x + 0.2, LAKE.z + LAKE.r - 1, FALL.x, FALL.z) - 1.3;
+  if (dN < 1) h = Math.min(h, lerpN(h, LAKE_Y - 0.25, 1 - sstep(dN, 0, 1)));
+  const dR = ravineD(x, z);
+  if (dR < 2) h = lerpN(h, -1.8, 1 - sstep(dR, 0, 1.4));
   for (const p of LEDGES) h = lerpN(h, p.h, (1 - sstep(pD(p, x, z), 0, 2)) * (1 - bw)); // sahanlık yumuşatması rampa koridorunu bozmaz
   return h;
 }

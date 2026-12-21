@@ -6,7 +6,7 @@ import { BUILDINGS, type BuildingId } from '../data/balance';
 import { villageLevel, cleanerCps } from '../game/logic';
 import type { Game } from '../game/state';
 import { ROUTE_RING } from './boatRoute';
-import { BENCHES, DOOR_R, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_CRATE, MARKET_PATH, PIERS, PIER_Y, PORTER_ROUTE, RAIL_PATHS, SLOTS, SORTER_SLOT, WATER_Y, groundH, workSpot, type Route } from './layout';
+import { BENCHES, DOOR_R, KULUBE_SLOTS, MACHINE_SLOTS, MARKET_CRATE, MARKET_PATH, PIERS, pierY, railY, PORTER_ROUTE, RAIL_PATHS, SLOTS, SORTER_SLOT, WATER_Y, groundH, workSpot, type Route } from './layout';
 import { isSharedGeometry, isSharedMaterial, makeBench, makeBoat, boatStand, makeBuilding, makeCart, makeCharacter, makeCrate, makeKnife, makeLabel, makeMachine, makePlot, makeRod, makeSorter, makeTrack, makeWheelbarrow, makeWorkTool, type Character } from './models';
 import { play, skinCharacter, type Clip, type Skin, holdLoad, reach, aimTool, aimHand } from './npcSkin';
 import { makeFish } from './fishMesh';
@@ -316,7 +316,7 @@ export class Village {
           const ang = Math.atan2(-p.dz * -side, p.dx * -side);
           const npc = add('fisher', x, z, ang);
           npc.task = fisherForemanTask(r);
-          npc.c.group.position.y = PIER_Y;
+          npc.c.group.position.y = pierY(p);
           const rod = makeRod();
           rod.setTier(f.mastery);
           rod.rod.rotation.x = npc.skin ? GRIP : 1.9; rod.rod.scale.setScalar(0.85);
@@ -569,8 +569,9 @@ export class Village {
       c.ph = (c.ph + (dt * 5 * this.railSpeed) / (c.len * 2)) % 1;
       const fwd = c.ph < 0.5;
       const a = routeAt(c.route, (fwd ? c.ph * 2 : (1 - c.ph) * 2) * c.len, this.routePoint);
-      c.obj.position.set(a.x, groundH(a.x, a.z) + 0.06, a.z);
-      c.obj.rotation.y = a.ang;
+      const ry = railY(a.x, a.z), sx = Math.sin(a.ang) * 0.4, sz = Math.cos(a.ang) * 0.4;
+      c.obj.position.set(a.x, ry + 0.06, a.z);
+      c.obj.rotation.order = 'YXZ'; c.obj.rotation.y = a.ang; c.obj.rotation.x = -Math.atan2(railY(a.x + sx, a.z + sz) - railY(a.x - sx, a.z - sz), 0.8); // yokuşta eğilir
       c.load.visible = fwd; // kıyıdan dolu gelir, boş döner
       if (c.route === MARKET_PATH && fwd && c.ph > 0.46) this.mfill = 1; // vagon sona vardı: kasaya boşalttı
     }
