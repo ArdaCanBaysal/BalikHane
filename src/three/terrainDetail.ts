@@ -115,6 +115,14 @@ export function makeTerrainDetail(): THREE.Group {
   const stacks: [number, number][] = [];
   for (const th of [-2.5, -2.1, -1.75, -1.3, -0.95, -0.6]) { const rr = islandR(th) + 5 + rnd() * 4; stacks.push([Math.cos(th) * rr, Math.sin(th) * rr]); }
   stacks.push([76, 43], [80, 58], [74, 61]);
+  // Kayalık Koy ağzı: denizden yükselen iri sütunlar ve doğu burnunda kaya kemeri
+  for (const [x, z, hh] of [[-9, -149, 14], [-4, -158, 9], [24, -156, 17], [-14, -160, 6]] as [number, number, number][]) {
+    const k = makeRock(2.4, rnd, brown[Math.floor(rnd() * 3)], PALETTE.stone.rockHigh);
+    k.scale.set(2.6 + rnd(), hh / 1.6, 2.4 + rnd()); seatRock(k, x, z); k.position.y = WATER_Y - 1.5 + hh * 0.42; out.add(k);
+  }
+  { const legs: [number, number][] = [[19, -143], [27, -148]];
+    for (const [x, z] of legs) { const k = makeRock(2.2, rnd, brown[0], PALETTE.stone.rockHigh); k.scale.set(2.4, 6.5, 2.4); seatRock(k, x, z); k.position.y = WATER_Y + 4.2; out.add(k); }
+    const top = makeRock(2.2, rnd, brown[1], PALETTE.stone.rockHigh); top.scale.set(6.2, 2.2, 2.8); top.position.set(23, WATER_Y + 11.5, -145.5); top.rotation.y = Math.atan2(8, -5); out.add(top); }
   for (const [x, z] of stacks) {
     if (groundH(x, z) > -1.2 || PIERS.some((p) => Math.hypot(x - p.x, z - p.z) < 10)) continue;
     const s = 1.3 + rnd() * 0.9, k = makeRock(s, rnd, brown[Math.floor(rnd() * 3)], PALETTE.stone.rockHigh);

@@ -22,6 +22,10 @@ const RAV = { ax: FALL.x + Math.sin(FALL.ang) * 2.4, az: FALL.z + Math.cos(FALL.
 export const ravineD = (x: number, z: number) => segDist(x, z, RAV.ax, RAV.az, RAV.bx, RAV.bz) - RAV.w;
 /** Kayalık Koy: karaya doğru uzanan dar koy. (x,z) iç uç merkezi; kapsül ekseni +x yönünde `len` uzar (denize açılır). */
 export const COVE = { x: 54, z: 50.7, r: 6.5, len: 46 };
+/** Kayalık Koy (kuzey): dağın arkasında kuzeye açılan derin koy. (ax,az) iç uç, (bx,bz) ağız; yarıçap ağza doğru r0 -> r1 genişler. */
+export const NCOVE = { ax: 6.5, az: -105, bx: 6.5, bz: -152, r0: 7, r1: 17 }; // iç uç kulübe terasından ~30 m: merdiven yokuşu terasa taşmaz
+/** Kuzey koyun kıyısına işaretli uzaklık (<0 su içi). */
+export const ncoveD = (x: number, z: number) => { const dx = NCOVE.bx - NCOVE.ax, dz = NCOVE.bz - NCOVE.az, t = Math.max(0, Math.min(1, ((x - NCOVE.ax) * dx + (z - NCOVE.az) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - NCOVE.ax - dx * t, z - NCOVE.az - dz * t) - (NCOVE.r0 + (NCOVE.r1 - NCOVE.r0) * t); };
 /** Koy kıyısına işaretli uzaklık (<0 su içi): kapsül ekseni boyunca. */
 export const coveD = (x: number, z: number) => { const t = Math.max(0, Math.min(1, (x - COVE.x) / COVE.len)); return Math.hypot(x - COVE.x - t * COVE.len, z - COVE.z) - COVE.r; };
 
@@ -65,7 +69,7 @@ export interface PierDef extends Pier { side: 1 | -1 }
 export const PIERS: PierDef[] = [
   { region: 0, x: 0, z: Math.round((islandR(Math.PI / 2) - 4) * 2) / 2, dx: 0, dz: 1, len: 27, halfW: 1.5, name: 'İSKELE', side: -1 }, // başı kıyıdan 4 içeride; ray doğudan, yol kuzeyden
   { region: 1, x: LAKE.x, z: LAKE.z - LAKE.r - 1.6, dx: 0, dz: 1, len: 10, halfW: 1.2, name: 'GÖL', side: 1 }, // kuzey kıyıdan göle; yol kuzeyden, ray batıdan
-  { region: 2, x: 64, z: COVE.z - COVE.r - 1.5, dx: 0, dz: 1, len: 13, halfW: 1.2, name: 'KAYALIK KOY', side: 1 }, // koyun kuzey yakasından koya; yol kuzeyden, ray batıdan
+  { region: 2, x: NCOVE.ax, z: NCOVE.az + 4, dx: 0, dz: -1, len: 26, halfW: 1.4, name: 'KAYALIK KOY', side: 1 }, // dağın arkasında, kuzey koyunun dibinden koya; yol güneyden (üst kulübe sokağı)
 ];
 export const CRATE_OFF = 3.4; // kıyı kasasının iskele eksenine yan uzaklığı (yol kenarından ray payı için)
 /** Kıyı kasası: iskele başının yanında, yan tarafı `side`, 2.2 geride. */
@@ -76,8 +80,10 @@ export const pierY = (p: Pier) => (p.region === 1 ? LAKE_Y + (PIER_Y - WATER_Y) 
 /** (x,z) bir iskele üstündeyse güverte yüksekliği, değilse null. */
 export const pierDeckAt = (x: number, z: number, pad = 0) => { const q = pierAt(x, z, pad); return q ? pierY(q.pier) : null; };
 /** (x,z) bir iskelenin üstündeyse o iskeleyi ve uç yönündeki mesafeyi döndürür. */
+/** Kayalık Koy iskelesinin kolları: her biri ayrı olta noktası (bölge 2). PIERS'ten ayrı: kasa/ray/stok iskele sırasına bağlıdır. */
+export const COVE_ARMS: PierDef[] = ([[8, 1], [13, -1], [18, 1]] as [number, 1 | -1][]).map(([t, s]) => ({ region: 2, x: NCOVE.ax + s * 1.4, z: NCOVE.az + 4 - t, dx: s, dz: 0, len: 5.5, halfW: 1.1, name: 'KAYALIK KOY', side: s }));
 export function pierAt(x: number, z: number, pad = 0): { pier: Pier; t: number } | null {
-  for (const p of PIERS) {
+  for (const p of [...PIERS, ...COVE_ARMS]) {
     const rx = x - p.x, rz = z - p.z;
     const t = rx * p.dx + rz * p.dz, s = Math.abs(rx * -p.dz + rz * p.dx);
     if (t > -1.5 && t < p.len - 0.3 + pad && s < p.halfW - 0.1 + pad) return { pier: p, t };
@@ -108,6 +114,13 @@ export const SPOT = {
   boat: { x: PIERS[0].x + 4.4, z: PIERS[0].z + 19.5 }, // teknenin bağlı durduğu yer (ana iskelenin doğu yanı)
   spawn: { x: 0, z: 40 },
 };
+/** Teknenin yanaşabildiği yerler: boat = teknenin durduğu nokta, land = inince oyuncunun çıktığı güverte noktası. 0: ana iskele (fırtına dönüşü buraya). */
+export const DOCKS = [
+  { boat: SPOT.boat, land: { x: PIERS[0].x + 0.6, z: SPOT.boat.z } },
+  { boat: { x: NCOVE.ax + 4.3, z: NCOVE.az + 4 - 24.5 }, land: { x: NCOVE.ax + 0.8, z: NCOVE.az + 4 - 24.5 } }, // Kayalık Koy iskele ucu
+];
+/** (x,z)'ye r içindeki yanaşma yeri (yoksa -1). */
+export const dockAt = (x: number, z: number, r: number) => DOCKS.findIndex((d) => Math.hypot(x - d.boat.x, z - d.boat.z) <= r);
 /** Meydan: ağaç/çalı konmayan, yol kesişim alanı (pano, dolap, pazar, balıkhane). */
 export const MEYDAN = { x0: -16, x1: 36, z0: 20, z1: 60 };
 /** 10 tezgâh: iki sıra, beşer tane. Oyuncu tezgâhın güneyinde (z+) durur. */
@@ -147,7 +160,7 @@ export const KULUBE_SLOTS = HUT_ROW1_X.map((x) => ({ x, z: HZ1 })).concat(HUT_RO
 /** Yollar: [kimlik, x0, z0, x1, z1, genişlik]. Tek kaynak: pathMask, ağaç dışlama, minimap ve test (tools/yerlesim-testi.ts) bundan türer.
  *  Kural: yollar köy bölgesindedir; raylar yalnız güney-doğu liman şeridindedir ve hiçbir yola değmez. */
 export type Road = [string, number, number, number, number, number];
-const HZ = PIERS[0].z, LZ = PIERS[1].z, CX = PIERS[2].x; // ana/göl iskele başı z; koy yolu x (koyun doğu yakası iskelesine iner)
+const HZ = PIERS[0].z, LZ = PIERS[1].z, CX = 64; // CX: doğu-batı yolunun doğu ucu (eski koy yolu hizası) // ana/göl iskele başı z; koy yolu x (koyun doğu yakası iskelesine iner)
 export const ROADS: Road[] = [
   ['ana-cadde', 0, HZ, 0, 2, 3.2],
   ['lonca-yol', 0, 2, 0, SLOTS.lonca.z + 2.4, 2.2],
@@ -159,7 +172,7 @@ export const ROADS: Road[] = [
   ['meydan-koru', 0, 24.5, -36.5, 26.5, 2.6],
   ['kulube-sokak', -42, SOK1, 52, SOK1, 2.6],
   ['gol-yol', LAKE.x, 2, LAKE.x, LZ, 1.8],
-  ['koy-yol', CX, 2, CX, PIERS[2].z, 2.6],
+  ['koy-yol', NCOVE.ax, SOK2, NCOVE.ax, PIERS[2].z, 2.6], // üst kulübe sokağından dağın içinden kuzey koya iner (ahşap merdiven)
   ['kulube2-yol', 6.5, SOK1, 6.5, SOK2, 2.6],
   ['kulube2-sokak', -13, SOK2, 13, SOK2, 2.6],
   ['tas-ocagi', 40, 2, 40, SLOTS.tasOcagi.z + 2.4, 2.2],
@@ -217,11 +230,11 @@ export type RailPt = [number, number, number?];
  *  sonra güneye (x=RX); R2 koy kuzey yakası kasasından batıya RX'e; ikisi sıralayıcının doğusunda biter. */
 const SORTER = { x: BH.x + SHED.hx + 0.9, z: BH.z + 2.1 }; // balıkhanenin doğu ucunda
 const RX = 37.5, STRIP = 64;
-const c0 = pierCrate(PIERS[0]), c1 = pierCrate(PIERS[1]), c2 = pierCrate(PIERS[2]);
+const c0 = pierCrate(PIERS[0]), c1 = pierCrate(PIERS[1]);
 export const RAIL_ROUTES: RailPt[][] = [
   [[c0.x, c0.z], [c0.x, STRIP], [SORTER.x, STRIP], [SORTER.x, SORTER.z + 1.5]],
   [[c1.x, c1.z + 1.1], [RX, c1.z + 1.1], [RX, SORTER.z], [SORTER.x + 1.4, SORTER.z]],
-  [[c2.x - 1.1, c2.z], [RX, c2.z], [RX, SORTER.z], [SORTER.x + 1.4, SORTER.z]],
+  [[c1.x, c1.z + 1.1], [RX, c1.z + 1.1], [RX, SORTER.z], [SORTER.x + 1.4, SORTER.z]], // Kayalık Koy dağın arkasına taşındı: ray yerine koy balıkhanesi gelecek; şimdilik hat göl hattıyla aynı koridoru izler (taşıma mantığı korunur)
   [[c0.x, c0.z], [c0.x, STRIP], [SORTER.x, STRIP], [SORTER.x, SORTER.z + 1.5]], // tekne hatları (3, 4) R0 ile aynı koridor
   [[c0.x, c0.z], [c0.x, STRIP], [SORTER.x, STRIP], [SORTER.x, SORTER.z + 1.5]],
 ];
@@ -345,7 +358,7 @@ export const FESTIVAL = {
 /** İskele kıyı sahanlıkları: plato üstünü keser (merdivenle inilen düz alan, iskele güvertesi düzeyinde). */
 export const LEDGES: Plateau[] = [
   { id: 'gol-iskele', shape: 'circle', x: LAKE.x, z: 11.6, hx: 3.2, hz: 3.2, h: LAKE_Y + 0.75, hint: LAKE_Y + 0.75, note: 'göl iskelesi başı (göl seviyesinde)' },
-  { id: 'koy-iskele', shape: 'rect', x: 64, z: 41.9, hx: 6.5, hz: 2.3, h: LOW_H, hint: LOW_H, note: 'koy iskelesi başı: falezden tahta merdivenle inilir' },
+  { id: 'kuzey-koy', shape: 'rect', x: NCOVE.ax, z: NCOVE.az + 5.5, hx: 5.5, hz: 2.2, h: LOW_H, hint: LOW_H, note: 'Kayalık Koy iskele başı: kuzey koyun dibi, dağ geçidinden merdivenle inilir' },
 ];
 /** Plato arası geçiş yolları (merdiven/rampa yeri): id -> [alt, üst]. Rampa yüksekliği yol boyunca arazi tarafından hesaplanır (rampSegs). */
 export const RAMPS: Record<string, [string, string]> = {
@@ -353,7 +366,7 @@ export const RAMPS: Record<string, [string, string]> = {
   'kuzey-yol': ['cekirdek', 'kulube-alt'],
   'kulube2-yol': ['kulube-alt', 'kulube-ust'],
   'meydan-koru': ['meydan', 'koru'],
-  'koy-yol': ['koy-ustu', 'koy-iskele'],
+  'koy-yol': ['kulube-ust', 'kuzey-koy'],
   'gol-yol': ['cekirdek', 'gol-iskele'],
   'pazar-yol': ['meydan', 'pazar'],
   'fener': ['cekirdek', 'fener'],
@@ -376,7 +389,7 @@ const RS = 0.5;
 const WALL_W = 0.7;
 const STRATA = 4.5; // dağ kaya kademesi yüksekliği (m)
 /** Dağ zirveleri [x, z, yükseklik, yarıçap]: köy üst teraslarının (z≈-67) kuzeyi. */
-const PEAKS: [number, number, number, number][] = [[-15, -122, 44, 34], [35, -112, 34, 28], [-62, -96, 26, 24], [64, -88, 20, 20], [5, -96, 22, 26]]; // teras duvarının yarı genişliği (m)
+const PEAKS: [number, number, number, number][] = [[-15, -122, 44, 34], [35, -112, 34, 28], [-62, -96, 26, 24], [64, -88, 20, 20]]; // teras duvarının yarı genişliği (m)
 let PROFS: RoadProf[] = [];
 let RAMP_LIST: Ramp[] = [];
 /** Rampa/merdiven yerleri (eğimli yol parçaları); arazi kurulduktan sonra dolu. */
@@ -464,6 +477,9 @@ function rawH(x: number, z: number, rb: number[]): number {
   h += (noise(x * 0.9 + 2, z * 0.9) - 0.5) * 1.1 * cw * (1 - sstep(inl, 2, 8)); // falez tırtığı
   h = lerpN(h, -2.6, sstep(sd, 0, 12 - 9 * cw));
   h = lerpN(h, -2.4, sstep(1 - dc, 0, 2.2));
+  // Kayalık Koy (kuzey): yakaları 15-22 m yar, içi deniz
+  const dn = ncoveD(x, z);
+  if (dn < 12) { h = Math.max(h, lerpN(h, 15 + 7 * noise(x * 0.12 + 2, z * 0.12), (1 - sstep(dn, 3, 12)) * sstep(-z, 92, 100))); h = lerpN(h, -2.4, sstep(1 - dn, 0, 2.2)); }
   // yol koridoru: yol eğimi izler (rampa), kenarlar yumuşak
   let bw = 0, bh = 0;
   for (const p of PROFS) {

@@ -1,4 +1,4 @@
-import { SPOT } from '../src/three/layout';
+import { DOCKS, SPOT, dockAt } from '../src/three/layout';
 
 export interface BoatSession {
   captain: number | null;
@@ -25,7 +25,9 @@ export function passengerCapacity(hull: number): number {
   return [0, 2, 3, 4, 6][hull] ?? 0;
 }
 
-export const isAtBoatDock = (x: number, z: number) => Math.hypot(x - SPOT.boat.x, z - SPOT.boat.z) <= 5;
+/** Oyuncu bir yanaşma yerinde mi; tekne verildiyse tekne de o yanaşma yerinde olmalı (tekne ana iskeledeyken koydan binilmez). */
+export const isAtBoatDock = (x: number, z: number, boat?: { x: number; z: number }) =>
+  DOCKS.some((d) => Math.hypot(x - d.boat.x, z - d.boat.z) <= 5 && (!boat || Math.hypot(boat.x - d.boat.x, boat.z - d.boat.z) <= 2));
 
 export function freshBoatSession(now = Date.now()): BoatSession {
   return {
@@ -78,7 +80,7 @@ export function steerBoat(boat: BoatSession, userId: number, x: number, z: numbe
   } else boat.moving = false;
   boat.position = { x, z };
   boat.positionAt = now;
-  if (Math.hypot(x - SPOT.boat.x, z - SPOT.boat.z) <= 1.5) {
+  if (dockAt(x, z, 1.5) >= 0) {
     boat.moving = false;
     boat.docked = true;
   }

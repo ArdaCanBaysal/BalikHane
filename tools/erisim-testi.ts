@@ -1,7 +1,7 @@
 // Erişim testi: doğuş noktasından oyuncunun yürüme kuralıyla (eğim <= 0.85, iskele serbest) her bina, kulübe, iskele ve iş yerine ulaşılabiliyor mu.
 // Çalıştır: npx tsx tools/erisim-testi.ts
 import * as L from '../src/three/layout';
-const S = 0.5, N = 360, O = -90, idx = (i: number, j: number) => j * N + i, P = (i: number) => O + i * S;
+const S = 0.5, N = 640, O = -160, idx = (i: number, j: number) => j * N + i, P = (i: number) => O + i * S;
 const ok = (x: number, z: number, fx: number, fz: number) => L.pierAt(x, z) || (L.isLand(x, z) && !(Math.abs(L.groundH(x, z) - L.groundH(fx, fz)) / Math.hypot(x - fx, z - fz) > 0.85 && !L.pierAt(fx, fz, 1.5)));
 const seen = new Uint8Array(N * N), q: number[] = [];
 const si = Math.round((L.SPOT.spawn.x - O) / S), sj = Math.round((L.SPOT.spawn.z - O) / S); seen[idx(si, sj)] = 1; q.push(idx(si, sj));

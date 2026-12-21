@@ -3,7 +3,7 @@ import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
 import { GATHER } from '../data/balance';
 import { glbModel, swapFit } from './glbModels';
-import { COVE, coveD, HMAP, VILLAGE_SPAN, MEYDAN, hash, inSeaFront, LAKE, LAKE_Y, PIERS, PIER_Y, pierY, PLAZAS, ROADS, SPOT, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, LAMPS, nearWork, noise, offWork, pathMask, pierAt, pierCrate, railDist } from './layout';
+import { COVE, COVE_ARMS, coveD, HMAP, VILLAGE_SPAN, MEYDAN, hash, inSeaFront, LAKE, LAKE_Y, PIERS, PIER_Y, pierY, PLAZAS, ROADS, SPOT, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, LAMPS, nearWork, noise, offWork, pathMask, pierAt, pierCrate, railDist } from './layout';
 import { makeTerrainDetail } from './terrainDetail';
 import { ball, box, cyl, gradientColors, lampPost, hangLantern, lantern, makeCrate, makeBush, makeLabel, makeLeafy, makeReedClump, makePine, makeRock, seatRock, mesh, rng, roofMat, shadows } from './models';
 import { PALETTE, ROUGHNESS, std, vertexStd } from './palette';
@@ -295,6 +295,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   const crateGroups: THREE.Object3D[] = [];
   for (const p of PIERS) {
     { const pg = makePier(p, rnd); pg.position.y += pierY(p) - PIER_Y; world.add(pg); } // göl iskelesi göl seviyesinde
+    if (p.region === 2) for (const a of COVE_ARMS) world.add(makePier(a, rnd)); // Kayalık Koy kolları
     const l = makeLabel(p.name, 2.6); l.position.set(p.x + p.dx * 2, 4.6, p.z + p.dz * 2); scene.add(l);
     const c = makeCrate(1.3);
     const cp = pierCrate(p); c.group.position.set(cp.x, groundY(cp.x, cp.z), cp.z);
