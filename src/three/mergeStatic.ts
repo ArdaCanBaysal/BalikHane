@@ -31,7 +31,7 @@ export function mergeStatic(root: THREE.Object3D, cell = 0, skip?: (o: THREE.Obj
   const mats = new Map<string, THREE.Material>();
 
   const walk = (o: THREE.Object3D) => {
-    if (!o.visible || o.userData.dynamic || skip?.(o)) return;
+    if (!o.visible || o.userData.dynamic || (o as THREE.LOD).isLOD || skip?.(o)) return; // LOD: seviyeler birleşirse hepsi birden çizilir
     const m = o as THREE.Mesh;
     if (m.isMesh && m.children.length === 0 && !(m as THREE.InstancedMesh).isInstancedMesh && !(m as THREE.SkinnedMesh).isSkinnedMesh && !Array.isArray(m.material) && m.renderOrder === 0 && m.geometry.attributes.position && !(m.geometry.attributes.position as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute) {
       rel.multiplyMatrices(inv, m.matrixWorld);
