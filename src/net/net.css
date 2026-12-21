@@ -27,3 +27,26 @@
 .net-players li i { width: 8px; height: 8px; border-radius: 50%; background: #8a949c; flex: none; }
 .net-players li.on i { background: #48c774; }
 .net-players li small { margin-left: auto; opacity: 0.75; }
+
+/* Açılış ekranı: yüklenirken boyalı gökyüzü, hazır olunca arkadaki canlı manzara görünür; Başla'da solar. */
+.title-screen { position: absolute; inset: 0; z-index: 40; display: flex; flex-direction: column; justify-content: space-between; padding: clamp(20px, 6vh, 72px) clamp(20px, 6vw, 96px);
+  background: linear-gradient(180deg, #8fb3c2 0%, #b9cfcf 46%, #d2b58b 74%, #598da3 100%); transition: background 1.2s ease, opacity .7s ease; }
+.title-screen::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 1.2s ease;
+  background: linear-gradient(90deg, rgba(10, 26, 36, .55) 0%, rgba(10, 26, 36, .18) 38%, rgba(10, 26, 36, 0) 60%), linear-gradient(0deg, rgba(10, 26, 36, .45) 0%, rgba(10, 26, 36, 0) 35%); }
+.title-screen.ready { background: transparent; }
+.title-screen.ready::before { opacity: 1; }
+.title-screen.leaving { opacity: 0; pointer-events: none; }
+.title-screen > * { position: relative; }
+.title-brand h1 { margin: 0; font-size: clamp(44px, 9vw, 112px); font-weight: 900; letter-spacing: .08em; line-height: 1; color: #f6ead0;
+  text-shadow: 0 2px 0 #8a6646, 0 6px 18px rgba(30, 20, 10, .45); }
+.title-brand p { margin: 12px 0 0 4px; font-size: clamp(15px, 2vw, 20px); color: #f6ead0; text-shadow: 0 1px 6px rgba(0, 0, 0, .5); letter-spacing: .04em; }
+.title-panel { width: min(440px, 100%); display: flex; flex-direction: column; gap: 12px; }
+.title-panel .muted { color: #e6dcc6; text-shadow: 0 1px 4px rgba(0, 0, 0, .6); margin: 0; font-size: 13px; }
+.title-start { font-size: 18px; padding: 12px 34px; }
+.title-panel .btn:disabled { opacity: .55; cursor: wait; }
+.title-progress { display: flex; flex-direction: column; gap: 6px; transition: opacity .6s ease; }
+.title-progress span { font-size: 13px; color: #f6ead0; text-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
+.title-screen.ready .title-progress { opacity: 0; }
+/* başlamadan önce oyun arayüzü ve mini harita görünmez */
+.game.pre > *:not(canvas):not(.title-screen):not(.modal) { visibility: hidden; }
+.game.pre > .overlay { visibility: hidden; }

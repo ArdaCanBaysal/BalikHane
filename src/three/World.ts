@@ -33,7 +33,9 @@ import { fishFeelScale } from './fishFeel';
 import { FirstPersonView } from './firstPersonView';
 import { FishingCameraFeedback } from './fishingCameraFeedback';
 import { shoreCastDir } from './castDir';
-import { BENCHES, COVE, DOCKS, dockAt, seaRockAt, waterLevel, islandGrow, seaDist, coveD, ISLAND_SPAN, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, RAIL_PATHS, SLOTS, SPOT, WATER_Y, eventPos, groundH, islandR, pierAt, pierCrate, pierEnd, waterH } from './layout';
+import { coastSd } from './grass';
+import { KEMER_A, KEMER_B } from './kemerSirt';
+import { BENCHES, DOCKS, dockAt, seaRockAt, waterLevel, islandGrow, seaDist, coveD, ISLAND_SPAN, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, RAIL_PATHS, SLOTS, SPOT, WATER_Y, eventPos, groundH, islandR, pierAt, pierCrate, pierEnd, waterH } from './layout';
 import type { Minigame } from './minigames';
 import { INPUT_LAG, drawMinigameResult } from './minigames/shared';
 import { applyLook } from './humans';
@@ -240,7 +242,6 @@ export class World {
   private sharedBoatMotion = new SharedBoatMotion();
   private rain: THREE.LineSegments;
 
-  private outline: [number, number][] = [];
   private speedup = 1;
   private perf: [number, number] = [0, 0];
   private gameState = getG();
@@ -388,7 +389,6 @@ export class World {
     this.monitor = new PerfMonitor(this.renderer, debugEnabled());
     this.renderer.info.autoReset = false;
 
-    for (let i = 0; i <= 72; i++) { const a = (i / 72) * Math.PI * 2; this.outline.push([Math.cos(a) * islandR(a), Math.sin(a) * islandR(a)]); }
     this.camPos.copy(this.pos);
     this.bind();
     this.cleanups.push(onUpgradeFeedback(() => {
@@ -1528,6 +1528,41 @@ export class World {
       this.pitch = clamp(this.pitch, -1.25, 0.35);
       this.clampPitchAfterViewTransition = false;
     }
+    if (this.intro) this.updateIntro(dt);
+  }
+
+  // ====================================================================== açılış kamerası
+  /** Açılış ekranı: kamera denizden kemere ve adaya bakar, yavaşça süzülür. Başla'ya basılınca ('out') oyuncu kamerasına
+   *  kesintisiz iner: oyuncu kamerası her kare hesaplanmaya devam ettiği için hedef poz canlıdır, geçiş sonunda zıplama olmaz. */
+  private intro: { mode: 'title' | 'out'; t: number; last?: number; fromP: THREE.Vector3; fromQ: THREE.Quaternion } | null =
+    { mode: 'title', t: 0, fromP: new THREE.Vector3(), fromQ: new THREE.Quaternion() };
+  /** Çizilen kare sayısı (açılış ekranı ilk kareler çizilip gölgelendiriciler derlenince Başla'yı açar). */
+  frames = 0;
+  static readonly INTRO_OUT = 3.4;
+  private introPose(t: number, p: THREE.Vector3, q: THREE.Quaternion) {
+    // kuzeybatı açığından, su seviyesine yakın: güneş kemerin arkasında kalır; sol taraf başlık yazısına boş
+    const look = new THREE.Vector3(16 + Math.sin(t * 0.05) * 3, 11, -130);
+    p.set(-46 + Math.sin(t * 0.04) * 7, 5.5 + Math.sin(t * 0.09) * 0.8, -178 + Math.cos(t * 0.04) * 3);
+    const m = new THREE.Matrix4().lookAt(p, look, new THREE.Vector3(0, 1, 0));
+    q.setFromRotationMatrix(m);
+  }
+  /** Başla: açılış kamerasından oyuncu kamerasına geçişi başlatır. */
+  startIntro() { if (this.intro && this.intro.mode === 'title') { this.intro.mode = 'out'; this.intro.t = 0; this.intro.last = undefined; } }
+  /** Açılış kamerası etkin mi (geçiş dahil). */
+  get introActive(): boolean { return !!this.intro; }
+  private updateIntro(dt: number) {
+    const it = this.intro!;
+    const now = performance.now() / 1000; // gerçek süre: oyun dt'si yavaş karede 0.05'e kırpılıyor, geçiş uzamasın
+    it.t += it.last ? Math.min(0.25, now - it.last) : dt; it.last = now;
+    const cam = this.camera;
+    if (it.mode === 'title') { this.introPose(it.t + 20, cam.position, cam.quaternion); it.fromP.copy(cam.position); it.fromQ.copy(cam.quaternion); return; }
+    const k = Math.min(1, it.t / World.INTRO_OUT);
+    if (k >= 1) { this.intro = null; return; }
+    const e = k * k * k * (k * (k * 6 - 15) + 10); // smootherstep
+    const toP = cam.position.clone(), toQ = cam.quaternion.clone();
+    cam.position.lerpVectors(it.fromP, toP, e);
+    cam.position.y += Math.sin(Math.PI * e) * 28; // tepelerin ve kemerin üstünden geçsin
+    cam.quaternion.slerpQuaternions(it.fromQ, toQ, Math.min(1, e * 1.15));
   }
 
   // ====================================================================== ortam
@@ -1781,6 +1816,32 @@ export class World {
     drawMinigameResult(c, W, H);
   }
   private mapCache: { key: string; cv: HTMLCanvasElement } | null = null;
+  /** Harita zemini: gerçek yükseklik haritasından (groundH) kıyı, sığlık, teras, dağ, göl/dere, kemer ve deniz kayaları; kuzeybatıdan ışıklı kabartma. */
+  private mapGround(n: number, span: number): HTMLCanvasElement {
+    const cv = document.createElement('canvas'); cv.width = cv.height = n;
+    const c = cv.getContext('2d')!, im = c.createImageData(n, n), st = (span * 2) / n, H = new Float32Array((n + 1) * (n + 1));
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) H[j * (n + 1) + i] = groundH(-span + (i + 0.5) * st, -span + (j + 0.5) * st);
+    const mix = (a: number[], b: number[], t: number) => { const q = clamp(t, 0, 1); return [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q, a[2] + (b[2] - a[2]) * q]; };
+    const deep = [38, 104, 150], shoal = [126, 205, 214], sand = [239, 217, 160], low = [140, 196, 98], high = [92, 148, 78], rock = [150, 142, 132], peak = [196, 190, 182];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = j * (n + 1) + i, h = H[k], x = -span + (i + 0.5) * st, z = -span + (j + 0.5) * st, w = waterLevel(x, z);
+      let col: number[];
+      const kx = KEMER_B[0] - KEMER_A[0], kz = KEMER_B[1] - KEMER_A[1], kt = clamp(((x - KEMER_A[0]) * kx + (z - KEMER_A[1]) * kz) / (kx * kx + kz * kz), 0, 1);
+      const kd = Math.hypot(x - KEMER_A[0] - kx * kt, z - KEMER_A[1] - kz * kt); // kemerin sırtı yükseklik haritasında yok, üstten çizilir
+      if (kd < 6 && h < 10) col = kd < 4 ? high : rock;
+      else if (seaRockAt(x, z)) col = rock;
+      else if (h < w) col = mix(shoal, deep, (w - h) / 2.6);
+      else {
+        const gx = (H[k + 1] - h) / st, gz = (H[k + n + 1] - h) / st, sl = Math.hypot(gx, gz);
+        col = coastSd(x, z) < 3.4 ? sand : mix(low, high, (h - 1.1) / 22);
+        col = mix(col, h > 26 ? peak : rock, (sl - 0.7) / 0.6); // dik yüz: taş
+        const sh = clamp(1 + (gx + gz) * 0.22, 0.68, 1.2); // kuzeybatı ışığı
+        col = [col[0] * sh, col[1] * sh, col[2] * sh];
+      }
+      const o = (j * n + i) * 4; im.data[o] = col[0]; im.data[o + 1] = col[1]; im.data[o + 2] = col[2]; im.data[o + 3] = 255;
+    }
+    c.putImageData(im, 0, 0); return cv;
+  }
   /** Haritanın durağan katmanı (kıyı, su, yol, ray, bina); anahtar değişmedikçe bir kez çizilir. */
   private buildMapLayer(boat: boolean, span: number, R: number, dpr: number, g: ReturnType<typeof getG>): HTMLCanvasElement {
     const build = g.build, open = [0, 1, 2, 3, 4].map((r) => regionUnlocked(g, r));
@@ -1791,39 +1852,13 @@ export class World {
     const k = R / span, X = (x: number) => R + x * k, Y = (z: number) => R + z * k;
     const line = (pts: [number, number][]) => { c.beginPath(); pts.forEach((p, i) => (i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1])))); c.stroke(); };
     c.lineCap = 'round'; c.lineJoin = 'round';
-    const sea = c.createRadialGradient(R, R, R * 0.2, R, R, R * 1.4); sea.addColorStop(0, '#3fb5c9'); sea.addColorStop(1, '#1a5e92');
-    c.fillStyle = sea; c.fillRect(0, 0, R * 2, R * 2);
+    c.drawImage(this.mapGround(cv.width, span), 0, 0, R * 2, R * 2);
     if (boat) {
       c.lineWidth = 1; c.setLineDash(MAP_DASH);
       const ring = (b: number) => { c.beginPath(); for (let i = 0; i <= 72; i++) { const a = (i / 72) * Math.PI * 2, rr = b + islandGrow(a); i ? c.lineTo(X(Math.cos(a) * rr), Y(Math.sin(a) * rr)) : c.moveTo(X(Math.cos(a) * rr), Y(Math.sin(a) * rr)); } c.stroke(); };
       if (open[3]) { c.strokeStyle = 'rgba(255,255,255,0.35)'; ring(BOAT.band4); }
       if (open[4]) { c.strokeStyle = 'rgba(255,201,60,0.5)'; ring(BOAT.band5); }
       c.setLineDash([]);
-    }
-    const coast = () => { c.beginPath(); this.outline.forEach((p, i) => (i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1])))); c.closePath(); };
-    // sığ su halkası, kum kıyı kuşağı, açık düz yeşil kara
-    c.strokeStyle = 'rgba(150,226,230,0.5)'; c.lineWidth = Math.max(7, 13 * k); coast(); c.stroke();
-    c.fillStyle = '#efd9a0'; c.strokeStyle = '#efd9a0'; c.lineWidth = Math.max(3, 6 * k); coast(); c.fill(); c.stroke();
-    c.fillStyle = '#95cd66'; c.save(); c.translate(R, R); c.scale(0.93, 0.93); c.translate(-R, -R); coast(); c.fill(); c.restore();
-    // düz gölgeli yamalar: kara içinde açık/koyu üçgenler
-    c.save(); coast(); c.clip();
-    const ext = 2 * Math.max(...this.outline.map((o) => Math.hypot(o[0], o[1])));
-    for (let i = 0; i < 46; i++) {
-      const h = (n: number) => { const s = Math.sin(i * 12.9898 + n * 78.233) * 43758.5453; return s - Math.floor(s); };
-      const px = X((h(1) - 0.5) * ext), py = Y((h(2) - 0.5) * ext), s = (6 + h(3) * 10) * k * 3;
-      c.fillStyle = h(4) < 0.5 ? 'rgba(190,230,110,0.28)' : 'rgba(70,150,80,0.2)';
-      c.beginPath(); c.moveTo(px + (h(5) - 0.5) * s, py - s); c.lineTo(px + s * (0.6 + h(6) * 0.5), py + s * 0.6); c.lineTo(px - s * (0.6 + h(7) * 0.5), py + s * 0.5); c.closePath(); c.fill();
-    }
-    c.restore();
-    // göl ve koy: sığ açık kuşak + derin iç; kum kıyı
-    for (const [w, col] of [[LAKE, 0], [COVE, 1]] as const) {
-      // göl daire, koy ise denize açılan kapsül (iç uç + eksen +x)
-      const shape = (rad: number, fill: string) => {
-        c.fillStyle = fill; c.strokeStyle = fill;
-        if (!col) { c.beginPath(); c.arc(X(w.x), Y(w.z), rad * k, 0, 7); c.fill(); return; }
-        c.lineCap = 'round'; c.lineWidth = rad * 2 * k; c.beginPath(); c.moveTo(X(w.x), Y(w.z)); c.lineTo(X(w.x + COVE.len), Y(w.z)); c.stroke();
-      };
-      shape(w.r + 2, '#efd9a0'); shape(w.r + 0.6, '#7ccbe0'); shape(w.r - 1.2, '#2f9ec9');
     }
     // yollar
     c.strokeStyle = '#d6b27c'; c.lineCap = 'butt';
@@ -1936,7 +1971,7 @@ export class World {
     this.overlay.width = w * ui; this.overlay.height = h * ui;
   }
 
-  /** Çizim ölçeği (0.6–1): kare süresi ~1.5 sn ortalamada 28 fps altına düşerse kademeli küçülür, 50 fps üstünde geri büyür. */
+  /** Çizim ölçeği (0.6–1): kare süresi ~1.5 sn ortalamada 35 fps altına düşerse kademeli küçülür, 56 fps üstünde geri büyür. */
   private renderScale = 1;
   private resT = 0; private resN = 0;
   private adaptRes(elapsed: number) {
@@ -1944,7 +1979,7 @@ export class World {
     this.resT += elapsed; this.resN++;
     if (this.resT < 1.5) return;
     const avg = this.resT / this.resN; this.resT = 0; this.resN = 0;
-    const s = avg > 1 / 28 ? Math.max(0.6, this.renderScale - 0.1) : avg < 1 / 50 ? Math.min(1, this.renderScale + 0.1) : this.renderScale;
+    const s = avg > 1 / 35 ? Math.max(0.6, this.renderScale - 0.1) : avg < 1 / 56 ? Math.min(1, this.renderScale + 0.1) : this.renderScale;
     if (Math.abs(s - this.renderScale) > 1e-3) { this.renderScale = s; this.resize(); }
   }
 
@@ -1998,7 +2033,7 @@ export class World {
         cameraPos: this.camera.position,
       });
       this.village.updateLabels(g, this.pos.x, this.pos.z);
-      this.updateCamera(dt);
+      this.updateCamera(dt); this.frames++;
       this.updateEnv(dt);
       this.tap = false; this.dir = 0;
 

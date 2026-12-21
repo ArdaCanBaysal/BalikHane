@@ -56,7 +56,7 @@ const FIELDS = DOCKS.map(({ boat: dock }) => {
       const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= NG || b >= NG) continue;
       const m = b * NG + a; if (block[m] || done[m]) continue;
       if (di && dj && (block[j * NG + a] || block[b * NG + i])) continue; // köşeden sızma
-      const cl = clear[m], w = l * (1 + (cl < 2 ? 30 : cl < 6 ? (6 - cl) * 1.2 : 0));
+      const cl = clear[m], w = l * (1 + (cl < 2 ? 30 : cl < 7 ? (7 - cl) * 2.5 : 0));
       if (dist[k] + w < dist[m]) { dist[m] = dist[k] + w; push(m); }
     }
   }
