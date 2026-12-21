@@ -64,7 +64,7 @@ src = bpy.context.view_layer.objects.active
 src.parent = None; bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 for o in imp:
     if o != src: bpy.data.objects.remove(o)
-d = src.modifiers.new('dc', 'DECIMATE'); d.ratio = 0.3
+d = src.modifiers.new('dc', 'DECIMATE'); d.ratio = 0.24
 bpy.context.view_layer.objects.active = src; bpy.ops.object.modifier_apply(modifier='dc')
 bb = [Vector(c) for c in src.bound_box]; cmin = Vector((min(v.x for v in bb), min(v.y for v in bb), min(v.z for v in bb))); cmax = Vector((max(v.x for v in bb), max(v.y for v in bb), max(v.z for v in bb)))
 ctr = (cmin + cmax) / 2; ctr.z = cmin.z
@@ -77,9 +77,8 @@ pts = []
 for f in bm.faces:
     c, n = f.calc_center_median(), f.normal.copy()
     topz = ring(max(0, min(1, c.x / L)))[0]
-    rb = ring(max(0, min(1, c.x / L)))[1]
-    if c.z < -2.0 or c.z > topz - 3.4 or n.z < -0.3 or (rb > -3 and c.z < rb + 2.2): continue  # açıklığın kenarına sarkmasın
-    k = f.calc_area() / 3.0
+    if c.z < -2.0 or n.z < -0.3 or c.z > topz - 1.6: continue
+    k = f.calc_area() / 1.5
     while k > 0:
         if random.random() < k: pts.append((c.copy(), n))
         k -= 1
@@ -87,7 +86,7 @@ bm.free()
 random.shuffle(pts)
 keep = []
 for c, n in pts:
-    if all(((c.x - q.x) / 8.0) ** 2 + ((c.z - q.z) / 2.9) ** 2 + ((c.y - q.y) / 3.2) ** 2 > 1 for q, _ in keep): keep.append((c, n))
+    if all(((c.x - q.x) / 5.8) ** 2 + ((c.z - q.z) / 2.3) ** 2 + ((c.y - q.y) / 3.2) ** 2 > 1 for q, _ in keep): keep.append((c, n))
 print('kaya sayısı', len(keep))
 src.name = 'kemer_kaya'
 objs = []
@@ -97,7 +96,15 @@ for c, n in keep:
     if tx.length < 0.2: tx = Vector((0, 1, 0)) - n * n.y
     tx.normalize(); ty = n.cross(tx)
     R = Matrix((tx, ty, n)).transposed().to_4x4() @ Matrix.Rotation(random.uniform(-0.12, 0.12), 4, 'Z')
-    S = Matrix.Diagonal((random.uniform(8.0, 10.0), random.uniform(2.6, 3.2), random.uniform(2.4, 3.2), 1))
+    # levha boyu bulunduğu yere sığmalı: uzunluğu boyunca açıklığın üst kenarına ve sırttaki çimene taşmasın
+    S = None
+    for sx in (random.uniform(8.0, 10.0), random.uniform(4.5, 5.5), 3.2, 2.0):
+        rb = max(ring(max(0, min(1, (c.x + f * sx) / L)))[1] for f in (-1, -0.6, -0.3, 0, 0.3, 0.6, 1))
+        tz = min(ring(max(0, min(1, (c.x + f * sx) / L)))[0] for f in (-1, 0, 1))
+        hy = min(c.z - rb - 0.3 if rb > -3.5 else 9.0, tz - c.z - 0.7)
+        if hy >= (0.8 if sx < 2.5 else 1.1):
+            S = Matrix.Diagonal((sx, min(random.uniform(2.6, 3.2), hy), random.uniform(2.0, 2.8) * min(1.0, hy / 2.0), 1)); break
+    if S is None: bpy.data.objects.remove(o); continue
     o.matrix_world = Matrix.Translation(c - n * 0.45) @ R @ S
     objs.append(o)
 bpy.data.objects.remove(src)
@@ -122,7 +129,7 @@ w = bpy.data.worlds.new('w'); bpy.context.scene.world = w; w.use_nodes = True; w
 sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 24; sc.cycles.device = 'CPU'; sc.render.resolution_x, sc.render.resolution_y = 960, 540
 sc.render.image_settings.file_format = 'PNG'
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam
-for name, loc, tgt in [('yan', (L / 2 + 10, -110, 18), (L / 2, 0, 7)), ('yakin', (L / 2 - 30, -45, 26), (L / 2 - 5, 0, 14))]:
+for name, loc, tgt in [('yan', (L / 2 + 10, -110, 18), (L / 2, 0, 7)), ('yakin', (L / 2 - 22, -42, 5), (L / 2, 0, 11))]:
     cam.location = loc; dv = Vector(tgt) - Vector(loc); cam.rotation_euler = dv.to_track_quat('-Z', 'Y').to_euler()
     sc.render.filepath = out + '/onizleme2_' + name + '.png'; bpy.ops.render.render(write_still=True)
 print('BITTI')

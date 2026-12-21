@@ -164,20 +164,28 @@ export function kemerCimen(perM2: number): [number, number, number][] {
 }
 /** Kemer sırtının rengi: zemindeki çimen dokusu (iki ölçek), zemin çimen tonuyla; kaya kısmı olduğu gibi kalır. */
 function kemerCimenDokusu(glb: THREE.Object3D) {
-  const tex = new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'models/mod/doku_cimen_cicekli.jpg', (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; }, undefined, () => {});
+  const tl = new THREE.TextureLoader(), rep = (t: THREE.Texture) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.needsUpdate = true; };
+  const tex = tl.load(import.meta.env.BASE_URL + 'models/mod/doku_cimen_cicekli.jpg', (t) => { t.colorSpace = THREE.SRGBColorSpace; rep(t); }, undefined, () => {});
+  const rock = tl.load(import.meta.env.BASE_URL + 'models/mod/doku_kaya.jpg', rep, undefined, () => {}); // yarlardaki kaya yüzey detayı (yalnız parlaklık)
   const tint = new THREE.Color(PALETTE.terrain.grassA);
   glb.traverse((o) => {
     const m = o as THREE.Mesh; if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh || !m.geometry.attributes.color) return;
     const mat = (m.material as THREE.MeshStandardMaterial).clone(); m.material = mat;
     mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { tGrass: { value: tex }, uTint: { value: tint } });
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vKW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tGrass;\nuniform vec3 uTint;\nvarying vec3 vKW;').replace('#include <color_fragment>', `#include <color_fragment>
+      Object.assign(sh.uniforms, { tGrass: { value: tex }, tRockD: { value: rock }, uTint: { value: tint } });
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vKW;\nvarying vec3 vKN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvKN = normalize(mat3(modelMatrix) * objectNormal);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tGrass;\nuniform sampler2D tRockD;\nuniform vec3 uTint;\nvarying vec3 vKW;\nvarying vec3 vKN;').replace('#include <color_fragment>', `#include <color_fragment>
         float gm = smoothstep(0.03, 0.08, vColor.g - vColor.r);
         if (gm > 0.0) {
           vec3 g1 = texture2D(tGrass, vKW.xz / 4.5).rgb, g2 = texture2D(tGrass, vec2(vKW.z, -vKW.x) / 11.0 + 0.37).rgb, gt = mix(g1, g2, 0.4);
           vec3 tinted = gt * (uTint / max(dot(uTint, vec3(0.333)), 0.05)) * dot(gt, vec3(0.333)) * 0.55 + gt * 0.45;
           diffuseColor.rgb = mix(diffuseColor.rgb, tinted * 1.05, gm);
+        }
+        if (gm < 1.0) { // levhaların arasında görünen gövde: kaya yüzey detayı (yatay katman yönünde), hafif koyu
+          float side = mix(texture2D(tRockD, vec2(vKW.x + vKW.z, vKW.y * 1.6) / 6.0).r, texture2D(tRockD, vec2(vKW.z - vKW.x, vKW.y) / 13.0 + 0.3).r, 0.35);
+          float flat_ = mix(texture2D(tRockD, vKW.xz / 6.0).r, texture2D(tRockD, vKW.zx / 13.0 + 0.3).r, 0.35); // alt/üst yüz: yatay izdüşüm (uzama olmasın)
+          float det = mix(side, flat_, smoothstep(0.45, 0.75, abs(vKN.y)));
+          diffuseColor.rgb *= mix(1.0, det * 2.0 * 0.9, (1.0 - gm) * 0.75);
         }`);
     };
   });
