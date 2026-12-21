@@ -45,7 +45,7 @@ function cameraClipDist(world: PlayerCameraContext, target: THREE.Vector3, eye: 
   const checkObstacles = (obstacles: PlayerCameraContext['scenery']['obstacles']) => {
     for (const o of obstacles) {
       const r = o.r + 0.32;
-      const maxH = o.r >= 2.2 ? 9.5 : 5.5;
+      const maxH = Math.max(0, groundH(o.x, o.z)) + (o.r >= 2.2 ? 9.5 : 5.5); // teraslı arazide bina tepesi zeminle yükselir
       const ox = target.x - o.x, oz = target.z - o.z;
       const c = ox * ox + oz * oz - r * r;
       const b = ox * dx + oz * dz;

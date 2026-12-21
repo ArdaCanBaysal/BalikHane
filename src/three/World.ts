@@ -32,7 +32,7 @@ import { fishFeelScale } from './fishFeel';
 import { FirstPersonView } from './firstPersonView';
 import { FishingCameraFeedback } from './fishingCameraFeedback';
 import { shoreCastDir } from './castDir';
-import { BENCHES, COVE, coveD, ISLAND_SPAN, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, RAIL_PATHS, SLOTS, SPOT, WATER_Y, eventPos, groundH, islandR, pierAt, pierCrate, pierEnd, waterH } from './layout';
+import { BENCHES, COVE, islandGrow, seaDist, coveD, ISLAND_SPAN, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, RAIL_PATHS, SLOTS, SPOT, WATER_Y, eventPos, groundH, islandR, pierAt, pierCrate, pierEnd, waterH } from './layout';
 import type { Minigame } from './minigames';
 import { INPUT_LAG, drawMinigameResult } from './minigames/shared';
 import { applyLook } from './humans';
@@ -647,7 +647,7 @@ export class World {
     let e: Zone | null = null, f: Zone | null = null;
     const near = (x: number, z: number, r: number) => Math.hypot(p.x - x, p.z - z) < r;
     if (ui.mode === 'boat') {
-      const d = Math.hypot(this.boatPos.x, this.boatPos.z);
+      const d = seaDist(this.boatPos.x, this.boatPos.z);
       const r = d >= BOAT.band5 && g.boat.hull >= 3 ? 4 : d >= BOAT.band4 ? 3 : 0;
       const shared = getSharedBoat(), self = getSession()?.user.id;
       const canFish = shared ? (!shared.moving || shared.captain === self) : Math.abs(this.boatSpeed) < 1.5;
@@ -1771,8 +1771,9 @@ export class World {
     c.fillStyle = sea; c.fillRect(0, 0, R * 2, R * 2);
     if (boat) {
       c.lineWidth = 1; c.setLineDash(MAP_DASH);
-      if (open[3]) { c.strokeStyle = 'rgba(255,255,255,0.35)'; c.beginPath(); c.arc(R, R, BOAT.band4 * k, 0, 7); c.stroke(); }
-      if (open[4]) { c.strokeStyle = 'rgba(255,201,60,0.5)'; c.beginPath(); c.arc(R, R, BOAT.band5 * k, 0, 7); c.stroke(); }
+      const ring = (b: number) => { c.beginPath(); for (let i = 0; i <= 72; i++) { const a = (i / 72) * Math.PI * 2, rr = b + islandGrow(a); i ? c.lineTo(X(Math.cos(a) * rr), Y(Math.sin(a) * rr)) : c.moveTo(X(Math.cos(a) * rr), Y(Math.sin(a) * rr)); } c.stroke(); };
+      if (open[3]) { c.strokeStyle = 'rgba(255,255,255,0.35)'; ring(BOAT.band4); }
+      if (open[4]) { c.strokeStyle = 'rgba(255,201,60,0.5)'; ring(BOAT.band5); }
       c.setLineDash([]);
     }
     const coast = () => { c.beginPath(); this.outline.forEach((p, i) => (i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1])))); c.closePath(); };

@@ -8,7 +8,7 @@ export function waveH(x: number, z: number, t: number, storm = 0): number {
   return (Math.sin(x * 0.21 + t * 1.1) * 0.09 + Math.sin(z * 0.17 + t * 0.8) * 0.09 + Math.sin((x + z) * 0.43 + t * 1.7) * 0.035) * a;
 }
 export const waterH = (x: number, z: number, t: number, storm = 0) => WATER_Y + waveH(x, z, t, storm);
-export const HMAP = 150; // yükseklik haritası ±HMAP'i kapsar
+export const HMAP = 190; // yükseklik haritası ±HMAP'i kapsar (kuzeye büyüyen dağ dahil)
 export const LAKE = { x: 50, z: 22, r: 9 };
 /** Kayalık Koy: karaya doğru uzanan dar koy. (x,z) iç uç merkezi; kapsül ekseni +x yönünde `len` uzar (denize açılır). */
 export const COVE = { x: 54, z: 50.7, r: 6.5, len: 46 };
@@ -25,9 +25,13 @@ export function noise(x: number, z: number) {
 }
 
 /** Kıyının merkezden uzaklığı (açıya göre). */
-export const islandR = (theta: number) => 78 + 4 * Math.sin(3 * theta + 1) + 2.5 * Math.sin(5 * theta) + 8 * Math.exp(-(((theta - 1.15) / 0.6) ** 2)); // güney-doğuda liman şeridi için çıkıntı
+/** Adanın kuzeye (köyün arkasına) büyümesi: güney liman kıyısı değişmez. Deniz bölgeleri bu kadar dışarı kayar (seaDist). */
+export const islandGrow = (theta: number) => { const d = Math.atan2(Math.sin(theta + Math.PI / 2), Math.cos(theta + Math.PI / 2)); return 50 * Math.exp(-((d / 0.9) ** 2)) + 12 * Math.exp(-((d / 1.7) ** 2)); };
+/** Teknenin bölge uzaklığı: merkezden uzaklık eksi adanın o yöndeki büyümesi (güneyde eskisiyle aynı). */
+export const seaDist = (x: number, z: number) => Math.hypot(x, z) - islandGrow(Math.atan2(z, x));
+export const islandR = (theta: number) => islandGrow(theta) + 78 + 4 * Math.sin(3 * theta + 1) + 2.5 * Math.sin(5 * theta) + 8 * Math.exp(-(((theta - 1.15) / 0.6) ** 2)); // güney-doğuda liman şeridi için çıkıntı
 /** Ada çevresinde dağıtım (ağaç, çimen, kaya) için yarı genişlik: en geniş kıyı + payı. */
-export const ISLAND_SPAN = 100;
+export const ISLAND_SPAN = 150;
 /** Zemin yüksekliği (teras/rampa/tepe/falez dahil); tek kaynak: tüm yerleştirmeler, oyuncu, NPC, kamera bunu kullanır. Arazi ızgarasıyla (0.6 m) birebir. */
 export function groundH(x: number, z: number): number {
   if (!HM) buildTerrain();
@@ -120,7 +124,7 @@ export function inSeaFront(x: number, z: number, pad = 0) {
 /** Kulübe en büyük taban alanı 7x6 (yarı ölçüler); yuvalar arası pay >= 1.5. */
 export const HUT = { hx: 4.2, hz: 5.4 };
 export const HUT_ROW1_X = [-39, -26, -13, 0, 13, 26, 39], HUT_ROW2_X = [-13, 0, 13];
-const HZ1 = -36, HZ2 = -54, SOK1 = -27, SOK2 = -45; // kulübe sıraları ve sokaklar
+const HZ1 = -36, HZ2 = -60, SOK1 = -27, SOK2 = -51; // kulübe sıraları ve sokaklar
 export const KULUBE_SLOTS = HUT_ROW1_X.map((x) => ({ x, z: HZ1 })).concat(HUT_ROW2_X.map((x) => ({ x, z: HZ2 })));
 
 /** Yollar: [kimlik, x0, z0, x1, z1, genişlik]. Tek kaynak: pathMask, ağaç dışlama, minimap ve test (tools/yerlesim-testi.ts) bundan türer.
@@ -264,26 +268,27 @@ export const PORTER_ROUTE: Route = [[0.8, HZ - 3], [0.8, BH.z], [BH.x + 6, BH.z]
 
 /** Teras / plato: düz üst yüzey (h). `hint` ilk öneri. Farklı yükseklikli platolar üst üste binmez (aynı yükseklikler binebilir). */
 export type Plateau = { id: string; shape: 'rect' | 'circle'; x: number; z: number; hx: number; hz: number; h: number; hint: number; note: string };
-export const LOW_H = 0.15; // liman/ray/iskele düzeyi (iskele güvertesi 0.22)
+export const LOW_H = 0.15; // teraslar 3.5 m arayla yükselir (konsept ölçeği); liman/ray/iskele düzeyi (iskele güvertesi 0.22)
 export const PLATEAUS: Plateau[] = [
   { id: 'liman', shape: 'rect', x: 18, z: 58, hx: 22, hz: 14, h: LOW_H, hint: 0.5, note: 'liman düzeyi: balıkhane+makineler+sıralayıcı, ray şeridi (z~64), ana iskele başı; raylar bu düzeyde kalır' },
-  { id: 'pazar', shape: 'rect', x: 29, z: 36.5, hx: 5, hz: 8.5, h: LOW_H, hint: 0.5, note: 'pazar tezgâhı ve pazar rayının ucu: liman düzeyinde' },
+  { id: 'pazar', shape: 'rect', x: 26.5, z: 36.5, hx: 7.5, hz: 8.5, h: LOW_H, hint: 0.5, note: 'pazar tezgâhı ve pazar rayının ucu: liman düzeyinde' },
   { id: 'ray-koridoru', shape: 'rect', x: 36, z: 33, hx: 4, hz: 23, h: LOW_H, hint: 0.5, note: 'R1/R2 güney koridoru (x=36.5, z 10..56): düz, liman düzeyi' },
-  { id: 'meydan', shape: 'rect', x: 2.75, z: 30, hx: 18.75, hz: 12, h: 1.0, hint: 1.5, note: 'meydan: pano, dolap, spawn' },
-  { id: 'cekirdek', shape: 'rect', x: -4, z: -7.5, hx: 56, hz: 14.5, h: 3, hint: 3, note: 'köy çekirdeği: lonca, atölyeler, müze, doğu-batı yolu (z=2)' },
-  { id: 'oduncu', shape: 'circle', x: -29, z: 12, hx: 9.5, hz: 9.5, h: 3, hint: 3, note: 'oduncu kampı (çekirdekle aynı yükseklik)' },
-  { id: 'kulube-alt', shape: 'rect', x: 0, z: -33.75, hx: 46, hz: 8.75, h: 5, hint: 5, note: 'alt kulübe terası: 7 kulübe + 1. sokak (z=-27)' },
-  { id: 'kulube-ust', shape: 'rect', x: 0, z: -52.5, hx: 18, hz: 8.5, h: 6.5, hint: 7, note: 'üst kulübe terası: 3 kulübe + 2. sokak (z=-45)' },
-  { id: 'taslik', shape: 'circle', x: 50, z: -38, hx: 9, hz: 9, h: 5, hint: 6, note: 'taşlık (alt teras yüksekliğinde)' },
-  { id: 'koru', shape: 'circle', x: -46, z: 27, hx: 11, hz: 11, h: 1.0, hint: 1.5, note: 'koru platosu (meydan düzeyi)' },
+  { id: 'meydan', shape: 'rect', x: 2.75, z: 30, hx: 11.5, hz: 12, h: 3.5, hint: 3.5, note: 'meydan: pano, dolap, spawn; doğu kenarı pazar terasına 3.5 m duvarla iner' },
+  { id: 'meydan-bati', shape: 'rect', x: -12.375, z: 30, hx: 3.625, hz: 12, h: 3.5, hint: 3.5, note: 'meydanın batı ucu (meydanla aynı kat)' },
+  { id: 'cekirdek', shape: 'rect', x: -4, z: -7.5, hx: 56, hz: 14.5, h: 7, hint: 7, note: 'köy çekirdeği: lonca, atölyeler, müze, doğu-batı yolu (z=2)' },
+  { id: 'oduncu', shape: 'circle', x: -29, z: 12, hx: 9.5, hz: 9.5, h: 7, hint: 7, note: 'oduncu kampı (çekirdekle aynı yükseklik)' },
+  { id: 'kulube-alt', shape: 'rect', x: 0, z: -33.75, hx: 46, hz: 8.75, h: 10.5, hint: 10.5, note: 'alt kulübe terası: 7 kulübe + 1. sokak (z=-27)' },
+  { id: 'kulube-ust', shape: 'rect', x: 0, z: -58.5, hx: 18, hz: 8.5, h: 14, hint: 14, note: 'üst kulübe terası: 3 kulübe + 2. sokak (z=-45)' },
+  { id: 'taslik', shape: 'circle', x: 50, z: -38, hx: 9, hz: 9, h: 10.5, hint: 10.5, note: 'taşlık (alt teras yüksekliğinde)' },
+  { id: 'koru', shape: 'circle', x: -46, z: 27, hx: 11, hz: 11, h: 3.5, hint: 3.5, note: 'koru platosu (meydan düzeyi)' },
   { id: 'tersane', shape: 'circle', x: -26, z: 72, hx: 10, hz: 10, h: LOW_H, hint: 0.5, note: 'deniz seviyesine yakın kıyı platosu' },
-  { id: 'fener', shape: 'circle', x: -72, z: 3, hx: 8, hz: 8, h: 2, hint: 2, note: 'batı burnu kayalığı' },
-  { id: 'koy-ustu', shape: 'rect', x: 64, z: 17.5, hx: 10, hz: 19.5, h: 3, hint: 3, note: 'koyun kuzey yakası (falez üstü) ve göl çevresi; koy yolu burada' },
+  { id: 'fener', shape: 'circle', x: -77, z: 3, hx: 10, hz: 10, h: 7, hint: 7, note: 'batı burnu kayalığı' },
+  { id: 'koy-ustu', shape: 'rect', x: 64, z: 17.5, hx: 10, hz: 19.5, h: 7, hint: 7, note: 'koyun kuzey yakası (falez üstü) ve göl çevresi; koy yolu burada' },
 ];
 /** Köy olay yerleri [x, z]: tüccar pazarın meydan yanında, şişe/misafir ana iskele başının kıyı (ray/kasa karşısı) yanında, festival meydan ortasında. */
 const _p0 = PIERS[0], _mey = PLATEAUS.find((q) => q.id === 'meydan')!;
 export const EVENT_SPOTS = {
-  tuccar: [SLOTS.pazar.x - 8.5, SLOTS.pazar.z + 4],
+  tuccar: [_mey.x + _mey.hx - 5, SLOTS.pazar.z + 3.5], // meydanın doğu ucu (pazar terasının 3.5 m üstünde)
   festival: [_mey.x, _mey.z],
   sise: [_p0.x + _p0.dz * _p0.side * 4.5 - _p0.dx * 1.5, _p0.z - _p0.dx * _p0.side * 4.5 - _p0.dz * 1.5],
   misafir: [_p0.x + _p0.dz * _p0.side * 8 - _p0.dx * 1.5, _p0.z - _p0.dx * _p0.side * 8 - _p0.dz * 1.5],
@@ -314,7 +319,7 @@ export const RAMPS: Record<string, [string, string]> = {
 };
 
 // ---------- arazi yüksekliği haritası ----------
-const GRID = 501, GSTEP = (HMAP * 2) / (GRID - 1);
+const GRID = 635, GSTEP = (HMAP * 2) / (GRID - 1);
 let HM: Float32Array | null = null;
 const lerpN = (a: number, b: number, t: number) => a + (b - a) * t;
 type Shape = Pick<Plateau, 'shape' | 'x' | 'z' | 'hx' | 'hz'>;
@@ -327,6 +332,9 @@ export function cliffW(x: number, z: number) {
 export interface Ramp { id: string; ax: number; az: number; bx: number; bz: number; w: number; ha: number; hb: number; grade: number; wood: boolean }
 type RoadProf = { r: Road; len: number; h: Float32Array };
 const RS = 0.5;
+const WALL_W = 0.7;
+/** Dağ zirveleri [x, z, yükseklik, yarıçap]: köy üst teraslarının (z≈-67) kuzeyi. */
+const PEAKS: [number, number, number, number][] = [[-15, -122, 44, 34], [35, -112, 34, 28], [-62, -96, 26, 24], [64, -88, 20, 20], [5, -96, 22, 26]]; // teras duvarının yarı genişliği (m)
 let PROFS: RoadProf[] = [];
 let RAMP_LIST: Ramp[] = [];
 /** Rampa/merdiven yerleri (eğimli yol parçaları); arazi kurulduktan sonra dolu. */
@@ -395,6 +403,15 @@ function rawH(x: number, z: number, rb: number[]): number {
   const dc = coveD(x, z);
   if (dc < 14) { const wr = (1 - sstep(dc, 6, 14)) / ((Math.max(dc, 0) + 1.5) ** 2); sw += wr; sh += wr * (3.2 + 0.8 * noise(x * 0.2, z * 0.2)); } // koy yakaları yüksek
   let h = sh / sw;
+  // dağ: köyün arkasında (kuzey) yükselen kütle; platolardan uzakta, kıyıda yarla denize iner
+  let m = 0;
+  for (const [px, pz, ph, pr] of PEAKS) m = Math.max(m, ph * Math.exp(-((x - px) ** 2 + (z - pz) ** 2) / (pr * pr)));
+  if (m > 0.5) h = lerpN(h, Math.max(h, m * (0.82 + 0.36 * noise(x * 0.07 + 11, z * 0.07))), sstep(minD, 4, 22));
+  // teras duvarı: farklı yükseklikte iki yakın plato arasında zemin her iki platonun düzlüğünü boşluğun ortasına kadar korur,
+  // ortada ~1.4 m'lik dik duvarla iner (konseptteki istinat duvarları). Yollar sonra uygulanır: duvarı merdivenle keser.
+  let dA = 99, hA = 0, dB = 99, hB = 0;
+  for (const p of PLATEAUS) { const d = pD(p, x, z); if (d < dA) { if (Math.abs(p.h - hA) > 0.01) { dB = dA; hB = hA; } dA = d; hA = p.h; } else if (d < dB && Math.abs(p.h - hA) > 0.01) { dB = d; hB = p.h; } }
+  if (dB < 15) h = lerpN(h, lerpN(hA, hB, sstep(dA - dB, -WALL_W, WALL_W)), (1 - sstep(dB, 9, 15)) * sstep(inl, 2, 6));
   h += (noise(x * 0.045, z * 0.045) * 0.65 + noise(x * 0.11 + 7, z * 0.11) * 0.35 - 0.5) * 3.2 * sstep(minD, 5, 16) * sstep(inl, 6, 18); // açık alanlarda yumuşak tepeler
   h += (noise(x * 0.9 + 2, z * 0.9) - 0.5) * 1.1 * cw * (1 - sstep(inl, 2, 8)); // falez tırtığı
   h = lerpN(h, -2.6, sstep(sd, 0, 12 - 9 * cw));

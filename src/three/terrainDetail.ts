@@ -104,7 +104,7 @@ export function makeTerrainDetail(): THREE.Group {
     const a = rnd() * Math.PI * 2, r = islandR(a) - 6 + rnd() * 9, x = Math.cos(a) * r, z = Math.sin(a) * r;
     const cove = rnd() < 0.3, cx = 52 + rnd() * 18, cz = 50.7 + (rnd() < 0.5 ? -1 : 1) * (6 + rnd() * 2.5);
     const px = cove ? cx : x, pz = cove ? cz : z, h = groundH(px, pz);
-    if ((!cove && cliffW(px, pz) < 0.5) || h < -1.2 || h > 6.5 || pierAt(px, pz, 3)) continue;
+    if ((!cove && cliffW(px, pz) < 0.5) || h < -1.2 || h > 16 || pierAt(px, pz, 3)) continue;
     const s = 0.5 + rnd() * 0.8;
     if (railDist(px, pz) < 1.6 + s * 1.4 || pathMask(px, pz) > 0) continue;
     const k = makeRock(s, rnd, brown[placed % 3], PALETTE.stone.rockHigh);
