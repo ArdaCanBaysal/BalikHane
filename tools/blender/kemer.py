@@ -14,8 +14,8 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 def ring(t):
     bend = math.sin(math.pi * t)
     top = 14.05 + 9 * bend ** 1.5
-    o = 0 if t < 0.27 or t > 0.71 else math.sin(math.pi * (t - 0.27) / 0.44) ** 0.5
-    bot = -4 + o * (top - 8 + 4)
+    o = 0 if t < 0.21 or t > 0.77 else math.sin(math.pi * (t - 0.21) / 0.56) ** 0.45
+    bot = -4 + o * (top - 6.5 + 4)
     w = 5.2 + 5.5 * (1 - bend) ** 2
     return top, bot, w
 
@@ -77,7 +77,8 @@ pts = []
 for f in bm.faces:
     c, n = f.calc_center_median(), f.normal.copy()
     topz = ring(max(0, min(1, c.x / L)))[0]
-    if c.z < -2.0 or c.z > topz - 3.4 or n.z < -0.3: continue
+    rb = ring(max(0, min(1, c.x / L)))[1]
+    if c.z < -2.0 or c.z > topz - 3.4 or n.z < -0.3 or (rb > -3 and c.z < rb + 2.2): continue  # açıklığın kenarına sarkmasın
     k = f.calc_area() / 3.0
     while k > 0:
         if random.random() < k: pts.append((c.copy(), n))

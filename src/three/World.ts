@@ -290,7 +290,9 @@ export class World {
       fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
         void main(){ vec4 c = texture2D(tDiffuse, vUv);
           float l = dot(c.rgb, vec3(0.2126,0.7152,0.0722));
-          c.rgb = mix(vec3(l), c.rgb, 1.03);
+          c.rgb = mix(vec3(l), c.rgb, 1.12);                                   // konsept paleti gibi daha doygun
+          c.rgb = 0.18 * pow(max(c.rgb, 0.0) / 0.18, vec3(1.07));             // hafif kontrast (orta gri sabit)
+          c.rgb *= mix(vec3(0.96, 0.99, 1.04), vec3(1.04, 1.0, 0.95), smoothstep(0.03, 0.5, l)); // gölge serin, ışık sıcak
           vec2 d = vUv - 0.5; c.rgb *= 1.0 - dot(d,d) * 0.42;
           gl_FragColor = c; }`,
     }));
@@ -1612,8 +1614,8 @@ export class World {
     sc.skyU.zenith.value.copy(zen); sc.skyU.horizon.value.copy(hor); sc.skyU.sunCol.value.copy(skySunCol); sc.skyU.sunDir.value.copy(lightDir);
     const fog = this.scene.fog as THREE.Fog;
     fog.color.copy(hor);
-    fog.near = lerp(85, 115, D) - dawn * 6 - sunset * 8 - fg * 36;
-    fog.far = lerp(320, 480, D) - dawn * 28 - sunset * 48 - fg * 110;
+    fog.near = lerp(100, 150, D) - dawn * 6 - sunset * 8 - fg * 50; // ada büyüdü: karşı kıyı süt beyazına gömülmesin
+    fog.far = lerp(380, 620, D) - dawn * 28 - sunset * 48 - fg * 170;
     this.fadeLabels(dt, fog, st);
     const u = sc.waterU;
     u.uTime.value = this.t; u.uStorm.value = st; u.uDay.value = D; u.uRain.value = rn;

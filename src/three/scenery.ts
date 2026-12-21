@@ -1,4 +1,5 @@
 // Sabit dünya: gökyüzü, deniz, arazi, çimen, ağaçlar, kayalar, iskeleler.
+import { kemerCimen } from './terrainDetail';
 import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
 import { GATHER } from '../data/balance';
@@ -498,7 +499,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
 
   shadows(world);
   { const live = new Set<THREE.Object3D>([...trees, ...stones].map((n) => n.obj).concat(crateGroups)); mergeStatic(world, 24, (o) => live.has(o)); }
-  scene.add(makeGrass(Math.round(([26000, 80000, 150000][gfx] ?? 80000) * 1.6), waterU.uTime)); // ada büyüdü: yoğunluk yaklaşık korunur
+  scene.add(makeGrass(Math.round(([26000, 80000, 150000][gfx] ?? 80000) * 1.6), waterU.uTime, kemerCimen([1.2, 3.5, 6][gfx] ?? 3.5))); // ada büyüdü: yoğunluk yaklaşık korunur
 
   // --- bulutlar ---
   const clouds: THREE.Group[] = [];

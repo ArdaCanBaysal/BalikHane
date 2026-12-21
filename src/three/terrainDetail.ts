@@ -132,6 +132,57 @@ export function makeTerrainDetail(): THREE.Group {
   return out;
 }
 
+/** Kemer modelinin yerleşimi (yerel +x A'dan B'ye) ve sırtındaki çimen yüzeyi. */
+function kemerYeri(glb: THREE.Object3D) {
+  const A = { x: KEMER_A[0], z: KEMER_A[1] }, B = { x: KEMER_B[0], z: KEMER_B[1] }, l = Math.hypot(B.x - A.x, B.z - A.z), ux = (B.x - A.x) / l, uz = (B.z - A.z) / l;
+  glb.position.set(A.x, 0, A.z); glb.rotation.y = Math.atan2(-uz, ux); glb.updateMatrixWorld(true);
+  return { A, ux, uz };
+}
+const isGrassCol = (c: THREE.Color) => c.g - c.r > 0.06;
+/** Kemer sırtındaki çimen yaprakları için dünya noktaları: modelin yeşil (sırt) üçgenlerine m² başına `perM2` nokta. */
+export function kemerCimen(perM2: number): [number, number, number][] {
+  const glb = glbModel('kaya_kemer'); if (!glb) return [];
+  kemerYeri(glb);
+  const out: [number, number, number][] = [], rnd = rng(91), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), col = new THREE.Color();
+  glb.traverse((o) => {
+    const m = o as THREE.Mesh; if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh) return;
+    const g = m.geometry, pos = g.attributes.position, cl = g.attributes.color; if (!cl) return;
+    const idx = g.index, tri = (idx ? idx.count : pos.count) / 3;
+    for (let t = 0; t < tri; t++) {
+      const i0 = idx ? idx.getX(t * 3) : t * 3, i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1, i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+      if (!isGrassCol(col.fromBufferAttribute(cl as THREE.BufferAttribute, i0))) continue;
+      a.fromBufferAttribute(pos, i0).applyMatrix4(m.matrixWorld); b.fromBufferAttribute(pos, i1).applyMatrix4(m.matrixWorld); c.fromBufferAttribute(pos, i2).applyMatrix4(m.matrixWorld);
+      n.subVectors(b, a).cross(c.clone().sub(a)); const area = n.length() / 2; if (n.normalize().y < 0.55) continue;
+      for (let k = area * perM2; k > 0; k--) {
+        if (k < 1 && rnd() > k) break;
+        let u = rnd(), v = rnd(); if (u + v > 1) { u = 1 - u; v = 1 - v; }
+        out.push([a.x + (b.x - a.x) * u + (c.x - a.x) * v, a.y + (b.y - a.y) * u + (c.y - a.y) * v - 0.03, a.z + (b.z - a.z) * u + (c.z - a.z) * v]);
+      }
+    }
+  });
+  return out;
+}
+/** Kemer sırtının rengi: zemindeki çimen dokusu (iki ölçek), zemin çimen tonuyla; kaya kısmı olduğu gibi kalır. */
+function kemerCimenDokusu(glb: THREE.Object3D) {
+  const tex = new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'models/mod/doku_cimen_cicekli.jpg', (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; }, undefined, () => {});
+  const tint = new THREE.Color(PALETTE.terrain.grassA);
+  glb.traverse((o) => {
+    const m = o as THREE.Mesh; if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh || !m.geometry.attributes.color) return;
+    const mat = (m.material as THREE.MeshStandardMaterial).clone(); m.material = mat;
+    mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, { tGrass: { value: tex }, uTint: { value: tint } });
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vKW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tGrass;\nuniform vec3 uTint;\nvarying vec3 vKW;').replace('#include <color_fragment>', `#include <color_fragment>
+        float gm = smoothstep(0.03, 0.08, vColor.g - vColor.r);
+        if (gm > 0.0) {
+          vec3 g1 = texture2D(tGrass, vKW.xz / 4.5).rgb, g2 = texture2D(tGrass, vec2(vKW.z, -vKW.x) / 11.0 + 0.37).rgb, gt = mix(g1, g2, 0.4);
+          vec3 tinted = gt * (uTint / max(dot(uTint, vec3(0.333)), 0.05)) * dot(gt, vec3(0.333)) * 0.55 + gt * 0.45;
+          diffuseColor.rgb = mix(diffuseColor.rgb, tinted * 1.05, gm);
+        }`);
+    };
+  });
+}
+
 /** Kayalık Koy'un doğu ağzındaki doğal kaya kemeri (açılış görseli gibi): dağın altındaki ilk kattan (14 m) başlar, denizde kaya ayağına
  *  iner; altı tekne boyu açık kavis, üstü çimenli ve ağaçlı. Sırtı hafif sarkar, uçlar kalın, ortası incelir. */
 function makeSeaArch(rnd: () => number): THREE.Group {
@@ -139,8 +190,7 @@ function makeSeaArch(rnd: () => number): THREE.Group {
   // Blender modeli (tools/blender/kemer.py): yerel +x kemer boyunca A'dan B'ye; yoksa aşağıdaki kod kemeri
   const glb = glbModel('kaya_kemer');
   if (glb) {
-    const A = { x: KEMER_A[0], z: KEMER_A[1] }, B = { x: KEMER_B[0], z: KEMER_B[1] }, l = Math.hypot(B.x - A.x, B.z - A.z), ux = (B.x - A.x) / l, uz = (B.z - A.z) / l;
-    glb.position.set(A.x, 0, A.z); glb.rotation.y = Math.atan2(-uz, ux); g.add(glb);
+    const { A, ux, uz } = kemerYeri(glb); kemerCimenDokusu(glb); g.add(glb);
     for (const [bx, by, bz] of KEMER_SIRT.slice(0, 60)) { // Blender (x, y, z) -> three yerel (x, z, -y) -> dünya
       const lx = bx, lz = -by, t = rnd() < 0.7 ? makePine(rnd) : makeLeafy(rnd);
       t.scale.setScalar(0.9 + rnd() * 0.7); t.position.set(A.x + lx * ux - lz * uz, bz - 0.1, A.z + lx * uz + lz * ux); t.rotation.y = rnd() * 6; g.add(t);

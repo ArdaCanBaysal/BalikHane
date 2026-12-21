@@ -137,7 +137,7 @@ export const SEA_STACKS: [number, number, number][] = [
 export function seaRockAt(x: number, z: number): boolean {
   for (const [sx, sz, r] of SEA_STACKS) if (Math.hypot(x - sx, z - sz) < r && groundH(sx, sz) <= -1.2) return true;
   const [ax, az] = KEMER_A, [bx, bz] = KEMER_B, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = ((x - ax) * dx + (z - az) * dz) / l2;
-  if (t < 0 || t > 1 || (t > 0.29 && t < 0.69)) return false;
+  if (t < 0 || t > 1 || (t > 0.23 && t < 0.75)) return false;
   return Math.hypot(x - ax - dx * t, z - az - dz * t) < 7.2 + 5.5 * (1 - Math.sin(Math.PI * t)) ** 2; // gövde + dışa taşan kaya levhaları
 }
 export const dockAt = (x: number, z: number, r: number) => DOCKS.findIndex((d) => Math.hypot(x - d.boat.x, z - d.boat.z) <= r);
