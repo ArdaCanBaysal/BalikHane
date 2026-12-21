@@ -631,7 +631,8 @@ export function makeBoat(tier: number, look: BoatLook = {}): THREE.Group {
     const b2 = new THREE.Box3().setFromObject(glb);
     inner.position.set(-(b2.min.x + b2.max.x) / 2, -0.55 - BOAT_SINK[ti] - b2.min.y, -(b2.min.z + b2.max.z) / 2); // omurga su altında
     g.userData.stand = BOAT_STAND[ti];
-    for (const c of [...g.children]) if (c.userData.mast) { if (ti > 2) g.remove(c); else c.position.y -= BOAT_SINK[ti]; } // kod direğinin feneri: yalnız 2. teknenin direğine denk geliyor
+    for (const c of [...g.children]) if (c.userData.mast) { if (ti > 2) g.remove(c); else { c.position.y -= BOAT_SINK[ti]; if (ti === 2) c.userData.sail = true; } } // kod direğinin feneri: yalnız 2. teknenin direğine denk geliyor
+    if (ti === 2) { g.userData.sailClipY = -0.55 - BOAT_SINK[ti] + 0.97 * inner.scale.y; g.userData.sailMesh = glb; } // yelkenli: sürerken küpeşte üstü (direk, yelken) kesilir
     g.add(glb);
   }
   return shadows(g, true, false) as THREE.Group;

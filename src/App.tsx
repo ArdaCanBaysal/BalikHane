@@ -15,6 +15,7 @@ import { loadModels } from './three/glbModels';
 import { World } from './three/World';
 import { FishIcon } from './ui/FishIcon';
 import { Icon } from './ui/Icon';
+import { LoadingBar } from './ui/LoadingBar';
 import { Changelog } from './ui/Changelog';
 import { FeedbackModal } from './ui/FeedbackModal';
 import { EmoteWheel } from './ui/EmoteWheel';
@@ -239,6 +240,7 @@ export function App() {
     <div className="game">
       <canvas ref={canvas} className="view" />
       <canvas ref={overlay} className="view overlay" />
+      <LoadingBar />
       {DevPanel && <DevPanel />}
       {ui.started && !ui.panel && !ui.feedbackOpen && !ui.crate && !ui.emoteMenu && !guideOpen && !activeIntro && !controlsOpen && !offlineReport && !netBlocked && (
         <TouchControls
