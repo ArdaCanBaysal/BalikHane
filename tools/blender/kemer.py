@@ -16,10 +16,10 @@ N, K = 90, 24
 verts, faces = [], []
 def ring(t):
     bend = math.sin(math.pi * t)
-    top = 14.05 + 5.5 * bend ** 1.5  # uçlar 14 m katıyla bir hizada (basamak kalmaz), orta kavisli yükselir
+    top = 14.05 + 9 * bend ** 1.5  # uçlar 14 m katıyla bir hizada (basamak kalmaz), orta kavisli yükselir
     o = 0 if t < 0.27 or t > 0.71 else math.sin(math.pi * (t - 0.27) / 0.44) ** 0.5  # açıklık yalnız koy ağzının suyu üstünde
-    bot = -4 + o * (top - 8.5 + 4)  # ortada ~8.5 m kaya, altı ~11 m açık; uçlar dibe kadar dolu (boşluk kalmaz)
-    w = 6.5 + 4 * (1 - bend) ** 2  # uçlar geniş, kata yayılır
+    bot = -4 + o * (top - 8 + 4)  # ortada ~8.5 m kaya, altı ~11 m açık; uçlar dibe kadar dolu (boşluk kalmaz)
+    w = 5.2 + 5.5 * (1 - bend) ** 2  # uçlar geniş, kata yayılır; orta ince (kemer gibi okunsun)
     return top, bot, w
 for i in range(N + 1):
     t = i / N

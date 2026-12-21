@@ -137,11 +137,11 @@ export const SLOTS: Record<Exclude<BuildingId, 'kulube'>, { x: number; z: number
   balikhane: { x: BH.x, z: BH.z, ry: 0, r: 0 },
   pazar: { x: 27, z: 36, ry: -Math.PI / 2, r: 6.6 }, // önü batıya (yola), arkası doğuya (ray)
   // yarıçaplar: en büyük seviye çevrel dairesi (süsler dahil; bina ajanının ölçüsü)
-  muze: { x: -52, z: -7, ry: 0, r: 6 },
-  bicakci: { x: -36, z: -8.6, ry: 0, r: 7.6 },
-  oltaAtolyesi: { x: -19, z: -8.5, ry: 0, r: 7.5 },
+  muze: { x: -52, z: -7, ry: 0.14, r: 6 }, // ry: cephe sokağa hafif açıyla (ızgara hissi kırılır)
+  bicakci: { x: -36, z: -9.4, ry: -0.08, r: 7.6 },
+  oltaAtolyesi: { x: -19, z: -7.6, ry: 0.1, r: 7.5 },
   lonca: { x: 0, z: -11, ry: 0, r: 10 },
-  rayAtolyesi: { x: 22, z: -8.4, ry: 0, r: 7.4 },
+  rayAtolyesi: { x: 22, z: -9.2, ry: -0.12, r: 7.4 },
   oduncuKampi: { x: -29, z: 12, ry: 0.5, r: 7.5 },
   tasOcagi: { x: 40, z: -12, ry: -0.6, r: 7.6 },
   tersane: { x: TERSANE.x, z: TERSANE.z + 1, ry: Math.PI, r: 11.6 }, // yerel -z (kızak) güneye, denize
@@ -160,39 +160,44 @@ export function inSeaFront(x: number, z: number, pad = 0) {
 }
 /** Kulübe en büyük taban alanı 7x6 (yarı ölçüler); yuvalar arası pay >= 1.5. */
 export const HUT = { hx: 4.2, hz: 5.4 };
-export const HUT_ROW1_X = [-39, -26, -13, 0, 13, 26, 39], HUT_ROW2_X = [-13, 0, 13];
-const HZ1 = -36, HZ2 = -60, SOK1 = -27, SOK2 = -51; // kulübe sıraları ve sokaklar
-export const KULUBE_SLOTS = HUT_ROW1_X.map((x) => ({ x, z: HZ1 })).concat(HUT_ROW2_X.map((x) => ({ x, z: HZ2 })));
+export const HUT_ROW1_X = [-39.5, -25, -13.5, 0, 12.5, 26.5, 38.5], HUT_ROW2_X = [-13, 0, 13];
+const HZ2 = -60, SOK2 = -51; // 2. kulübe sırası ve sokağı (1. sıra S1Z kıvrımını izler)
+/** Kırık çizgi (x -> z): sokaklar ızgara gibi dümdüz değil, hafifçe kıvrılır. */
+const bendZ = (pts: [number, number][]) => (x: number) => { let i = 0; while (i < pts.length - 2 && x > pts[i + 1][0]) i++; const [ax, az] = pts[i], [bx, bz] = pts[i + 1]; return az + (bz - az) * Math.max(0, Math.min(1, (x - ax) / (bx - ax))); };
+/** Ana doğu-batı caddesi ve 1. kulübe sokağının kıvrımı. */
+const DBZ = bendZ([[-60, 4.5], [-30, 1.5], [0, 2], [30, 3.5], [66, 5.5]]), S1Z = bendZ([[-44, -25.5], [-13, -27.5], [13, -26.5], [54, -28.5]]);
+const HUT_JIT = [0.8, -0.6, 0.4, 0, -0.9, 0.5, -0.4]; // kulübeler sokaktan aynı uzaklıkta dizilmesin
+export const KULUBE_SLOTS = HUT_ROW1_X.map((x, i) => ({ x, z: S1Z(x) - 9 + HUT_JIT[i] })).concat(HUT_ROW2_X.map((x) => ({ x, z: HZ2 })));
 
 /** Yollar: [kimlik, x0, z0, x1, z1, genişlik]. Tek kaynak: pathMask, ağaç dışlama, minimap ve test (tools/yerlesim-testi.ts) bundan türer.
  *  Kural: yollar köy bölgesindedir; raylar yalnız güney-doğu liman şeridindedir ve hiçbir yola değmez. */
 export type Road = [string, number, number, number, number, number];
 const HZ = PIERS[0].z, LZ = PIERS[1].z, CX = 64; // CX: doğu-batı yolunun doğu ucu (eski koy yolu hizası) // ana/göl iskele başı z; koy yolu x (koyun doğu yakası iskelesine iner)
 export const ROADS: Road[] = [
-  ['ana-cadde', 0, HZ, 0, 2, 3.2],
-  ['lonca-yol', 0, 2, 0, SLOTS.lonca.z + 2.4, 2.2],
-  ['kuzey-yol', 12.3, 2, 12.3, SOK1, 2.6],
-  ['dogu-bati', -58, 2, CX, 2, 3.2],
-  ['fener', -58, 2, SLOTS.denizFeneri.x + rd('denizFeneri') + 0.4, 2, 2.6],
+  ['ana-cadde', 0, HZ, 0, DBZ(0), 3.2],
+  ['lonca-yol', 0, DBZ(0), 0, SLOTS.lonca.z + 2.4, 2.2],
+  ['kuzey-yol', 12.3, DBZ(12.3), 12.3, S1Z(12.3), 2.6],
+  ...([[-58, -30], [-30, 0], [0, 30], [30, CX]] as [number, number][]).map(([a, b], i): Road => ['dogu-bati' + (i ? '-' + i : ''), a, DBZ(a), b, DBZ(b), 3.2]),
+  ['fener', -58, DBZ(-58), SLOTS.denizFeneri.x + rd('denizFeneri') + 0.4, 2, 2.6],
   ['pazar-yol', 0, 36, SLOTS.pazar.x - 1.9, 36, 2.6],
   ['balik-yol', 0, BH.z, BH.x - SHED.hx + 0.2, BH.z, 2.6],
   ['meydan-koru', 0, 24.5, -36.5, 26.5, 2.6],
-  ['kulube-sokak', -42, SOK1, 52, SOK1, 2.6],
-  ['gol-yol', LAKE.x, 2, LAKE.x, LZ, 1.8],
+  ...([[-42, -13], [-13, 13], [13, 52]] as [number, number][]).map(([a, b], i): Road => ['kulube-sokak' + (i ? '-' + i : ''), a, S1Z(a), b, S1Z(b), 2.6]),
+  ['gol-yol', LAKE.x, DBZ(LAKE.x), LAKE.x, LZ, 1.8],
   ['koy-yol', NCOVE.ax, SOK2, KOY_LAND[0].x, KOY_LAND[0].z, 2.6], // üst kulübe sokağından koyun en üst katına; sonra katlar boyunca zikzakla iner (ahşap merdiven)
   ...KOY_LAND.map((p, i): Road => { const q = KOY_LAND[i + 1] ?? { x: NCOVE.ax, z: PIERS[2].z }; return ['koy-yol' + (i + 2), p.x, p.z, q.x, q.z, 2.2]; }),
-  ['kulube2-yol', 6.5, SOK1, 6.5, SOK2, 2.6],
+  ['kulube2-yol', 6.5, S1Z(6.5), 6.5, SOK2, 2.6],
   ['kulube2-sokak', -13, SOK2, 13, SOK2, 2.6],
-  ['tas-ocagi', 40, 2, 40, SLOTS.tasOcagi.z + 2.4, 2.2],
-  ['taslik-yol', 50, SOK1, 50, SPOT.taslik.z + SPOT.taslik.r, 2.6],
+  ['tas-ocagi', 40, DBZ(40), 40, SLOTS.tasOcagi.z + 2.4, 2.2],
+  ['taslik-yol', 50, S1Z(50), 50, SPOT.taslik.z + SPOT.taslik.r, 2.6],
   ['tersane-yol', 0, SLOTS.tersane.z - 3.4, SLOTS.tersane.x + 3.6, SLOTS.tersane.z - 3.4, 2.6], // kapı (kuzey, doğu uç) tarafına
-  ...HUT_ROW1_X.map((x): Road => ['kulube-' + x, x, SOK1, x, HZ1 + 2.4, 1.8]),
+  ...KULUBE_SLOTS.slice(0, 7).map((k): Road => ['kulube-' + k.x, k.x, S1Z(k.x), k.x, k.z + 2.4, 1.8]),
   ...HUT_ROW2_X.map((x): Road => ['kulube2-' + x, x, SOK2, x, HZ2 + 2.4, 1.8]),
-  ['muze-yol', -52, 2, -52, SLOTS.muze.z + 3.6, 2],
-  ['bicakci-yol', -36, 2, -36, SLOTS.bicakci.z + 2.4, 2],
-  ['olta-yol', -19, 2, -19, SLOTS.oltaAtolyesi.z + 2.4, 2],
-  ['ray-yol', 22, 2, 22, SLOTS.rayAtolyesi.z + 2.4, 2],
-  ['oduncu-yol', -29, 2, -29, SLOTS.oduncuKampi.z - 1.6, 2],
+  ['muze-yol', -52, DBZ(-52), -52, SLOTS.muze.z + 3.6, 2],
+  ['bicakci-yol', -36, DBZ(-36), -36, SLOTS.bicakci.z + 2.4, 2],
+  ['olta-yol', -19, DBZ(-19), -19, SLOTS.oltaAtolyesi.z + 2.4, 2],
+  ['ray-yol', 22, DBZ(22), 22, SLOTS.rayAtolyesi.z + 2.4, 2],
+  ['oduncu-yol', -29, DBZ(-29), -29, SLOTS.oduncuKampi.z - 1.6, 2],
 ];
 /** Yol gibi düz zeminler (balıkhane zemini, pazar zemini). rect: merkez + yarı ölçüler; circle: yarıçap hx. */
 export type Zone = { id: string; kind: 'rect' | 'circle'; x: number; z: number; hx: number; hz: number };
@@ -281,7 +286,7 @@ export function smoothRoute(r: RailPt[], rad = 3.2, steps = 8): Route {
 export const RAIL_PATHS: Route[] = RAIL_ROUTES.map((r) => smoothRoute(r));
 export const MARKET_PATH: Route = smoothRoute(MARKET_RAIL);
 /** (x,z) noktasının tüm ray hatlarına en kısa uzaklığı. */
-/** Ray bu kadar derin bir yarmaya girecekse yarma açılmaz, tünel olur (ağız: models.addPortals). */
+/** Ray bu kadar derin bir yarmaya girecekse yarma açılmaz, tünel olur (ağız: models.addPortals). Yalnız dağ (z < -60) ve doğu kıyısı (x > 64) hattında; köy içindeki kısa yarmalar yarma kalır. */
 export const TUNNEL_D = 3;
 const RAIL_GRADE = 0.36; // ray en fazla merdiven kadar dik tırmanır (STAIR_GRADE..rampa 0.4)
 let RAILPROF: { r: Route; s: Float32Array; top: number; anc: [number, number][] | null }[] | null = null;
@@ -531,7 +536,7 @@ function rawH(x: number, z: number, rb: number[]): number {
     if (ww > bw) { bw = ww; const f = (t * p.len) / RS, k = Math.min(p.h.length - 2, Math.floor(f)); bh = lerpN(p.h[k], p.h[k + 1], f - k); }
   }
   if (bw > 0) h = lerpN(h, bh, bw);
-  if (x > rb[0] && x < rb[1] && z > rb[2] && z < rb[3]) { const rn = railNear(x, z), w = 1 - sstep(rn.d, 1.7, 4.6); if (w > 0 && h - rn.h < TUNNEL_D) h = lerpN(h, h > rn.h || rn.h - h < 0.8 ? rn.h : h, w); } // ray koridoru: tepeyi yarar (TUNNEL_D'den derinde tünel: arazi kesilmez), küçük çukuru doldurur; derin çukurda ray estakata çıkar
+  if (x > rb[0] && x < rb[1] && z > rb[2] && z < rb[3]) { const rn = railNear(x, z), w = 1 - sstep(rn.d, 1.7, 4.6); if (w > 0 && (h - rn.h < TUNNEL_D || !(z < -60 || x > 64))) h = lerpN(h, h > rn.h || rn.h - h < 0.8 ? rn.h : h, w); } // ray koridoru: tepeyi yarar (TUNNEL_D'den derinde tünel: arazi kesilmez), küçük çukuru doldurur; derin çukurda ray estakata çıkar
   // göl: çevresinde set (su taşmaz), içinde yatak; ray koridorundan sonra (set rayla bozulmasın)
   const dL = Math.hypot(x - LAKE.x, z - LAKE.z) - LAKE.r, bank = 1 - sstep(dL, 1.6, 2.6);
   if (bank > 0) h = lerpN(h, Math.max(h, LAKE_Y + 0.6), bank);

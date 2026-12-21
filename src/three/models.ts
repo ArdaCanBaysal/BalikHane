@@ -824,7 +824,7 @@ function addPortals(g: THREE.Group, route: [number, number][]) {
   const post = sharedGeometry('portal-post', () => new THREE.BoxGeometry(0.75, 2.2, 1)), vous = sharedGeometry('portal-voussoir', () => new THREE.BoxGeometry(0.62, 0.75, 1.05));
   const hole = sharedGeometry('portal-hole', () => { const s = new THREE.Shape(); s.moveTo(-1.18, 0); s.lineTo(-1.18, 2.2); s.absarc(0, 2.2, 1.18, Math.PI, 0, true); s.lineTo(1.18, 0); s.lineTo(-1.18, 0); return new THREE.ShapeGeometry(s, 12); });
   const beam = sharedGeometry('portal-beam', () => new THREE.BoxGeometry(0.18, 2.3, 0.18)), cap = sharedGeometry('portal-cap', () => new THREE.BoxGeometry(2.3, 0.18, 0.2));
-  const inT = (x: number, z: number) => groundH(x, z) - railY(x, z) > TUNNEL_D - 0.6;
+  const inT = (x: number, z: number) => (z < -60 || x > 64) && groundH(x, z) - railY(x, z) > TUNNEL_D - 0.6;
   let prev: boolean | null = null;
   for (let i = 0; i < route.length - 1; i++) {
     const [ax, az] = route[i], [bx, bz] = route[i + 1], len = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az);
