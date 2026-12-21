@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { audio } from '../audio';
 import { BAITS, BOAT, BUILDINGS, DAY_LENGTH, FISHING, SIZES, type BaitDef } from '../data/balance';
@@ -110,6 +111,8 @@ export class World {
   private renderer: THREE.WebGLRenderer;
   private composer: EffectComposer;
   private bloom: UnrealBloomPass | null = null;
+  /** Ortam gölgesi (GTAO): kaya, bina, ağaç diplerine derinlik. Yalnız Yüksek ayarda, yarım çözünürlükte. */
+  private ao: GTAOPass | null = null;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(60, 1, 0.1, 2200);
   private octx: CanvasRenderingContext2D;
@@ -281,6 +284,20 @@ export class World {
     });
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(s, this.camera));
+    this.ao = new GTAOPass(s, this.camera, 1, 1);
+    this.ao.updateGtaoMaterial({ radius: 1.2, distanceExponent: 2, thickness: 1.5, scale: 1, samples: 16 });
+    { const ao = this.ao, full = ao.setSize.bind(ao); ao.setSize = (w: number, h: number) => full(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2))); }
+    this.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 12, rings: 3, samples: 24 }); // kumlanmayı yumuşat
+    { // etiket/sprite ve derinlik yazmayan saydam yüzeyler AO'ya girmesin (yoksa arkalarında siyah kutu)
+      const ao = this.ao as unknown as { scene: THREE.Scene; _visibilityCache: THREE.Object3D[]; _overrideVisibility: () => void };
+      ao._overrideVisibility = () => ao.scene.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+        if (o.visible && ((o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite || (m && !Array.isArray(m) && m.transparent && !m.depthWrite))) { o.visible = false; ao._visibilityCache.push(o); }
+      });
+    }
+    this.ao.blendIntensity = 0.8;
+    this.ao.enabled = gfx === 2;
+    this.composer.addPass(this.ao);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), gfx > 0 ? 0.22 : 0, 0.75, 1.05);
     this.bloom.enabled = gfx > 0;
     this.composer.addPass(this.bloom);
@@ -409,6 +426,7 @@ export class World {
       this.bloom.enabled = gfx > 0;
       this.bloom.strength = gfx > 0 ? 0.32 : 0;
     }
+    if (this.ao) this.ao.enabled = gfx === 2;
     this.seasons.setParticles(gfx > 0);
     this.resize();
   }
@@ -1620,8 +1638,8 @@ export class World {
     const u = sc.waterU;
     u.uTime.value = this.t; u.uStorm.value = st; u.uDay.value = D; u.uRain.value = rn;
     u.skyCol.value.copy(hor).lerp(zen, 0.35); u.sunCol.value.copy(skySunCol); u.fogCol.value.copy(hor); u.sunDir.value.copy(lightDir);
-    u.fogNear.value = lerp(80, 110, D) - dawn * 7 - sunset * 10 - fg * 45;
-    u.fogFar.value = lerp(280, 430, D) - dawn * 35 - sunset * 55 - fg * 140;
+    u.fogNear.value = lerp(95, 145, D) - dawn * 7 - sunset * 10 - fg * 55; // sahne sisiyle aynı oranda uzak
+    u.fogFar.value = lerp(350, 580, D) - dawn * 35 - sunset * 55 - fg * 190;
     u.shallow.value.copy(PAL.shallowNight).lerp(PAL.shallow, D)
       .lerp(PAL.shallowDawn, dawn * 0.6)
       .lerp(PAL.shallowSunset, sunset * 0.75)
