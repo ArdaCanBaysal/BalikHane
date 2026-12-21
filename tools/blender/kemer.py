@@ -1,116 +1,127 @@
-# Kayalık Koy doğal kaya kemeri: Blender'da pencere açmadan üretilir.
-# Kullanım: blender -b --python kemer.py -- <cikti_dizini>
-# Yerel eksen: X kemer boyunca (0 = kara ucu A, L = deniz ayağı B), Y yanal, Z yukarı (oyunda y). Yükseklikler oyunla aynı (0 = deniz).
-import bpy, bmesh, math, random, sys
-from mathutils import Vector, noise
+# Kayalık Koy kemeri, oyunun kendi stilize kaya modeliyle kaplanır (kaya_orta.glb: dokulu, el boyaması).
+# Gövde (çekirdek) kemer.py ile aynı biçim; yüzeyi oyunun kayalarıyla örtülür, üstte çimen.
+# blender -b --python kemer.py -- <cikti_dizini> <kaya_orta.glb>
+import bpy, bmesh, math, random, sys, json
+from mathutils import Vector, Matrix, noise
 
-out = sys.argv[sys.argv.index('--') + 1]
-random.seed(7)
-AX, AZ, BX, BZ = 50, -131, -44, -141  # iki uç da koyun iki yanındaki 14 m katına oturur (gövde altındaki katları içine alır)
+argv = sys.argv[sys.argv.index('--') + 1:]
+out, rockf = argv[0], argv[1]
+random.seed(11)
+AX, AZ, BX, BZ = 50, -131, -44, -141
 L = math.hypot(BX - AX, BZ - AZ)
-
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
-# 1) kaba gövde: kesit halkaları (köşeli elips) boyunca süpürülmüş kapalı tüp
-N, K = 90, 24
-verts, faces = [], []
 def ring(t):
     bend = math.sin(math.pi * t)
-    top = 14.05 + 9 * bend ** 1.5  # uçlar 14 m katıyla bir hizada (basamak kalmaz), orta kavisli yükselir
-    o = 0 if t < 0.27 or t > 0.71 else math.sin(math.pi * (t - 0.27) / 0.44) ** 0.5  # açıklık yalnız koy ağzının suyu üstünde
-    bot = -4 + o * (top - 8 + 4)  # ortada ~8.5 m kaya, altı ~11 m açık; uçlar dibe kadar dolu (boşluk kalmaz)
-    w = 5.2 + 5.5 * (1 - bend) ** 2  # uçlar geniş, kata yayılır; orta ince (kemer gibi okunsun)
+    top = 14.05 + 9 * bend ** 1.5
+    o = 0 if t < 0.27 or t > 0.71 else math.sin(math.pi * (t - 0.27) / 0.44) ** 0.5
+    bot = -4 + o * (top - 8 + 4)
+    w = 5.2 + 5.5 * (1 - bend) ** 2
     return top, bot, w
+
+# 1) çekirdek
+N, K = 90, 24
+verts, faces = [], []
 for i in range(N + 1):
-    t = i / N
-    top, bot, w = ring(t)
-    mid, hh = (top + bot) / 2, (top - bot) / 2
+    t = i / N; top, bot, w = ring(t); mid, hh = (top + bot) / 2, (top - bot) / 2
     for k in range(K):
-        a = 2 * math.pi * k / K
-        c, s = math.cos(a), math.sin(a)
-        y = math.copysign(abs(c) ** 0.55, c) * w
-        z = mid + math.copysign(abs(s) ** 0.7, s) * hh
-        verts.append((t * L, y, z))
+        a = 2 * math.pi * k / K; c, s = math.cos(a), math.sin(a)
+        verts.append((t * L, math.copysign(abs(c) ** 0.55, c) * w, mid + math.copysign(abs(s) ** 0.7, s) * hh))
 for i in range(N):
     for k in range(K):
-        a, b = i * K + k, i * K + (k + 1) % K
-        faces.append((a, b, b + K, a + K))
+        a, b = i * K + k, i * K + (k + 1) % K; faces.append((a, b, b + K, a + K))
 faces.append(tuple(range(K))[::-1]); faces.append(tuple(range(N * K, N * K + K)))
-me = bpy.data.meshes.new('kemer'); me.from_pydata(verts, [], faces); me.update()
-ob = bpy.data.objects.new('kaya_kemer', me); bpy.context.collection.objects.link(ob)
-bpy.context.view_layer.objects.active = ob; ob.select_set(True)
+me = bpy.data.meshes.new('cekirdek'); me.from_pydata(verts, [], faces); me.update()
+core = bpy.data.objects.new('kaya_kemer', me); bpy.context.collection.objects.link(core)
+bpy.context.view_layer.objects.active = core; core.select_set(True)
 bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT')
+m = core.modifiers.new('rm', 'REMESH'); m.mode = 'VOXEL'; m.voxel_size = 0.6; bpy.ops.object.modifier_apply(modifier='rm')
+m = core.modifiers.new('dc', 'DECIMATE'); m.ratio = 0.08; bpy.ops.object.modifier_apply(modifier='dc')
+bpy.ops.object.shade_smooth_by_angle(angle=math.radians(40))
 
-# 2) kütle: voksel yeniden örgü (tek parça, yumuşak)
-m = ob.modifiers.new('rm', 'REMESH'); m.mode = 'VOXEL'; m.voxel_size = 0.45
-bpy.ops.object.modifier_apply(modifier='rm')
+def lin(c): return tuple((x / 12.92) if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c) + (1.0,)
+col = me.color_attributes.new('Col', 'BYTE_COLOR', 'CORNER')
+grass, gap = lin((0.40, 0.55, 0.24)), lin((0.66, 0.60, 0.50))
+for p in me.polygons:
+    topz = ring(max(0, min(1, p.center.x / L)))[0]
+    c = grass if (p.normal.z > 0.5 and p.center.z > topz - 1.5) else gap
+    for li in p.loop_indices: col.data[li].color = c
+cm = bpy.data.materials.new('kemer_govde'); cm.use_nodes = True
+b = cm.node_tree.nodes['Principled BSDF']; b.inputs['Roughness'].default_value = 0.95
+vc = cm.node_tree.nodes.new('ShaderNodeVertexColor'); vc.layer_name = 'Col'; cm.node_tree.links.new(vc.outputs['Color'], b.inputs['Base Color'])
+me.materials.append(cm)
 
-# 3) kaya: büyük gürültü + yatay kaya katmanları (bant bant içe/dışa), altı su çizgisinde oyuk
-bm = bmesh.new(); bm.from_mesh(ob.data); bm.normal_update()
-band_off = {}
-for v in bm.verts:
-    p, n = v.co.copy(), v.normal.copy()
-    big = noise.fractal(p * 0.07, 0.6, 2.0, 4) * 2.2
-    small = noise.noise(p * 0.35) * 0.35
-    band = math.floor((p.z + noise.noise(p * 0.05) * 1.2) / 1.9)
-    if band not in band_off: band_off[band] = random.uniform(-0.7, 0.7)
-    hn = Vector((n.x, n.y, 0))
-    strata = band_off[band] * (1 - abs(n.z)) if hn.length > 0.2 else 0
-    notch = -0.8 * max(0, 1 - abs(p.z - 0.3) / 1.5) * (1 - abs(n.z))  # dalga oyuğu
-    up = 0.0 if n.z > 0.7 else 1.0  # sırt düz kalsın (çimen, ağaç)
-    v.co = p + n * ((big + small) * up + strata + notch)
-bm.to_mesh(ob.data); bm.free()
+# 2) kaya kaynağı: oyunun kaya_orta modeli, sadeleştirilmiş (doku detayı taşır)
+before = set(bpy.data.objects)
+bpy.ops.import_scene.gltf(filepath=rockf)
+imp = [o for o in bpy.data.objects if o not in before]
+rm = [o for o in imp if o.type == 'MESH']
+bpy.ops.object.select_all(action='DESELECT')
+for o in rm: o.select_set(True)
+bpy.context.view_layer.objects.active = rm[0]
+if len(rm) > 1: bpy.ops.object.join()
+src = bpy.context.view_layer.objects.active
+src.parent = None; bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+for o in imp:
+    if o != src: bpy.data.objects.remove(o)
+d = src.modifiers.new('dc', 'DECIMATE'); d.ratio = 0.3
+bpy.context.view_layer.objects.active = src; bpy.ops.object.modifier_apply(modifier='dc')
+bb = [Vector(c) for c in src.bound_box]; cmin = Vector((min(v.x for v in bb), min(v.y for v in bb), min(v.z for v in bb))); cmax = Vector((max(v.x for v in bb), max(v.y for v in bb), max(v.z for v in bb)))
+ctr = (cmin + cmax) / 2; ctr.z = cmin.z
+for v in src.data.vertices: v.co -= ctr  # taban merkezi orijinde: +Z dışa bakar
+print('kaya yüz', len(src.data.polygons))
 
-# 4) az poligonlu faset
-m = ob.modifiers.new('dc', 'DECIMATE'); m.ratio = 0.06
-bpy.ops.object.modifier_apply(modifier='dc')
-bpy.ops.object.shade_smooth_by_angle(angle=math.radians(38))  # ince üçgen kırıkları yumuşar, keskin kaya kenarları kalır
+# 3) kaya levhaları: yatay katmanlar (İMBAT kemeri gibi), aynı mesh paylaşılır -> glTF GPU instancing
+bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table()
+pts = []
+for f in bm.faces:
+    c, n = f.calc_center_median(), f.normal.copy()
+    topz = ring(max(0, min(1, c.x / L)))[0]
+    if c.z < -2.0 or c.z > topz - 3.4 or n.z < -0.3: continue
+    k = f.calc_area() / 3.0
+    while k > 0:
+        if random.random() < k: pts.append((c.copy(), n))
+        k -= 1
+bm.free()
+random.shuffle(pts)
+keep = []
+for c, n in pts:
+    if all(((c.x - q.x) / 8.0) ** 2 + ((c.z - q.z) / 2.9) ** 2 + ((c.y - q.y) / 3.2) ** 2 > 1 for q, _ in keep): keep.append((c, n))
+print('kaya sayısı', len(keep))
+src.name = 'kemer_kaya'
+objs = []
+for c, n in keep:
+    o = bpy.data.objects.new('kemer_kaya', src.data); bpy.context.collection.objects.link(o)
+    tx = Vector((1, 0, 0)) - n * n.x
+    if tx.length < 0.2: tx = Vector((0, 1, 0)) - n * n.y
+    tx.normalize(); ty = n.cross(tx)
+    R = Matrix((tx, ty, n)).transposed().to_4x4() @ Matrix.Rotation(random.uniform(-0.12, 0.12), 4, 'Z')
+    S = Matrix.Diagonal((random.uniform(8.0, 10.0), random.uniform(2.6, 3.2), random.uniform(2.4, 3.2), 1))
+    o.matrix_world = Matrix.Translation(c - n * 0.45) @ R @ S
+    objs.append(o)
+bpy.data.objects.remove(src)
+print('kaya toplam yüz', len(objs) * len(objs[0].data.polygons), 'gövde yüz', len(me.polygons))
 
-# 5) renk: yukarı bakan yüz çimen (kenarı toprak), yanlar katmanlı kaya, dipte ıslak koyu (konsept paleti)
-grass = [(0.42, 0.52, 0.26), (0.37, 0.47, 0.24), (0.47, 0.55, 0.30)]
-dirt = (0.55, 0.42, 0.29)
-rock = [(0.61, 0.55, 0.49), (0.57, 0.50, 0.43), (0.64, 0.58, 0.50), (0.55, 0.47, 0.39), (0.60, 0.54, 0.47)]  # konsept #9b8c7e çevresi, kahve ağırlığı az
-wet = (0.30, 0.28, 0.25)
-def lin(c): return tuple((x / 12.92) if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c)
-col = ob.data.color_attributes.new('Col', 'BYTE_COLOR', 'CORNER')
-for p in ob.data.polygons:
-    z, nz = p.center.z, p.normal.z
-    tx = max(0.0, min(1.0, p.center.x / L)); topz = ring(tx)[0]
-    if nz > 0.55 and z > topz - 1.8: c = grass[0]  # çimen yalnız sırtta (yan çıkıntılarda yeşil leke yok)
-    elif nz > 0.3 and z > topz - 2.6: c = dirt
-    else:
-        # kaya: yüksekliğe göre yumuşak geçişli katman tonu (yüz başına rastgele renk yok: mozaik görünmez)
-        u = 0.5 + 0.5 * math.sin(z * 0.75 + noise.noise(p.center * 0.03) * 2.0)
-        c = tuple(a * (1 - u) + b * u for a, b in zip((0.63, 0.57, 0.50), (0.52, 0.46, 0.40)))
-        if z < 1.2: c = tuple(a * 0.55 + b * 0.45 for a, b in zip(c, wet))
-    lc = lin(c) + (1.0,)
-    for li in p.loop_indices: col.data[li].color = lc
-mat = bpy.data.materials.new('kaya_kemer'); mat.use_nodes = True
-nt = mat.node_tree; bsdf = nt.nodes['Principled BSDF']; bsdf.inputs['Roughness'].default_value = 0.92
-ca = nt.nodes.new('ShaderNodeVertexColor'); ca.layer_name = 'Col'; nt.links.new(ca.outputs['Color'], bsdf.inputs['Base Color'])
-ob.data.materials.append(mat)
-print('faces', len(ob.data.polygons))
-
-# 6) sırt noktaları (ağaç yerleri): yerel (x, y, z) listesi oyuna json
-import json
+# 4) ağaç yerleri (sırt) ve dışa aktarma
 tops = []
-for p in ob.data.polygons:
-    if p.normal.z > 0.8 and p.center.z > 13 and 0.04 * L < p.center.x < 0.96 * L: tops.append([round(p.center.x, 2), round(p.center.y, 2), round(p.center.z, 2)])
+for p in me.polygons:
+    if p.normal.z > 0.8 and p.center.z > ring(max(0, min(1, p.center.x / L)))[0] - 1 and 0.04 * L < p.center.x < 0.96 * L:
+        tops.append([round(p.center.x, 2), round(p.center.y, 2), round(p.center.z, 2)])
 random.shuffle(tops)
 json.dump({'A': [AX, AZ], 'B': [BX, BZ], 'tops': tops[:90]}, open(out + '/kaya_kemer_sirt.json', 'w'))
+bpy.ops.object.select_all(action='DESELECT'); core.select_set(True)
+for o in objs: o.select_set(True)
+bpy.ops.export_scene.gltf(filepath=out + '/kaya_kemer.glb', export_format='GLB', use_selection=True, export_vertex_color='ACTIVE', export_apply=True, export_gpu_instances=True)
 
-bpy.ops.export_scene.gltf(filepath=out + '/kaya_kemer.glb', export_format='GLB', use_selection=True, export_vertex_color='ACTIVE', export_apply=True)
-
-# 7) önizleme: deniz düzlemi + güneş, Cycles CPU
-bpy.ops.mesh.primitive_plane_add(size=400, location=(L / 2, 0, 0))
-sea = bpy.context.object; sm = bpy.data.materials.new('sea'); sm.use_nodes = True
-sm.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.10, 0.27, 0.36, 1); sm.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 0.3
-sea.data.materials.append(sm)
+# 5) önizleme
+bpy.ops.mesh.primitive_plane_add(size=400, location=(L / 2, 0, 0)); sea = bpy.context.object
+sm = bpy.data.materials.new('sea'); sm.use_nodes = True; sm.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.10, 0.27, 0.36, 1); sea.data.materials.append(sm)
 bpy.ops.object.light_add(type='SUN', rotation=(math.radians(50), math.radians(10), math.radians(-40))); bpy.context.object.data.energy = 4
 w = bpy.data.worlds.new('w'); bpy.context.scene.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs['Color'].default_value = (0.55, 0.70, 0.85, 1)
-sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 24; sc.cycles.device = 'CPU'
-sc.render.resolution_x, sc.render.resolution_y = 960, 540
+sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 24; sc.cycles.device = 'CPU'; sc.render.resolution_x, sc.render.resolution_y = 960, 540
+sc.render.image_settings.file_format = 'PNG'
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam
-for name, loc, tgt in [('yan', (L / 2 + 10, -110, 18), (L / 2, 0, 7)), ('uc', (L + 50, -60, 30), (L / 2, 0, 6))]:
-    cam.location = loc; d = Vector(tgt) - Vector(loc); cam.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
-    sc.render.filepath = out + '/onizleme_' + name + '.png'; bpy.ops.render.render(write_still=True)
+for name, loc, tgt in [('yan', (L / 2 + 10, -110, 18), (L / 2, 0, 7)), ('yakin', (L / 2 - 30, -45, 26), (L / 2 - 5, 0, 14))]:
+    cam.location = loc; dv = Vector(tgt) - Vector(loc); cam.rotation_euler = dv.to_track_quat('-Z', 'Y').to_euler()
+    sc.render.filepath = out + '/onizleme2_' + name + '.png'; bpy.ops.render.render(write_still=True)
+print('BITTI')
