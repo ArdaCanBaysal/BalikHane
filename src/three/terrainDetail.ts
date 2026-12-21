@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { groundH, hash, islandR, cliffW, pathMask, PIERS, pierAt, railDist, rampSegs, STAIR_GRADE, type Ramp, WATER_Y } from './layout';
-import { makeRock, rng, seatRock } from './models';
+import { makeLeafy, makePine, makeRock, rng, seatRock } from './models';
 import { PALETTE, ROUGHNESS, vertexStd } from './palette';
 
 const mat = vertexStd({ roughness: ROUGHNESS.matte, flatShading: true });
@@ -115,14 +115,11 @@ export function makeTerrainDetail(): THREE.Group {
   const stacks: [number, number][] = [];
   for (const th of [-2.5, -2.1, -1.75, -1.3, -0.95, -0.6]) { const rr = islandR(th) + 5 + rnd() * 4; stacks.push([Math.cos(th) * rr, Math.sin(th) * rr]); }
   stacks.push([76, 43], [80, 58], [74, 61]);
-  // Kayalık Koy ağzı: denizden yükselen iri sütunlar ve doğu burnunda kaya kemeri
-  for (const [x, z, hh] of [[-9, -149, 14], [-4, -158, 9], [24, -156, 17], [-14, -160, 6]] as [number, number, number][]) {
+  // Kayalık Koy ağzı: denizden yükselen iri sütunlar 
+  for (const [x, z, hh] of [[-4, -160, 9], [24, -156, 17], [-17, -162, 6]] as [number, number, number][]) {
     const k = makeRock(2.4, rnd, brown[Math.floor(rnd() * 3)], PALETTE.stone.rockHigh);
     k.scale.set(2.6 + rnd(), hh / 1.6, 2.4 + rnd()); seatRock(k, x, z); k.position.y = WATER_Y - 1.5 + hh * 0.42; out.add(k);
   }
-  { const legs: [number, number][] = [[19, -143], [27, -148]];
-    for (const [x, z] of legs) { const k = makeRock(2.2, rnd, brown[0], PALETTE.stone.rockHigh); k.scale.set(2.4, 6.5, 2.4); seatRock(k, x, z); k.position.y = WATER_Y + 4.2; out.add(k); }
-    const top = makeRock(2.2, rnd, brown[1], PALETTE.stone.rockHigh); top.scale.set(6.2, 2.2, 2.8); top.position.set(23, WATER_Y + 11.5, -145.5); top.rotation.y = Math.atan2(8, -5); out.add(top); }
   for (const [x, z] of stacks) {
     if (groundH(x, z) > -1.2 || PIERS.some((p) => Math.hypot(x - p.x, z - p.z) < 10)) continue;
     const s = 1.3 + rnd() * 0.9, k = makeRock(s, rnd, brown[Math.floor(rnd() * 3)], PALETTE.stone.rockHigh);
@@ -131,5 +128,53 @@ export function makeTerrainDetail(): THREE.Group {
     k.position.y = Math.max(k.position.y, WATER_Y - s * 0.5); // tepesi su üstünde kalsın
     out.add(k);
   }
+  out.add(makeSeaArch(rnd));
   return out;
+}
+
+/** Kayalık Koy'un doğu ağzındaki doğal kaya kemeri (açılış görseli gibi): dağın altındaki ilk kattan (14 m) başlar, denizde kaya ayağına
+ *  iner; altı tekne boyu açık kavis, üstü çimenli ve ağaçlı. Sırtı hafif sarkar, uçlar kalın, ortası incelir. */
+function makeSeaArch(rnd: () => number): THREE.Group {
+  const g = new THREE.Group();
+  const ax = 45, az = -121, bx = -10, bz = -150, // doğu 14 m katından koy ağzının üstünden batıdaki deniz ayağına: tekne altından geçer
+    len = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / len, dz = (bz - az) / len, sx = -dz, sz = dx;
+  const N = 30, rings: [number, number, number][][] = [], tops: { x: number; z: number; y: number; w: number }[] = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, cx = ax + dx * len * t, cz = az + dz * len * t, bend = Math.sin(Math.PI * t);
+    const top = 15 + 2 * bend - 1.5 * t + Math.sin(t * 9) * 0.35; // ortası kabarık
+    const open = t < 0.12 || t > 0.8 ? 0 : Math.pow(Math.sin((Math.PI * (t - 0.12)) / 0.68), 0.55);
+    const bot = WATER_Y - 3 + open * (top - 8.5 - (WATER_Y - 3)); // ortada ~8.5 m kalın kaya, altı ~7.5 m açık
+    const w = 6.2 + 2.5 * (1 - bend) + (t > 0.85 ? (t - 0.85) * 10 : 0), mid = (top + bot) / 2, j = () => (rnd() - 0.5) * 0.7;
+    const prof: [number, number][] = [[-w * 0.8, top], [-w * 0.3, top + 0.35], [w * 0.3, top + 0.3], [w * 0.8, top], [w + j(), top - 1.3], [w * 1.08 + j(), mid], [w * 0.92 + j(), bot + 0.8], [w * 0.45, bot], [-w * 0.45, bot], [-w * 0.92 + j(), bot + 0.8], [-w * 1.08 + j(), mid], [-w + j(), top - 1.3]];
+    rings.push(prof.map(([l, y]) => [cx + sx * l, y + (y > mid ? 0 : j() * 0.5), cz + sz * l]));
+    tops.push({ x: cx, z: cz, y: top, w });
+  }
+  const P: number[] = [], K = rings[0].length;
+  const tri = (a: number[], b: number[], c: number[]) => P.push(...a, ...c, ...b); // halka sırası saat yönünde: dış yüz için ters sar
+  for (let i = 0; i < N; i++) for (let k = 0; k < K; k++) { const a = rings[i][k], b = rings[i][(k + 1) % K], c = rings[i + 1][(k + 1) % K], d = rings[i + 1][k]; tri(a, d, c); tri(a, c, b); }
+  for (const [r, flip] of [[rings[0], true], [rings[N], false]] as [[number, number, number][], boolean][]) { const c = r.reduce((s, v) => [s[0] + v[0] / K, s[1] + v[1] / K, s[2] + v[2] / K], [0, 0, 0]); for (let k = 0; k < K; k++) flip ? tri(c, r[(k + 1) % K], r[k]) : tri(c, r[k], r[(k + 1) % K]); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.computeVertexNormals();
+  // renk: yukarı bakan yüz çimen, gerisi yüksekliğe göre katmanlı kaya
+  const nrm = geo.attributes.normal, col = new Float32Array(P.length), c = new THREE.Color();
+  const grass = new THREE.Color(PALETTE.terrain.grassB), rockA = new THREE.Color(PALETTE.stone.rockMid), rockB = new THREE.Color(0x8a7360);
+  for (let f = 0; f < P.length / 9; f++) {
+    const ny = (nrm.getY(f * 3) + nrm.getY(f * 3 + 1) + nrm.getY(f * 3 + 2)) / 3, y = (P[f * 9 + 1] + P[f * 9 + 4] + P[f * 9 + 7]) / 3;
+    if (ny > 0.55) c.copy(grass).lerp(rockA, 0.12 + rnd() * 0.12).multiplyScalar(0.72 + rnd() * 0.14); // ada çimeni tonunda (düz parlak yeşil değil)
+    else c.copy(rockA).lerp(rockB, hash(Math.floor(y / 1.4), 5) * 0.8).multiplyScalar(0.78 + rnd() * 0.25 - (y < WATER_Y + 0.6 ? 0.2 : 0));
+    for (let v = 0; v < 3; v++) col.set([c.r, c.g, c.b], f * 9 + v * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const m = new THREE.Mesh(geo, vertexStd({ roughness: ROUGHNESS.matte })); m.castShadow = m.receiveShadow = true; g.add(m);
+  // uçlar düz kapak gibi görünmesin: denizdeki ayağı ve kara ucunu iri kaya kütleleri sarar
+  for (const [x, z, sx, sy, y] of [[bx - dx * 1.5, bz - dz * 1.5, 5.2, 7.5, 5.2], [bx + dx * 2, bz + dz * 2, 3.6, 4.5, 1.5], [ax + dx * 1, az + dz * 1, 5, 5, 11]] as number[][]) {
+    const k = makeRock(1.6, rnd, PALETTE.stone.rockMid, PALETTE.stone.rockHigh); k.scale.set(sx, sy, sx * 0.9); k.position.set(x, y, z); k.rotation.y = rnd() * 6; k.castShadow = true; g.add(k);
+  }
+  // sırtta ağaçlar (çam ağırlıklı), uçlarda daha sık
+  for (let i = 2; i < N; i += 1) {
+    const q = tops[i];
+    for (let n = 0; n < 2; n++) { if (rnd() < 0.2) continue;
+    const off = (rnd() - 0.5) * q.w * 0.9, t = rnd() < 0.7 ? makePine(rnd) : makeLeafy(rnd);
+    t.scale.setScalar(0.9 + rnd() * 0.7); t.position.set(q.x + sx * off, q.y + 0.2, q.z + sz * off); t.rotation.y = rnd() * 6; g.add(t); }
+  }
+  return g;
 }

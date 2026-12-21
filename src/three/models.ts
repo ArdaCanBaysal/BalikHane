@@ -819,8 +819,11 @@ function addTrestle(g: THREE.Group, route: [number, number][]) {
 }
 /** Tünel ağzı: ray arazinin TUNNEL_D altına girdiği/çıktığı yerde taş kemer + karanlık ağız (vagon kayaya girer). */
 function addPortals(g: THREE.Group, route: [number, number][]) {
-  const stone = cmat(PALETTE.stone.rockHigh, { roughness: ROUGHNESS.matte }), dark = new THREE.MeshBasicMaterial({ color: 0x0b0a09 });
-  const post = sharedGeometry('portal-post', () => new THREE.BoxGeometry(0.7, 3.4, 0.9)), lintel = sharedGeometry('portal-lintel', () => new THREE.BoxGeometry(3.8, 0.8, 1)), hole = sharedGeometry('portal-hole', () => new THREE.PlaneGeometry(2.4, 3));
+  const stone = cmat(0x8f8173, { roughness: ROUGHNESS.matte }), key = cmat(0x7a6d60, { roughness: ROUGHNESS.matte }), beamM = cmat(PALETTE.wood.oakDark, { roughness: ROUGHNESS.matte }), dark = new THREE.MeshBasicMaterial({ color: 0x050404, side: THREE.DoubleSide, fog: false });
+  // kemerli ağız: iki ayak + yarım daire taş blokları (kilit taşı koyu) + içte ahşap destek çerçevesi
+  const post = sharedGeometry('portal-post', () => new THREE.BoxGeometry(0.75, 2.2, 1)), vous = sharedGeometry('portal-voussoir', () => new THREE.BoxGeometry(0.62, 0.75, 1.05));
+  const hole = sharedGeometry('portal-hole', () => { const s = new THREE.Shape(); s.moveTo(-1.18, 0); s.lineTo(-1.18, 2.2); s.absarc(0, 2.2, 1.18, Math.PI, 0, true); s.lineTo(1.18, 0); s.lineTo(-1.18, 0); return new THREE.ShapeGeometry(s, 12); });
+  const beam = sharedGeometry('portal-beam', () => new THREE.BoxGeometry(0.18, 2.3, 0.18)), cap = sharedGeometry('portal-cap', () => new THREE.BoxGeometry(2.3, 0.18, 0.2));
   const inT = (x: number, z: number) => groundH(x, z) - railY(x, z) > TUNNEL_D - 0.6;
   let prev: boolean | null = null;
   for (let i = 0; i < route.length - 1; i++) {
@@ -828,9 +831,11 @@ function addPortals(g: THREE.Group, route: [number, number][]) {
     for (let s = 0; s < len; s += 0.25) {
       const x = ax + ((bx - ax) * s) / len, z = az + ((bz - az) * s) / len, t = inT(x, z);
       if (prev !== null && t !== prev) {
-        const y = railY(x, z), p = new THREE.Group(); p.position.set(x, y, z); p.rotation.y = ang + (t ? 0 : Math.PI); // ağız tünelin dışına bakar
-        p.add(mesh(post, stone, -1.55, 1.6, 0.2), mesh(post, stone, 1.55, 1.6, 0.2), mesh(lintel, stone, 0, 3.4, 0.2));
-        const hl = mesh(hole, dark, 0, 1.5, 0.75); hl.rotation.y = Math.PI; p.add(hl);
+        const y = railY(x, z), p = new THREE.Group(); p.position.set(x, y, z); p.rotation.y = ang + (t ? 0 : Math.PI); p.translateZ(-1.8); p.position.y = railY(p.position.x, p.position.z); // ağız tünelin dışına bakar; kaya yüzünün 1.8 m önünde (panelin önüne arazi çıkmaz)
+        p.add(mesh(post, stone, -1.55, 1.1, 0.2), mesh(post, stone, 1.55, 1.1, 0.2));
+        for (let k = 0; k <= 8; k++) { const a = Math.PI * (k / 8), v = mesh(vous, k === 4 ? key : stone, Math.cos(a) * 1.55, 2.2 + Math.sin(a) * 1.55, 0.2); v.rotation.z = a - Math.PI / 2; p.add(v); }
+        p.add(mesh(beam, beamM, -1.05, 1.15, 0.55), mesh(beam, beamM, 1.05, 1.15, 0.55), mesh(cap, beamM, 0, 2.3, 0.55));
+        const hl = mesh(hole, dark, 0, 0, -0.05); hl.rotation.y = Math.PI; hl.renderOrder = 1; p.add(hl); // kemerin içinde, arkasındaki kaya yüzünün önünde: vagon karanlığa girer/karanlıktan çıkar
         g.add(p);
       }
       prev = t;

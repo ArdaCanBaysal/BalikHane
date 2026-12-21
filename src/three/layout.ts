@@ -472,7 +472,9 @@ function buildRoadProfiles() {
 }
 function rawH(x: number, z: number, rb: number[]): number {
   const r = Math.hypot(x, z), cw = cliffW(x, z);
-  const sd = r - islandR(Math.atan2(z, x)) + (noise(x * 0.5, z * 0.5) - 0.5) * 3 * cw; // >0 denizde
+  let mPk = 0; // dağ kütlesi (ham): eteği kıyıyı denize doğru iter, dağ yamaçla inecek yer bulur
+  for (const [px, pz, ph, pr] of PEAKS) mPk = Math.max(mPk, ph * Math.exp(-((x - px) ** 2 + (z - pz) ** 2) / (pr * pr)));
+  const sd = r - islandR(Math.atan2(z, x)) + (noise(x * 0.5, z * 0.5) - 0.5) * 3 * cw - 0.75 * mPk; // >0 denizde
   if (sd > 14) return -2.6;
   let sw = 0, sh = 0, minD = 99;
   for (const p of PLATEAUS) { const d = pD(p, x, z); if (d < minD) minD = d; const w = 1 / ((d + 0.3) * (d + 0.3)); sw += w; sh += w * p.h; }
@@ -483,7 +485,7 @@ function rawH(x: number, z: number, rb: number[]): number {
   let h = sh / sw;
   // dağ: köyün arkasında (kuzey) yükselen kütle; platolardan uzakta, kıyıda yarla denize iner
   let m = 0;
-  for (const [px, pz, ph, pr] of PEAKS) m = Math.max(m, ph * Math.exp(-((x - px) ** 2 + (z - pz) ** 2) / (pr * pr)));
+  m = Math.min(mPk, 1.5 + 0.9 * Math.max(0, -sd) + 0.3 * Math.max(0, -sd - 12)); // kıyıya doğru kademe kademe alçalır (dağ yarla birden bitmez)
   if (m > 0.5) {
     // sırtlar (ridged gürültü) + kaya kademeleri (4.5 m'lik katmanlar, düz basamakta ağaç büyür)
     const rg = 1 - Math.abs(2 * noise(x * 0.045 + 5, z * 0.045) - 1), rg2 = 1 - Math.abs(2 * noise(x * 0.11 + 9, z * 0.11 + 3) - 1);

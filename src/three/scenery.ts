@@ -3,7 +3,7 @@ import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
 import { GATHER } from '../data/balance';
 import { glbModel, swapFit } from './glbModels';
-import { COVE, COVE_ARMS, coveD, HMAP, VILLAGE_SPAN, MEYDAN, hash, inSeaFront, LAKE, LAKE_Y, PIERS, PIER_Y, pierY, PLAZAS, ROADS, SPOT, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, LAMPS, nearWork, noise, offWork, pathMask, pierAt, pierCrate, railDist } from './layout';
+import { COVE, COVE_ARMS, coveD, HMAP, VILLAGE_SPAN, MEYDAN, hash, inSeaFront, LAKE, LAKE_Y, PIERS, PIER_Y, pierY, PLAZAS, ROADS, SPOT, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, LAMPS, nearWork, noise, offWork, pathMask, pierAt, pierCrate, railDist, ncoveD, ravineD, PLATEAUS } from './layout';
 import { makeTerrainDetail } from './terrainDetail';
 import { ball, box, cyl, gradientColors, lampPost, hangLantern, lantern, makeCrate, makeBush, makeLabel, makeLeafy, makeReedClump, makePine, makeRock, seatRock, mesh, rng, roofMat, shadows } from './models';
 import { PALETTE, ROUGHNESS, std, vertexStd } from './palette';
@@ -99,9 +99,9 @@ function roadTextures(mat: THREE.MeshStandardMaterial) {
   mat.onBeforeCompile = (sh, r) => {
     prev?.call(mat, sh, r);
     Object.assign(sh.uniforms, u);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 road;\nvarying vec3 vRoad;\nvarying vec2 vRoadXZ;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = road;\nvRoadXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tCob;\nuniform sampler2D tDirt;\nuniform sampler2D tGrass;\nuniform float uRoad;\nvarying vec3 vRoad;\nvarying vec2 vRoadXZ;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 road;\nattribute vec2 rock;\nvarying vec3 vRoad;\nvarying vec2 vRoadXZ;\nvarying vec2 vRock;\nvarying vec3 vWP;\nvarying vec3 vWN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = road;\nvRock = rock;\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvRoadXZ = vWP.xz;\nvWN = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tCob;\nuniform sampler2D tDirt;\nuniform sampler2D tGrass;\nuniform float uRoad;\nvarying vec3 vRoad;\nvarying vec2 vRoadXZ;\nvarying vec2 vRock;\nvarying vec3 vWP;\nvarying vec3 vWN;\nfloat rh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }')
       .replace('#include <color_fragment>', `#include <color_fragment>
       if (uRoad > 0.5 && vRoad.x > 0.01) {
         vec3 cob = texture2D(tCob, vRoadXZ / 2.4).rgb, dirt = texture2D(tDirt, vRoadXZ / 3.2).rgb;
@@ -115,6 +115,27 @@ function roadTextures(mat: THREE.MeshStandardMaterial) {
         vec3 base = diffuseColor.rgb;
         vec3 tinted = gt * (base / max(dot(base, vec3(0.333)), 0.05)) * dot(gt, vec3(0.333)) * 0.55 + gt * 0.45;
         diffuseColor.rgb = mix(base, tinted * diffuse * 1.05, vRoad.z * 0.9);
+      }
+      // taş: dik yüzde dünya uzayında sıra sıra blok. vRock.y=1 örme istinat duvarı (küçük düzgün blok, sıcak taş), 0 doğal yar (kalın kaya katmanı, çatlak)
+      float wallW = vRock.x * smoothstep(0.32, 0.62, 1.0 - abs(vWN.y));
+      if (wallW > 0.01) {
+        vec2 hn = normalize(vWN.xz + vec2(1e-4, 0.0));
+        float u = dot(vWP.xz, vec2(-hn.y, hn.x));
+        float built = step(0.5, vRock.y);
+        vec2 bs = mix(vec2(4.2, 1.6), vec2(0.95, 0.42), built);
+        float yy = vWP.y + (1.0 - built) * (sin(u * 0.37) * 0.35 + sin(u * 0.11 + 2.0) * 0.6); // doğal katman dalgalı
+        float row = floor(yy / bs.y);
+        float uu = u / bs.x + row * 0.5 + (1.0 - built) * rh(vec2(row, 7.0));
+        vec2 cell = vec2(floor(uu), row), f = vec2(fract(uu), fract(yy / bs.y));
+        float tone = rh(cell);
+        float ex = min(f.x, 1.0 - f.x) * bs.x + (1.0 - built) * step(0.45, rh(cell + 9.0)) * 9.0; // doğal yarda düşey çatlak seyrek
+        float e = min(ex, min(f.y, 1.0 - f.y) * bs.y);
+        float mortar = 1.0 - smoothstep(0.03, mix(0.09, 0.06, built), e);
+        vec3 base = mix(diffuseColor.rgb, vec3(0.62, 0.56, 0.49), built * 0.55);
+        vec3 st = base * (0.82 + tone * 0.3) * (1.0 - 0.12 * (1.0 - smoothstep(0.05, 0.22, e)));
+        st *= 1.0 - (1.0 - built) * 0.15 * smoothstep(0.55, 1.0, f.y); // kaya katmanının alt kenarı gölgeli
+        st = mix(st, base * 0.45, mortar * mix(0.4, 0.85, built));
+        diffuseColor.rgb = mix(diffuseColor.rgb, st, wallW);
       }`);
   };
   mat.customProgramCacheKey = () => 'ground-road';
@@ -126,6 +147,8 @@ function makeTerrain() {
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const col = new Float32Array(pos.count * 3);
   const road = new Float32Array(pos.count * 3); // (yol ağırlığı, tür: 1 arnavut kaldırımı / 0 toprak, çimen ağırlığı)
+  const rock = new Float32Array(pos.count * 2); // (kaya/duvar ağırlığı, 1 = örme istinat duvarı: köy ve koy terasları)
+  const nearPlat = (x: number, z: number) => PLATEAUS.some((p) => (p.shape === 'rect' ? Math.hypot(Math.max(Math.abs(x - p.x) - p.hx, 0), Math.max(Math.abs(z - p.z) - p.hz, 0)) : Math.max(0, Math.hypot(x - p.x, z - p.z) - p.hx)) < 9);
   const gA = new THREE.Color(PALETTE.terrain.grassA), gB = new THREE.Color(PALETTE.terrain.grassB), gC = new THREE.Color(PALETTE.terrain.grassC);
   const path = new THREE.Color(PALETTE.terrain.path), pathEdge = new THREE.Color(PALETTE.terrain.pathEdge), sand = new THREE.Color(PALETTE.terrain.sand), wet = new THREE.Color(PALETTE.terrain.wetSand), bed = new THREE.Color(PALETTE.terrain.seaBed);
   const mud = new THREE.Color(PALETTE.terrain.mud), stone = new THREE.Color(PALETTE.stone.mid), rockMidC = new THREE.Color(PALETTE.stone.rockMid), rockBrown = new THREE.Color(0x8a7360);
@@ -158,6 +181,8 @@ function makeTerrain() {
       const rp = hash(Math.floor((x * 0.6 + z * 0.8) / 3.2), Math.floor((h + noise(x * 0.3, z * 0.3) * 0.8) / 1.1));
       pc.copy(rockMidC).lerp(rockBrown, noise(x * 0.25 + 4, z * 0.25) * 0.8).multiplyScalar(0.8 + rp * 0.35);
       c.lerp(pc, Math.max(rk, cwl * 0.7));
+      const nc = ncoveD(x, z);
+      rock[i * 2] = rk; rock[i * 2 + 1] = (nc > 1.5 && nc < 31 && z < -66) || (z > -72 && ravineD(x, z) > 3 && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r + 3 && cwl < 0.3 && nearPlat(x, z)) ? 1 : 0;
     }
     road[i * 3 + 2] = (1 - Math.max(0, beach)) * (1 - Math.max(rk, cwl)) * (1 - road[i * 3]) * (1 - sstep(7 - dc, 0, 4) * 0.8) * (1 - sstep(SPOT.taslik.r + 1 - dt, 0, 3)) * sstep(h, -0.3, 0.05);
     c.lerp(wet, sstep(-h, 0.45, 0.7) * 0.8);
@@ -166,6 +191,7 @@ function makeTerrain() {
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setAttribute('road', new THREE.BufferAttribute(road, 3));
+  geo.setAttribute('rock', new THREE.BufferAttribute(rock, 2));
   geo.computeVertexNormals();
   const mat = registerSeasonMat('ground', vertexStd({ roughness: ROUGHNESS.matte }));
   roadTextures(mat);
