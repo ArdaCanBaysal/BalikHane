@@ -8,6 +8,10 @@ import { registerSharedMaterial } from './palette';
 import { sharedGeometry } from './primitives';
 
 const cache = new Map<string, THREE.Object3D>();
+/** Uzaklık seviyeli (LOD) modeller: public/models/lod/<ad>_1.glb, _2.glb (tools/blender/sadelestir.py, dokusuz; özgünün malzemesini kullanır). */
+const lodNames = new Set<string>();
+export const LOD_D = [15, 40]; // m: bu uzaklıktan sonra 1. / 2. seviye
+const lodReady = new Map<string, THREE.Object3D[]>();
 const known = new Set<string>(), pending = new Set<string>();
 const anims = new Map<string, THREE.AnimationClip[]>();
 const base = () => import.meta.env.BASE_URL + 'models/';
@@ -64,9 +68,11 @@ async function loadAll(): Promise<void> {
     if (k.ok) for (const n of (await k.json()) as string[]) known.add('mod/' + n);
     const c = await fetch(base() + 'npc/index.json'); // iskeletli köylüler
     if (c.ok) for (const n of (await c.json()) as string[]) known.add('npc/' + n);
+    const l = await fetch(base() + 'lod/index.json'); // ağaç/çalı/lamba uzak seviyeleri
+    if (l.ok) for (const n of (await l.json()) as string[]) if (known.has(n)) { lodNames.add(n); for (const k of [1, 2]) known.add('lod/' + n + '_' + k); }
   } catch { /* liste yok: kod modelleri */ }
   if (!known.size) return;
-  const eager = [...known].filter((n) => EAGER.test(n));
+  const eager = [...known].filter((n) => EAGER.test(n) || n.startsWith('lod/'));
   progTotal = eager.length; for (const cb of progSubs) cb(progDone, progTotal);
   await Promise.all(eager.map((n) => load(n).finally(tick)));
   for (const n of known) if (LATER.test(n)) request(n);
@@ -92,9 +98,30 @@ export function glbModel(name: string): THREE.Group | null {
   const src = cache.get(name);
   if (!src) return null;
   const g = new THREE.Group();
-  g.add(src.clone(true));
+  const levels = lodLevels(name, src);
+  if (levels) {
+    const lod = new THREE.LOD();
+    lod.addLevel(src.clone(true), 0);
+    levels.forEach((l, i) => lod.addLevel(l.clone(true), LOD_D[i]));
+    g.add(lod);
+  } else g.add(src.clone(true));
   g.userData.glb = name;
   return g;
+}
+
+/** Uzak seviyeler (özgünün malzemesiyle); yoksa null. */
+function lodLevels(name: string, src: THREE.Object3D): THREE.Object3D[] | null {
+  if (!lodNames.has(name)) return null;
+  let ready = lodReady.get(name);
+  if (!ready) {
+    let mat: THREE.Material | undefined;
+    src.traverse((o) => { if (!mat && (o as THREE.Mesh).isMesh) mat = (o as THREE.Mesh).material as THREE.Material; });
+    ready = [1, 2].map((k) => cache.get('lod/' + name + '_' + k)).filter((o): o is THREE.Object3D => !!o);
+    if (!mat || !ready.length) return null;
+    for (const l of ready) l.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = mat!; });
+    lodReady.set(name, ready);
+  }
+  return ready;
 }
 
 /** İskeletli (animasyonlu) model kopyası: iskelet de kopyalanır; yoksa null. */

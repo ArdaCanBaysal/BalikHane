@@ -277,7 +277,7 @@ export class World {
     const canRenderHalfFloat = isWebGL2
       ? this.renderer.extensions.has('EXT_color_buffer_float')
       : this.renderer.extensions.has('EXT_color_buffer_half_float');
-    const samples = gfx === 0 || !isWebGL2 ? 0 : Math.min(4, this.renderer.capabilities.maxSamples);
+    const samples = gfx === 0 || !isWebGL2 ? 0 : Math.min(gfx === 1 ? 2 : 4, this.renderer.capabilities.maxSamples); // orta ayarda 2x: büyük ekranda 4x MSAA piksel yükünü katlıyor
     const rt = new THREE.WebGLRenderTarget(1, 1, {
       samples,
       type: canRenderHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
@@ -1922,14 +1922,30 @@ export class World {
   private resize() {
     const w = this.canvas.clientWidth || window.innerWidth, h = this.canvas.clientHeight || window.innerHeight;
     const gfx = getG().settings.gfx;
-    const dpr = Math.min(window.devicePixelRatio, gfx === 0 ? 1 : 1.5); // üst sınır 1.5 (4K/retina'da piksel yükünü sınırlar)
+    const ui = Math.min(window.devicePixelRatio, gfx === 0 ? 1 : 1.5); // üst sınır 1.5 (4K/retina'da piksel yükünü sınırlar)
+    // Çizim çözünürlüğü: ayar başına piksel bütçesi (büyük/retina ekranda ekran kartı piksel doldurmada boğuluyordu) ve
+    // kare hızına göre kendiliğinden ayarlanan ölçek (adaptRes). Tuval CSS boyutunda kalır, tarayıcı büyütür.
+    const budget = [0.9e6, 1.6e6, 3.2e6][gfx] ?? 1.6e6;
+    const dpr = Math.max(0.35, Math.min(ui, Math.sqrt(budget / Math.max(1, w * h))) * this.renderScale);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(dpr);
     this.composer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.overlay.width = w * dpr; this.overlay.height = h * dpr;
+    this.overlay.width = w * ui; this.overlay.height = h * ui;
+  }
+
+  /** Çizim ölçeği (0.6–1): kare süresi ~1.5 sn ortalamada 28 fps altına düşerse kademeli küçülür, 50 fps üstünde geri büyür. */
+  private renderScale = 1;
+  private resT = 0; private resN = 0;
+  private adaptRes(elapsed: number) {
+    if (elapsed > 0.5) return; // sekme arka plandaydı: ölçme
+    this.resT += elapsed; this.resN++;
+    if (this.resT < 1.5) return;
+    const avg = this.resT / this.resN; this.resT = 0; this.resN = 0;
+    const s = avg > 1 / 28 ? Math.max(0.6, this.renderScale - 0.1) : avg < 1 / 50 ? Math.min(1, this.renderScale + 0.1) : this.renderScale;
+    if (Math.abs(s - this.renderScale) > 1e-3) { this.renderScale = s; this.resize(); }
   }
 
   private loop = (now: number) => {
@@ -1992,6 +2008,7 @@ export class World {
       this.perf[0] = p1 - p0;
       this.perf[1] = performance.now() - p1;
       this.monitor.end(elapsed, this.perf, g.settings.gfx);
+      this.adaptRes(elapsed);
       this.raf = requestAnimationFrame(this.loop);
     } catch (error) {
       this.raf = 0;
