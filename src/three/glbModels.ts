@@ -2,6 +2,7 @@
 // Oyun açılmadan önce models/index.json'daki hepsi yüklenir; yoksa (tek dosyalık build, file://) kod modelleri kullanılır.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { registerSharedMaterial } from './palette';
 import { sharedGeometry } from './primitives';
@@ -9,14 +10,18 @@ import { sharedGeometry } from './primitives';
 const cache = new Map<string, THREE.Object3D>();
 const known = new Set<string>(), pending = new Set<string>();
 const anims = new Map<string, THREE.AnimationClip[]>();
-const loader = new GLTFLoader();
 const base = () => import.meta.env.BASE_URL + 'models/';
+// Modeller Draco + WebP ile sıkıştırılmış (~/BalikHane-modeller/araclar/sikistir.sh); çözücü public/draco/ içinde.
+const draco = new DRACOLoader().setDecoderPath(import.meta.env.BASE_URL + 'draco/').setDecoderConfig({ type: 'wasm' });
+const loader = new GLTFLoader().setDRACOLoader(draco);
 let version = 0;
 /** Yeni bir model yüklendikçe artar; köy bunu görünce binaları yeniden kurar. */
 export const modelsVersion = () => version;
 
 // Açılışta beklenenler: doğa/eşya modelleri ve modüler bina parçaları (yoksa köy önce eski kod modelleriyle görünüp sonra değişiyor).
-const EAGER = /^(npc\/|mod\/(?!tente_)|agac_|kaya_|cali_|arsa_|olta_sap_|makeBoat_tier|kuyu$|makeBench$|makeSorter$|makeWheelbarrow$|makeKnife_|makeWorkTool_|makeCart_vagon$|ray_hafif$|kutuk$|lampPost$|duvar_feneri$|gardirop$|odun_yigini$|makeMachine_|makeCrate_|iskele_L5|gol_L15|kayalik_koy_L25|acik_deniz_L35|derin_cukur_L45|patron_|sapka_tuccar$)/;
+const EAGER = /^(npc\/|mod\/(?!tente_)|agac_|kaya_|cali_|arsa_|olta_sap_|makeBoat_tier|kuyu$|makeBench$|makeSorter$|makeWheelbarrow$|makeKnife_|makeWorkTool_|makeCart_vagon$|ray_hafif$|kutuk$|lampPost$|duvar_feneri$|gardirop$|odun_yigini$|makeMachine_|makeCrate_|sapka_tuccar$)/;
+// Balıklar ilk av ekranına kadar gerekmiyor: köy açıldıktan hemen sonra arka planda yüklenir (hazır değilse kod balığı çizilir).
+const LATER = /^(iskele_L5|gol_L15|kayalik_koy_L25|acik_deniz_L35|derin_cukur_L45|patron_)/;
 
 async function load(n: string) {
   pending.add(n);
@@ -33,10 +38,20 @@ async function load(n: string) {
       m.castShadow = true; m.receiveShadow = true;
     });
     cache.set(n, g.scene); if (g.animations.length) anims.set(n, g.animations);
-    version++;
+    if (!LATER.test(n)) version++; // balıklar köyü yeniden kurdurmasın
   } catch { known.delete(n); /* bozuk dosya: o model kod çizimine düşer */ }
   pending.delete(n);
 }
+
+// Açılış ilerlemesi (yükleme çubuğu için): açılışta beklenen modellerden kaçı geldi.
+let progDone = 0, progTotal = 0;
+const progSubs = new Set<(done: number, total: number) => void>();
+/** Açılış yüklemesini izler; hemen bir kez çağrılır. Dönen fonksiyon aboneliği bırakır. */
+export function onLoadProgress(cb: (done: number, total: number) => void): () => void {
+  progSubs.add(cb); cb(progDone, progTotal);
+  return () => { progSubs.delete(cb); };
+}
+const tick = () => { progDone++; for (const cb of progSubs) cb(progDone, progTotal); };
 
 /** Model listesini ve açılışta gereken modelleri (bir kez) yükler; hata olursa sessizce boş kalır (kod modelleri devrede). */
 let ready: Promise<void> | undefined;
@@ -51,7 +66,10 @@ async function loadAll(): Promise<void> {
     if (c.ok) for (const n of (await c.json()) as string[]) known.add('npc/' + n);
   } catch { /* liste yok: kod modelleri */ }
   if (!known.size) return;
-  await Promise.all([...known].filter((n) => EAGER.test(n)).map(load));
+  const eager = [...known].filter((n) => EAGER.test(n));
+  progTotal = eager.length; for (const cb of progSubs) cb(progDone, progTotal);
+  await Promise.all(eager.map((n) => load(n).finally(tick)));
+  for (const n of known) if (LATER.test(n)) request(n);
 }
 
 export const hasModel = (name: string) => cache.has(name);

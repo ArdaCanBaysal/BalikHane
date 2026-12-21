@@ -229,7 +229,7 @@ export class World {
   private shadowFishDummy = new THREE.Object3D();
 
   // tekne
-  private boat: THREE.Group | null = null; private boatHull = 0; private boatLamp = 0; private boatSpot: LightSpot | null = null; private lightPool: LightPool; private poolHuts: LightSpot[] | null = null; private poolBoat: LightSpot | null = null; private lightFwd = new THREE.Vector3(); private boatCabins: THREE.Mesh[] = [];
+  private boat: THREE.Group | null = null; private boatHull = 0; private boatLamp = 0; private boatSpot: LightSpot | null = null; private lightPool: LightPool; private poolHuts: LightSpot[] | null = null; private poolBoat: LightSpot | null = null; private lightFwd = new THREE.Vector3(); private boatCabins: THREE.Mesh[] = []; private boatSail: number | null = null; private sailPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
   private boatPos = new THREE.Vector3(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z);
   private boatYaw = 0; private boatSpeed = 0;
   private sharedBoatMotion = new SharedBoatMotion();
@@ -1279,6 +1279,12 @@ export class World {
           this.boatSpot.anchor = anchor;
           this.boat.add(pole);
         }
+        this.boatSail = null;
+        if (this.boat.userData.sailClipY !== undefined) { // yelkenli tekne: sürerken direk ve yelken görüşü kapatmasın diye küpeşte üstü kesilir
+          this.boatSail = this.boat.userData.sailClipY as number;
+          (this.boat.userData.sailMesh as THREE.Object3D).traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const mat = (m.material as THREE.Material).clone(); mat.clippingPlanes = [this.sailPlane]; mat.clipShadows = true; m.material = mat; });
+          this.renderer.localClippingEnabled = true;
+        }
         this.boatCabins = [];
         this.boat.traverse((o) => { const m = o as THREE.Mesh; if (m.userData.cabin) { m.material = (m.material as THREE.Material).clone(); this.boatCabins.push(m); } });
         this.boat.scale.setScalar(1.25); this.scene.add(this.boat);
@@ -1287,7 +1293,9 @@ export class World {
     if (!this.boat) return;
     const active = ui.mode === 'boat' || this.boatMode;
     const hideMast = active && ui.view === 'fp';
-    this.boat.children.forEach((c) => { if (c.userData.mast) c.visible = !hideMast; });
+    const hideSail = active && this.boatSail !== null;
+    this.boat.children.forEach((c) => { if (c.userData.mast) c.visible = !hideMast && !(hideSail && c.userData.sail); });
+    this.sailPlane.constant = hideSail ? this.boat.position.y + this.boatSail! * this.boat.scale.y : 1e6;
     updateBoatLabel(this.boat, this.camera, active);
     for (const o of this.boatCabins) {
       const m = o.material as THREE.Material;
