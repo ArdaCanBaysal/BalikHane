@@ -231,10 +231,18 @@ export type RailPt = [number, number, number?];
 const SORTER = { x: BH.x + SHED.hx + 0.9, z: BH.z + 2.1 }; // balıkhanenin doğu ucunda
 const RX = 37.5, STRIP = 64;
 const c0 = pierCrate(PIERS[0]), c1 = pierCrate(PIERS[1]);
+/** Kayalık Koy hattı [x, z, ray yüksekliği]: koy kasasından doğu yarın dibinde suyun üstünde tırmanır, yarın üstünden
+ *  iki zirve arasındaki geçide (~17 m), köyün doğusundan (yollara değmeden, x=68) iner, yarığı köprüyle geçip koridora bağlanır. */
+const KOY_RAIL: [number, number, number][] = [
+  [NCOVE.ax + 4.5, NCOVE.az + 6.2, 0.75], [13.5, -107, 0.9], [15.5, -124, 7.1], [24, -129, 10.2], [40, -112, 15.8], [54, -93, 16.5],
+  [66, -70, 13], [68, -40, 9.5], [68, -5, 7.2], [68, 34, 6.5], [61, 41, 3.5], [RX, 41, 0.15], // 0.15 = LOW_H (burada henüz tanımsız): göl hattına aynı yükseklikte bağlanır
+];
+/** Hatların elle verilmiş yükseklik noktaları (hat sırası -> [x, z, h]); verilmeyen hatlar sahanlıktan iner. */
+const RAIL_ANCHORS: Record<number, [number, number, number][]> = { 2: KOY_RAIL };
 export const RAIL_ROUTES: RailPt[][] = [
   [[c0.x, c0.z], [c0.x, STRIP], [SORTER.x, STRIP], [SORTER.x, SORTER.z + 1.5]],
   [[c1.x, c1.z + 1.1], [RX, c1.z + 1.1], [RX, SORTER.z], [SORTER.x + 1.4, SORTER.z]],
-  [[c1.x, c1.z + 1.1], [RX, c1.z + 1.1], [RX, SORTER.z], [SORTER.x + 1.4, SORTER.z]], // Kayalık Koy dağın arkasına taşındı: ray yerine koy balıkhanesi gelecek; şimdilik hat göl hattıyla aynı koridoru izler (taşıma mantığı korunur)
+  [...KOY_RAIL.map(([x, z]): RailPt => [x, z]), [RX, SORTER.z], [SORTER.x + 1.4, SORTER.z]], // Kayalık Koy: yar dibinde estakat, iki zirve arası geçit, köyün doğusundan yarık köprüsüne
   [[c0.x, c0.z], [c0.x, STRIP], [SORTER.x, STRIP], [SORTER.x, SORTER.z + 1.5]], // tekne hatları (3, 4) R0 ile aynı koridor
   [[c0.x, c0.z], [c0.x, STRIP], [SORTER.x, STRIP], [SORTER.x, SORTER.z + 1.5]],
 ];
@@ -266,15 +274,18 @@ export const RAIL_PATHS: Route[] = RAIL_ROUTES.map((r) => smoothRoute(r));
 export const MARKET_PATH: Route = smoothRoute(MARKET_RAIL);
 /** (x,z) noktasının tüm ray hatlarına en kısa uzaklığı. */
 const RAIL_GRADE = 0.36; // ray en fazla merdiven kadar dik tırmanır (STAIR_GRADE..rampa 0.4)
-let RAILPROF: { r: Route; s: Float32Array; top: number }[] | null = null;
+let RAILPROF: { r: Route; s: Float32Array; top: number; anc: [number, number][] | null }[] | null = null;
 /** Ray profilleri: hat başı (iskele kasası) bir sahanlıktaysa oradan RAIL_GRADE ile liman düzeyine iner. */
 function railProf() {
   if (RAILPROF) return RAILPROF;
-  RAILPROF = [...RAIL_PATHS, MARKET_PATH].map((r) => {
+  RAILPROF = [...RAIL_PATHS, MARKET_PATH].map((r, ri) => {
     const s = new Float32Array(r.length);
     for (let i = 1; i < r.length; i++) s[i] = s[i - 1] + Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]);
     const led = LEDGES.find((p) => pD(p, r[0][0], r[0][1]) <= 1.5);
-    return { r, s, top: led ? led.h : LOW_H };
+    const an = RAIL_ANCHORS[ri];
+    // elle verilmiş noktalar: rota üstündeki en yakın örneğin yol uzunluğuna (s) bağlanır
+    const anc = an ? an.map(([ax, az, ah]): [number, number] => { let bi = 0, bd = 1e9; r.forEach((q, i) => { const d = Math.hypot(q[0] - ax, q[1] - az); if (d < bd) { bd = d; bi = i; } }); return [s[bi], ah]; }) : null;
+    return { r, s, top: led ? led.h : LOW_H, anc };
   });
   return RAILPROF;
 }
@@ -284,7 +295,11 @@ export function railNear(x: number, z: number) {
   for (const p of railProf()) for (let i = 0; i < p.r.length - 1; i++) {
     const [ax, az] = p.r[i], [bx, bz] = p.r[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
     const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), dd = Math.hypot(x - ax - dx * t, z - az - dz * t);
-    if (dd < d) { d = dd; h = Math.max(LOW_H, p.top - RAIL_GRADE * Math.max(0, p.s[i] + t * (p.s[i + 1] - p.s[i]) - 2.5)); }
+    if (dd < d) {
+      d = dd; const s = p.s[i] + t * (p.s[i + 1] - p.s[i]);
+      if (p.anc) { const a = p.anc; let k = 0; while (k < a.length - 2 && s > a[k + 1][0]) k++; h = s <= a[0][0] ? a[0][1] : s >= a[a.length - 1][0] ? a[a.length - 1][1] : lerpN(a[k][1], a[k + 1][1], (s - a[k][0]) / (a[k + 1][0] - a[k][0])); }
+      else h = Math.max(LOW_H, p.top - RAIL_GRADE * Math.max(0, s - 2.5));
+    }
   }
   return { d, h };
 }
@@ -490,7 +505,7 @@ function rawH(x: number, z: number, rb: number[]): number {
     if (ww > bw) { bw = ww; const f = (t * p.len) / RS, k = Math.min(p.h.length - 2, Math.floor(f)); bh = lerpN(p.h[k], p.h[k + 1], f - k); }
   }
   if (bw > 0) h = lerpN(h, bh, bw);
-  if (x > rb[0] && x < rb[1] && z > rb[2] && z < rb[3]) { const rn = railNear(x, z); h = lerpN(h, rn.h, 1 - sstep(rn.d, 1.7, 4.6)); } // ray koridoru: ray profilini izler
+  if (x > rb[0] && x < rb[1] && z > rb[2] && z < rb[3]) { const rn = railNear(x, z), w = 1 - sstep(rn.d, 1.7, 4.6); if (w > 0) h = lerpN(h, h > rn.h || rn.h - h < 0.8 ? rn.h : h, w); } // ray koridoru: tepeyi yarar, küçük çukuru doldurur; derin çukurda ray estakata çıkar
   // göl: çevresinde set (su taşmaz), içinde yatak; ray koridorundan sonra (set rayla bozulmasın)
   const dL = Math.hypot(x - LAKE.x, z - LAKE.z) - LAKE.r, bank = 1 - sstep(dL, 1.6, 2.6);
   if (bank > 0) h = lerpN(h, Math.max(h, LAKE_Y + 0.6), bank);

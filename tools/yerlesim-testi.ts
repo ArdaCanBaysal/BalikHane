@@ -118,7 +118,7 @@ async function main() {
   land('balıkhane', sb.x, sb.z, COAST_SLOT, Math.max(SH.hx, SH.hz) * 0.6);
   for (const k of ['pano', 'dolap', 'spawn']) land(k, L.SPOT[k].x, L.SPOT[k].z, COAST_SLOT);
   for (const k of ['koru', 'taslik']) land(k, L.SPOT[k].x, L.SPOT[k].z, 3, L.SPOT[k].r);
-  rails.forEach(([rn], i) => { for (const p of railS[i]) { if (L.ravineD(p.x, p.z) < 2.5) continue; /* yarık köprüsü */ if (!L.isLand(p.x, p.z) || coast(p.x, p.z) < COAST_ROAD) { bad('ray-kıyı', `${rn} (${p.x.toFixed(1)},${p.z.toFixed(1)}) kıyı payı ${coast(p.x, p.z).toFixed(1)}`); break; } } });
+  rails.forEach(([rn], i) => { for (const p of railS[i]) { if (L.ravineD(p.x, p.z) < 2.5 || L.railY(p.x, p.z) - L.groundH(p.x, p.z) > 0.4) continue; /* köprü/estakat */ if (!L.isLand(p.x, p.z) || coast(p.x, p.z) < COAST_ROAD) { bad('ray-kıyı', `${rn} (${p.x.toFixed(1)},${p.z.toFixed(1)}) kıyı payı ${coast(p.x, p.z).toFixed(1)}`); break; } } });
   for (const road of roads) for (const p of samples([road.a, road.b], 0.5)) { if (!L.isLand(p.x, p.z) || coast(p.x, p.z) < COAST_ROAD) { bad('yol-kıyı', `${road.id} (${p.x.toFixed(1)},${p.z.toFixed(1)}) kıyı payı ${coast(p.x, p.z).toFixed(1)}`); break; } }
   for (const p of L.PIERS) {
     const ex = p.x + p.dx * p.len, ez = p.z + p.dz * p.len;
