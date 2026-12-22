@@ -10,6 +10,7 @@ import {
   boardBoat, boatSnapshot, captainDisconnected, freshBoatSession, isAtBoatDock, leaveBoat,
   mayCastFromBoat, startBoatHook, steerBoat,
 } from './boat';
+import { suEngel } from '../src/three/tekneFizik';
 import { HttpError, type User } from './auth';
 import { parseCommand, runCommand } from './commands';
 import { transaction, type Db } from './db';
@@ -144,6 +145,8 @@ export function makeSim(db: Db, worlds: Worlds, saveEveryMs = 12_000) {
     } else if (msg.action === 'steer' && typeof msg.x === 'number' && typeof msg.z === 'number') {
       const personal = personalOf(room, user.id);
       const speed = boatSpeed(composeGame(room.shared, personal));
+      const su = room.boat.position; // karaya ya da iskeleye giren konum kabul edilmez (tekne zaten oradaysa çıkabilsin)
+      if (suEngel(msg.x, msg.z) > 0 && suEngel(su.x, su.z) === 0) return fail('gecersiz');
       const result = steerBoat(room.boat, user.id, msg.x, msg.z, speed, Date.now());
       if (typeof result === 'string') return fail(result);
       recovered = refundHooks(room, result);

@@ -1,3 +1,4 @@
+import { kemerAlti } from './kemerSekil';
 import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
 import { coveD, VILLAGE_SPAN, KULUBE_SLOTS, LAKE, SHED, SLOTS, SPOT, groundH, hash, inSeaFront, islandR, isLand, noise, onStair, pathMask, slopeAt } from './layout';
@@ -8,6 +9,7 @@ import { PALETTE, SHADING } from './palette';
 
 /** Çimen çıkmayacak yerler: bina yuvaları, tezgâhlar, taşlık. */
 export function blocked(x: number, z: number, pad = 0) {
+  if (kemerAlti(x, z)) return true; // kemer gövdesinin içinde kalan ağaç/çimen dallarını dışarı çıkarmasın
   for (const s of Object.values(SLOTS)) if (s.r > 0 && Math.hypot(x - s.x, z - s.z) < s.r + pad) return true;
   for (const s of KULUBE_SLOTS) if (Math.hypot(x - s.x, z - s.z) < 2.6 + pad) return true;
   if (Math.abs(x - SPOT.balikhane.x) < SHED.hx + pad && Math.abs(z - SPOT.balikhane.z) < SHED.hz + pad) return true;

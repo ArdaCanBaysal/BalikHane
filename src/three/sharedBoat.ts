@@ -1,4 +1,5 @@
 import type { BoatSnapshot } from '../../server/boat';
+import { tekneAdim } from './tekneFizik';
 
 export interface SharedBoatPose { x: number; z: number; yaw: number; speed: number }
 export interface BoatSeat { x: number; y: number; z: number }
@@ -34,13 +35,13 @@ export function passengerSeat(passengers: readonly number[], userId: number, hul
   return seats[index] ?? seats[0];
 }
 
+/** Ortak teknenin çizilen hareketi. Kaptan tekneyi kendi ekranında kesintisiz sürer (çarpışma dahil) ve konumu sunucuya bildirir; ötekiler gelen
+ *  konumlar arasında son hızla ilerletilmiş hedefi izler. Böylece 120 ms'lik ağ adımları harekette görünmez. */
 export class SharedBoatMotion {
   private initialized = false;
-  private x = 0;
-  private z = 0;
-  private yaw = 0;
-  private speed = 0;
+  private p = { x: 0, z: 0, yaw: 0, speed: 0 };
   private steerAt = -Infinity;
+  private lastX = 0; private lastZ = 0; private lastAt = 0; private vx = 0; private vz = 0;
 
   update(
     boat: BoatSnapshot,
@@ -50,45 +51,39 @@ export class SharedBoatMotion {
     isCaptain: boolean,
     input: { x: number; y: number },
     sendSteer: (x: number, z: number) => void,
+    ortam: { hull: number; dockYaw?: number; kapali?: (x: number, z: number) => boolean } = { hull: 1 },
   ): SharedBoatPose {
+    const p = this.p, bp = boat.position;
     if (!this.initialized) {
-      this.x = boat.position.x;
-      this.z = boat.position.z;
+      p.x = this.lastX = bp.x; p.z = this.lastZ = bp.z; this.lastAt = now;
+      if (ortam.dockYaw !== undefined) p.yaw = ortam.dockYaw;
       this.initialized = true;
+    }
+    if (bp.x !== this.lastX || bp.z !== this.lastZ) {
+      const s = (now - this.lastAt) / 1000;
+      if (s < 1 && s > 0.02) { this.vx = (bp.x - this.lastX) / s; this.vz = (bp.z - this.lastZ) / s; } else this.vx = this.vz = 0;
+      this.lastX = bp.x; this.lastZ = bp.z; this.lastAt = now;
     }
 
     if (isCaptain) {
-      this.speed += (input.y * maxSpeed - this.speed) * (1 - Math.exp(-0.9 * dt));
-      this.yaw -= input.x * dt * 0.9 * clamp(Math.abs(this.speed) / 3, 0.25, 1);
-      const steering = input.x !== 0 || input.y !== 0 || Math.abs(this.speed) > 0.15;
-      if (steering && now - this.steerAt >= 120) {
-        const step = Math.min(0.12, Math.max(0, (now - this.steerAt) / 1000));
-        sendSteer(this.x + Math.sin(this.yaw) * this.speed * step, this.z + Math.cos(this.yaw) * this.speed * step);
-        this.steerAt = now;
-      } else if (!steering && boat.moving && now - this.steerAt >= 120) {
-        sendSteer(boat.position.x, boat.position.z);
+      p.speed += (input.y * maxSpeed - p.speed) * (1 - Math.exp(-0.9 * dt));
+      tekneAdim(p, -input.x * dt * 0.9 * clamp(Math.abs(p.speed) / 3, 0.25, 1), dt, ortam.hull, ortam.kapali);
+      const steering = input.y !== 0 || Math.abs(p.speed) > 0.15, gap = Math.hypot(bp.x - p.x, bp.z - p.z);
+      if (gap > 15) { p.x = bp.x; p.z = bp.z; p.speed = 0; } // sunucu konumu kabul etmedi (bağlantı koptu, uyku)
+      if (now - this.steerAt >= 120 && (steering || boat.moving || gap > 0.1)) { // dururken son konum bir kez daha gider: sunucu "durdu" sayar
+        const k = Math.min(1, (maxSpeed * 0.3 + 0.6) / Math.max(gap, 1e-6)); // geride kalan sunucuya izinli adımla yaklaş
+        sendSteer(gap > maxSpeed * 0.3 + 0.6 ? bp.x + (p.x - bp.x) * k : p.x, gap > maxSpeed * 0.3 + 0.6 ? bp.z + (p.z - bp.z) * k : p.z);
         this.steerAt = now;
       }
     } else {
-      const dx = boat.position.x - this.x, dz = boat.position.z - this.z;
-      if (boat.moving && Math.hypot(dx, dz) > 0.015) this.yaw = Math.atan2(dx, dz);
-      this.speed += ((boat.moving ? Math.min(6, Math.hypot(dx, dz) * 10) : 0) - this.speed) * (1 - Math.exp(-8 * dt));
+      const t = boat.moving ? Math.min(0.3, (now - this.lastAt) / 1000) : 0, tx = bp.x + this.vx * t, tz = bp.z + this.vz * t, dx = tx - p.x, dz = tz - p.z, gap = Math.hypot(dx, dz);
+      if (gap > 15) { p.x = bp.x; p.z = bp.z; } else { const b = 1 - Math.exp(-7 * dt); p.x += dx * b; p.z += dz * b; }
+      const v = boat.moving ? Math.hypot(this.vx, this.vz) : 0;
+      const hedef = boat.docked && !boat.moving && ortam.dockYaw !== undefined ? ortam.dockYaw : v > 0.4 ? Math.atan2(this.vx, this.vz) : p.yaw;
+      p.yaw += Math.atan2(Math.sin(hedef - p.yaw), Math.cos(hedef - p.yaw)) * (1 - Math.exp(-5 * dt));
+      p.speed += (Math.min(maxSpeed, v) - p.speed) * (1 - Math.exp(-8 * dt));
     }
-
-    const dx = boat.position.x - this.x, dz = boat.position.z - this.z;
-    if (Math.hypot(dx, dz) > 15) {
-      this.x = boat.position.x;
-      this.z = boat.position.z;
-    } else {
-      const blend = 1 - Math.exp(-12 * dt);
-      this.x += dx * blend;
-      this.z += dz * blend;
-      if (!isCaptain && Math.hypot(dx, dz) > 0.015) {
-        const targetYaw = Math.atan2(dx, dz);
-        this.yaw += Math.atan2(Math.sin(targetYaw - this.yaw), Math.cos(targetYaw - this.yaw)) * blend;
-      }
-    }
-    return { x: this.x, z: this.z, yaw: this.yaw, speed: this.speed };
+    return { x: p.x, z: p.z, yaw: p.yaw, speed: p.speed };
   }
 }
 

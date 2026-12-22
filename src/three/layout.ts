@@ -5,7 +5,7 @@ import { hash, noise } from './gurultu';
 export { hash, noise };
 import { ADALAR, ADA_DOCKS, ADA_PIERS, adaH } from './adalar';
 import { ARAZI_VERI } from './araziVeri';
-import { KEMER_A, KEMER_B } from './kemerSirt';
+import { kemerEngel } from './kemerSekil';
 import type { BuildingId } from '../data/balance';
 
 export const WATER_Y = -0.6;
@@ -94,7 +94,7 @@ export const pierDeckAt = (x: number, z: number, pad = 0) => { const q = pierAt(
 /** (x,z) bir iskelenin üstündeyse o iskeleyi ve uç yönündeki mesafeyi döndürür. */
 /** Kayalık Koy iskelesinin kolları: her biri ayrı olta noktası (bölge 2). PIERS'ten ayrı: kasa/ray/stok iskele sırasına bağlıdır. */
 export const COVE_ARMS: PierDef[] = ([[8, 1], [13, -1], [18, 1]] as [number, 1 | -1][]).map(([t, s]) => ({ region: 2, x: NCOVE.ax + s * 1.4, z: NCZ + 4 - t, dx: s, dz: 0, len: 5.5, halfW: 1.1, name: 'KAYALIK KOY', side: s }));
-const TUM_ISKELE: PierDef[] = [...PIERS, ...COVE_ARMS, ...ADA_PIERS];
+export const TUM_ISKELE: PierDef[] = [...PIERS, ...COVE_ARMS, ...ADA_PIERS];
 export function pierAt(x: number, z: number, pad = 0): { pier: Pier; t: number } | null {
   for (const p of TUM_ISKELE) {
     const rx = x - p.x, rz = z - p.z;
@@ -127,27 +127,29 @@ export const SPOT = {
   boat: { x: PIERS[0].x + 4.4, z: PIERS[0].z + 19.5 }, // teknenin bağlı durduğu yer (ana iskelenin doğu yanı)
   spawn: { x: 0, z: 40 },
 };
-/** Teknenin yanaşabildiği yerler: boat = teknenin durduğu nokta, land = inince oyuncunun çıktığı güverte noktası. 0: ana iskele (fırtına dönüşü buraya). */
+/** Teknenin yanaşabildiği yerler: boat = teknenin durduğu nokta, land = inince oyuncunun çıktığı güverte noktası, yaw = bağlıyken pruvanın yönü (iskeleye paralel, denize doğru). 0: ana iskele (fırtına dönüşü buraya). */
 export const DOCKS = [
-  { boat: SPOT.boat, land: { x: PIERS[0].x + 0.6, z: SPOT.boat.z } },
-  { boat: { x: NCOVE.ax + 4.3, z: NCZ + 4 - 24.5 }, land: { x: NCOVE.ax + 0.8, z: NCZ + 4 - 24.5 } }, // Kayalık Koy iskele ucu
+  { boat: SPOT.boat, land: { x: PIERS[0].x + 0.6, z: SPOT.boat.z }, yaw: 0 },
+  { boat: { x: NCOVE.ax + 4.3, z: NCZ + 4 - 26 }, land: { x: NCOVE.ax + 0.8, z: NCZ + 4 - 24.5 }, yaw: Math.PI }, // Kayalık Koy iskele ucu
   ...ADA_DOCKS, // [2..4]: yeni adalar
 ];
 /** Ana adadaki yanaşma yeri sayısı: otomatik dönüş rotası yalnız bunlara çizilir. */
 export const ANA_DOCKS = 2;
-/** (x,z)'ye r içindeki yanaşma yeri (yoksa -1). */
 /** Denizdeki kaya sütunları [x, z, yarıçap]: terrainDetail çizer, tekne çarpar. İlk altısı ada çevresinde, sonrakiler doğu kıyısı, son üçü Kayalık Koy ağzı (iri). */
 export const SEA_STACKS: [number, number, number][] = [
   ...[-2.5, -2.1, -1.75, -1.3, -0.95, -0.6].map((th, i): [number, number, number] => { const rr = islandR(th) + 5 + hash(i, 77) * 4; return [Math.cos(th) * rr, Math.sin(th) * rr, 2.6]; }),
   [76, 43, 2.6], [80, 58, 2.6], [74, 61, 2.6], [-4, -160, 3.6], [24, -156, 4], [-17, -162, 3.4],
 ];
-/** Kemer gövdesinin dolu kısmı (uçlar; açıklık hariç) ve kaya sütunları: tekne geçemez. */
-export function seaRockAt(x: number, z: number): boolean {
-  for (const [sx, sz, r] of SEA_STACKS) if (Math.hypot(x - sx, z - sz) < r && groundH(sx, sz) <= -1.2) return true;
-  const [ax, az] = KEMER_A, [bx, bz] = KEMER_B, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = ((x - ax) * dx + (z - az) * dz) / l2;
-  if (t < 0 || t > 1 || (t > 0.23 && t < 0.75)) return false;
-  return Math.hypot(x - ax - dx * t, z - az - dz * t) < 7.2 + 5.5 * (1 - Math.sin(Math.PI * t)) ** 2; // gövde + dışa taşan kaya levhaları
+/** Deniz sütunu gerçekten denizde mi (karaya denk gelen çizilmez, çarpmaz). */
+export const sutunVar = (x: number, z: number) => groundH(x, z) <= -1.2 && !PIERS.some((p) => Math.hypot(x - p.x, z - p.z) < 10);
+/** Kemer ayakları ve kaya sütunlarına giriş derinliği (m; 0 = açık su). */
+export function kayaEngel(x: number, z: number): number {
+  let e = kemerEngel(x, z);
+  for (const [sx, sz, r] of SEA_STACKS) { const d = r + 0.5 - Math.hypot(x - sx, z - sz); if (d > e && sutunVar(sx, sz)) e = d; }
+  return e;
 }
+export const seaRockAt = (x: number, z: number): boolean => kayaEngel(x, z) > 0;
+/** (x,z)'ye r içindeki yanaşma yeri (yoksa -1). */
 export const dockAt = (x: number, z: number, r: number) => DOCKS.findIndex((d) => Math.hypot(x - d.boat.x, z - d.boat.z) <= r);
 /** Meydan: ağaç/çalı konmayan, yol kesişim alanı (pano, dolap, pazar, balıkhane). */
 export const MEYDAN = { x0: -16, x1: 36, z0: 20, z1: 60 };

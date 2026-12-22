@@ -38,7 +38,7 @@ import { shoreCastDir } from './castDir';
 import { ADALAR, adaAt, adaSuyu, icGolIskelesi, type Ada } from './adalar';
 import { Adalar } from './adaGorunum';
 import { coastSd } from './grass';
-import { KEMER_A, KEMER_B } from './kemerSirt';
+import { KEMER_A, KEMER_B } from './kemerSekil';
 import { ANA_DOCKS, BENCHES, DOCKS, dockAt, seaRockAt, waterLevel, islandGrow, seaDist, coveD, ISLAND_SPAN, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, RAIL_PATHS, SLOTS, SPOT, WATER_Y, eventPos, groundH, islandR, pierAt, pierCrate, pierEnd, waterH } from './layout';
 import { makeNet, type Minigame } from './minigames';
 import type { AgGame } from './minigames/ag';
@@ -46,7 +46,8 @@ import { INPUT_LAG, drawMinigameResult } from './minigames/shared';
 import { applyLook } from './humans';
 import { applyRodWardrobe, applyWardrobe, makeBoatFigurehead } from './wardrobeModels';
 import { makeCompanion, type Companion3D } from './wardrobeCompanions';
-import { autoSpeed, routeTarget, steerYaw } from './boatRoute';
+import { autoSpeed, routeTarget, steerYaw, Tornistan } from './boatRoute';
+import { tekneAdim } from './tekneFizik';
 import { SeaEvents } from './seaEvents';
 import { EventVisuals } from './eventVisuals';
 import { Gull } from './gull';
@@ -1162,15 +1163,18 @@ export class World {
     if (this.t - this.adaUyariT > 4) { this.adaUyariT = this.t; toast(`🔒 ${a.name}: ${reqText(getG(), a.region)}`); audio.play('error'); }
     return true;
   }
+  private tornistan = new Tornistan();
+  private tekneP = { x: 0, z: 0, yaw: 0, speed: 0 };
+  private kapaliSu = (x: number, z: number) => this.adaKapali(x, z);
   private enterBoat() {
     if (this.stormOn) { toast('⛈️ Fırtına var: tekne fırtına geçene kadar çıkamaz.'); audio.play('error'); return; }
     this.endFishing();
     this.boatMode = true;
     setUi({ mode: 'boat' });
-    const dk = DOCKS[this.boatDock].boat; // tekne en son bağlandığı yanaşma yerinde
-    this.boatPos.set(dk.x, WATER_Y + 0.42, dk.z); this.boatYaw = 0; this.boatSpeed = 0;
+    const { boat: dk, yaw } = DOCKS[this.boatDock]; // tekne en son bağlandığı yanaşma yerinde
+    this.boatPos.set(dk.x, WATER_Y + 0.42, dk.z); this.boatYaw = yaw; this.boatSpeed = 0;
     this.vel.set(0, 0);
-    this.yaw = 0; this.targetDist = 11;
+    this.yaw = yaw; this.targetDist = 11;
     audio.play('horn');
     toast('WASD ile sür. Kıyıdan uzaklaştıkça balık seviyesi artar; durup [E] ile olta at.');
   }
@@ -1378,37 +1382,37 @@ export class World {
     this.updateStorm(dt, ui.mode === 'boat' || this.boatMode);
     if (shared) {
       const captain = aboard && shared.captain === self && ui.mode === 'boat' && !ui.panel;
-      const pose = this.sharedBoatMotion.update(shared, dt, performance.now(), boatSpeed(g), captain, captain ? this.moveInput() : { x: 0, y: 0 }, (x, z) => { if (!this.adaKapali(x, z)) sendBoatAction('steer', { x, z }); });
+      const di = shared.docked ? dockAt(shared.position.x, shared.position.z, 9) : -1;
+      const pose = this.sharedBoatMotion.update(shared, dt, performance.now(), boatSpeed(g), captain, captain ? this.moveInput() : { x: 0, y: 0 }, (x, z) => sendBoatAction('steer', { x, z }),
+        { hull: g.boat.hull, dockYaw: di >= 0 ? DOCKS[di].yaw : undefined, kapali: this.kapaliSu });
       this.boatPos.set(pose.x, this.boatPos.y, pose.z); this.boatYaw = pose.yaw; this.boatSpeed = pose.speed;
     } else if (active && ui.mode === 'boat' && (!ui.panel || this.autoReturn)) {
       const max = boatSpeed(g);
-      let wantSpeed: number;
+      let wantSpeed: number, dYaw: number;
       if (this.autoReturn) {
         // Süre dolduğunda tekne otomatik olarak iskeleye döner.
         const liman = this.adaLiman(); // ada sularındaysa adanın iskelesi de güvenli liman
         if (liman) { this.boatPos.x = liman.boat.x; this.boatPos.z = liman.boat.z; this.autoReturn = false; this.leaveBoat(); toast(`⚓ Tekne ${liman.ad} iskelesine sığındı.`); return; }
         const w = routeTarget(this.boatPos.x, this.boatPos.z);
         const dd = Math.hypot(this.boatPos.x - w.dock.x, this.boatPos.z - w.dock.z); // en yakın (en ucuz yollu) iskele
-        this.boatYaw = steerYaw(this.boatYaw, this.boatPos.x, this.boatPos.z, w.x, w.z, dt);
-        wantSpeed = max * (w.docking ? clamp(dd / 18, 0.35, 1) : 1) * autoSpeed(this.boatYaw, this.boatPos.x, this.boatPos.z, w.x, w.z);
+        dYaw = steerYaw(this.boatYaw, this.boatPos.x, this.boatPos.z, w.x, w.z, dt) - this.boatYaw;
+        wantSpeed = max * (w.docking ? clamp(dd / 18, 0.35, 1) : 1) * autoSpeed(this.boatYaw + dYaw, this.boatPos.x, this.boatPos.z, w.x, w.z);
+        if (this.tornistan.adim(this.boatPos.x, this.boatPos.z, dt)) wantSpeed = -4;
         this.autoT += dt;
         if (dd < 6 || this.autoT > 150) { this.autoReturn = false; this.leaveBoat(); setUi({ stormWarn: 0 }); toast('⚓ Tekne güvenle iskeleye döndü.'); return; }
         this.boatSpeed += (wantSpeed - this.boatSpeed) * (1 - Math.exp(-0.9 * dt));
       } else {
         const inp = this.moveInput();
         this.boatSpeed += (inp.y * max - this.boatSpeed) * (1 - Math.exp(-0.9 * dt));
-        this.boatYaw -= inp.x * dt * 0.9 * clamp(Math.abs(this.boatSpeed) / 3, 0.25, 1);
+        dYaw = -inp.x * dt * 0.9 * clamp(Math.abs(this.boatSpeed) / 3, 0.25, 1);
       }
-      const nx = this.boatPos.x + Math.sin(this.boatYaw) * this.boatSpeed * dt, nz = this.boatPos.z + Math.cos(this.boatYaw) * this.boatSpeed * dt;
-      if (groundH(nx, nz) > -1.5 || pierAt(nx, nz, 1.6) || seaRockAt(nx, nz) || Math.hypot(nx - LAKE.x, nz - LAKE.z) < LAKE.r + 3) this.boatSpeed *= -0.3;
-      else if (this.adaKapali(nx, nz)) this.boatSpeed *= -0.3;
-      else {
-        this.boatPos.x = nx; this.boatPos.z = nz;
-      }
+      const p = this.tekneP; p.x = this.boatPos.x; p.z = this.boatPos.z; p.yaw = this.boatYaw; p.speed = this.boatSpeed;
+      tekneAdim(p, dYaw, dt, g.boat.hull, this.autoReturn ? undefined : this.kapaliSu);
+      this.boatPos.x = p.x; this.boatPos.z = p.z; this.boatYaw = p.yaw; this.boatSpeed = p.speed;
       setUi({ region: this.region });
     } else if (!active) {
-      { const dk = DOCKS[this.boatDock].boat; this.boatPos.set(dk.x, WATER_Y + 0.42, dk.z); } // bırakıldığı iskelede bağlı kalır
-      this.boatYaw = 0; this.boatSpeed = 0;
+      { const { boat: dk, yaw } = DOCKS[this.boatDock]; this.boatPos.set(dk.x, WATER_Y + 0.42, dk.z); this.boatYaw = yaw; } // bırakıldığı iskelede bağlı kalır
+      this.boatSpeed = 0;
     } else this.boatSpeed *= Math.pow(0.2, dt);
     const wy = waterH(this.boatPos.x, this.boatPos.z, this.t, this.storm);
     this.boatPos.y = wy + 0.42;
@@ -2019,8 +2023,10 @@ export class World {
     c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = 2; c.beginPath(); c.arc(cx, cy, R, 0, 7); c.stroke();
   }
 
+  private boyW = -1; private boyH = -1; private boyD = -1; // son ölçülen tuval boyu: yalnız değişince yeniden kurulur
   private resize() {
     const w = this.canvas.clientWidth || window.innerWidth, h = this.canvas.clientHeight || window.innerHeight;
+    this.boyW = this.canvas.clientWidth; this.boyH = this.canvas.clientHeight; this.boyD = window.devicePixelRatio;
     const gfx = getG().settings.gfx;
     const ui = Math.min(window.devicePixelRatio, gfx === 0 ? 1 : 1.5); // üst sınır 1.5 (4K/retina'da piksel yükünü sınırlar)
     // Çizim çözünürlüğü: ayar başına piksel bütçesi (büyük/retina ekranda ekran kartı piksel doldurmada boğuluyordu) ve
@@ -2036,20 +2042,42 @@ export class World {
     this.overlay.width = w * ui; this.overlay.height = h * ui;
   }
 
-  /** Çizim ölçeği (0.6–1): kare süresi ~1.5 sn ortalamada 35 fps altına düşerse kademeli küçülür, 56 fps üstünde geri büyür. */
+  /** Çizim ölçeği (0.6–1): kare süresi ~2 sn ortalamada 35 fps altına düşerse kademeli küçülür, 56 fps üstünde geri büyür. Kare çizilmeden önce
+   *  çağrılmalı: tuval boyu değişince içeriği silinir, çizimden sonra değişirse o kare boş görünür (ekran gidip gelir). */
   private renderScale = 1;
-  private resT = 0; private resN = 0;
+  private resT = 0; private resN = 0; private buyumeKilit = 0;
   private adaptRes(elapsed: number) {
     if (elapsed > 0.5) return; // sekme arka plandaydı: ölçme
-    this.resT += elapsed; this.resN++;
-    if (this.resT < 1.5) return;
+    this.resT += elapsed; this.resN++; this.buyumeKilit -= elapsed;
+    if (this.resT < 2) return;
     const avg = this.resT / this.resN; this.resT = 0; this.resN = 0;
-    const s = avg > 1 / 35 ? Math.max(0.6, this.renderScale - 0.1) : avg < 1 / 56 ? Math.min(1, this.renderScale + 0.1) : this.renderScale;
+    let s = this.renderScale;
+    if (avg > 1 / 35 && s > 0.6) { s = Math.max(0.6, s - 0.1); this.buyumeKilit = 45; } // küçüldüyse bir süre büyümesin: iki ölçek arasında gidip gelmesin
+    else if (avg < 1 / 56 && s < 1 && this.buyumeKilit <= 0) { s = Math.min(1, s + 0.1); this.buyumeKilit = 8; }
     if (Math.abs(s - this.renderScale) > 1e-3) { this.renderScale = s; this.resize(); }
   }
 
+  /** Ekran kartı kuyruğu: çizilmesi bitmemiş kare sayısı 2'yi bulunca yeni kare beklenir. Yoksa tarayıcı kareleri biriktirip
+   *  sonra uzun süre duruyor (10 hızlı kare, ardından ~200 ms donma); böyle kareler eşit aralıkla gelir. */
+  private cit: WebGLSync[] = [];
+  private kuyrukDolu(): boolean {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    while (this.cit.length) {
+      const s = gl.clientWaitSync(this.cit[0], 0, 0); if (s === gl.TIMEOUT_EXPIRED) break;
+      gl.deleteSync(this.cit.shift()!);
+    }
+    return this.cit.length >= 2;
+  }
+  /** Yeni kurulan nesnenin gölgelendiricilerini ve köşe verisini şimdiden hazırlar: oyuncu yanına varınca kare takılmasın. */
+  private hazirla = (o: THREE.Object3D) => {
+    const kirp: THREE.Object3D[] = [], v = o.visible; o.visible = true; o.traverse((c) => { if (c.frustumCulled) { c.frustumCulled = false; kirp.push(c); } });
+    const h = this.renderer.getRenderTarget(); this.renderer.setRenderTarget(this.composer.readBuffer);
+    this.renderer.compile(o, this.camera, this.scene); this.renderer.setRenderTarget(h);
+    requestAnimationFrame(() => { for (const c of kirp) c.frustumCulled = true; o.visible = v; }); // bir kare kırpılmadan çizilir: tamponlar yüklenir
+  };
   private loop = (now: number) => {
     try {
+      if (this.cit.length && now - this.last < 400 && this.kuyrukDolu()) { this.raf = requestAnimationFrame(this.loop); return; }
       const elapsed = Math.max(0, (now - this.last) / 1000);
       const dt = Math.min(0.05, elapsed) * this.speedup;
       const economyDt = Math.min(1, elapsed) * this.speedup;
@@ -2057,7 +2085,8 @@ export class World {
       this.t += dt;
       const p0 = performance.now();
       this.monitor.begin();
-      if (Math.abs(this.canvas.clientWidth * this.renderer.getPixelRatio() - this.overlay.width) > 1) this.resize();
+      if (this.canvas.clientWidth !== this.boyW || this.canvas.clientHeight !== this.boyH || window.devicePixelRatio !== this.boyD) this.resize();
+      this.adaptRes(elapsed);
       const g = getG();
       if (g !== this.gameState) this.resetForGame(g);
 
@@ -2098,17 +2127,20 @@ export class World {
         cameraPos: this.camera.position,
       });
       this.village.updateLabels(g, this.pos.x, this.pos.z);
-      this.updateCamera(dt); this.frames++; this.adalar.update(this.camera.position, this.t, this.frames);
+      this.updateCamera(dt); this.frames++; this.adalar.update(this.camera.position, this.t, this.frames, this.hazirla);
+      if (this.frames === 120) { const h = this.renderer.getRenderTarget(); this.renderer.setRenderTarget(this.composer.readBuffer); this.renderer.compile(this.scene, this.camera); this.renderer.setRenderTarget(h); } // açılışta görünmeyen malzemeler de derlensin
+      if (this.frames % 6 === 0) this.scenery.araziLod(this.camera.position.x, this.camera.position.z);
       this.updateEnv(dt);
       this.tap = false; this.dir = 0;
 
       const p1 = performance.now();
+      if (this.ao) this.ao.enabled = g.settings.gfx === 2 && !this.boatMode; // denizde fark edilmiyor, kare süresinin üçte birini alıyordu
       this.composer.render();
+      { const gl = this.renderer.getContext() as WebGL2RenderingContext, s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (s) { this.cit.push(s); gl.flush(); if (this.cit.length > 6) gl.deleteSync(this.cit.shift()!); } }
       this.drawOverlay(dt);
       this.perf[0] = p1 - p0;
       this.perf[1] = performance.now() - p1;
       this.monitor.end(elapsed, this.perf, g.settings.gfx);
-      this.adaptRes(elapsed);
       this.raf = requestAnimationFrame(this.loop);
     } catch (error) {
       this.raf = 0;

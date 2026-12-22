@@ -346,7 +346,7 @@ export function App() {
         </div>
       )}
 
-      {offlineReport && (
+      {ui.started && offlineReport && ( // yalnız dünya seçilip açılış kamerası inince (started)
         <div className="modal">
           <div className="panel small">
             <h2>Sen yokken · {(offlineReport.seconds / 3600).toFixed(1)} saat</h2>

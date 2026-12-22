@@ -37,9 +37,9 @@ export const ADA_PIERS: PierDef[] = [
 /** Adanın iç av alanı mı (Buz Gölü, Lagün): iri balık sık, sedefli tür. */
 export const icGolIskelesi = (p: { name: string }) => p.name === ADA_PIERS[3].name || p.name === ADA_PIERS[4].name;
 export const ADA_DOCKS = [
-  { boat: { x: B.x + 8, z: B.z + 16.5 }, land: { x: B.x + 9, z: B.z + 12 } },
-  { boat: { x: R.x - 74, z: R.z + 4.4 }, land: { x: R.x - 74, z: R.z + 0.6 } },
-  { boat: { x: U.x + 4.4, z: U.z + 60 }, land: { x: U.x + 0.6, z: U.z + 60 } },
+  { boat: { x: B.x + 8, z: B.z + 16.5 }, land: { x: B.x + 9, z: B.z + 12 }, yaw: -Math.PI / 2 },
+  { boat: { x: R.x - 74, z: R.z + 4.4 }, land: { x: R.x - 74, z: R.z + 0.6 }, yaw: -Math.PI / 2 },
+  { boat: { x: U.x + 4.4, z: U.z + 60 }, land: { x: U.x + 0.6, z: U.z + 60 }, yaw: 0 },
 ];
 
 /** Izgara: yarı açıklık (m) ve adım. Çizilen az köşeli yüzey bu ızgaradır; ayak da aynı üçgenlere basar. */
