@@ -605,17 +605,18 @@ function Pano({ g }: { g: Game }) {
       ) : (
         <p className="muted">Bir kontrat seç; hedeflenen av, soyma veya satış ilerledikçe dolar ve iki para birimi kazandırır.</p>
       )}
+      {c && <p className="muted">🔒 Aynı anda tek kontrat yürür; çevrimiçi dünyada kontrat herkes için ortaktır. Yenisini (usta siparişi dahil) almak için “{c.title}” önce teslim ya da iptal edilmeli.</p>}
       <h3>Normal Kontratlar</h3>
       {g.contractOffers.filter((o) => o.tier === 'normal').map((o) => (
         <Row key={o.id} icon="📋" name={o.title} sub={`Hedef: ${o.target}`}
           desc={`${o.desc} · Ödül: ${fmt(o.rewardCoins)} 🪙 + ${o.rewardPearls} 🦪 + ${o.rewardRep} itibar`}
-          btn="Kabul et" disabled={!!c} onClick={() => A.acceptContract(o.id)} />
+          btn={c ? "Başka kontrat sürüyor" : "Kabul et"} disabled={!!c} onClick={() => A.acceptContract(o.id)} />
       ))}
       <h3>Usta Siparişleri</h3>
       {g.contractOffers.filter((o) => o.tier === 'usta').map((o) => (
         <Row key={o.id} icon="⭐" name={o.title} sub={`Hedef: ${o.target}`}
           desc={`${o.desc} · Ödül: ${fmt(o.rewardCoins)} 🪙 + ${o.rewardPearls} 🦪 + ${o.rewardRep} itibar`}
-          btn="Kabul et" disabled={!!c} onClick={() => A.acceptContract(o.id)} />
+          btn={c ? "Başka kontrat sürüyor" : "Kabul et"} disabled={!!c} onClick={() => A.acceptContract(o.id)} />
       ))}
       <h2 style={{ marginTop: 14 }}>Günün balığı · {g.day.n}. gün</h2>
       {g.settings.seasons !== false && <p className="muted">{seasonOf(g.day).emoji} {seasonOf(g.day).name} · her mevsim {SEASON_DAYS} gün (yalnız görsel)</p>}

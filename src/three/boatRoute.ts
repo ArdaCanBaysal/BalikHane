@@ -56,7 +56,7 @@ const FIELDS = DOCKS.slice(0, ANA_DOCKS).map(({ boat: dock }) => {
       const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= NG || b >= NG) continue;
       const m = b * NG + a; if (block[m] || done[m]) continue;
       if (di && dj && (block[j * NG + a] || block[b * NG + i])) continue; // köşeden sızma
-      const cl = clear[m], w = l * (1 + (cl < 2 ? 30 : cl < 7 ? (7 - cl) * 2.5 : 0));
+      const cl = clear[m], w = l * (1 + (cl < 2 ? 30 : cl < 10 ? (10 - cl) * 2.5 : 0));
       if (dist[k] + w < dist[m]) { dist[m] = dist[k] + w; push(m); }
     }
   }
@@ -88,6 +88,16 @@ export function routeTarget(x: number, z: number): { x: number; z: number; docki
 export function autoSpeed(yaw: number, x: number, z: number, tx: number, tz: number) {
   const c = Math.cos(wrap(Math.atan2(tx - x, tz - z) - yaw));
   return Math.max(0.2, Math.min(1, 0.35 + 0.65 * c));
+}
+
+/** Otomatik pilot sıkıştı mı: 2 sn'dir yerinde sayıyorsa 2.5 sn tornistan yapar (kıyıya yaslanmış uzun tekne dönemez). */
+export class Tornistan {
+  private x = 0; private z = 0; private t = 0; private geri = 0;
+  adim(x: number, z: number, dt: number): boolean {
+    if (this.geri > 0) { this.geri -= dt; this.t = 0; this.x = x; this.z = z; return this.geri > 0; }
+    if (Math.hypot(x - this.x, z - this.z) > 0.8) { this.x = x; this.z = z; this.t = 0; } else if ((this.t += dt) > 2) this.geri = 2.5;
+    return false;
+  }
 }
 
 /** yaw'ı hedef yöne dt kadar çevirir (rad/sn sınırlı). Teknenin ileri yönü (sin yaw, cos yaw). */

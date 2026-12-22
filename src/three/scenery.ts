@@ -1,11 +1,11 @@
 // Sabit dünya: gökyüzü, deniz, arazi, çimen, ağaçlar, kayalar, iskeleler.
 import { instanceLods } from './lodInstances';
-import { kemerCimen } from './terrainDetail';
+import { kemerSirt, makeKemer } from './kemer';
 import { registerSeasonMat } from './seasons';
 import * as THREE from 'three';
 import { GATHER } from '../data/balance';
 import { glbModel, swapFit } from './glbModels';
-import { COVE, COVE_ARMS, coveD, HMAP, VILLAGE_SPAN, MEYDAN, hash, inSeaFront, LAKE, LAKE_Y, PIERS, PIER_Y, pierY, PLAZAS, ROADS, SPOT, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, LAMPS, nearWork, noise, offWork, pathMask, pierAt, pierCrate, railDist, ncoveD, ravineD, PLATEAUS } from './layout';
+import { COVE, COVE_ARMS, coveD, HMAP, VILLAGE_SPAN, MEYDAN, hash, inSeaFront, LAKE, LAKE_Y, PIERS, PIER_Y, pierY, PLAZAS, ROADS, SPOT, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, LAMPS, nearWork, noise, offWork, pathMask, pierAt, pierCrate, railDist, ncoveD, ravineD, PLATEAUS, SEA_STACKS, sutunVar } from './layout';
 import { makeTerrainDetail } from './terrainDetail';
 import { ball, box, cyl, gradientColors, lampPost, hangLantern, lantern, makeCrate, makeBush, makeLabel, makeLeafy, makeReedClump, makePine, makeRock, seatRock, mesh, rng, roofMat, shadows } from './models';
 import { PALETTE, ROUGHNESS, std, vertexStd } from './palette';
@@ -103,7 +103,7 @@ function roadTextures(mat: THREE.MeshStandardMaterial) {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 road;\nattribute vec2 rock;\nvarying vec3 vRoad;\nvarying vec2 vRoadXZ;\nvarying vec2 vRock;\nvarying vec3 vWP;\nvarying vec3 vWN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = road;\nvRock = rock;\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvRoadXZ = vWP.xz;\nvWN = normalize(mat3(modelMatrix) * objectNormal);');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tCob;\nuniform sampler2D tDirt;\nuniform sampler2D tGrass;\nuniform sampler2D tRock;\nuniform float uRoad;\nvarying vec3 vRoad;\nvarying vec2 vRoadXZ;\nvarying vec2 vRock;\nvarying vec3 vWP;\nvarying vec3 vWN;\nfloat rh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tCob;\nuniform sampler2D tDirt;\nuniform sampler2D tGrass;\nuniform sampler2D tRock;\nuniform float uRoad;\nvarying vec3 vRoad;\nvarying vec2 vRoadXZ;\nvarying vec2 vRock;\nvarying vec3 vWP;\nvarying vec3 vWN;\nfloat rh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n/* dik yüzün taş deseni; u: yüz boyunca konum, built: 1 örme duvar, 0 doğal yar */\nvec3 tasYuz(vec3 renk, float u, float built) {\n  vec2 bs = mix(vec2(4.2, 1.6), vec2(0.95, 0.42), built);\n  float yy = vWP.y + (1.0 - built) * (sin(u * 0.37) * 0.35 + sin(u * 0.11 + 2.0) * 0.6);\n  float row = floor(yy / bs.y);\n  float uu = u / bs.x + row * 0.5 + (1.0 - built) * rh(vec2(row, 7.0));\n  vec2 cell = vec2(floor(uu), row), f = vec2(fract(uu), fract(yy / bs.y));\n  float tone = rh(cell);\n  float ex = min(f.x, 1.0 - f.x) * bs.x + (1.0 - built) * step(0.45, rh(cell + 9.0)) * 9.0;\n  float e = min(ex, min(f.y, 1.0 - f.y) * bs.y);\n  float mortar = 1.0 - smoothstep(0.03, mix(0.09, 0.06, built), e);\n  vec3 base = mix(renk, vec3(0.62, 0.56, 0.49), built * 0.55);\n  vec3 st = base * (0.82 + tone * 0.3) * (1.0 - 0.12 * (1.0 - smoothstep(0.05, 0.22, e)));\n  st *= 1.0 - (1.0 - built) * 0.15 * smoothstep(0.55, 1.0, f.y);\n  st = mix(st, base * 0.45, mortar * mix(0.3, 0.85, built));\n  if (uRoad > 0.5 && built < 0.5) { // doku_kaya: Poly Haven rock_face_03, CC0; yalnız parlaklık, iki ölçek\n    float d1 = texture2D(tRock, vec2(u, yy) / 7.0).r, d2 = texture2D(tRock, vec2(u * 0.63 + 0.31, yy * 0.71) / 17.0).r;\n    st *= mix(1.0, mix(d1, d2, 0.35) * 2.0, 0.6) * vec3(1.32, 1.2, 1.04); // sıcak ton: teras duvarı ve kumla uyumlu\n  }\n  return st;\n}')
       .replace('#include <color_fragment>', `#include <color_fragment>
       if (uRoad > 0.5 && vRoad.x > 0.01) {
         vec3 cob = texture2D(tCob, vRoadXZ / 2.4).rgb, dirt = texture2D(tDirt, vRoadXZ / 3.2).rgb;
@@ -122,32 +122,33 @@ function roadTextures(mat: THREE.MeshStandardMaterial) {
       float wallW = vRock.x * smoothstep(0.32, 0.62, 1.0 - abs(vWN.y));
       if (wallW > 0.01) {
         vec2 hn = normalize(vWN.xz + vec2(1e-4, 0.0));
-        float u = dot(vWP.xz, vec2(-hn.y, hn.x));
         float built = step(0.5, vRock.y);
-        vec2 bs = mix(vec2(4.2, 1.6), vec2(0.95, 0.42), built);
-        float yy = vWP.y + (1.0 - built) * (sin(u * 0.37) * 0.35 + sin(u * 0.11 + 2.0) * 0.6); // doğal katman dalgalı
-        float row = floor(yy / bs.y);
-        float uu = u / bs.x + row * 0.5 + (1.0 - built) * rh(vec2(row, 7.0));
-        vec2 cell = vec2(floor(uu), row), f = vec2(fract(uu), fract(yy / bs.y));
-        float tone = rh(cell);
-        float ex = min(f.x, 1.0 - f.x) * bs.x + (1.0 - built) * step(0.45, rh(cell + 9.0)) * 9.0; // doğal yarda düşey çatlak seyrek
-        float e = min(ex, min(f.y, 1.0 - f.y) * bs.y);
-        float mortar = 1.0 - smoothstep(0.03, mix(0.09, 0.06, built), e);
-        vec3 base = mix(diffuseColor.rgb, vec3(0.62, 0.56, 0.49), built * 0.55);
-        vec3 st = base * (0.82 + tone * 0.3) * (1.0 - 0.12 * (1.0 - smoothstep(0.05, 0.22, e)));
-        st *= 1.0 - (1.0 - built) * 0.15 * smoothstep(0.55, 1.0, f.y); // kaya katmanının alt kenarı gölgeli
-        st = mix(st, base * 0.45, mortar * mix(0.4, 0.85, built));
-        if (uRoad > 0.5 && built < 0.5) { // doğal yar: gerçek kaya yüzeyinin çatlak/yüzey detayı (doku_kaya: Poly Haven rock_face_03, CC0; yalnız parlaklık), iki ölçek
-          float d1 = texture2D(tRock, vec2(u, yy) / 6.0).r, d2 = texture2D(tRock, vec2(u * 0.63 + 0.31, yy * 0.71) / 13.0).r;
-          float det = mix(d1, d2, 0.35) * 2.0; // ~1 ortalama
-          st *= mix(1.0, det, 0.65);
+        vec3 st;
+        if (built > 0.5) st = tasYuz(diffuseColor.rgb, dot(vWP.xz, vec2(-hn.y, hn.x)), 1.0);
+        else { // doğal yar: x ve z izdüşümü karışır. Eksen yüzeyle birlikte dönerse kavisli kayada desen girdaba dönüşüyor
+          float wx = smoothstep(0.3, 0.7, abs(hn.x));
+          st = wx > 0.99 ? tasYuz(diffuseColor.rgb, vWP.z, 0.0) : wx < 0.01 ? tasYuz(diffuseColor.rgb, vWP.x + 37.0, 0.0) : mix(tasYuz(diffuseColor.rgb, vWP.x + 37.0, 0.0), tasYuz(diffuseColor.rgb, vWP.z, 0.0), wx);
         }
         diffuseColor.rgb = mix(diffuseColor.rgb, st, wallW);
+      }
+      float tavan = vRock.x * smoothstep(0.45, 0.8, -vWN.y); // kemerin altı: yatay izdüşümle kaya dokusu
+      if (tavan > 0.01 && uRoad > 0.5) {
+        float dt = mix(texture2D(tRock, vWP.xz / 9.0).r, texture2D(tRock, vWP.zx / 21.0 + 0.3).r, 0.35) * 2.0;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * vColor.rgb * mix(1.0, dt, 0.3) * vec3(1.3, 1.17, 1.0), tavan);
       }`);
   };
   mat.customProgramCacheKey = () => 'ground-road';
 }
 
+const ARAZI_UZAK = 70; // m: bundan uzaktaki karolar seyrek ağla çizilir
+/** Zemin karolarının ayrıntısını kameraya göre seçer (birkaç karede bir yeter). */
+function araziLod(terrain: THREE.Group, x: number, z: number) {
+  for (const o of terrain.children) {
+    const m = o as THREE.Mesh, [yakin, uzak, x0, x1, z0, z1] = m.userData.lod as [THREE.BufferGeometry, THREE.BufferGeometry, number, number, number, number];
+    const d = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)), f = m.geometry === uzak;
+    if (d > ARAZI_UZAK + (f ? -4 : 4)) m.geometry = uzak; else m.geometry = yakin;
+  }
+}
 function makeTerrain() {
   const geo = new THREE.PlaneGeometry(HMAP * 2, HMAP * 2, 500, 500);
   geo.rotateX(-Math.PI / 2);
@@ -182,7 +183,8 @@ function makeTerrain() {
     }
     c.lerp(stone, sstep(7 - dc, 0, 4) * 0.5 * (h > -0.6 ? 1 : 0.4));
     c.lerp(stone, sstep(SPOT.taslik.r + 1 - dt, 0, 3) * 0.6);
-    const sl = slopeAt(x, z), rk = sstep(sl, 0.55, 1.0) * (h > -1.2 ? 1 : 0), cwl = cliffW(x, z) * sstep(h, 0.3, 1.5) * (1 - sstep(coastSd(x, z), 4, 9));
+    const dip = h < -0.8 && Math.hypot(x, z) < islandR(Math.atan2(z, x)) + 14 && [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5], [1.1, 1.1], [-1.1, 1.1], [1.1, -1.1], [-1.1, -1.1]].some(([a, b]) => groundH(x + a, z + b) > h + 1.2); // yarın su altındaki dibi
+    const sl = slopeAt(x, z), rk = dip ? 1 : sstep(sl, 0.55, 1.0), cwl = cliffW(x, z) * sstep(h, 0.3, 1.5) * (1 - sstep(coastSd(x, z), 4, 9));
     if (rk > 0 || cwl > 0) { // falez/dik yamaç: gri-kahve faset (küçük döndürülmüş hücre başına ton)
       // ton yüksekliğe göre katmanlanır (dik yarda yatay hücre değişmez; yoksa dikey çizgi olur): taş katmanları
       const rp = hash(Math.floor((x * 0.6 + z * 0.8) / 3.2), Math.floor((h + noise(x * 0.3, z * 0.3) * 0.8) / 1.1));
@@ -192,8 +194,8 @@ function makeTerrain() {
       rock[i * 2] = rk; rock[i * 2 + 1] = (nc > 1.5 && nc < 31 && z < -66 && z > -126 + (x - 3) * 0.106) || (z > -72 && ravineD(x, z) > 3 && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r + 3 && cwl < 0.3 && nearPlat(x, z)) ? 1 : 0;
     }
     road[i * 3 + 2] = (1 - Math.max(0, beach)) * (1 - Math.max(rk, cwl)) * (1 - road[i * 3]) * (1 - sstep(7 - dc, 0, 4) * 0.8) * (1 - sstep(SPOT.taslik.r + 1 - dt, 0, 3)) * sstep(h, -0.3, 0.05);
-    c.lerp(wet, sstep(-h, 0.45, 0.7) * 0.8);
-    c.lerp(bed, sstep(-h, 0.9, 2.3));
+    c.lerp(wet, sstep(-h, 0.45, 0.7) * 0.8 * (1 - rk * 0.7));
+    c.lerp(bed, sstep(-h, 0.9, 2.3) * (1 - rk)); // yar dibi kaya kalır: deniz tabanının mavisi dik yüze çizgi çizgi uzamasın
     col.set([c.r, c.g, c.b], i * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -216,8 +218,21 @@ function makeTerrain() {
     tg.setIndex(new THREE.BufferAttribute(idx, 1));
     box.makeEmpty();
     for (let iy = y0; iy <= y1; iy++) for (let ix = x0; ix <= x1; ix++) box.expandByPoint(v.fromBufferAttribute(pos, iy * row + ix));
+    // uzak karo: iki kat seyrek ağ (üçgen ~1/4). Karo kenarındaki köşelerin hepsi kullanılır, komşu yakın karoyla arada çatlak olmaz.
+    const uz: number[] = [];
+    for (let iy = y0; iy < y1; iy += 2) for (let ix = x0; ix < x1; ix += 2) {
+      const at = (i: number, j: number) => (iy + j) * row + ix + i, ust = iy === y0, alt = iy + 2 === y1, sol = ix === x0, sag = ix + 2 === x1;
+      if (!(ust || alt || sol || sag)) { uz.push(at(0, 0), at(0, 2), at(2, 0), at(0, 2), at(2, 2), at(2, 0)); continue; }
+      const h: number[] = [at(0, 0)]; if (sol) h.push(at(0, 1)); h.push(at(0, 2)); if (alt) h.push(at(1, 2)); h.push(at(2, 2)); if (sag) h.push(at(2, 1)); h.push(at(2, 0)); if (ust) h.push(at(1, 0));
+      for (let i = 0; i < h.length; i++) uz.push(at(1, 1), h[i], h[(i + 1) % h.length]);
+    }
+    const fg = new THREE.BufferGeometry();
+    for (const name of Object.keys(geo.attributes)) fg.setAttribute(name, geo.attributes[name]);
+    fg.setIndex(new THREE.BufferAttribute(new Uint32Array(uz), 1));
     tg.boundingBox = box.clone(); tg.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    fg.boundingBox = tg.boundingBox; fg.boundingSphere = tg.boundingSphere;
     const m = mesh(tg, mat);
+    m.userData.lod = [tg, fg, box.min.x, box.max.x, box.min.z, box.max.z];
     m.receiveShadow = true;
     m.matrixAutoUpdate = false;
     g.add(m);
@@ -304,6 +319,8 @@ export interface Scenery {
   trees: Node3[]; stones: Node3[];
   crates: { setFill: (f: number) => void }[];
   lights: LightSpot[];
+  /** Zemin ayrıntısını kamera konumuna göre günceller. */
+  araziLod: (x: number, z: number) => void;
 }
 
 export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
@@ -320,6 +337,8 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   const terrain = makeTerrain();
   terrain.matrixAutoUpdate = false; terrain.updateMatrix(); // hiç hareket etmez
   scene.add(water, floor, terrain, lake, fall);
+  // kemer ve deniz sütunları zeminle aynı malzemede: doku, renk ve mevsim tonu birebir uyar
+  scene.add(makeKemer((terrain.children[0] as THREE.Mesh).material as THREE.Material, SEA_STACKS.map(([x, z, r], i): [number, number, number, number] => [x, z, r, [9, 17, 5][i - 9] ?? 3.2 + hash(i, 3) * 3]).filter(([x, z]) => sutunVar(x, z))));
   world.add(makeTerrainDetail());
 
   // --- iskeleler ve kıyı kasaları ---
@@ -505,7 +524,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
 
   shadows(world);
   { const live = new Set<THREE.Object3D>([...trees, ...stones].map((n) => n.obj).concat(crateGroups)); mergeStatic(world, 24, (o) => live.has(o)); instanceLods(world, (o) => live.has(o)); }
-  scene.add(makeGrass(Math.round(([26000, 80000, 150000][gfx] ?? 80000) * 1.6), waterU.uTime, kemerCimen([1.2, 3.5, 6][gfx] ?? 3.5))); // ada büyüdü: yoğunluk yaklaşık korunur
+  scene.add(makeGrass(Math.round(([26000, 80000, 150000][gfx] ?? 80000) * 1.6), waterU.uTime, kemerSirt([1.2, 3.5, 6][gfx] ?? 3.5))); // ada büyüdü: yoğunluk yaklaşık korunur
 
   // --- bulutlar ---
   const clouds: THREE.Group[] = [];
@@ -552,5 +571,5 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   shadowFishMesh.frustumCulled = false;
   scene.add(shadowFishMesh);
 
-  return { sky, skyU, stars, waterU, waterFloorMat, clouds, cloudMat, birds, shadowFish, shadowFishMesh, obstacles, trees, stones, crates, lights };
+  return { sky, skyU, stars, waterU, waterFloorMat, clouds, cloudMat, birds, shadowFish, shadowFishMesh, obstacles, trees, stones, crates, lights, araziLod: (x, z) => araziLod(terrain, x, z) };
 }
