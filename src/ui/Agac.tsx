@@ -57,7 +57,7 @@ export function Agac({ g }: { g: Game }) {
             {cizgi.map(({ n, a, b }) => <path key={n.id} d={`M${a.x} ${a.y} L${b.x} ${b.y}`} className={`bag ${acik(n) ? 'on' : ulasir(n) ? (yeter(n) ? 'al' : 'eksik') : ''}`} style={acik(n) ? { stroke: RENK[n.dal] } : undefined} />)}
             {AGAC.filter((n) => n.karsit && n.id < n.karsit).map((n) => { const a = AGAC_YER[n.id], b = AGAC_YER[n.karsit!]; return <path key={n.id} d={`M${a.x} ${a.y} L${b.x} ${b.y}`} className="ayrim" />; })}
           </svg>
-          {DALLAR.map((b) => { const k = AGAC_YER[AGAC.find((n) => n.dal === b.id && !n.ust)!.id]; return <b key={b.id} className="agac-ad" style={{ left: k.x + (b.id === 'isci' ? 92 : 0), top: k.y + (b.id === 'isci' ? 0 : b.id === 'kazma' ? 66 : -56), color: b.renk }}>{b.name}</b>; })}
+          {DALLAR.map((b) => { const k = AGAC_YER[AGAC.find((n) => n.dal === b.id && !n.ust)!.id]; return <b key={b.id} className="agac-ad" style={{ left: k.x + (b.id === 'isci' ? 92 : 0), top: k.y + (b.id === 'isci' ? 0 : -56), color: b.renk }}>{b.name}</b>; })}
           <div className="agac-orta"><Icon emoji="🐟" /></div>
           {AGAC.map((n) => { const y = AGAC_YER[n.id], st = durum(n), l = sv[n.id] ?? 0; return (
             <button key={n.id} type="button" className={`agac-dugum ${n.puan ? 'usta' : 'kucuk'} ${st}${sec === n.id ? ' sec' : ''}`} style={{ left: y.x, top: y.y }} title={n.name}
