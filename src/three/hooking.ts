@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { BaitDef } from '../data/balance';
-import { type Behavior } from '../data/fish';
+import { regionOfLevel, type Behavior } from '../data/fish';
 import { hatPassive, rodDef } from '../game/logic';
 import { A, getG } from '../game/store';
 import { audio } from '../audio';
@@ -55,7 +55,8 @@ export function hookFishing(ctx: HookContext): {
     z: b.z,
     reel: g.rod.reel + rodDef(g).reelBonus,
     line: g.rod.line,
-    easy: (g.meta.trait === 'sakin' ? 1.15 : 1) * (1 + hatPassive(g, 'tension')) * (b.boss ? 1 + hatPassive(g, 'boss') : 1),
+    easy: (g.meta.trait === 'sakin' ? 1.15 : 1) * (1 + hatPassive(g, 'tension')) * (b.boss ? 1 + hatPassive(g, 'boss') : 1)
+      * (regionOfLevel(b.def.level) === 5 ? 0.85 : 1), // Buzul: soğukta misina sertleşir, gerilim payı daralır
     storm: ctx.storm * lamp,
     boss: b.boss,
     pull: ctx.castBait.pullMult,

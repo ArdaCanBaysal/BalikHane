@@ -6,10 +6,10 @@ import { QUIRKS } from '../data/quirks';
 import { NPC_NAME_MAX, defaultNpcName } from '../data/names';
 import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, ROD_SKINS, WARDROBE } from '../data/cosmetics';
 import { ACHIEVEMENTS, BAITS, BOAT, BUILDINGS, COST, FURNACE, HATS, MARKET_DEMAND, MASTERY, MASTERY_MAX, MIGRATE_VLVL, RAIL, RODS, SIZES, SUB_MAX, TALENTS, TRAITS, VILLAGE_REP, type MasteryId, type Mats } from '../data/balance';
-import { FISH, REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
+import { ADA_SART, FISH, NPC_REGIONS, REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
 import { sizeLabel, stockOf, stockRoom, type StockName } from '../game/actions';
 import { gatherYield, nextGatherTier } from '../game/gatherYield';
-import {
+import { buildMax,
   autoRate, baitExtraIncome, baitTargets, basePrice, benchCost, benchSlots, buildCost, canPay, classCap, cleanOutCap, cleanerCps, clicksFor, machineCps, effLuck, fisherInterval, gatherClicks, goldSpotChance, goldSpotDuration, spotLife, spotRadius,
   MAT_HINT, brickRate, buildBlocks, furnaceSlots, hireBlocks, hireMats, hireTugla, hutCap, hutUpBlocks, hutUpCost, masteryBlocks, masteryCost, payBlocks, type Block,
   fmt, fotdMult, holdCap, holdUsed, keyValue, knifeCap, knifeCost, kovaCap, lineCost, luckCap, marketBudget, marketCap, matPrice, npcCap,
@@ -114,12 +114,12 @@ function SubHint({ g, lvl, effect }: { g: Game; lvl: number; effect: string }) {
 }
 function Olta({ g }: { g: Game }) {
   const currentFish = fishByLevel(g.rod.lvl);
-  const next = fishByLevel(Math.min(50, g.rod.lvl + 1));
+  const next = fishByLevel(g.rod.lvl + 1);
   const curRod = rodDef(g);
   return (
     <>
       <h2>{ROD_NAMES[tier(g.rod.lvl)]} · seviye {g.rod.lvl} ({curRod.name})</h2>
-      <Up g={g} icon="🎣" name="Olta seviyesi" lvl={g.rod.lvl} max={rodCap(g)} cost={rodCost(g)} buy={() => A.buyRod('lvl')} capNote={g.rod.lvl >= 50 ? 'Son seviye' : 'Tavan: Olta Atölyesi kur'}
+      <Up g={g} icon="🎣" name="Olta seviyesi" lvl={g.rod.lvl} max={rodCap(g)} cost={rodCost(g)} buy={() => A.buyRod('lvl')} capNote={g.rod.lvl >= 80 ? 'Son seviye' : g.build.oltaAtolyesi >= buildMax(g, 'oltaAtolyesi') ? 'Tavan: sonraki göçte yükselir' : 'Tavan: Olta Atölyesi kur'}
         desc="Gelen balıkların seviyesini belirler."
         preview={`sv ${currentFish.level} ${currentFish.name} (${fmt(basePrice(currentFish.level))} 🪙) → sv ${next.level} ${next.name} (${fmt(basePrice(next.level))} 🪙)`} />
       <Up g={g} icon="🌀" name="Makara" lvl={g.rod.reel} max={COST.reel.max} cost={pw(COST.reel, g.rod.reel)} buy={() => A.buyRod('reel')}
@@ -209,7 +209,7 @@ function Bicak({ g }: { g: Game }) {
   return (
     <>
       <h2>{KNIFE_NAMES[tier(g.knife.lvl)]} · seviye {g.knife.lvl}</h2>
-      <Up g={g} icon="🔪" name="Bıçak seviyesi" lvl={g.knife.lvl} max={knifeCap(g)} cost={knifeCost(g)} buy={() => A.buyKnife('lvl')} capNote={g.knife.lvl >= 50 ? 'Son seviye' : 'Tavan: Bıçakçı kur'}
+      <Up g={g} icon="🔪" name="Bıçak seviyesi" lvl={g.knife.lvl} max={knifeCap(g)} cost={knifeCost(g)} buy={() => A.buyKnife('lvl')} capNote={g.knife.lvl >= 80 ? 'Son seviye' : g.build.bicakci >= buildMax(g, 'bicakci') ? 'Tavan: sonraki göçte yükselir' : 'Tavan: Bıçakçı kur'}
         desc={`Aynı seviye balık ${same} tık. Bıçak seviyesi hedef noktasını büyütüp daha uzun tutar.`}
         preview={`sv ${g.rod.lvl} balık: ${up} → ${nextUp} tık`} />
       <Up g={g} icon="💥" name="Kritik tık" lvl={g.knife.crit} max={COST.crit.max} cost={pw(COST.crit, g.knife.crit)} buy={() => A.buyKnife('crit')}
@@ -291,10 +291,10 @@ function Koy({ g }: { g: Game }) {
       <div style={{ marginTop: 10 }}><Firin g={g} /></div>
       <h2 style={{ marginTop: 14 }}>Binalar</h2>
       {BUILDINGS.map((b) => {
-        const lvl = g.build[b.id], cost = buildCost(g, b.id), locked = vl < b.vlvl, maxed = lvl >= b.max;
+        const lvl = g.build[b.id], cost = buildCost(g, b.id), locked = vl < b.vlvl, maxed = lvl >= buildMax(g, b.id);
         const blocks = maxed ? [] : buildBlocks(g, b.id);
         const hutUp = b.id === 'kulube' && g.build.kulube >= 10 ? hutUpBlocks(g) : null;
-        const row = <Row key={b.id} icon={b.icon} name={b.name} sub={b.id === 'kulube' ? `${lvl} / ${b.max} adet` : `sv ${lvl} / ${b.max}`}
+        const row = <Row key={b.id} icon={b.icon} name={b.name} sub={b.id === 'kulube' ? `${lvl} / ${b.max} adet` : `sv ${lvl} / ${buildMax(g, b.id)}`}
           desc={<>{b.desc}{maxed ? <> <b>Etki: {b.effect(lvl)}.</b></> : !locked && <> <b>Etki: {b.effect(lvl)} → {b.effect(lvl + 1)}.</b></>}</>}
           note={locked ? `Köy sv ${b.vlvl}` : maxed ? 'Tamam' : undefined}
           reason={blocks.length ? <BlockList blocks={blocks} /> : undefined}
@@ -397,7 +397,7 @@ function Koyluler({ g }: { g: Game }) {
         {up('fisher', 'speed', 'Balıkçı hızı', `Balık başına ${fisherInterval(g).toFixed(1)} sn.`, `${fisherInterval(g).toFixed(1)} → ${(fisherInterval(g) * 0.94).toFixed(1)} sn / balık`)}
         {up('fisher', 'bucket', 'Kıyı kasası', `Her kıyıda bekleyebilen balık: ${shoreCap(g)}.`, `${shoreCap(g)} → ${shoreCap(g) + 10} balık / kıyı`)}
         <div className="assign">
-          {REGIONS.map((r) => (
+          {REGIONS.slice(0, NPC_REGIONS).map((r) => (
             <span key={r.id} className={regionUnlocked(g, r.id) && n.fisher.mastery >= r.min ? '' : 'off'}>
               {r.name}: <b>{n.fisher.assign[r.id]}</b>
               <button onClick={() => A.assignFisher(r.id, -1)}>−</button><button onClick={() => A.assignFisher(r.id, 1)}>+</button>
@@ -643,7 +643,7 @@ function Defter({ g }: { g: Game }) {
   const m = g.meta, found = Object.keys(m.log).length;
   return (
     <>
-      <h2>Ansiklopedi · {found}/50 tür</h2>
+      <h2>Ansiklopedi · {found}/{FISH.length} tür</h2>
       {REGIONS.map((r) => (
         <div key={r.id}>
           <p className="muted">{r.name} (sv {r.min}–{r.max}){regionComplete(g, r.id) ? ' · tamamlandı: bu bölgenin balığı +%10' : ''}</p>
@@ -684,6 +684,7 @@ function Goc({ g }: { g: Game }) {
     <>
       <h2>Göç · deniz incisi {m.pearls} · {m.migrations}. göç</h2>
       <p className="muted">Deniz incisi Pano'daki kontratlardan ve göçten kazanılır; aşağıdaki kalıcı yeteneklere harcanır. Köy seviyesi {MIGRATE_VLVL}'de yeni kıyıya göçebilirsin.</p>
+      <div className="assign">{REGIONS.filter((r) => ADA_SART[r.id]).map((r) => { const s = ADA_SART[r.id], on = m.migrations >= s.goc; return <span key={r.id} className={on ? 'on' : 'off'}>{on ? '🏝️' : '🔒'} {r.name}<small className="block">{on ? `açık · sv ${r.min}–${r.max} · tekne kademesi ${s.hull}` : `${s.goc}. göçte açılır · sv ${r.min}–${r.max}`}</small></span>; })}</div>
       {trait && <p className="muted">Bu kıyı: <b>{trait.name}</b>: {trait.desc}</p>}
       <div className="row">
         {vl < MIGRATE_VLVL ? <span className="note">Köy seviyesi {vl} / {MIGRATE_VLVL}</span>

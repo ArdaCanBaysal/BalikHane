@@ -1,4 +1,5 @@
 // Su ve kıyı görünümü: deniz, göl ve koy için low-poly dalga, derinlik rengi, kıyı köpüğü ve yükseklik haritası.
+import { BOAT } from '../data/balance';
 import * as THREE from 'three';
 import { COVE, FALL, HMAP, LAKE, LAKE_Y, WATER_Y, groundH } from './layout';
 import { PALETTE } from './palette';
@@ -27,6 +28,8 @@ export function makeWater(hmap: THREE.DataTexture) {
     uStorm: { value: 0 },
     uDay: { value: 1 },
     uRain: { value: 0 },
+    adaMap: { value: null as THREE.Texture | null }, // en yakın yeni adanın derinliği (adaGorunum)
+    adaC: { value: new THREE.Vector3(1e6, 1e6, 1) },
     hmap: { value: hmap },
     uLevel: { value: WATER_Y },
     shallow: { value: new THREE.Color(PALETTE.water.shallow) },
@@ -41,11 +44,14 @@ export function makeWater(hmap: THREE.DataTexture) {
 
   const waves = `
     uniform float uStorm;
-    uniform sampler2D hmap;
+    uniform sampler2D hmap, adaMap;
+    uniform vec3 adaC;
     uniform float uLevel;
     // Zemin yüksekliği (groundH'nin dokusu); dalga genliği sığlıkta ve kıyıda sönsün diye.
     float groundAt(vec2 p) {
       vec2 uv = p / ${(HMAP * 2).toFixed(1)} + 0.5;
+      vec2 av = (p - adaC.xy) / (adaC.z * 2.0) + 0.5;
+      if (av.x > 0.0 && av.x < 1.0 && av.y > 0.0 && av.y < 1.0) return texture2D(adaMap, av).r * 4.0 - 3.0;
       return (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? -3.0 : (texture2D(hmap, uv).r < 0.995 ? texture2D(hmap, uv).r * 4.0 - 3.0 : texture2D(hmap, uv).g * 16.0 - 3.0);
     }
     float regionMask(vec2 p, vec2 c, float r0, float r1) {
@@ -90,6 +96,7 @@ export function makeWater(hmap: THREE.DataTexture) {
       uniform vec3 shallow, deep, skyCol, sunCol, fogCol, sunDir;
       varying vec3 vW;
       varying float vWave;
+      const float BAND4 = ${BOAT.band4.toFixed(1)}, BAND5 = ${BOAT.band5.toFixed(1)};
       ${waves}
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) {
@@ -141,7 +148,14 @@ export function makeWater(hmap: THREE.DataTexture) {
         vec3 col = mix(shCol, midCol, smoothstep(0.08, 0.72, depth));
         col = mix(col, dpCol, smoothstep(0.65, 2.05, depth));
 
-        float fres = pow(1.0 - max(dot(n, V), 0.0), 3.2);
+        // Açık denizde bölge rengi: Derin Çukur (band5 ötesi) belirgin koyu lacivert, sınırı keskin (şamandıralar scenery/seaBuoys).
+        float th = atan(p.y, p.x), da = atan(sin(th + 1.5707963), cos(th + 1.5707963));
+        float sd = length(p) - 50.0 * exp(-(da / 0.9) * (da / 0.9)) - 12.0 * exp(-(da / 1.7) * (da / 1.7)); // = layout.seaDist
+        float pit = smoothstep(-2.5, 2.5, sd - BAND5 + (noise(p * 0.12) - 0.5) * 5.0);
+        col = mix(col, dpCol * vec3(0.80, 0.90, 0.98), smoothstep(-20.0, 20.0, sd - BAND4) * smoothstep(1.7, 2.35, depth));
+        col = mix(col, dpCol * vec3(0.22, 0.32, 0.52), pit * smoothstep(1.7, 2.35, depth));
+
+        float fres = pow(1.0 - max(dot(n, V), 0.0), 3.2) * (1.0 - pit * 0.35);
         col = mix(col, skyCol, fres * 0.72);
 
         vec3 H = normalize(sunDir + V);

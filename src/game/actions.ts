@@ -11,8 +11,8 @@ import { DUPE_COIN, rollCrateItem, seeded, type CrateSource } from '../data/crat
 import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, HAIR_STYLES, ROD_SKINS, WARDROBE, type Outfit, type WardrobeCategory } from '../data/cosmetics';
 import { ACHIEVEMENT_WARDROBE, checkCollectionWardrobe, grantNextOrderWardrobe, grantWardrobeItem } from './wardrobeUnlocks';
 import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MASTER_ORDER, MASTERY, MIGRATE_VLVL, hatBonusText, RAIL, RODS, SIZES, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type MasteryId, type Mats, type RodId } from '../data/balance';
-import { REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
-import {
+import { ADA_SART, REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
+import { buildMax,
   baitDef, basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, furnaceSlots, hireBlocks, hireMats, hireTugla, hutCap, hutUpCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
   kovaCap, lineCost, luckCap, marketCap, marketPay, masteryBlocks, masteryCost, matPrice, pay, pearlsForMigrate, pw, queueCap, rawValue, regionUnlocked,
   rodCap, rodCost, shoreCap, toolCost, villageLevel, workerSlots, machineSpeedFloor, fmt,
@@ -208,7 +208,7 @@ export const act = {
     if (def.boss && !g.boss[r]) {
       g.boss[r] = true;
       addRep(g, 40 * (r + 1));
-      award(g, (['patron1', 'patron2', 'patron3', 'patron4', 'patron5'] as const)[r]);
+      if (r < 5) award(g, (['patron1', 'patron2', 'patron3', 'patron4', 'patron5'] as const)[r]);
       hooks.toast(`👑 Bölge patronu yakalandı: ${def.name}!`);
       const br = BOSS_REWARDS[r];
       if (br) {
@@ -457,7 +457,7 @@ export const act = {
 
   // ---------- köy ----------
   build(g: Game, id: BuildingId, def: { max: number; vlvl: number; name: string }) {
-    if (g.build[id] >= def.max || villageLevel(g) < def.vlvl) return false;
+    if (g.build[id] >= Math.min(def.max, buildMax(g, id)) || villageLevel(g) < def.vlvl) return false;
     if (!pay(g, buildCost(g, id))) return false;
     g.build[id]++;
     addRep(g, 4 + def.vlvl * 3);
@@ -721,7 +721,8 @@ export const act = {
     ng.guideBase = g.guideBase;
     ng.rep = VILLAGE_REP[1];
     ensureContractOffers(ng);
-    hooks.toast(`🌅 Yeni kıyıya göçtün: +${gain} deniz incisi`);
+    const ada = REGIONS.find((q) => ADA_SART[q.id]?.goc === meta.migrations);
+    hooks.toast(`🌅 Yeni kıyıya göçtün: +${gain} deniz incisi${ada ? ` · ${ada.name} artık açık!` : ''}`);
     hooks.sfx('fanfare');
     return ng;
   },

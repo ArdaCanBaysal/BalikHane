@@ -11,7 +11,7 @@
     "server:dev": "tsx watch server/index.ts",
     "server:test": "tsc -p server && tsx server/test.ts && tsx server/test-client.ts",
     "denge": "tsx tools/denge-botu.ts",
-    "yerlesim": "tsx tools/yerlesim-testi.ts",
+    "yerlesim": "tsx tools/yerlesim-testi.ts && tsx tools/arazi-haritasi.ts kontrol && tsx tools/ada-testi.ts",
     "toplama": "tsx tools/toplama-olcum.ts",
     "log-analiz": "tsx tools/log-analiz.ts",
     "fiyat-analizi": "tsx tools/fiyat-analizi.ts",

@@ -5,7 +5,7 @@ import {
 } from '../data/balance';
 import { FESTIVAL_BONUS } from '../data/events';
 import { quirkMult } from '../data/quirks';
-import { FISH, REGIONS, fishByLevel, regionOfLevel, type Behavior } from '../data/fish';
+import { ADA_SART, FISH, REGIONS, fishByLevel, regionOfLevel, type Behavior } from '../data/fish';
 import { FURNACE_MAX, pk, stockCount, type DemandKind, type Game, type NpcClass } from './state';
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -94,6 +94,8 @@ export function regionUnlocked(g: Game, r: number) {
   if (r === 1) return g.rod.lvl >= 9 && g.boss[0];
   if (r === 2) return g.rod.lvl >= 19 && g.boss[1];
   if (r === 3) return g.boat.hull >= 1;
+  const ada = ADA_SART[r]; // yeni adalar: her göç sıradakini açar, gitmek için tekne gerekir
+  if (ada) return g.meta.migrations >= ada.goc && g.boat.hull >= ada.hull;
   return g.boat.hull >= 3;
 }
 export interface RegionReq { label: string; cur: number; need: number; ok: boolean }
@@ -104,6 +106,7 @@ export function regionReqs(g: Game, r: number): RegionReq[] {
   if (r === 2) return [req('Olta seviyesi', g.rod.lvl, 19), boss(1)];
   if (r === 3) return [req('Tekne gövdesi', g.boat.hull, 1)];
   if (r === 4) return [req('Tekne gövdesi', g.boat.hull, 3)];
+  if (ADA_SART[r]) return [req('Göç', g.meta.migrations, ADA_SART[r].goc), req('Tekne gövdesi', g.boat.hull, ADA_SART[r].hull)];
   return [];
 }
 export const nextRegion = (g: Game): number | null => { const i = REGIONS.findIndex((x) => !regionUnlocked(g, x.id)); return i < 0 ? null : i; };
@@ -256,8 +259,12 @@ export const offlineLimit = (g: Game) => (OFFLINE.baseHours + tal(g, 'offline') 
 export const offlineEff = (g: Game) => Math.min(0.1, OFFLINE.maxEff, OFFLINE.eff + tal(g, 'offline') * OFFLINE.talentEff);
 
 // ---------- maliyetler ----------
-export const rodCost = (g: Game) => pw(COST.rod, g.rod.lvl - 1);
-export const knifeCost = (g: Game) => Math.round(pw(COST.knife, g.knife.lvl - 1) * (trait(g, 'bereketli') ? 1.3 : 1));
+/** 50. seviyeden sonra maliyet balık değeriyle aynı hızda büyür (×1.36): ada balıkları (51–80) erişilebilir kalsın. */
+const pwAda = (c: { base: number; growth: number }, lvl: number) => (lvl <= 49 ? pw(c, lvl) : Math.round(pw(c, 49) * Math.pow(1.36, lvl - 49)));
+/** Bina tavanı: Olta Atölyesi ve Bıçakçı'nın 5–7. seviyeleri göçle açılır (n. göç 4+n. seviye). */
+export const buildMax = (g: Game, id: BuildingId) => (id === 'oltaAtolyesi' || id === 'bicakci' ? Math.min(BUILDING_BY_ID[id].max, 4 + g.meta.migrations) : BUILDING_BY_ID[id].max);
+export const rodCost = (g: Game) => pwAda(COST.rod, g.rod.lvl - 1);
+export const knifeCost = (g: Game) => Math.round(pwAda(COST.knife, g.knife.lvl - 1) * (trait(g, 'bereketli') ? 1.3 : 1));
 export const toolCost = (g: Game) =>
   g.knife.tool < TOOL_AFTER_15.baseLvl
     ? pw(COST.tool, g.knife.tool)

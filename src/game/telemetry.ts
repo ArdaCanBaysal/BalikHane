@@ -119,7 +119,7 @@ function snapshot() {
     },
     workers: { wood: npc.worker.wood, stone: npc.worker.stone, iron: npc.worker.iron, brick: npc.worker.brick, policy: npc.worker.policy },
     build: { ...g.build }, mats: { ...g.mats }, benches: g.benches,
-    regions: [0, 1, 2, 3, 4].filter((r) => regionUnlocked(g, r)), boss: [...g.boss],
+    regions: [0, 1, 2, 3, 4, 5, 6, 7].filter((r) => regionUnlocked(g, r)), boss: [...g.boss],
     vlvl: villageLevel(g), rep: Math.round(g.rep),
     boat: { ...g.boat }, rail: g.rail.lines.filter(Boolean).length,
     stats: { ...g.stats },

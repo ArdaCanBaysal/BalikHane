@@ -2,31 +2,61 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError, getSession, logout, type WorldInfo } from './api';
 import { enterWorld, exitWorld, useNetState } from './session';
+import { onLoadProgress } from '../three/glbModels';
 import './net.css';
 
 type Screen = 'menu' | 'auth' | 'worlds';
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** Açılış ekranı: arkada canlı manzara (denizden kemer ve ada), oyunun adı, yükleme çubuğu. Düğmeler dünya kurulup ilk
+ *  kareler çizilince açılır; Başla'ya basınca ekran solar, kamera manzaradan oyuncuya iner (World.startIntro). */
 export function StartScreen({ onStart }: { onStart: () => void }) {
   const [screen, setScreen] = useState<Screen>(() => (getSession() ? 'worlds' : 'menu'));
+  const [p, setP] = useState({ done: 0, total: 0 });
+  const [ready, setReady] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => onLoadProgress((done, total) => setP({ done, total })), []);
+  useEffect(() => {
+    const id = window.setInterval(() => { const w = (window as unknown as { balikhane?: { frames: number } }).balikhane; if (w && w.frames >= 4) setReady(true); }, 120);
+    return () => window.clearInterval(id);
+  }, []);
+  const begin = useCallback(() => {
+    if (!ready || leaving) return;
+    setLeaving(true);
+    (window as unknown as { balikhane?: { startIntro(): void } }).balikhane?.startIntro();
+    const t0 = performance.now(), id = window.setInterval(() => { // kamera inince arayüz ve rehber gelir
+      if ((window as unknown as { balikhane?: { introActive: boolean } }).balikhane?.introActive && performance.now() - t0 < 8000) return;
+      window.clearInterval(id); onStart();
+    }, 60);
+  }, [ready, leaving, onStart]);
+  const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
+  const building = p.total > 0 && p.done >= p.total;
+  const status = ready ? 'Hazır' : building ? 'Köy kuruluyor…' : p.total ? `Modeller yükleniyor · %${pct}` : 'Yükleniyor…';
   return (
-    <div className="modal start net">
-      <div className="panel small">
-        <h1>Balıkhane</h1>
+    <div className={`title-screen${ready ? ' ready' : ''}${leaving ? ' leaving' : ''}`}>
+      <div className="title-brand">
+        <h1>BALIKHANE</h1>
+        <p>Tut, soy ya da soyma, sat.</p>
+      </div>
+      <div className="title-panel net">
         {screen === 'menu' && <>
-          <p>Tut, soy ya da soyma, sat. Önce her şeyi kendin yap; sonra balıkçılar, soyucular ve raylar işi devralsın.</p>
-          <p className="muted"><kbd>WASD</kbd> yürü · fare ile bak · <kbd>E</kbd> etkileşim · <kbd>Tab</kbd> yönetim. İskele güneyde: ucuna yürü, <kbd>E</kbd> ile olta at.</p>
           <div className="net-row">
-            <button className="btn" onClick={onStart}>Yerel oyun</button>
-            <button className="btn ghost" onClick={() => setScreen(getSession() ? 'worlds' : 'auth')}>Çevrimiçi</button>
+            <button className="btn title-start" disabled={!ready} onClick={begin}>{ready ? 'Başla' : 'Yükleniyor…'}</button>
+            <button className="btn ghost" disabled={!ready} onClick={() => setScreen(getSession() ? 'worlds' : 'auth')}>Çevrimiçi</button>
           </div>
+          <p className="muted"><kbd>WASD</kbd> yürü · fare ile bak · <kbd>E</kbd> etkileşim · <kbd>Tab</kbd> yönetim</p>
         </>}
         {screen === 'auth' && <Auth done={() => setScreen('worlds')} back={() => setScreen('menu')} />}
-        {screen === 'worlds' && <Worlds onStart={onStart} back={() => setScreen('menu')} signedOut={() => setScreen('auth')} />}
+        {screen === 'worlds' && <Worlds onStart={begin} back={() => setScreen('menu')} signedOut={() => setScreen('auth')} />}
+        <div className="title-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={ready ? 100 : building ? 99 : pct} aria-label="Oyun yükleniyor">
+          <div className="loading-track"><div className="loading-fill" style={{ width: `${ready ? 100 : building ? 96 : Math.max(3, pct * 0.9)}%` }} /></div>
+          <span>{status}</span>
+        </div>
       </div>
     </div>
   );
 }
+
 
 function Auth({ done, back }: { done: () => void; back: () => void }) {
   const [register, setRegister] = useState(false);

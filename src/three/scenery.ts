@@ -154,7 +154,7 @@ function makeTerrain() {
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const col = new Float32Array(pos.count * 3);
   const road = new Float32Array(pos.count * 3); // (yol ağırlığı, tür: 1 arnavut kaldırımı / 0 toprak, çimen ağırlığı)
-  const rock = new Float32Array(pos.count * 2); // (kaya/duvar ağırlığı, 1 = örme istinat duvarı: köy ve koy terasları)
+  const rock = new Float32Array(pos.count * 2); // (kaya/duvar ağırlığı, 1 = örme istinat duvarı: köy ve koy terasları; kemer hattının açık deniz tarafı doğal kaya)
   const nearPlat = (x: number, z: number) => PLATEAUS.some((p) => (p.shape === 'rect' ? Math.hypot(Math.max(Math.abs(x - p.x) - p.hx, 0), Math.max(Math.abs(z - p.z) - p.hz, 0)) : Math.max(0, Math.hypot(x - p.x, z - p.z) - p.hx)) < 9);
   const gA = new THREE.Color(PALETTE.terrain.grassA), gB = new THREE.Color(PALETTE.terrain.grassB), gC = new THREE.Color(PALETTE.terrain.grassC);
   const path = new THREE.Color(PALETTE.terrain.path), pathEdge = new THREE.Color(PALETTE.terrain.pathEdge), sand = new THREE.Color(PALETTE.terrain.sand), wet = new THREE.Color(PALETTE.terrain.wetSand), bed = new THREE.Color(PALETTE.terrain.seaBed);
@@ -189,7 +189,7 @@ function makeTerrain() {
       pc.copy(rockMidC).lerp(rockBrown, noise(x * 0.25 + 4, z * 0.25) * 0.8).multiplyScalar(0.8 + rp * 0.35);
       c.lerp(pc, Math.max(rk, cwl * 0.7));
       const nc = ncoveD(x, z);
-      rock[i * 2] = rk; rock[i * 2 + 1] = (nc > 1.5 && nc < 31 && z < -66) || (z > -72 && ravineD(x, z) > 3 && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r + 3 && cwl < 0.3 && nearPlat(x, z)) ? 1 : 0;
+      rock[i * 2] = rk; rock[i * 2 + 1] = (nc > 1.5 && nc < 31 && z < -66 && z > -126 + (x - 3) * 0.106) || (z > -72 && ravineD(x, z) > 3 && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r + 3 && cwl < 0.3 && nearPlat(x, z)) ? 1 : 0;
     }
     road[i * 3 + 2] = (1 - Math.max(0, beach)) * (1 - Math.max(rk, cwl)) * (1 - road[i * 3]) * (1 - sstep(7 - dc, 0, 4) * 0.8) * (1 - sstep(SPOT.taslik.r + 1 - dt, 0, 3)) * sstep(h, -0.3, 0.05);
     c.lerp(wet, sstep(-h, 0.45, 0.7) * 0.8);

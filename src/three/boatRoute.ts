@@ -1,6 +1,6 @@
 // Fırtınada teknenin otomatik pilot rotası: açık denizden iskeleye, adanın etrafından dolaşarak.
 // Saf matematik (Three'ye bağlı değil) ki tools/test-tekne-rota.ts ile sınanabilsin.
-import { DOCKS, LAKE, PIERS, groundH, pierAt, pierEnd, seaRockAt } from './layout';
+import { ANA_DOCKS, DOCKS, LAKE, PIERS, groundH, pierAt, pierEnd, seaRockAt } from './layout';
 
 const DOCK_END = pierEnd(PIERS[0]); // ana iskele ucu
 export const ROUTE_RING = Math.ceil(DOCK_END.z + 16); // adanın çevresindeki güvenli su halkası yarıçapı (iskele ucunun dışında)
@@ -30,7 +30,7 @@ const cellOf = (x: number, z: number) => {
   return j * NG + i;
 };
 /** Her iskele (DOCKS) için ayrı uzaklık alanı: fırtınada tekne en ucuz yoldan hangi iskeleye varıyorsa oraya gider (koydaysa koy iskelesi). */
-const FIELDS = DOCKS.map(({ boat: dock }) => {
+const FIELDS = DOCKS.slice(0, ANA_DOCKS).map(({ boat: dock }) => {
   const n = NG * NG, block = new Uint8Array(n), clear = new Float32Array(n).fill(1e9), dist = new Float32Array(n).fill(Infinity);
   for (let j = 0; j < NG; j++) for (let i = 0; i < NG; i++) {
     const x = (i - HALF) * G, z = (j - HALF) * G;
@@ -56,7 +56,7 @@ const FIELDS = DOCKS.map(({ boat: dock }) => {
       const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= NG || b >= NG) continue;
       const m = b * NG + a; if (block[m] || done[m]) continue;
       if (di && dj && (block[j * NG + a] || block[b * NG + i])) continue; // köşeden sızma
-      const cl = clear[m], w = l * (1 + (cl < 2 ? 30 : cl < 6 ? (6 - cl) * 1.2 : 0));
+      const cl = clear[m], w = l * (1 + (cl < 2 ? 30 : cl < 7 ? (7 - cl) * 2.5 : 0));
       if (dist[k] + w < dist[m]) { dist[m] = dist[k] + w; push(m); }
     }
   }

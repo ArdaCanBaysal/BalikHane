@@ -1,5 +1,10 @@
 // Adanın planı: kıyı çizgisi, göl, koy, iskeleler, bina yuvaları, yollar, ray güzergâhları.
 // Saf veri ve geometri; hem sahne kurulumu hem oyuncu/NPC hareketi bunu kullanır.
+import { unzlibSync } from 'three/examples/jsm/libs/fflate.module.js';
+import { hash, noise } from './gurultu';
+export { hash, noise };
+import { ADA_DOCKS, ADA_PIERS, adaH } from './adalar';
+import { ARAZI_VERI } from './araziVeri';
 import { KEMER_A, KEMER_B } from './kemerSirt';
 import type { BuildingId } from '../data/balance';
 
@@ -35,14 +40,6 @@ export const ncoveD = (x: number, z: number) => { const dx = NCOVE.bx - NCOVE.ax
 export const coveD = (x: number, z: number) => { const t = Math.max(0, Math.min(1, (x - COVE.x) / COVE.len)); return Math.hypot(x - COVE.x - t * COVE.len, z - COVE.z) - COVE.r; };
 
 const sstep = (x: number, a: number, b: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-export function hash(x: number, z: number) { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); }
-export function noise(x: number, z: number) {
-  const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi;
-  const u = xf * xf * (3 - 2 * xf), v = zf * zf * (3 - 2 * zf);
-  const l = (a: number, b: number, t: number) => a + (b - a) * t;
-  return l(l(hash(xi, zi), hash(xi + 1, zi), u), l(hash(xi, zi + 1), hash(xi + 1, zi + 1), u), v);
-}
-
 /** Kıyının merkezden uzaklığı (açıya göre). */
 /** Adanın kuzeye (köyün arkasına) büyümesi: güney liman kıyısı değişmez. Deniz bölgeleri bu kadar dışarı kayar (seaDist). */
 export const islandGrow = (theta: number) => { const d = Math.atan2(Math.sin(theta + Math.PI / 2), Math.cos(theta + Math.PI / 2)); return 50 * Math.exp(-((d / 0.9) ** 2)) + 12 * Math.exp(-((d / 1.7) ** 2)); };
@@ -50,8 +47,15 @@ export const islandGrow = (theta: number) => { const d = Math.atan2(Math.sin(the
 export const seaDist = (x: number, z: number) => Math.hypot(x, z) - islandGrow(Math.atan2(z, x));
 /** Kıyı girinti/çıkıntıları [açı (atan2(z,x)), m, açısal genişlik]: tersane (1.92) ve fener (3.11) arası ve fenerin kuzeyi. */
 const COAST_FX: [number, number, number][] = [[2.22, 7, 0.07], [2.45, -8, 0.09], [2.68, 6, 0.06], [2.86, -6, 0.07], [-2.9, 7, 0.08], [-2.62, -6, 0.08]];
-export const islandR = (theta: number) => islandGrow(theta) + 78 + 4 * Math.sin(3 * theta + 1) + 2.5 * Math.sin(5 * theta) + 8 * Math.exp(-(((theta - 1.15) / 0.6) ** 2)) // güney-doğuda liman şeridi için çıkıntı
+const islandRHesap = (theta: number) => islandGrow(theta) + 78 + 4 * Math.sin(3 * theta + 1) + 2.5 * Math.sin(5 * theta) + 8 * Math.exp(-(((theta - 1.15) / 0.6) ** 2)) // güney-doğuda liman şeridi için çıkıntı
   + COAST_FX.reduce((a, [t0, amp, w]) => { const d = Math.atan2(Math.sin(theta - t0), Math.cos(theta - t0)); return a + amp * Math.exp(-((d / w) ** 2)); }, 0); // batı kıyısında koylar ve kayalık burunlar
+// Kıyı yarıçapı açılışta yüz binlerce kez soruluyor (çimen, zemin rengi): açı tablosundan okunur (sapma < 1 mm).
+const IR_N = 8192, IR = new Float64Array(IR_N + 1);
+for (let i = 0; i <= IR_N; i++) IR[i] = islandRHesap((i / IR_N) * Math.PI * 2 - Math.PI);
+export const islandR = (theta: number) => {
+  const q = ((theta + Math.PI) / (Math.PI * 2)) * IR_N, g = q - Math.floor(q / IR_N) * IR_N, i = Math.min(IR_N - 1, Math.floor(g));
+  return IR[i] + (IR[i + 1] - IR[i]) * (g - i);
+};
 /** Ada çevresinde dağıtım (ağaç, çimen, kaya) için yarı genişlik: en geniş kıyı + payı. */
 export const ISLAND_SPAN = 150;
 /** Köy süslemesinin (süs ağacı, çalı, çimen) dağıtıldığı yarı genişlik: ada büyümeden önceki alan, yoğunluk korunur. */
@@ -60,7 +64,7 @@ export const VILLAGE_SPAN = 100;
 export function groundH(x: number, z: number): number {
   if (!HM) buildTerrain();
   const gx = (x + HMAP) / GSTEP, gz = (z + HMAP) / GSTEP;
-  if (gx < 0 || gz < 0 || gx >= GRID - 1 || gz >= GRID - 1) return -2.6;
+  if (gx < 0 || gz < 0 || gx >= GRID - 1 || gz >= GRID - 1) return adaH(x, z) ?? -2.6;
   const i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j, k = j * GRID + i;
   return HM![k] * (1 - u) * (1 - v) + HM![k + 1] * u * (1 - v) + HM![k + GRID] * (1 - u) * v + HM![k + GRID + 1] * u * v;
 }
@@ -90,8 +94,9 @@ export const pierDeckAt = (x: number, z: number, pad = 0) => { const q = pierAt(
 /** (x,z) bir iskelenin üstündeyse o iskeleyi ve uç yönündeki mesafeyi döndürür. */
 /** Kayalık Koy iskelesinin kolları: her biri ayrı olta noktası (bölge 2). PIERS'ten ayrı: kasa/ray/stok iskele sırasına bağlıdır. */
 export const COVE_ARMS: PierDef[] = ([[8, 1], [13, -1], [18, 1]] as [number, 1 | -1][]).map(([t, s]) => ({ region: 2, x: NCOVE.ax + s * 1.4, z: NCZ + 4 - t, dx: s, dz: 0, len: 5.5, halfW: 1.1, name: 'KAYALIK KOY', side: s }));
+const TUM_ISKELE: PierDef[] = [...PIERS, ...COVE_ARMS, ...ADA_PIERS];
 export function pierAt(x: number, z: number, pad = 0): { pier: Pier; t: number } | null {
-  for (const p of [...PIERS, ...COVE_ARMS]) {
+  for (const p of TUM_ISKELE) {
     const rx = x - p.x, rz = z - p.z;
     const t = rx * p.dx + rz * p.dz, s = Math.abs(rx * -p.dz + rz * p.dx);
     if (t > -1.5 && t < p.len - 0.3 + pad && s < p.halfW - 0.1 + pad) return { pier: p, t };
@@ -126,7 +131,10 @@ export const SPOT = {
 export const DOCKS = [
   { boat: SPOT.boat, land: { x: PIERS[0].x + 0.6, z: SPOT.boat.z } },
   { boat: { x: NCOVE.ax + 4.3, z: NCZ + 4 - 24.5 }, land: { x: NCOVE.ax + 0.8, z: NCZ + 4 - 24.5 } }, // Kayalık Koy iskele ucu
+  ...ADA_DOCKS, // [2..4]: yeni adalar
 ];
+/** Ana adadaki yanaşma yeri sayısı: otomatik dönüş rotası yalnız bunlara çizilir. */
+export const ANA_DOCKS = 2;
 /** (x,z)'ye r içindeki yanaşma yeri (yoksa -1). */
 /** Denizdeki kaya sütunları [x, z, yarıçap]: terrainDetail çizer, tekne çarpar. İlk altısı ada çevresinde, sonrakiler doğu kıyısı, son üçü Kayalık Koy ağzı (iri). */
 export const SEA_STACKS: [number, number, number][] = [
@@ -243,8 +251,13 @@ function segDist(x: number, z: number, ax: number, az: number, bx: number, bz: n
 /** 1 = yolun üstü, 0 = çimen. Kenar keskin: yarım genişlikten ~0.4 içinde söner. */
 export function pathMask(x: number, z: number) {
   let e = 99;
-  for (const r of ROADS) e = Math.min(e, segDist(x, z, r[1], r[2], r[3], r[4]) - r[5] / 2);
+  for (const r of ROADS) {
+    const pad = r[5] / 2 + 0.6; // maske 0.52 m ötede zaten 0: uzaktaki yollar elenir
+    if (x < Math.min(r[1], r[3]) - pad || x > Math.max(r[1], r[3]) + pad || z < Math.min(r[2], r[4]) - pad || z > Math.max(r[2], r[4]) + pad) continue;
+    e = Math.min(e, segDist(x, z, r[1], r[2], r[3], r[4]) - r[5] / 2);
+  }
   for (const q of PLAZAS) e = Math.min(e, q.kind === 'rect' ? Math.max(Math.abs(x - q.x) - q.hx, Math.abs(z - q.z) - q.hz) : Math.hypot(x - q.x, z - q.z) - q.hx);
+  if (e > 0.6) return 0;
   return 1 - sstep(e + (noise(x * 1.3, z * 1.3) - 0.5) * 0.24, 0, 0.4);
 }
 
@@ -417,7 +430,8 @@ export const RAMPS: Record<string, [string, string]> = {
 };
 
 // ---------- arazi yüksekliği haritası ----------
-const GRID = 635, GSTEP = (HMAP * 2) / (GRID - 1);
+export const GRID = 635;
+const GSTEP = (HMAP * 2) / (GRID - 1);
 let HM: Float32Array | null = null;
 const lerpN = (a: number, b: number, t: number) => a + (b - a) * t;
 type Shape = Pick<Plateau, 'shape' | 'x' | 'z' | 'hx' | 'hz'>;
@@ -562,13 +576,30 @@ function rawH(x: number, z: number, rb: number[]): number {
   for (const p of LEDGES) h = lerpN(h, p.h, (1 - sstep(pD(p, x, z), 0, 2)) * (1 - bw)); // sahanlık yumuşatması rampa koridorunu bozmaz
   return h;
 }
+/** Yükseklik haritasının birimi: değer = (yükseklik + OFS) * OLCEK (16 bit, ~2 mm). */
+export const ARAZI_OFS = 16, ARAZI_OLCEK = 512;
+/** Gömülü yükseklik haritasını açar (tools/arazi-haritasi.ts üretir; eşzamanlı, tarayıcı ve Node). */
+export function araziCoz(): Uint16Array {
+  const s = atob(ARAZI_VERI), z = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) z[i] = s.charCodeAt(i);
+  const b = unzlibSync(z), N = GRID * GRID, u = new Uint16Array(N);
+  for (let k = 0, p = 0; k < N; k++) { const d = b[k] | (b[N + k] << 8); p = (p + ((d >>> 1) ^ -(d & 1))) & 65535; u[k] = p; }
+  return u;
+}
 function buildTerrain() {
+  buildRoadProfiles();
+  const u = araziCoz(), hm = new Float32Array(u.length);
+  for (let k = 0; k < u.length; k++) hm[k] = u[k] / ARAZI_OLCEK - ARAZI_OFS;
+  HM = hm;
+}
+/** Araziyi tanımlardan (teras, yol, tepe, falez) hesaplar: ~2 sn, yalnız harita aracı kullanır. */
+export function formulArazi(): Float32Array {
   buildRoadProfiles();
   const pts = [...RAIL_PATHS, MARKET_PATH].flat(), pad = 6;
   const rb = [Math.min(...pts.map((p) => p[0])) - pad, Math.max(...pts.map((p) => p[0])) + pad, Math.min(...pts.map((p) => p[1])) - pad, Math.max(...pts.map((p) => p[1])) + pad];
   const hm = new Float32Array(GRID * GRID);
   for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) hm[j * GRID + i] = rawH(-HMAP + i * GSTEP, -HMAP + j * GSTEP, rb);
-  HM = hm;
+  return hm;
 }
 
 /** Oduncu / madencinin durduğu yer (i. işçi); ry: baktığı yön. */
