@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { audio } from '../audio';
 import { getUi } from '../game/ui';
-import { BENCHES, groundH, isLand, pierAt, pierDeckAt, waterLevel } from './layout';
+import { soymaYeri, groundH, isLand, pierAt, pierDeckAt, waterLevel } from './layout';
 import { cameraEase, smoothCameraValue, smoothCameraVector } from './playerFeedback';
 
 export const WALK = 4.4, RUN = 7.4;
@@ -195,9 +195,9 @@ export class PlayerCamera {
 
     world.camBlend = clamp(world.camBlend + (ui.mode === 'cleaning' ? dt : -dt) * 2.5, 0, 1);
     if (world.camBlend > 0 && world.cleaning.benchIndex >= 0) {
-      const b = BENCHES[world.cleaning.benchIndex], k = world.camBlend * world.camBlend * (3 - 2 * world.camBlend);
-      eye.lerp(this.scratchA.set(b.x, 2.55, b.z + 1.5), k);
-      look.lerp(this.scratchB.set(b.x, 1.06, b.z), k);
+      const b = soymaYeri(world.cleaning.benchIndex), k = world.camBlend * world.camBlend * (3 - 2 * world.camBlend);
+      eye.lerp(this.scratchA.set(b.x, 2.55 + b.dy, b.z + 1.5), k);
+      look.lerp(this.scratchB.set(b.x, 1.06 + b.dy, b.z), k);
     }
     let projectionChanged = false;
     const fovEffect = fovNarrowing * vk;

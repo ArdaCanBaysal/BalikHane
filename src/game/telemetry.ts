@@ -140,7 +140,7 @@ function snapshot() {
 
 // ---------- komut olayları (satın alma, yakalama, fırın, reddedilen işe alım) ----------
 const BUY = new Set(['buyRod', 'buyRodModel', 'buyBait', 'buyBucket', 'buyKnife', 'buyBench', 'buyQueue', 'build', 'buyMat', 'hire', 'classUp',
-  'buyCart', 'buyLine', 'buyRailExtra', 'railUp', 'buyMachine', 'machineUp', 'buyHull', 'boatUp', 'buyNpcBoat', 'buyTalent']);
+  'agacAc', 'agacTak', 'agacDagit', 'buyCart', 'buyLine', 'buyRailExtra', 'railUp', 'buyMachine', 'machineUp', 'buyHull', 'boatUp', 'buyNpcBoat', 'buyTalent']);
 
 function onAct({ name, args, result, g, before }: ActInfo) {
   if (BUY.has(name) && result) {

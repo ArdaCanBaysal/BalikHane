@@ -3,13 +3,13 @@ import { audio } from '../audio';
 import { CLEAN_QUALITY, CLEAN_TARGET, COST, MAX_LEVEL } from '../data/balance';
 import { fishByLevel } from '../data/fish';
 import { stockRoom } from '../game/actions';
-import { autoRate, clickPower, clicksFor, goldSpotChance, goldSpotDuration, rawValue } from '../game/logic';
+import { autoRate, clickPower, clicksFor, goldSpotChance, goldSpotDuration, rawValue, takili } from '../game/logic';
 import { pk } from '../game/state';
 import { A, getG } from '../game/store';
 import { logClean } from '../game/telemetry';
 import { getUi, isPaused, setUi, toast } from '../game/ui';
 import { disposeFish, makeFish, setScrape, sizeScale } from './fishMesh';
-import { BENCHES } from './layout';
+import { BENCHES, soymaYeri } from './layout';
 import { isSharedGeometry, isSharedMaterial, makeKnife } from './models';
 import { cleanFeedback } from './playerFeedback';
 
@@ -75,7 +75,7 @@ export class Cleaning {
     this.clearCritRing();
     this.targetHits = 0;
     this.emptyClicks = 0;
-    this.holder.position.set(BENCHES[i].x, 1.06, BENCHES[i].z);
+    { const y = soymaYeri(i); this.holder.position.set(y.x, 1.06 + y.dy, y.z); }
     audio.playCleaning('click');
   }
 
@@ -207,8 +207,8 @@ export class Cleaning {
       if (this.goldTimer <= 0) this.targetGold = false;
       if (this.targetTimer <= 0 && this.critTimer === 0) this.moveTarget();
     }
-    if (this.combo > 0 && activeTime - this.lastClick > 0.95) {
-      this.combo = 0;
+    if (this.combo > 0 && activeTime - this.lastClick > 0.95 * this.ritim()) {
+      this.combo = this.dusen(); this.lastClick = activeTime;
     }
     if (held && target && this.critTimer === 0 && autoRate(g) > 0) {
       this.autoAcc += autoRate(g) * dt;
@@ -359,7 +359,7 @@ export class Cleaning {
     const bucket = best(g.kova);
     if (bucket) return { src: 'kova', key: bucket };
     const queued = queueOk ? best(g.queue) : undefined;
-    return queued ? { src: 'queue', key: queued } : null;
+    return queued && this.bench < BENCHES.length ? { src: 'queue', key: queued } : null; // adadaki tezgâhta yalnız kova; kuyruk balıkhanede
   }
 
   private cleanNeed() {
@@ -367,14 +367,19 @@ export class Cleaning {
     return clicksFor(p.level, p.z, getG().knife.lvl);
   }
 
+  /** Yetenek ağacı: Ritim kombo süresini uzatır, Zincir kaçan komboyu yarıya indirir, Altın el sonraki balığa pay bırakır. */
+  private altinEl = false;
+  private ritim() { return takili(getG(), 'ritim') ? 1.35 : 1; }
+  private dusen() { return takili(getG(), 'zincir') ? Math.floor(this.combo / 2) : 0; }
   private strike(mult: number, manual: boolean, window: number, time: number, powerOverride?: number) {
     const g = getG(), current = this.current!;
     const p = pk(current.key), need = this.cleanNeed(), hard = p.level - g.knife.lvl >= 3;
     if (manual) {
       const gap = time - this.lastClick;
+      window *= this.ritim();
       if (gap < window && !hard) this.combo = Math.min(50, this.combo + 1);
       else if (gap >= window) {
-        this.combo = 0;
+        this.combo = this.dusen();
       }
       A.combo(this.combo);
     }
@@ -383,6 +388,7 @@ export class Cleaning {
     const at = this.holder.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.9, 0.15, (Math.random() - 0.5) * 0.2));
     let power = powerOverride ?? clickPower(g) * mult * (1 + (manual ? Math.min(this.combo, 20) : Math.min(this.combo, 5)) / 10);
     if (mult === 1) audio.playCleaning('scrape', 1 + this.combo * 0.04);
+    if (this.altinEl) { this.altinEl = false; this.work += need * 0.25; }
     this.work += power;
     this.shake = 1;
     if (this.fish) setScrape(this.fish, Math.min(1, this.work / need));
@@ -390,9 +396,9 @@ export class Cleaning {
     if (manual) this.effects.float(`+${power >= 10 ? Math.round(power) : power.toFixed(1)}`, '#fff');
     if (this.work < need - 0.001) return;
     const totalClicks = this.targetHits + this.emptyClicks;
-    const tidy = !hard
+    const tidy = (!hard
       && this.targetHits >= CLEAN_QUALITY.minTargetHits
-      && this.emptyClicks / totalClicks <= CLEAN_QUALITY.maxEmptyClickRate;
+      && this.emptyClicks / totalClicks <= CLEAN_QUALITY.maxEmptyClickRate) || (takili(g, 'ustaIsi') && Math.random() < 0.5);
     const rare = p.z >= 2, boss = fishByLevel(p.level).boss;
     if (!A.cleanDone(current.src, current.key, tidy, hard)) {
       if (current.src === 'queue' && stockRoom(g, 'cleanOut') < 1) toast('Soyulmuş çıkış dolu! Önce pazara taşı.');
@@ -400,6 +406,7 @@ export class Cleaning {
       return;
     }
     logClean({ level: p.level, z: p.z, knife: g.knife.lvl, hits: this.targetHits, empty: this.emptyClicks, tidy, hard, boss, ...this.tele });
+    this.altinEl = takili(g, 'altinEl');
     this.tele = { gold: 0, goldHit: 0, crit: 0 };
     audio.playCleaning(boss || rare ? 'goldcatch' : tidy ? 'tidydone' : 'done');
     cleanFeedback({ boss, rare, tidy });

@@ -9,6 +9,8 @@ export interface MgParams {
   diff: number; z: number; reel: number; line: number;
   /** >1 kolaylaştırır (sakin kıyı) */
   easy: number; storm: number; boss: boolean; pull?: number;
+  /** Yetenek ağacı "Nefes": av bir kez kaybedilmekten döner. */
+  nefes?: boolean;
 }
 export interface FightFeedback { tension: number; direction: number; surge: number }
 export interface Minigame {

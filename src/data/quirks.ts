@@ -9,10 +9,12 @@ export const QUIRKS: readonly Quirk[] = [
   { id: 'kravat', name: 'Kravatlı', emoji: '👔', mult: 1.2 },
   { id: 'yosun', name: 'Pırıltılı Yosunlu', emoji: '✨', mult: 1.25 },
   { id: 'tekgoz', name: 'Tek Gözlü', emoji: '👁️', mult: 1.1 },
+  { id: 'sedef', name: 'Sedefli', emoji: '🐚', mult: 1.25 }, // yalnız adaların iç göllerinde (Buz Gölü, Lagün)
 ];
+export const SEDEF = 7, SEDEF_CHANCE = 0.1;
 export const QUIRK_CHANCE = 0.005; // oyuncu avında: binde 5
 export const QUIRK_CHANCE_NPC = 0.0004; // NPC avında çok daha nadir
 export const quirkMult = (q: number) => (q > 0 && q <= QUIRKS.length ? QUIRKS[q - 1].mult : 1);
 export function rollQuirk(chance: number, rnd: () => number = Math.random) {
-  return rnd() < chance ? 1 + Math.floor(rnd() * QUIRKS.length) : 0;
+  return rnd() < chance ? 1 + Math.floor(rnd() * (QUIRKS.length - 1)) : 0;
 }

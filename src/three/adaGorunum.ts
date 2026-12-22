@@ -10,7 +10,7 @@ import { WATER_Y, groundH, islandGrow, pierAt } from './layout';
 import { instanceLods } from './lodInstances';
 import { adaKatman, adaMalzeme } from './adaYuzey';
 import { mergeStatic } from './mergeStatic';
-import { rng } from './models';
+import { makeBench, rng } from './models';
 import { makePier } from './scenery';
 
 const ADA_AYRINTI = 330;
@@ -46,7 +46,11 @@ function arazi(a: Ada): THREE.Mesh {
 // ---------- az köşeli parçalar ----------
 const palmiye = () => {
   const p: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 5; i++) p.push(boya(new THREE.CylinderGeometry(0.15 - i * 0.012, 0.19 - i * 0.012, 1.15, 6).rotateZ(-0.05 - i * 0.06).translate(i * i * 0.07, 0.5 + i * 1.05, 0), i % 2 ? 0x8f6f4c : 0x9d7c56));
+  { // gövde: tek parça, yukarı doğru kıvrılan boru; halkalar hafif boğumlu
+    const g = new THREE.CylinderGeometry(0.12, 0.22, 5.4, 7, 14).translate(0, 2.7, 0), q = g.attributes.position;
+    for (let k = 0; k < q.count; k++) { const y = q.getY(k), r = 1 + (Math.round(y / 0.386) % 2 ? 0.09 : -0.04); q.setXYZ(k, q.getX(k) * r + (y / 5.4) ** 2 * 1.15, y, q.getZ(k) * r); }
+    p.push(boya(g, 0x97775a));
+  }
   for (let i = 0; i < 8; i++) { // yaprak: ortadan kırılıp sarkan iki parça
     const g = new THREE.PlaneGeometry(0.75, 2.7, 2, 3).rotateX(-Math.PI / 2).translate(0, 0, 1.35), q = g.attributes.position;
     for (let k = 0; k < q.count; k++) { const z = q.getZ(k); q.setY(k, 0.32 * z - 0.24 * z * z - Math.abs(q.getX(k)) * 0.35); q.setX(k, q.getX(k) * (1 - 0.75 * (z / 2.7) ** 2)); }
@@ -100,7 +104,7 @@ function ayrinti(a: Ada): THREE.Group {
   const g = new THREE.Group(), rnd = rng(77 + a.x), dik = (x: number, z: number) => Math.hypot(groundH(x + 1, z) - groundH(x - 1, z), groundH(x, z + 1) - groundH(x, z - 1)) / 2;
   // yürüme alanı (iskele başı, göle giden geçit, ışıklı düzlük) açık kalır: [x0, x1, z0, z1]
   const acik: Record<string, number[][]> = { buzul: [[13, 31, -4, 21], [15, 27, -48, -2]], resif: [[-60, -36, -7, 14]], ucurum: [[-13, 19, 28, 46]] };
-  const bos = (x: number, z: number) => !acik[a.id].some(([p, q, r, s]) => x - a.x > p && x - a.x < q && z - a.z > r && z - a.z < s) && !pierAt(x, z, 2.5) && Math.hypot(x - a.x - a.tezgah[0], z - a.z - a.tezgah[1]) > 6.5;
+  const bos = (x: number, z: number) => !acik[a.id].some(([p, q, r, s]) => x - a.x > p && x - a.x < q && z - a.z > r && z - a.z < s) && !pierAt(x, z, 2.5) && Math.hypot(x - a.x - a.tezgah[0], z - a.z - a.tezgah[1]) > 6.5 && Math.hypot(x - a.x - a.soyma[0], z - a.z - a.soyma[1]) > 3.5;
   const sac = (n: number, f: (x: number, z: number, h: number) => Yer | null) => { const L: Yer[] = []; for (let t = 0; t < n * 14 && L.length < n; t++) { const x = a.x + (rnd() - 0.5) * 2 * ADA_YARI * 0.94, z = a.z + (rnd() - 0.5) * 2 * ADA_YARI * 0.94; if (!bos(x, z)) continue; const q = f(x, z, groundH(x, z)); if (q) L.push(q); } return L; };
   const ekle = (m: THREE.Object3D | null) => { if (m) g.add(m); };
   if (a.id === 'buzul') {
@@ -137,7 +141,8 @@ function ayrinti(a: Ada): THREE.Group {
   const yapi = new THREE.Group(), r2 = rng(5);
   for (const p of ADA_PIERS) if (Math.hypot(p.x - a.x, p.z - a.z) < ADA_YARI) yapi.add(makePier(p, r2));
   yapi.updateMatrixWorld(true); mergeStatic(yapi);
-  g.add(yapi, tezgah(a));
+  const so = makeBench(); mergeStatic(so); so.position.set(a.x + a.soyma[0], groundH(a.x + a.soyma[0], a.z + a.soyma[1]), a.z + a.soyma[1]);
+  g.add(yapi, tezgah(a), so);
   return g;
 }
 let haloDoku: THREE.CanvasTexture | null = null;

@@ -1,4 +1,5 @@
 // Kayıt ayrıştırma ve temizleme. Tarayıcıdan bağımsız: store.ts ve server/ birlikte kullanır.
+import { AGAC, AGAC_BY_ID } from '../data/agac';
 import { DIG_SPOTS, MAP_MAX } from '../data/crates';
 import { GULL } from '../data/gull';
 import { cleanNpcName } from '../data/names';
@@ -8,7 +9,7 @@ import { syncEarnedWardrobe } from './wardrobeUnlocks';
 import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, FURNACE, HATS, MARKET_DEMAND, MASTERY, MASTERY_MAX, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
 import { REGIONS, type Behavior } from '../data/fish';
 import { ensureContractOffers } from './actions';
-import { machineSpeedFloor } from './logic';
+import { agacPuan, machineSpeedFloor } from './logic';
 import { BUILD_IDS, FURNACE_MAX, WORKER_TASKS, freshGame, freshMeta, mk, type Contract, type ContractKind, type DemandKind, type Game, type Order, type Stock } from './state';
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -95,6 +96,8 @@ function fixBoolArr(arr: unknown, len: number, fallback = false): boolean[] {
   return Array.from({ length: len }, (_, i) => (typeof src[i] === 'boolean' ? src[i] : fallback));
 }
 
+/** Takılı düğümler puana bağlı: tür günlüğü temizlendikten sonra (sanitizeGame sonunda) yerleştirilir. */
+let agacBekleyen: string[] = [];
 function sanitizeGame(g: Game): Game {
   g.coins = nonNeg(g.coins, 0);
   g.rep = nonNeg(g.rep, 0);
@@ -313,6 +316,13 @@ function sanitizeGame(g: Game): Game {
   m.migrations = Math.floor(nonNeg(m.migrations, 0));
   if (m.trait !== null && !TRAITS.some((t) => t.id === m.trait)) m.trait = null;
 
+  { // ağaç: bilinmeyen ya da üstü alınmamış düğüm atılır, seviye tavana kırpılır
+    const a = isRecord(m.agac) ? m.agac as unknown as Record<string, unknown> : {}, sv = isRecord(a.sv) ? a.sv : {}, tk = isRecord(a.takili) ? a.takili : {};
+    m.agac = { sv: {}, takili: {}, bedava: a.bedava === true };
+    const koy = (ust: string | null) => { for (const d of AGAC) if (d.ust === ust) { const l = intRange(sv[d.id], 0, d.max, 0); if (l > 0) { m.agac.sv[d.id] = l; koy(d.id); } } };
+    koy(null);
+    agacBekleyen = AGAC.filter((d) => d.puan && m.agac.sv[d.id] && tk[d.id] === true).map((d) => d.id);
+  }
   const talents: Record<string, number> = {};
   if (isRecord(m.talents)) {
     for (const [k, v] of Object.entries(m.talents)) {
@@ -433,6 +443,11 @@ function sanitizeGame(g: Game): Game {
   };
 
   g.seen = Math.min(Date.now(), typeof g.seen === 'number' && Number.isFinite(g.seen) && g.seen > 0 ? g.seen : Date.now());
+  for (const id of agacBekleyen) {
+    const d = AGAC_BY_ID[id], p = agacPuan(g.meta);
+    if (p.takili + d.puan! <= p.toplam && !(d.karsit && g.meta.agac.takili[d.karsit])) g.meta.agac.takili[id] = true;
+  }
+  agacBekleyen = [];
   return g;
 }
 

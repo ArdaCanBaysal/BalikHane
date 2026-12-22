@@ -1,7 +1,7 @@
-import { QUIRK_CHANCE, rollQuirk } from '../data/quirks';
+import { QUIRK_CHANCE, SEDEF, SEDEF_CHANCE, rollQuirk } from '../data/quirks';
 import { FISHING, type BaitDef } from '../data/balance';
 import { fishByLevel, regionOfLevel, REGIONS, type FishDef } from '../data/fish';
-import { baitTargets, hatPassive, rollLevel, rollSize } from '../game/logic';
+import { baitTargets, hatPassive, rollLevel, rollSize, takili, agacEtki } from '../game/logic';
 import { getG } from '../game/store';
 
 export interface Bite {
@@ -16,7 +16,7 @@ export interface Bite {
   def: FishDef;
 }
 
-export function rollBite(g: ReturnType<typeof getG>, region: number, day: number, storm: number, bait: BaitDef, school = false): Bite {
+export function rollBite(g: ReturnType<typeof getG>, region: number, day: number, storm: number, bait: BaitDef, school = false, icGol = false): Bite {
   if (Math.random() < FISHING.weirdChance * (1 + hatPassive(g, 'weird'))) return { level: 1, z: 0, off: 0, boss: false, weird: true, q: 0, baitTargeted: false, def: fishByLevel(1) };
   const rolled = rollLevel(g, region, Math.random, bait.luckBonus);
   const targets = baitTargets(bait.id, region, g.rod.lvl);
@@ -29,11 +29,11 @@ export function rollBite(g: ReturnType<typeof getG>, region: number, day: number
   const nightBoost = 1 + (1 - day) * 0.15;
   return {
     level,
-    z: rollSize(g, false, Math.random, (1 + storm) * nightBoost * bait.sizeBoost, bait.luckBonus),
+    z: rollSize(g, false, Math.random, (1 + storm) * nightBoost * bait.sizeBoost * (icGol ? 1.6 : 1) * (1 + agacEtki(g, 'iri')) * (takili(g, 'sabirli') ? 1.8 : takili(g, 'seri') ? 0.6 : 1), bait.luckBonus),
     off: Math.max(off, level - g.rod.lvl),
     boss,
     weird: false,
-    q: rollQuirk(QUIRK_CHANCE),
+    q: icGol && Math.random() < SEDEF_CHANCE ? SEDEF : rollQuirk(QUIRK_CHANCE), // iç göl: iri balık sık, sedefli tür yalnız burada
     baitTargeted,
     def,
   };

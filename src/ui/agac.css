@@ -1,0 +1,40 @@
+.agac { display: flex; flex-direction: column; gap: 10px; }
+.agac-ust { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.agac-ust h2 { margin: 0; flex: 1 1 auto; }
+.agac-puan { padding: 6px 12px; border-radius: 999px; border: 1px solid #6d5a2c; background: rgba(242, 193, 78, .12); color: #ffe3a0; font-size: 14px; cursor: help; }
+.agac-harita { position: relative; height: max(340px, calc(100vh - 275px)); border-radius: 14px; border: 1px solid var(--line); overflow: hidden; touch-action: none; cursor: grab; user-select: none;
+  background: radial-gradient(circle at 50% 50%, #174a63 0%, #0e2f42 45%, #081c29 100%); }
+.agac-harita:active { cursor: grabbing; }
+.agac-kat { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-origin: 0 0; }
+.agac-kat svg { position: absolute; pointer-events: none; }
+.agac-kat .halka { fill: none; stroke: rgba(160, 205, 220, .1); stroke-width: 1.5; stroke-dasharray: 3 9; }
+.agac-kat .bag { stroke: #34505e; stroke-width: 4; stroke-linecap: round; }
+.agac-kat .bag.on { stroke-width: 6; }
+.agac-kat .bag.al { stroke: #f2c14e; }
+.agac-kat .bag.eksik { stroke: #8f4a44; }
+.agac-kat .ayrim { stroke: #f6ead0; stroke-width: 2.5; stroke-dasharray: 3 8; opacity: .55; }
+.agac-ad { position: absolute; transform: translate(-50%, -50%); font-size: 23px; letter-spacing: .03em; text-shadow: 0 1px 4px #04121a, 0 0 8px #04121a; pointer-events: none; z-index: 1; }
+.agac-orta { position: absolute; width: 116px; height: 116px; transform: translate(-50%, -50%); display: grid; place-items: center; font-size: 60px; border-radius: 50%; border: 4px solid #a8794c; background: radial-gradient(circle, #2f7f96, #143f54); box-shadow: 0 0 34px rgba(127, 208, 232, .35); }
+.agac-dugum { position: absolute; transform: translate(-50%, -50%); padding: 0; display: grid; place-items: center; line-height: 1; color: var(--text); cursor: pointer; border: 3px solid #34505e; background: #10303f; }
+.agac-dugum.kucuk { width: 68px; height: 68px; border-radius: 16px; font-size: 34px; }
+.agac-dugum.usta { width: 88px; height: 88px; border-radius: 50%; font-size: 44px; box-shadow: 0 0 0 4px rgba(246, 234, 208, .12); }
+.agac-dugum small { position: absolute; bottom: -15px; left: 50%; transform: translateX(-50%); padding: 1px 6px; border-radius: 7px; background: #06161f; font-size: 17px; font-weight: 700; white-space: nowrap; }
+.agac-dugum.kilitli { filter: saturate(.45); opacity: .62; }
+.agac-dugum.eksik { border-color: #b4584e; }
+.agac-dugum.al { border-color: #f2c14e; background: #3a3a22; }
+.agac-dugum.tam { border-color: #6fbf73; background: #1d4a35; }
+.agac-dugum.hazir { border-color: #7fb7c9; background: #1f5a73; }
+.agac-dugum.takili { border-color: #ffe08a; background: #58752f; box-shadow: 0 0 20px rgba(255, 214, 110, .55); }
+.agac-dugum.sec { outline: 3px solid #fff; outline-offset: 3px; }
+.agac-dugum:focus-visible { outline: 3px solid #9fe0ff; outline-offset: 3px; }
+.agac-malzeme { position: absolute; left: 10px; top: 10px; display: flex; flex-direction: column; gap: 5px; padding: 8px 12px; border-radius: 10px; background: rgba(6, 22, 31, .72); font-size: 14px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.agac-yakin { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 6px; }
+.agac-yakin button { width: 36px; height: 36px; border-radius: 9px; border: 1px solid var(--line); background: rgba(6, 22, 31, .8); color: var(--text); font-size: 20px; line-height: 1; cursor: pointer; }
+.agac-kart { position: absolute; right: 10px; bottom: 10px; width: min(300px, calc(100% - 20px)); padding: 12px 14px; border-radius: 12px; border: 2px solid; background: rgba(8, 28, 40, .95); cursor: default; }
+.agac-kart p { margin: 6px 0; font-size: 14px; }
+.agac-kart .btn { width: 100%; }
+.agac-kart-ust { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.agac-kapat { border: 0; background: none; color: var(--text); font-size: 16px; padding: 4px 6px; cursor: pointer; }
+.agac-bedel { display: flex; gap: 12px; flex-wrap: wrap; }
+.agac-bedel .eksik { color: #ff9d8f; }
+@media (max-width: 620px) { .agac-harita { height: max(340px, calc(100vh - 340px)); } .agac-malzeme { font-size: 12px; padding: 6px 8px; } .agac-yakin { bottom: auto; left: auto; right: 10px; top: 10px; } }

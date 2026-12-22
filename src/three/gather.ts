@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { audio } from '../audio';
 import { GATHER } from '../data/balance';
-import { gatherClicks, spotLife, spotRadius } from '../game/logic';
+import { agacEtki, takili, gatherClicks, spotLife, spotRadius } from '../game/logic';
 import type { Game } from '../game/state';
 import { A, getG } from '../game/store';
 import { gatherYield } from '../game/gatherYield';
@@ -96,8 +96,8 @@ export function avoidHud(
   return { x: clamp(cx, minX, maxX), y: clamp(cy, minY, maxY) };
 }
 
-function refreshGold(n: Node3) {
-  n.gold = Math.random() < GATHER.goldChance;
+function refreshGold(n: Node3, kind: 'wood' | 'stone') {
+  n.gold = Math.random() < GATHER.goldChance * (1 + agacEtki(getG(), kind === 'wood' ? 'altinAgac' : 'altinKaya'));
   n.goldMarker.visible = n.gold;
 }
 
@@ -150,7 +150,9 @@ export function finishGatherNode(
   n.hp = 0; n.hits = 0; n.t0 = -1; n.spots.length = 0; n.cd = 0;
   n.fall = 0.001;
   const g = getG();
-  const amount = gatherYield(g.knife.tool, n.gold, kind, g.meta.trait);
+  const devir = kind === 'wood' && takili(g, 'devrilen') && Math.random() < 0.3;
+  const amount = gatherYield(g.knife.tool, n.gold, kind, g.meta.trait) * (devir ? 2 : 1);
+  if (devir) fx.float('🌲 Komşusunu da devirdi!', '#b8f08a', 1.05);
   A.gather(kind, amount);
   fx.float(n.gold ? `✨ ALTIN +${amount} ${kind === 'wood' ? 'odun' : 'taş'}` : kind === 'wood' ? `+${amount} odun 🪵` : `+${amount} taş 🪨`, '#ffe9a8');
   audio.play(kind === 'wood' ? 'fell' : 'rock-break');
@@ -212,13 +214,14 @@ export function clickGatherNode(
   n.spots[hitIdx] = makeSpot(n, kind, g, hitIdx);
 
   if (n.t0 < 0) n.t0 = time;
-  n.hp += 1;
+  const cift = takili(g, kind === 'wood' ? 'tekVurus' : 'catlak') && Math.random() < 0.25;
+  n.hp += cift ? 2 : 1;
   n.hits += 1;
   n.shake = 1;
   fx.swing();
   audio.play(kind === 'wood' ? 'chop' : 'mine');
   fx.burst(kind === 'wood' ? 1 : 2, at, 6, 3, 3);
-  fx.float('+1', kind === 'wood' ? '#ffd34d' : '#cfe8ff', 0.85);
+  fx.float(cift ? '💥 +2' : '+1', kind === 'wood' ? '#ffd34d' : '#cfe8ff', 0.85);
   return n.hp >= gatherClicks(g, kind) - 1e-6 ? 'finished' : 'hit';
 }
 
@@ -243,7 +246,7 @@ export function updateGatherNodes(sc: Scenery, dt: number, paused: boolean, burs
       if (n.fall < 1) { o.rotation.z = -Math.pow(n.fall, 2.2) * 1.45; }
       else if (n.fall < 1.6) { o.visible = false; o.rotation.z = 0; }
       else if (n.fall < 2.4) { o.visible = true; o.scale.setScalar(n.base * (0.2 + 0.8 * (n.fall - 1.6) / 0.8)); }
-      else { n.fall = 0; o.visible = true; o.scale.setScalar(n.base); o.rotation.z = 0; refreshGold(n); }
+      else { n.fall = 0; o.visible = true; o.scale.setScalar(n.base); o.rotation.z = 0; refreshGold(n, 'wood'); }
       if (n.fall >= 1 && n.fall - dt / 0.7 < 1) burst(1, scratch.set(n.x, 0.4, n.z), 10, 5, 2);
       continue;
     }
@@ -259,7 +262,7 @@ export function updateGatherNodes(sc: Scenery, dt: number, paused: boolean, burs
       n.fall += dt / 0.9;
       const k = n.fall < 0.35 ? 1 - 0.45 * (n.fall / 0.35) : n.fall < 1 ? 0.55 + 0.45 * ((n.fall - 0.35) / 0.65) : 1;
       n.obj.scale.setScalar(n.base * k);
-      if (n.fall >= 1) { n.fall = 0; n.obj.scale.setScalar(n.base); refreshGold(n); }
+      if (n.fall >= 1) { n.fall = 0; n.obj.scale.setScalar(n.base); refreshGold(n, 'stone'); }
     }
     if (n.shake <= 0) continue;
     n.shake = Math.max(0, n.shake - dt * 4);
