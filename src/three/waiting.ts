@@ -24,6 +24,7 @@ interface WaitingContext {
   boatMode: boolean;
   /** olta balık sürüsünün üstüne düştü */
   school: boolean;
+  icGol: boolean;
   burst: (kind: number, at: THREE.Vector3, n: number, spread: number, up: number) => void;
 }
 
@@ -69,7 +70,7 @@ export function updateWaiting(ctx: WaitingContext): { timer: number; bite: Bite 
   while (teaseIndex < ctx.teaseAt.length && ctx.teaseAt[teaseIndex] <= ctx.elapsed + ctx.dt) teaseIndex++;
   const teaseCount = teaseIndex - ctx.teaseIndex;
   if (timer <= 0) {
-    const bite = rollBite(getG(), ctx.region, ctx.day, ctx.storm, ctx.castBait, ctx.school);
+    const bite = rollBite(getG(), ctx.region, ctx.day, ctx.storm, ctx.castBait, ctx.school, ctx.icGol);
     const big = bite.boss || bite.off >= 2 || bite.z >= 2;
     ctx.bobTop.color.setHex(big ? 0xff1a1a : 0xe94f37);
     ctx.bobTop.emissiveIntensity = big ? 2.5 : 0;

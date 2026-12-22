@@ -9,7 +9,7 @@ import { A, getG } from '../game/store';
 import { logClean } from '../game/telemetry';
 import { getUi, isPaused, setUi, toast } from '../game/ui';
 import { disposeFish, makeFish, setScrape, sizeScale } from './fishMesh';
-import { BENCHES } from './layout';
+import { BENCHES, soymaYeri } from './layout';
 import { isSharedGeometry, isSharedMaterial, makeKnife } from './models';
 import { cleanFeedback } from './playerFeedback';
 
@@ -75,7 +75,7 @@ export class Cleaning {
     this.clearCritRing();
     this.targetHits = 0;
     this.emptyClicks = 0;
-    this.holder.position.set(BENCHES[i].x, 1.06, BENCHES[i].z);
+    { const y = soymaYeri(i); this.holder.position.set(y.x, 1.06 + y.dy, y.z); }
     audio.playCleaning('click');
   }
 
@@ -359,7 +359,7 @@ export class Cleaning {
     const bucket = best(g.kova);
     if (bucket) return { src: 'kova', key: bucket };
     const queued = queueOk ? best(g.queue) : undefined;
-    return queued ? { src: 'queue', key: queued } : null;
+    return queued && this.bench < BENCHES.length ? { src: 'queue', key: queued } : null; // adadaki tezgâhta yalnız kova; kuyruk balıkhanede
   }
 
   private cleanNeed() {

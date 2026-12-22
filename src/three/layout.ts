@@ -3,7 +3,7 @@
 import { unzlibSync } from 'three/examples/jsm/libs/fflate.module.js';
 import { hash, noise } from './gurultu';
 export { hash, noise };
-import { ADA_DOCKS, ADA_PIERS, adaH } from './adalar';
+import { ADALAR, ADA_DOCKS, ADA_PIERS, adaH } from './adalar';
 import { ARAZI_VERI } from './araziVeri';
 import { KEMER_A, KEMER_B } from './kemerSirt';
 import type { BuildingId } from '../data/balance';
@@ -153,6 +153,11 @@ export const dockAt = (x: number, z: number, r: number) => DOCKS.findIndex((d) =
 export const MEYDAN = { x0: -16, x1: 36, z0: 20, z1: 60 };
 /** 10 tezgâh: iki sıra, beşer tane. Oyuncu tezgâhın güneyinde (z+) durur. */
 export const BENCHES = Array.from({ length: 10 }, (_, i) => ({ x: BH.x - 7.2 + (i % 5) * 3.6, z: BH.z + (i < 5 ? 2.6 : -2.6) }));
+/** i. soyma yeri: önce balıkhanedeki tezgâhlar, sonra adalardaki (ADALAR sırası). dy: tezgâh zemininin balıkhaneye göre yüksekliği. */
+export const soymaYeri = (i: number): { x: number; z: number; dy: number } => {
+  const a = ADALAR[i - BENCHES.length]; if (!a) return { ...BENCHES[i], dy: 0 };
+  const x = a.x + a.soyma[0], z = a.z + a.soyma[1]; return { x, z, dy: groundH(x, z) - groundH(BENCHES[0].x, BENCHES[0].z) };
+};
 
 export const SLOTS: Record<Exclude<BuildingId, 'kulube'>, { x: number; z: number; ry: number; r: number }> = {
   balikhane: { x: BH.x, z: BH.z, ry: 0, r: 0 },

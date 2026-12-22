@@ -1,4 +1,5 @@
 import type { Behavior } from '../data/fish';
+import { AgGame } from './minigames/ag';
 import { BarGame } from './minigames/bar';
 import { DashGame } from './minigames/dash';
 import { ExhaustGame } from './minigames/exhaust';
@@ -84,6 +85,8 @@ function single(b: Behavior, p: MgParams): Minigame {
   if (b === 'direncli') return new ExhaustGame(p);
   return new DashGame(p);
 }
+/** Ağ avı (Mercan Resifi): sarılmış oyun ve ağdaki balık sayısını veren iç oyun. */
+export function makeNet(p: MgParams): { mg: Minigame; ag: AgGame } { const ag = new AgGame(p); return { mg: new ResultFeedbackGame(ag), ag }; }
 export function makeMinigame(behavior: Behavior, p: MgParams): Minigame {
   return new ResultFeedbackGame(p.boss ? new BossGame(p, behavior) : single(behavior, p));
 }

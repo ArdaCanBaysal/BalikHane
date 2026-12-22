@@ -36,7 +36,10 @@ const ORTAK = `
   vec3 P = vWP, N = normalize(vWN); float h = P.y, egim = 1.0 - N.y;
   float genis = 1.0 + (yum(P.xz / 61.0) * KAT - 1.0) * 1.8, orta = 1.0 + (yum(P.xz / 23.0 + 0.3) * KAT - 1.0) * 1.8;      // geniş leke, kenar kırıcı
   float uzak = smoothstep(35.0, 170.0, vFogDepthY);
-  float ince = mix(ucYuz(P, N, 5.0), ucYuz(P + 7.0, N, 31.0), uzak * 0.85) * KAT, cok = ucYuz(P.yzx, N.yzx, 1.7) * KAT;     // yüzey ayrıntısı
+  float ince = 1.0, cok = 1.0; // uzakta yalnız iri doku, yakında yalnız ince: ortada karışır
+  if (uzak < 0.99) ince = ucYuz(P, N, 5.0) * KAT;
+  if (uzak > 0.01) ince = mix(ince, ucYuz(P + 7.0, N, 31.0) * KAT, uzak * 0.85);
+  if (vFogDepthY < 95.0) cok = mix(ucYuz(P.yzx, N.yzx, 1.7) * KAT, 1.0, smoothstep(40.0, 95.0, vFogDepthY));     // yüzey ayrıntısı
   float kir = (orta - 1.0) * 0.5 + (genis - 1.0) * 0.35;                         // -..+ sınır oynatma
   g_N = N; float yakinlik = 1.0 - smoothstep(25.0, 90.0, vFogDepthY);`;
 const YUZ: Record<AdaId, string> = {

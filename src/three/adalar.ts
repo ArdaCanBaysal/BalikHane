@@ -15,13 +15,15 @@ export interface Ada {
   region: number;
   /** Satıcı tezgâhı (yerel x, z). */
   tezgah: [number, number];
+  /** Elle soyma tezgâhı (yerel x, z); oyuncu güneyinde durur. */
+  soyma: [number, number];
   /** Harita rengi. */
   renk: [number, number, number];
 }
 export const ADALAR: Ada[] = [
-  { id: 'buzul', name: 'Buzul Fiyordu', x: -60, z: -500, su: 135, hull: ADA_SART[5].hull, region: 5, tezgah: [27, 6], renk: [226, 236, 242] },
-  { id: 'resif', name: 'Mercan Resifi', x: 430, z: 230, su: 130, hull: ADA_SART[6].hull, region: 6, tezgah: [-47, 9], renk: [239, 217, 160] },
-  { id: 'ucurum', name: 'Uçurum', x: 250, z: -540, su: 120, hull: ADA_SART[7].hull, region: 7, tezgah: [9, 36], renk: [84, 78, 84] },
+  { id: 'buzul', name: 'Buzul Fiyordu', x: -60, z: -500, su: 135, hull: ADA_SART[5].hull, region: 5, tezgah: [27, 6], soyma: [27, 13], renk: [226, 236, 242] },
+  { id: 'resif', name: 'Mercan Resifi', x: 430, z: 230, su: 130, hull: ADA_SART[6].hull, region: 6, tezgah: [-47, 9], soyma: [-46, -14], renk: [239, 217, 160] },
+  { id: 'ucurum', name: 'Uçurum', x: 250, z: -540, su: 120, hull: ADA_SART[7].hull, region: 7, tezgah: [9, 36], soyma: [-4, 35], renk: [84, 78, 84] },
 ];
 const B = ADALAR[0], R = ADALAR[1], U = ADALAR[2];
 /** Ada iskeleleri: [0..2] tekne iskelesi (ADALAR sırası), sonrakiler iç av alanı (Buzul gölü, Resif lagünü). */
@@ -32,6 +34,8 @@ export const ADA_PIERS: PierDef[] = [
   { region: B.region, x: B.x + 20.5, z: B.z - 42, dx: -1, dz: 0, len: 13.5, halfW: 1.2, name: 'BUZ GÖLÜ', side: 1 },
   { region: R.region, x: R.x - 43, z: R.z, dx: 1, dz: 0, len: 20, halfW: 1.2, name: 'LAGÜN', side: 1 },
 ];
+/** Adanın iç av alanı mı (Buz Gölü, Lagün): iri balık sık, sedefli tür. */
+export const icGolIskelesi = (p: { name: string }) => p.name === ADA_PIERS[3].name || p.name === ADA_PIERS[4].name;
 export const ADA_DOCKS = [
   { boat: { x: B.x + 8, z: B.z + 16.5 }, land: { x: B.x + 9, z: B.z + 12 } },
   { boat: { x: R.x - 74, z: R.z + 4.4 }, land: { x: R.x - 74, z: R.z + 0.6 } },

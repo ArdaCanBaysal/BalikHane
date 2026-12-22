@@ -275,7 +275,10 @@ function addQuirk(g: THREE.Group, q: number, sh: { h: number; t: number }, er: n
   const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => {
     const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o;
   };
-  if (q === 1) { // bıyık: iki kıvrık kol
+  if (q === 7) { // sedefli: sırtta inci dizisi
+    const m = mat(0xf3e9f2, { metalness: 0.2, emissive: 0xbfa8d8, emissiveIntensity: 0.35 });
+    for (let i = 0; i < 5; i++) for (const s of [1, -1]) add(new THREE.SphereGeometry(0.019 - Math.abs(i - 2) * 0.003, 7, 5), m, 0.24 - i * 0.11, sh.h * (0.62 - Math.abs(i - 1.5) * 0.1), s * sh.t * 0.55);
+  } else if (q === 1) { // bıyık: iki kıvrık kol
     const m = mat(0x15110d);
     for (const s of [1, -1]) {
       add(new THREE.TorusGeometry(0.06, 0.011, 5, 10, Math.PI * 1.15), m, 0.46, -sh.h * 0.16, s * 0.065, 0, 0, s > 0 ? 0.4 : 0.4);

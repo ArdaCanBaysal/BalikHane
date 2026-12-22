@@ -8,10 +8,11 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { audio } from '../audio';
 import { BAITS, BOAT, BUILDINGS, DAY_LENGTH, FISHING, SIZES, type BaitDef } from '../data/balance';
-import { REGIONS, type Behavior } from '../data/fish';
+import { REGIONS, fishByLevel, type Behavior } from '../data/fish';
 import { type StockName } from '../game/actions';
 import {
   boatSpeed, gatherClicks, hatDef, holdCap, holdUsed, hutCap, kovaFull, regionReqs, regionUnlocked, villageLevel,
+  hatPassive,
 } from '../game/logic';
 import { stockCount } from '../game/state';
 import { A, bump, getG, isRemote, setOffline, simulateAway } from '../game/store';
@@ -24,7 +25,7 @@ import { watchVisibilityAway } from './visibilityAway';
 import { emoteHook, getUi, isPaused, onUpgradeFeedback, setUi, toast, type Tab, type Weather } from '../game/ui';
 import { disposeFish, makeFish, sizeScale } from './fishMesh';
 import { Cleaning } from './cleaning';
-import type { Bite } from './fishing';
+import { rollBite, type Bite } from './fishing';
 import { castFishing, updateCasting } from './casting';
 import { makeWaitingShadow, scheduleWaitingTeases, updateWaiting } from './waiting';
 import { hookFishing, updateBite } from './hooking';
@@ -33,12 +34,13 @@ import { fishFeelScale } from './fishFeel';
 import { FirstPersonView } from './firstPersonView';
 import { FishingCameraFeedback } from './fishingCameraFeedback';
 import { shoreCastDir } from './castDir';
-import { ADALAR, adaAt, adaSuyu, type Ada } from './adalar';
+import { ADALAR, adaAt, adaSuyu, icGolIskelesi, type Ada } from './adalar';
 import { Adalar } from './adaGorunum';
 import { coastSd } from './grass';
 import { KEMER_A, KEMER_B } from './kemerSirt';
 import { ANA_DOCKS, BENCHES, DOCKS, dockAt, seaRockAt, waterLevel, islandGrow, seaDist, coveD, ISLAND_SPAN, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, RAIL_PATHS, SLOTS, SPOT, WATER_Y, eventPos, groundH, islandR, pierAt, pierCrate, pierEnd, waterH } from './layout';
-import type { Minigame } from './minigames';
+import { makeNet, type Minigame } from './minigames';
+import type { AgGame } from './minigames/ag';
 import { INPUT_LAG, drawMinigameResult } from './minigames/shared';
 import { applyLook } from './humans';
 import { applyRodWardrobe, applyWardrobe, makeBoatFigurehead } from './wardrobeModels';
@@ -436,7 +438,7 @@ export class World {
 
   private resetForGame(g: ReturnType<typeof getG>) {
     this.gameState = g;
-    this.phase = 'idle'; this.mg = null; this.bite = null; this.boatMode = false;
+    this.phase = 'idle'; this.mg = null; this.agOyun = null; this.bite = null; this.boatMode = false;
     this.waterEffects.clear();
     this.clearFightFish();
     this.bobber.visible = false; this.line.visible = false; this.waitingShadow.visible = false;
@@ -679,6 +681,7 @@ export class World {
       const canFish = shared ? (!shared.moving || shared.captain === self) : Math.abs(this.boatSpeed) < 1.5;
       this.region = r;
       if (canFish) e = { text: `[E] Olta at · ${REGIONS[r].name} (sv ${REGIONS[r].min}–${REGIONS[r].max})`, run: () => this.startAim() };
+      if (canFish && r === 6 && !f) f = { text: this.agBekle > this.t ? `Ağ kuruyor (${Math.ceil(this.agBekle - this.t)} sn)` : '[F] Ağ at: toplu av', run: () => this.agAt() };
       if (this.sea.chestNear(this.boatPos.x, this.boatPos.z) && Math.abs(this.boatSpeed) < 2.5) e = { text: '[E] Yüzen sandığı al', run: () => this.takeFloatingChest() };
       if ((getSharedBoat()?.docked ?? dockAt(this.boatPos.x, this.boatPos.z, 9) >= 0)) f = { text: '[F] İskeleye yanaş', run: () => this.leaveBoat() };
       else if (d >= BOAT.band4 && !regionUnlocked(g, d >= BOAT.band5 ? 4 : 3)) { const lr = d >= BOAT.band5 ? 4 : 3; f = { text: `🔒 ${REGIONS[lr].name}: ${reqText(g, lr)}`, run: () => {} }; }
@@ -706,6 +709,7 @@ export class World {
         }
       }
       if (!e && g.benches === 0 && near(SPOT.balikhane.x, SPOT.balikhane.z, 6)) e = { text: '[E] Tezgâh yok: ilk tezgâhı al', run: () => this.openPanel('yonetim', { tab: 'bicak' }) };
+      ADALAR.forEach((a, i) => { if (near(a.x + a.soyma[0], a.z + a.soyma[1] + 1.25, 1.7)) e = { text: '[E] Balık soy', run: () => this.enterCleaning(BENCHES.length + i) }; });
       for (const a of ADALAR) if (near(a.x + a.tezgah[0], a.z + a.tezgah[1], 3.4)) e = { text: `[E] ${a.name} satıcısı: sat, malzeme al`, run: () => this.openPanel('pazar') };
       if (near(SLOTS.pazar.x - 2.2, SLOTS.pazar.z, 3.4)) { e = { text: '[E] Pazar: sat, malzeme al', run: () => this.openPanel('pazar') }; }
       const evd = g.event ? eventDef(g.event.id) : null;
@@ -757,6 +761,24 @@ export class World {
 
   // ====================================================================== balık tutma
   private boatMode = false;
+  private agBekle = 0; // ağın yeniden atılabileceği an (this.t)
+  private agOyun: AgGame | null = null;
+  /** Mercan Resifi: teknenin yanına ağ atar. İlk balık normal av gibi gösterilir, ağdaki diğerleri ambara eklenir. */
+  private agAt() {
+    const g = getG();
+    if (this.agBekle > this.t) { audio.play('error'); return; }
+    if (holdCap(g) - holdUsed(g) < 1) { toast('Ambar dolu! İskeleye dön ve boşalt.'); audio.play('error'); return; }
+    this.boatMode = true; this.region = 6; this.clearTrophy(); this.escapeMsg = ''; this.castBait = BAITS[0];
+    setUi({ mode: 'fishing' });
+    this.fishDir.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); this.facing = this.yaw;
+    this.castTo.set(this.boatPos.x + this.fishDir.x * 5, WATER_Y, this.boatPos.z + this.fishDir.z * 5);
+    this.bite = this.agBalik(); this.bobber.position.copy(this.castTo); this.bobber.visible = true;
+    const { mg, ag } = makeNet({ diff: Math.max(0, this.bite.off), z: 0, reel: g.rod.reel, line: g.rod.line, easy: 1 + hatPassive(g, 'tension'), storm: this.storm, boss: false });
+    this.mg = mg; this.agOyun = ag; this.phase = 'reeling'; this.tap = false; this.held = false; this.agBekle = this.t + 60;
+    this.burst(0, this.castTo, 22, 4, 3); audio.play('splash'); audio.startReel();
+  }
+  /** Ağa gelen sıradan balık: patron ve çöp gelmez. */
+  private agBalik(): Bite { for (let i = 0; i < 40; i++) { const b = rollBite(getG(), 6, this.day, this.storm, BAITS[0]); if (!b.weird && !b.def.boss) return b; } return { level: 61, z: 0, off: 0, boss: false, weird: false, q: 0, baitTargeted: false, def: fishByLevel(61) }; }
   private startAim() {
     const g = getG();
     this.boatMode = getUi().mode === 'boat' || this.boatMode;
@@ -878,6 +900,11 @@ export class World {
       this.waterEffects.exit(this.bobber.position, this.fishDir, fishFeelScale(this.bite.level, this.bite.z, this.bite.boss));
     }
     if (result.phase === 'caught') this.catchT = 0;
+    if (this.agOyun && result.phase === 'caught') {
+      let n = 1; for (let i = 1; i < this.agOyun.adet; i++) { const b = this.agBalik(); if (!A.catchFish({ level: b.level, z: b.z, clean: false, off: 0, toHold: true, q: b.q })) break; n++; }
+      this.float(`Ağda ${n} balık!`, '#7fe0ff', 1.2); toast(`Ağdan ${n} balık çıktı.`);
+    }
+    this.agOyun = null;
     this.phase = result.phase;
     this.timer = result.timer;
   }
@@ -949,6 +976,7 @@ export class World {
           twitch: this.waitTwitch, t: this.t, storm: this.storm, region: this.region, day: this.day,
           castBait: this.castBait, castTo: this.castTo, bobber: this.bobber, bobTop: this.bobTop,
           moving: this.moveInput().lengthSq() > 0, boatMode: this.boatMode, school: this.schoolCast,
+          icGol: !this.boatMode && icGolIskelesi(pierAt(this.pos.x, this.pos.z)?.pier ?? { name: '' }),
           burst: (kind, at, n, spread, up) => this.burst(kind, at, n, spread, up),
         });
         this.timer = result.timer;
