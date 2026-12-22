@@ -6,7 +6,7 @@ import { tickEvents } from './events';
 import { QUIRK_CHANCE_NPC, rollQuirk } from '../data/quirks';
 import {
   basePrice, brickRate, cleanOutCap, furnaceSlots, cleanerCps, clicksFor, machineCps, fisherInterval, keyValue, marketCap, marketPay, porterRate, queueCap, railRate,
-  rawValue, regionUnlocked, rollSize, saleMult, sellerRate, shoreCap, workerRate, workerSlots,
+  rawValue, regionUnlocked, rollSize, saleMult, agacEtki, sellerRate, shoreCap, workerRate, workerSlots,
 } from './logic';
 import { hooks } from './actions';
 import { FOREMAN_MULTIPLIER, fisherForemanTask, foremanSeconds, foremanWorkerCount, type ForemanActivity, type ForemanTask } from './foreman';
@@ -218,7 +218,7 @@ export function tick(g: Game, dt: number, rep: TickReport = emptyReport(), playe
   const w = g.npc.worker, slots = workerSlots(g), wr = workerRate(g);
   for (const kind of ['wood', 'stone', 'iron'] as const) {
     const taskTime = kind === 'iron' ? dt : workTime(kind);
-    g.acc[kind] += Math.min(w[kind], slots[kind]) * wr * (kind === 'iron' ? 0.5 : gatherYield(g.knife.tool) * (1 + g.mastery.gather * 0.03)) * taskTime;
+    g.acc[kind] += Math.min(w[kind], slots[kind]) * wr * (kind === 'iron' ? 0.5 : gatherYield(g.knife.tool) * (1 + g.mastery.gather * 0.03)) * (1 + agacEtki(g, kind === 'wood' ? 'odunIsci' : kind === 'stone' ? 'tasIsci' : 'demirIsci')) * taskTime;
     const n = Math.floor(g.acc[kind]);
     if (n > 0) { g.acc[kind] -= n; g.mats[kind] += n; }
   }

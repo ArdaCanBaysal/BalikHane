@@ -1,6 +1,6 @@
 // Saf oyun kuralları: fiyat, zar, tavanlar, maliyetler. React ve Three'den habersizdir; denge botu da bunu kullanır.
-import { AGAC_BY_ID } from '../data/agac';
-import {
+import { AGAC, AGAC_BY_ID, type Dugum, type Etki } from '../data/agac';
+import { DAY_LENGTH,
   ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, FISHING, FURNACE, GATHER, GOLD_SPOT, HATS, HIRE_REQ, HIRE_TUGLA, HIRE_TUGLA_GROWTH, LEVEL_ROLL, MARKET_DEMAND, MASTERY, MASTERY_MAX, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
   SUB_MAX, TOOL_AFTER_15, VILLAGE_REP, type BaitId, type BuildingId, type HatPassiveKind, type MasteryId, type Mats,
 } from '../data/balance';
@@ -52,7 +52,7 @@ export function saleMult(g: Game, level: number, seller = false) {
   if (g.event?.id === 'festival' && !sim.offline) m *= 1 + FESTIVAL_BONUS;
   return m;
 }
-export const keyValue = (g: Game, key: string, seller = false) => rawValue(key) * saleMult(g, pk(key).level, seller);
+export const keyValue = (g: Game, key: string, seller = false) => rawValue(key) * saleMult(g, pk(key).level, seller) * (pk(key).k === 'r' ? 1 : 1 + agacEtki(g, 'soyDeger')) * (pk(key).level > 50 ? 1 + agacEtki(g, 'adaDeger') : 1);
 export const marketDemandMultiplier = (kind: DemandKind) => MARKET_DEMAND.multipliers[kind];
 export function matchesMarketDemand(kind: DemandKind, key: string, behavior: Behavior | null) {
   const p = pk(key);
@@ -78,7 +78,7 @@ export const marketStats = { full: 0, half: 0 };
 export const rodDef = (g: Game) => RODS.find((r) => r.id === g.rod.selected) ?? RODS[0];
 export const baitDef = (id: BaitId) => BAITS.find((b) => b.id === id) ?? BAITS[0];
 export const activeBait = (g: Game) => (g.bait.selected !== 'yemsiz' && (g.bait.counts[g.bait.selected] ?? 0) > 0 ? baitDef(g.bait.selected) : BAITS[0]);
-export const effLuck = (g: Game, extraLuck = 0) => clamp(g.rod.luck + tal(g, 'luck') + rodDef(g).luckBonus + extraLuck, 0, SUB_MAX + 5) / SUB_MAX;
+export const effLuck = (g: Game, extraLuck = 0) => clamp(g.rod.luck + tal(g, 'luck') + rodDef(g).luckBonus + agacEtki(g, 'sans') + extraLuck, 0, SUB_MAX + 5) / SUB_MAX;
 export const baitTargets = (bait: BaitId, region: number, rodLvl?: number) => {
   const targets = baitDef(bait).targets;
   return FISH.filter((fish) =>
@@ -176,9 +176,9 @@ export function clicksFor(level: number, z: number, knife: number) {
   const base = d <= -3 ? 1 : d >= 3 ? 14 * Math.pow(1.5, d - 3) : CLICK_TABLE[d];
   return Math.max(1, Math.ceil(base * SIZES[z].work));
 }
-export const clickPower = (g: Game) => (1 + tal(g, 'click') * 0.15) / (1 - hatPassive(g, 'peel'));
+export const clickPower = (g: Game) => (1 + tal(g, 'click') * 0.15) * (1 + agacEtki(g, 'bicakGuc')) / (1 - hatPassive(g, 'peel'));
 const critLevel = (g: Game) => clamp(g.knife.crit, 0, COST.crit.max);
-export const goldSpotChance = (g: Game) => critLevel(g) === 0 ? 0 : Math.min(GOLD_SPOT.chanceMax, GOLD_SPOT.chanceBase + critLevel(g) * GOLD_SPOT.chanceStep) * (takili(g, 'keskinGoz') ? 1.5 : 1);
+export const goldSpotChance = (g: Game) => critLevel(g) === 0 ? 0 : Math.min(GOLD_SPOT.chanceMax, GOLD_SPOT.chanceBase + critLevel(g) * GOLD_SPOT.chanceStep) * (takili(g, 'keskinGoz') ? 1.5 : 1) * (1 + agacEtki(g, 'altinNokta'));
 export const goldSpotDuration = (g: Game) => critLevel(g) === 0 ? 0 : Math.min(GOLD_SPOT.durationMax, GOLD_SPOT.durationBase + critLevel(g) * GOLD_SPOT.durationStep);
 export const autoRate = (g: Game) => (g.knife.auto > 0 ? 3 + g.knife.auto * 0.5 : 0);
 /** Bir ağacı/kayayı bitirmek için gereken nokta tıkı sayısı. */
@@ -189,7 +189,7 @@ export const spotLife = (g: Game, kind: 'wood' | 'stone') =>
   (GATHER[kind].spotLife + clamp(g.knife.tool, 0, COST.tool.max) * GATHER[kind].spotLifeTool) *
   (1 + hatPassive(g, 'gather') + Math.min(5, tal(g, 'gather')) * 0.08);
 /** Ağaçtaki/kayadaki bir noktanın isabet yarıçapı (px). */
-export const spotRadius = (g: Game, kind: 'wood' | 'stone') => Math.min(28, GATHER[kind].spotR + clamp(g.knife.tool, 0, COST.tool.max) * GATHER[kind].spotRTool);
+export const spotRadius = (g: Game, kind: 'wood' | 'stone') => (1 + agacEtki(g, kind === 'wood' ? 'odunAlan' : 'tasAlan')) * Math.min(28, GATHER[kind].spotR + clamp(g.knife.tool, 0, COST.tool.max) * GATHER[kind].spotRTool);
 export const weakSpotOn = (g: Game) => spotLife(g, 'wood');
 export const crackLife = (g: Game) => spotLife(g, 'stone');
 export const crackRadius = (g: Game) => spotRadius(g, 'stone');
@@ -214,15 +214,15 @@ export const queueCap = (g: Game) => Math.max(1, g.benches) * (5 + g.queueLvl * 
 export const cleanOutCap = (g: Game) => 20 + g.benches * 10;
 export const shoreCap = (g: Game) => 20 + g.npc.fisher.bucket * 10;
 export const marketCap = (g: Game) => Math.round((40 + g.build.pazar * 40) * (1 + g.mastery.market * 0.05));
-export const kovaCap = (g: Game) => 10 + g.bucket * 5 + hatPassive(g, 'kova');
-export const holdCap = (g: Game) => BOAT.hulls[g.boat.hull].hold + hatPassive(g, 'hold');
+export const kovaCap = (g: Game) => 10 + g.bucket * 5 + hatPassive(g, 'kova') + agacEtki(g, 'kova');
+export const holdCap = (g: Game) => BOAT.hulls[g.boat.hull].hold + hatPassive(g, 'hold') + (g.boat.hull > 0 ? agacEtki(g, 'ambar') : 0);
 export const holdUsed = (g: Game) => { let n = 0; for (const k in g.hold) n += g.hold[k] * (pk(k).z === 2 ? Math.max(1, 4 - g.boat.winch) : 1); return n; };
-export const boatSpeed = (g: Game) => 9 * (1 + g.boat.motor * 0.1);
+export const boatSpeed = (g: Game) => 9 * (1 + g.boat.motor * 0.1) * (1 + agacEtki(g, 'tekneHiz'));
 export const workerSlots = (g: Game) => ({ wood: g.build.oduncuKampi * 2, stone: g.build.tasOcagi * 2, iron: g.build.tasOcagi >= 3 ? g.build.tasOcagi : 0, brick: g.build.tasOcagi });
 /** Fırın yuvası sayısı (Taş Ocağı seviyesi). */
 export const furnaceSlots = (g: Game) => clamp(g.build.tasOcagi, 0, FURNACE_MAX);
 /** Ocakçı başına saniyede tuğla (oyuncunun fırın yuvasından yavaş). */
-export const brickRate = (g: Game) => workerRate(g) * FURNACE.workerMult;
+export const brickRate = (g: Game) => workerRate(g) * FURNACE.workerMult * (1 + agacEtki(g, 'tuglaHiz'));
 
 export function villageLevel(g: Game) {
   let l = 1;
@@ -233,9 +233,11 @@ export const repForNext = (g: Game) => VILLAGE_REP[villageLevel(g)] ?? null;
 
 // ---------- NPC hızları ----------
 export const toolBonus = (g: Game) => Math.max(0, g.knife.tool - TOOL_AFTER_15.baseLvl);
-const workerMasteryMult = (g: Game) => (1 + g.mastery.worker * 0.03) * (1 + toolBonus(g) * TOOL_AFTER_15.bonusPerLvl);
-export const fisherInterval = (g: Game) => (14 * Math.pow(0.94, g.npc.fisher.speed)) / workerMasteryMult(g);
-export const cleanerCps = (g: Game) => 0.4 * Math.pow(1.149, g.npc.cleaner.speed) * workerMasteryMult(g) * (takili(g, 'tezgahSefi') ? 1.35 : 1);
+/** Gece (köy uykuda): yetenek ağacındaki Gece vardiyası için. */
+const geceMi = (g: Game) => { const f = g.day.t / DAY_LENGTH; return f > 0.65 && f < 0.985; };
+const workerMasteryMult = (g: Game) => (1 + agacEtki(g, 'isciHiz')) * (takili(g, 'vardiya') && geceMi(g) ? 1.2 : 1) * (1 + g.mastery.worker * 0.03) * (1 + toolBonus(g) * TOOL_AFTER_15.bonusPerLvl);
+export const fisherInterval = (g: Game) => (14 * Math.pow(0.94, g.npc.fisher.speed)) / workerMasteryMult(g) / (1 + agacEtki(g, 'balikciHiz'));
+export const cleanerCps = (g: Game) => 0.4 * Math.pow(1.149, g.npc.cleaner.speed) * workerMasteryMult(g) * (takili(g, 'tezgahSefi') ? 1.35 : 1) * (1 + agacEtki(g, 'soyucuHiz'));
 export const machineCps = (g: Game) => 3 * Math.pow(1.149, g.rail.machineSpeed);
 export function machineSpeedFloor(g: Game) {
   const need = cleanerCps(g);
@@ -245,9 +247,9 @@ export function machineSpeedFloor(g: Game) {
 }
 export const porterCap = (g: Game) => (2 + g.npc.porter.cap) * (g.npc.porter.cart ? 3 : 1);
 // T3 ölçümü: 33/53 taşıma oranı → 36 × 33/53 ≈ 22.4 sn temel süre.
-export const porterRate = (g: Game) => ((g.npc.porter.n * porterCap(g)) / (22.4 * Math.pow(0.95, g.npc.porter.speed))) * workerMasteryMult(g);
+export const porterRate = (g: Game) => ((g.npc.porter.n * porterCap(g)) / (22.4 * Math.pow(0.95, g.npc.porter.speed))) * workerMasteryMult(g) * (1 + agacEtki(g, 'hamalHiz'));
 export const railRate = (g: Game) => ((1 + g.rail.wagons) * (10 + g.rail.cap * 5)) / (30 * Math.pow(0.93, g.rail.speed));
-export const sellerRate = (g: Game) => g.npc.seller.n * 0.15 * Math.pow(1.2, g.npc.seller.speed) * workerMasteryMult(g);
+export const sellerRate = (g: Game) => g.npc.seller.n * 0.15 * Math.pow(1.2, g.npc.seller.speed) * workerMasteryMult(g) * (1 + agacEtki(g, 'saticiHiz'));
 export const workerRate = (g: Game) => (1 / 42) * Math.pow(1.12, g.npc.worker.speed) * workerMasteryMult(g);
 export const masteryCost = (g: Game, id: MasteryId) => pw(MASTERY.find((m) => m.id === id)!, g.mastery[id]);
 export function masteryBlocks(g: Game, id: MasteryId): Block[] {
@@ -362,6 +364,17 @@ export function fmt(n: number): string {
 }
 
 // ---------- yetenek ağacı ----------
+/** Küçük düğümlerin bir etkiye toplam katkısı (ör. 0.18 = %18). Bilinen düğümlerden, seviye tavanıyla. */
+export function agacEtki(g: Game, e: Etki) { const sv = g.meta.agac?.sv; let t = 0; if (sv) for (const d of ETKI[e] ?? []) t += Math.min(d.max, sv[d.id] ?? 0) * d.adim!; return t; }
+const ETKI = AGAC.reduce<Partial<Record<Etki, Dugum[]>>>((m, d) => { if (d.etki) (m[d.etki] ??= []).push(d); return m; }, {});
+/** Düğümün sıradaki seviyesinin bedeli: sikke ×kat, malzeme ×1.6. */
+export function agacBedel(d: Dugum, sv: number): Mats {
+  const k = (n: number | undefined, c: number) => (n ? Math.round(n * Math.pow(c, sv)) : undefined);
+  return { coins: k(d.cost.coins, d.kat)!, wood: k(d.cost.wood, 1.6), stone: k(d.cost.stone, 1.6), iron: k(d.cost.iron, 1.6), tugla: k(d.cost.tugla, 1.6) };
+}
+export const agacAlinir = (g: Game, d: Dugum) => (g.meta.agac.sv[d.id] ?? 0) < d.max && (!d.ust || (g.meta.agac.sv[d.ust] ?? 0) > 0) && g.meta.pearls >= (d.pearls ?? 0) && canPay(g, agacBedel(d, g.meta.agac.sv[d.id] ?? 0));
+/** Şu an alınabilen en ucuz düğüm (sikkeye göre). */
+export const agacEnUcuz = (g: Game): Dugum | null => AGAC.filter((d) => agacAlinir(g, d)).sort((a, b) => agacBedel(a, g.meta.agac.sv[a.id] ?? 0).coins - agacBedel(b, g.meta.agac.sv[b.id] ?? 0).coins)[0] ?? null;
 /** Düğüm etkin mi (puanla takılı). */
 export function takili(g: Game, id: string) { return !!g.meta.agac?.takili[id]; }
 /** Ustalık puanı kaynakları: hepsi göçte korunan kayıtlardan okunur, bu yüzden eski kayıt puanlarını hazır bulur. */

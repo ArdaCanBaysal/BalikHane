@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FISHING, type BaitDef } from '../data/balance';
-import { hatPassive, rodDef, takili } from '../game/logic';
+import { hatPassive, rodDef, takili, agacEtki } from '../game/logic';
 import { A, getG } from '../game/store';
 import { audio } from '../audio';
 import { castFeedback } from './playerFeedback';
@@ -39,7 +39,7 @@ export function castFishing(ctx: CastContext & { aimSeen?: number }): { bait: Ba
   const timer = (FISHING.waitMin + Math.random() * (FISHING.waitMax - FISHING.waitMin))
     * (perfect ? 0.5 : 1 + Math.abs(v - 0.77) * 0.6)
     * windy * rod.waitMult * bait.waitMult * (1 - hatPassive(g, 'bite'))
-    * (takili(g, 'hizliAtis') ? 0.88 : 1) * (takili(g, 'sabirli') ? 1.35 : takili(g, 'seri') ? 0.6 : 1);
+    * (1 - agacEtki(g, 'vurus')) * (takili(g, 'hizliAtis') ? 0.88 : 1) * (takili(g, 'sabirli') ? 1.35 : takili(g, 'seri') ? 0.6 : 1);
   castFeedback(perfect);
   if (perfect) ctx.float('İsabetli atış!', '#7ed957');
   ctx.bobber.visible = true;

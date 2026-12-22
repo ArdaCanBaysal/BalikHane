@@ -12,7 +12,7 @@ import { REGIONS, fishByLevel, type Behavior } from '../data/fish';
 import { type StockName } from '../game/actions';
 import {
   boatSpeed, gatherClicks, hatDef, holdCap, holdUsed, hutCap, kovaFull, regionReqs, regionUnlocked, villageLevel,
-  hatPassive, takili,
+  hatPassive, takili, agacEtki,
 } from '../game/logic';
 import { stockCount } from '../game/state';
 import { A, bump, getG, isRemote, setOffline, simulateAway } from '../game/store';
@@ -774,8 +774,8 @@ export class World {
     this.fishDir.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); this.facing = this.yaw;
     this.castTo.set(this.boatPos.x + this.fishDir.x * 5, WATER_Y, this.boatPos.z + this.fishDir.z * 5);
     this.bite = this.agBalik(); this.bobber.position.copy(this.castTo); this.bobber.visible = true;
-    const { mg, ag } = makeNet({ diff: Math.max(0, this.bite.off), z: 0, reel: g.rod.reel, line: g.rod.line, easy: 1 + hatPassive(g, 'tension'), storm: this.storm, boss: false });
-    this.mg = mg; this.agOyun = ag; this.phase = 'reeling'; this.tap = false; this.held = false; this.agBekle = this.t + 60;
+    const { mg, ag } = makeNet({ diff: Math.max(0, this.bite.off), z: 0, reel: g.rod.reel, line: g.rod.line, easy: (1 + hatPassive(g, 'tension')) * (takili(g, 'genisAg') ? 1.3 : 1), storm: this.storm, boss: false });
+    this.mg = mg; this.agOyun = ag; this.phase = 'reeling'; this.tap = false; this.held = false; this.agBekle = this.t + 60 * (1 - agacEtki(g, 'agSure'));
     this.burst(0, this.castTo, 22, 4, 3); audio.play('splash'); audio.startReel();
   }
   /** Ağa gelen sıradan balık: patron ve çöp gelmez. */

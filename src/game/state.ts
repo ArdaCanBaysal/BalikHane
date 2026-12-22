@@ -134,7 +134,7 @@ export const BUILD_IDS: BuildingId[] = ['kulube', 'balikhane', 'oltaAtolyesi', '
 export function freshMeta(): Meta {
   const wardrobe = Object.fromEntries(WARDROBE_CATEGORIES.map((category) => [category, wardrobeItems(category).filter((item) => item.source === 'start').map((item) => item.id)])) as Record<WardrobeCategory, string[]>;
   const wardrobeEquipped = Object.fromEntries(WARDROBE_CATEGORIES.map((category) => [category, wardrobe[category][0]])) as Record<WardrobeCategory, string>;
-  return { pearls: 0, agac: { acik: {}, takili: {}, bedava: false }, talents: {}, migrations: 0, trait: null, museum: [], hats: ['hasir'], hat: 'hasir', outfit: { ...DEFAULT_OUTFIT }, rodSkins: ['klasik'], rodSkin: 'klasik', wardrobe, wardrobeEquipped, boatPaints: BOAT_PAINTS.filter((p) => p.source === 'start').map((p) => p.id), boatFlags: BOAT_FLAGS.filter((f) => f.source === 'start').map((f) => f.id), ach: {}, log: {}, records: { bestFish: 0, bestCombo: 0, totalCaught: 0 }, quirks: {} };
+  return { pearls: 0, agac: { sv: {}, takili: {}, bedava: false }, talents: {}, migrations: 0, trait: null, museum: [], hats: ['hasir'], hat: 'hasir', outfit: { ...DEFAULT_OUTFIT }, rodSkins: ['klasik'], rodSkin: 'klasik', wardrobe, wardrobeEquipped, boatPaints: BOAT_PAINTS.filter((p) => p.source === 'start').map((p) => p.id), boatFlags: BOAT_FLAGS.filter((f) => f.source === 'start').map((f) => f.id), ach: {}, log: {}, records: { bestFish: 0, bestCombo: 0, totalCaught: 0 }, quirks: {} };
 }
 
 export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sfx: 0.9, music: 0.35, gfx: 1 }): Game {

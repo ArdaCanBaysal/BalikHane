@@ -13,7 +13,7 @@ import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, HAIR_STYLES, ROD_SKINS, WARDROB
 import { ACHIEVEMENT_WARDROBE, checkCollectionWardrobe, grantNextOrderWardrobe, grantWardrobeItem } from './wardrobeUnlocks';
 import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MASTER_ORDER, MASTERY, MIGRATE_VLVL, hatBonusText, RAIL, RODS, SIZES, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type MasteryId, type Mats, type RodId } from '../data/balance';
 import { ADA_SART, REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
-import { agacDagitBedel, agacPuan, buildMax,
+import { agacEtki, takili, agacAlinir, agacBedel, agacDagitBedel, agacPuan, buildMax,
   baitDef, basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, furnaceSlots, hireBlocks, hireMats, hireTugla, hutCap, hutUpCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
   kovaCap, lineCost, luckCap, marketCap, marketPay, masteryBlocks, masteryCost, matPrice, pay, pearlsForMigrate, pw, queueCap, rawValue, regionUnlocked,
   rodCap, rodCost, shoreCap, toolCost, villageLevel, workerSlots, machineSpeedFloor, fmt,
@@ -473,7 +473,8 @@ export const act = {
     return done('build', { title: `Kulübe sv ${g.kulubeLvl}` });
   },
   gather(g: Game, kind: 'wood' | 'stone', n = 1) {
-    g.mats[kind] += Math.round(n * (1 + g.mastery.gather * 0.03));
+    g.mats[kind] += Math.round(n * (1 + g.mastery.gather * 0.03) * (1 + agacEtki(g, kind === 'wood' ? 'odun' : 'tas')));
+    if (kind === 'stone' && n > 0 && takili(g, 'demirDamari') && Math.random() < 0.2) { const d = Math.max(1, Math.round(n * 0.1)); g.mats.iron += d; hooks.toast(`🧲 Gizli demir: +${d}`); }
     if (n > 0) startForeman(g, kind);
     hooks.changed();
   },
@@ -699,17 +700,17 @@ export const act = {
   },
 
   // ---------- yetenek ağacı ----------
-  /** Düğümü malzemeyle açar (kalıcı; göçte kapanmaz). */
+  /** Küçük düğümün bir seviyesini ya da usta düğümü malzemeyle alır (kalıcı; göçte silinmez). */
   agacAc(g: Game, id: string) {
     const d = AGAC_BY_ID[id], a = g.meta.agac;
-    if (!d || a.acik[id] || !d.req.every((r) => a.acik[r]) || g.meta.pearls < (d.pearls ?? 0) || !pay(g, d.cost)) return false;
-    g.meta.pearls -= d.pearls ?? 0; a.acik[id] = true;
-    return done('upgrade', { title: `${d.name} açıldı` });
+    if (!d || !agacAlinir(g, d) || !pay(g, agacBedel(d, a.sv[id] ?? 0))) return false;
+    g.meta.pearls -= d.pearls ?? 0; a.sv[id] = (a.sv[id] ?? 0) + 1;
+    return done('upgrade', { title: d.puan ? `${d.name} açıldı` : `${d.name} sv ${a.sv[id]}` });
   },
-  /** Açık düğümü ustalık puanıyla etkinleştirir. */
+  /** Açılmış usta düğümü ustalık puanıyla etkinleştirir. */
   agacTak(g: Game, id: string) {
     const d = AGAC_BY_ID[id], a = g.meta.agac, p = agacPuan(g.meta);
-    if (!d || !a.acik[id] || a.takili[id] || (d.karsit && a.takili[d.karsit]) || p.toplam - p.takili < d.puan) return false;
+    if (!d?.puan || !a.sv[id] || a.takili[id] || (d.karsit && a.takili[d.karsit]) || p.toplam - p.takili < d.puan) return false;
     a.takili[id] = true;
     return done('upgrade', { title: `${d.name} takıldı` });
   },

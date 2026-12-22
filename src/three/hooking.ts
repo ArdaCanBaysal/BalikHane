@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { BaitDef } from '../data/balance';
 import { regionOfLevel, type Behavior } from '../data/fish';
-import { hatPassive, rodDef, takili } from '../game/logic';
+import { hatPassive, rodDef, takili, agacEtki } from '../game/logic';
 import { A, getG } from '../game/store';
 import { audio } from '../audio';
 import { makeMinigame, type Minigame } from './minigames';
@@ -56,8 +56,8 @@ export function hookFishing(ctx: HookContext): {
     reel: g.rod.reel + rodDef(g).reelBonus,
     line: g.rod.line,
     easy: (g.meta.trait === 'sakin' ? 1.15 : 1) * (1 + hatPassive(g, 'tension')) * (b.boss ? 1 + hatPassive(g, 'boss') : 1)
-      * (regionOfLevel(b.def.level) === 5 ? 0.85 : 1), // Buzul: soğukta misina sertleşir, gerilim payı daralır
-    storm: ctx.storm * lamp,
+      * (1 + agacEtki(g, 'gerilim')) * (regionOfLevel(b.def.level) === 5 ? 0.85 : 1), // Buzul: soğukta misina sertleşir, gerilim payı daralır
+    storm: ctx.storm * lamp * (1 - agacEtki(g, 'firtina')),
     boss: b.boss,
     pull: ctx.castBait.pullMult,
     nefes: takili(g, 'nefes'),
