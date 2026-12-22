@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { BaitDef } from '../data/balance';
 import { regionOfLevel, type Behavior } from '../data/fish';
-import { hatPassive, rodDef } from '../game/logic';
+import { hatPassive, rodDef, takili } from '../game/logic';
 import { A, getG } from '../game/store';
 import { audio } from '../audio';
 import { makeMinigame, type Minigame } from './minigames';
@@ -60,6 +60,7 @@ export function hookFishing(ctx: HookContext): {
     storm: ctx.storm * lamp,
     boss: b.boss,
     pull: ctx.castBait.pullMult,
+    nefes: takili(g, 'nefes'),
   });
   return { phase: 'reeling', timer: 0, minigame, behavior };
 }

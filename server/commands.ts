@@ -1,5 +1,6 @@
 // İstemciden gelebilecek komutların beyaz listesi ve argüman doğrulaması.
 // Listede olmayan hiçbir ad çalıştırılmaz; argümanlar act.*'a ancak buradan geçtikten sonra gider.
+import { AGAC } from '../src/data/agac';
 import { BAITS, BUILDING_BY_ID, MASTERY, MAX_LEVEL, RODS, SIZES, TALENTS, type BuildingId } from '../src/data/balance';
 import { WARDROBE_CATEGORIES, type WardrobeCategory } from '../src/data/cosmetics';
 import { QUIRKS } from '../src/data/quirks';
@@ -66,6 +67,7 @@ const SPEC: Record<keyof typeof act, Check[]> = {
   setPeelMode: [oneOf('both', 'npc', 'machine')], setRule: [ruleArg],
   buyHull: [], boatUp: [oneOf('motor', 'lamp', 'winch')], buyNpcBoat: [],
   buyTalent: [oneOf(...TALENTS.map((t) => t.id))], migrate: [],
+  agacAc: [oneOf(...AGAC.map((d) => d.id))], agacTak: [oneOf(...AGAC.map((d) => d.id))], agacDagit: [],
   setHat: [(v) => (typeof v === 'string' && v.length <= 64 ? v : BAD)],
   setWardrobeItem: [oneOf(...WARDROBE_CATEGORIES), (v) => (typeof v === 'string' && v.length <= 64 ? v : BAD)],
   setOutfit: [(v) => {

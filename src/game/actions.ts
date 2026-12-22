@@ -1,5 +1,6 @@
 // Oyuncu komutları. Hepsi durumu yerinde değiştirir; ses ve bildirim için hooks kullanılır
 // (tarayıcı dışında, örn. denge botunda, hooks boş kalır).
+import { AGAC_BY_ID } from '../data/agac';
 import { QUIRKS } from '../data/quirks';
 import { eventReward } from './events';
 import { FOREMAN_WINDOW, fisherForemanTask, foremanWorkerCount, type ForemanTask } from './foreman';
@@ -12,7 +13,7 @@ import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, HAIR_STYLES, ROD_SKINS, WARDROB
 import { ACHIEVEMENT_WARDROBE, checkCollectionWardrobe, grantNextOrderWardrobe, grantWardrobeItem } from './wardrobeUnlocks';
 import { ACHIEVEMENTS, BAITS, BOAT, COST, FURNACE, HATS, MASTER_ORDER, MASTERY, MIGRATE_VLVL, hatBonusText, RAIL, RODS, SIZES, TALENTS, TRAITS, VILLAGE_REP, type AchId, type BaitDef, type BaitId, type BuildingId, type MasteryId, type Mats, type RodId } from '../data/balance';
 import { ADA_SART, REGIONS, fishByLevel, regionOfLevel } from '../data/fish';
-import { buildMax,
+import { agacDagitBedel, agacPuan, buildMax,
   baitDef, basePrice, benchCost, benchSlots, buildCost, classCap, cleanOutCap, furnaceSlots, hireBlocks, hireMats, hireTugla, hutCap, hutUpCost, holdCap, holdUsed, keyValue, knifeCap, knifeCost,
   kovaCap, lineCost, luckCap, marketCap, marketPay, masteryBlocks, masteryCost, matPrice, pay, pearlsForMigrate, pw, queueCap, rawValue, regionUnlocked,
   rodCap, rodCost, shoreCap, toolCost, villageLevel, workerSlots, machineSpeedFloor, fmt,
@@ -697,6 +698,30 @@ export const act = {
     return done('build', { title: 'Balıkçı teknesi' });
   },
 
+  // ---------- yetenek ağacı ----------
+  /** Düğümü malzemeyle açar (kalıcı; göçte kapanmaz). */
+  agacAc(g: Game, id: string) {
+    const d = AGAC_BY_ID[id], a = g.meta.agac;
+    if (!d || a.acik[id] || !d.req.every((r) => a.acik[r]) || g.meta.pearls < (d.pearls ?? 0) || !pay(g, d.cost)) return false;
+    g.meta.pearls -= d.pearls ?? 0; a.acik[id] = true;
+    return done('upgrade', { title: `${d.name} açıldı` });
+  },
+  /** Açık düğümü ustalık puanıyla etkinleştirir. */
+  agacTak(g: Game, id: string) {
+    const d = AGAC_BY_ID[id], a = g.meta.agac, p = agacPuan(g.meta);
+    if (!d || !a.acik[id] || a.takili[id] || (d.karsit && a.takili[d.karsit]) || p.toplam - p.takili < d.puan) return false;
+    a.takili[id] = true;
+    return done('upgrade', { title: `${d.name} takıldı` });
+  },
+  /** Bütün puanları geri alır: göçten sonra bir kez bedelsiz, sonra sikkeyle. */
+  agacDagit(g: Game) {
+    const a = g.meta.agac, c = agacDagitBedel(g);
+    if (!Object.keys(a.takili).length) return false;
+    if (a.bedava) a.bedava = false; else { if (g.coins < c) return false; g.coins -= c; }
+    a.takili = {};
+    return done('pop');
+  },
+
   // ---------- göç ----------
   buyTalent(g: Game, id: string) {
     const t = TALENTS.find((x) => x.id === id);
@@ -711,7 +736,7 @@ export const act = {
     if (villageLevel(g) < MIGRATE_VLVL) return null;
     const gain = pearlsForMigrate(g);
     const meta = g.meta;
-    meta.pearls += gain; meta.migrations++;
+    meta.pearls += gain; meta.migrations++; meta.agac.bedava = true;
     const pool = TRAITS.filter((t) => t.id !== meta.trait);
     meta.trait = pool[Math.floor(Math.random() * pool.length)].id;
     const ng = freshGame(meta, g.settings);

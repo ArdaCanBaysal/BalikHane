@@ -1,4 +1,5 @@
 // Saf oyun kuralları: fiyat, zar, tavanlar, maliyetler. React ve Three'den habersizdir; denge botu da bunu kullanır.
+import { AGAC_BY_ID } from '../data/agac';
 import {
   ACHIEVEMENTS, BAITS, BOAT, BUILDING_BY_ID, CLEAN, CLICK_TABLE, COST, FISHING, FURNACE, GATHER, GOLD_SPOT, HATS, HIRE_REQ, HIRE_TUGLA, HIRE_TUGLA_GROWTH, LEVEL_ROLL, MARKET_DEMAND, MASTERY, MASTERY_MAX, MAX_LEVEL, OFFLINE, PRICE, RAIL, RODS, SIZES,
   SUB_MAX, TOOL_AFTER_15, VILLAGE_REP, type BaitId, type BuildingId, type HatPassiveKind, type MasteryId, type Mats,
@@ -177,7 +178,7 @@ export function clicksFor(level: number, z: number, knife: number) {
 }
 export const clickPower = (g: Game) => (1 + tal(g, 'click') * 0.15) / (1 - hatPassive(g, 'peel'));
 const critLevel = (g: Game) => clamp(g.knife.crit, 0, COST.crit.max);
-export const goldSpotChance = (g: Game) => critLevel(g) === 0 ? 0 : Math.min(GOLD_SPOT.chanceMax, GOLD_SPOT.chanceBase + critLevel(g) * GOLD_SPOT.chanceStep);
+export const goldSpotChance = (g: Game) => critLevel(g) === 0 ? 0 : Math.min(GOLD_SPOT.chanceMax, GOLD_SPOT.chanceBase + critLevel(g) * GOLD_SPOT.chanceStep) * (takili(g, 'keskinGoz') ? 1.5 : 1);
 export const goldSpotDuration = (g: Game) => critLevel(g) === 0 ? 0 : Math.min(GOLD_SPOT.durationMax, GOLD_SPOT.durationBase + critLevel(g) * GOLD_SPOT.durationStep);
 export const autoRate = (g: Game) => (g.knife.auto > 0 ? 3 + g.knife.auto * 0.5 : 0);
 /** Bir ağacı/kayayı bitirmek için gereken nokta tıkı sayısı. */
@@ -234,7 +235,7 @@ export const repForNext = (g: Game) => VILLAGE_REP[villageLevel(g)] ?? null;
 export const toolBonus = (g: Game) => Math.max(0, g.knife.tool - TOOL_AFTER_15.baseLvl);
 const workerMasteryMult = (g: Game) => (1 + g.mastery.worker * 0.03) * (1 + toolBonus(g) * TOOL_AFTER_15.bonusPerLvl);
 export const fisherInterval = (g: Game) => (14 * Math.pow(0.94, g.npc.fisher.speed)) / workerMasteryMult(g);
-export const cleanerCps = (g: Game) => 0.4 * Math.pow(1.149, g.npc.cleaner.speed) * workerMasteryMult(g);
+export const cleanerCps = (g: Game) => 0.4 * Math.pow(1.149, g.npc.cleaner.speed) * workerMasteryMult(g) * (takili(g, 'tezgahSefi') ? 1.35 : 1);
 export const machineCps = (g: Game) => 3 * Math.pow(1.149, g.rail.machineSpeed);
 export function machineSpeedFloor(g: Game) {
   const need = cleanerCps(g);
@@ -359,3 +360,18 @@ export function fmt(n: number): string {
   while (v >= 1000 && u < units.length - 1) { v /= 1000; u++; }
   return v.toLocaleString('tr-TR', { maximumFractionDigits: v < 100 ? 1 : 0 }) + ' ' + units[u];
 }
+
+// ---------- yetenek ağacı ----------
+/** Düğüm etkin mi (puanla takılı). */
+export function takili(g: Game, id: string) { return !!g.meta.agac?.takili[id]; }
+/** Ustalık puanı kaynakları: hepsi göçte korunan kayıtlardan okunur, bu yüzden eski kayıt puanlarını hazır bulur. */
+export function agacPuanKaynak(m: Game['meta']) {
+  const lv = Object.keys(m.log).map(Number).filter((l) => FISH[l - 1] && m.log[l].some((n) => n > 0));
+  return { tur: lv.length, patron: 3 * lv.filter((l) => FISH[l - 1].boss).length, basarim: Object.keys(m.ach).length, goc: 2 * Math.min(10, m.migrations) };
+}
+export function agacPuan(m: Game['meta']) {
+  const k = agacPuanKaynak(m);
+  return { toplam: k.tur + k.patron + k.basarim + k.goc, takili: Object.keys(m.agac.takili).reduce((a, id) => a + (AGAC_BY_ID[id]?.puan ?? 0), 0) };
+}
+/** Göç dışında puanları geri alma bedeli: o anki olta seviyesinin fiyatı. */
+export const agacDagitBedel = (g: Game) => Math.max(1000, rodCost(g));

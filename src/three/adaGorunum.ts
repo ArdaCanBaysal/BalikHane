@@ -46,7 +46,11 @@ function arazi(a: Ada): THREE.Mesh {
 // ---------- az köşeli parçalar ----------
 const palmiye = () => {
   const p: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 5; i++) p.push(boya(new THREE.CylinderGeometry(0.15 - i * 0.012, 0.19 - i * 0.012, 1.15, 6).rotateZ(-0.05 - i * 0.06).translate(i * i * 0.07, 0.5 + i * 1.05, 0), i % 2 ? 0x8f6f4c : 0x9d7c56));
+  { // gövde: tek parça, yukarı doğru kıvrılan boru; halkalar hafif boğumlu
+    const g = new THREE.CylinderGeometry(0.12, 0.22, 5.4, 7, 14).translate(0, 2.7, 0), q = g.attributes.position;
+    for (let k = 0; k < q.count; k++) { const y = q.getY(k), r = 1 + (Math.round(y / 0.386) % 2 ? 0.09 : -0.04); q.setXYZ(k, q.getX(k) * r + (y / 5.4) ** 2 * 1.15, y, q.getZ(k) * r); }
+    p.push(boya(g, 0x97775a));
+  }
   for (let i = 0; i < 8; i++) { // yaprak: ortadan kırılıp sarkan iki parça
     const g = new THREE.PlaneGeometry(0.75, 2.7, 2, 3).rotateX(-Math.PI / 2).translate(0, 0, 1.35), q = g.attributes.position;
     for (let k = 0; k < q.count; k++) { const z = q.getZ(k); q.setY(k, 0.32 * z - 0.24 * z * z - Math.abs(q.getX(k)) * 0.35); q.setX(k, q.getX(k) * (1 - 0.75 * (z / 2.7) ** 2)); }

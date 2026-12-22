@@ -12,7 +12,7 @@ import { REGIONS, fishByLevel, type Behavior } from '../data/fish';
 import { type StockName } from '../game/actions';
 import {
   boatSpeed, gatherClicks, hatDef, holdCap, holdUsed, hutCap, kovaFull, regionReqs, regionUnlocked, villageLevel,
-  hatPassive,
+  hatPassive, takili,
 } from '../game/logic';
 import { stockCount } from '../game/state';
 import { A, bump, getG, isRemote, setOffline, simulateAway } from '../game/store';
@@ -25,6 +25,7 @@ import { watchVisibilityAway } from './visibilityAway';
 import { emoteHook, getUi, isPaused, onUpgradeFeedback, setUi, toast, type Tab, type Weather } from '../game/ui';
 import { disposeFish, makeFish, sizeScale } from './fishMesh';
 import { Cleaning } from './cleaning';
+import { sizeLabel } from '../game/actions';
 import { rollBite, type Bite } from './fishing';
 import { castFishing, updateCasting } from './casting';
 import { makeWaitingShadow, scheduleWaitingTeases, updateWaiting } from './waiting';
@@ -904,6 +905,8 @@ export class World {
       let n = 1; for (let i = 1; i < this.agOyun.adet; i++) { const b = this.agBalik(); if (!A.catchFish({ level: b.level, z: b.z, clean: false, off: 0, toHold: true, q: b.q })) break; n++; }
       this.float(`Ağda ${n} balık!`, '#7fe0ff', 1.2); toast(`Ağdan ${n} balık çıktı.`);
     }
+    if (!this.agOyun && result.phase === 'caught' && this.bite && !this.bite.boss && takili(getG(), 'ciftKanca') && Math.random() < 0.12
+      && A.catchFish({ level: this.bite.level, z: 0, clean: false, off: 0, toHold: this.boatMode, q: 0 })) this.float('🪝 Çift kanca!', '#7fe0ff', 1.15);
     this.agOyun = null;
     this.phase = result.phase;
     this.timer = result.timer;
@@ -996,6 +999,7 @@ export class World {
         if (result.bite) {
           this.bite = result.bite; this.phase = 'bite';
           this.fishingCameraFeedback.triggerBite(result.bite);
+          if (takili(getG(), 'sezgi') && !result.bite.weird) this.float(`${result.bite.def.name} · ${sizeLabel(result.bite.level, result.bite.z)}`, result.bite.z >= 2 ? '#ffc93c' : '#cfefff', 1.05);
           this.bobber.rotation.set(0, 0, 0);
         } else if (result.cancel) this.endFishing();
         break;

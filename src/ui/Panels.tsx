@@ -2,6 +2,7 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import { BOSS_REWARDS } from '../data/bossRewards';
 import { SEASON_DAYS, seasonOf } from '../data/seasons';
+import { Agac } from './Agac';
 import { QUIRKS } from '../data/quirks';
 import { NPC_NAME_MAX, defaultNpcName } from '../data/names';
 import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, ROD_SKINS, WARDROBE } from '../data/cosmetics';
@@ -766,11 +767,11 @@ function Gardirop({ g }: { g: Game }) {
 }
 
 const TABS: { id: Tab; icon: string; label: string }[] = [
-  { id: 'olta', icon: '🎣', label: 'Olta' }, { id: 'bicak', icon: '🔪', label: 'Bıçak' }, { id: 'koy', icon: '🏘️', label: 'Köy' }, { id: 'koyluler', icon: '👥', label: 'Köylüler' }, { id: 'hat', icon: '🛤️', label: 'Hat' },
+  { id: 'olta', icon: '🎣', label: 'Olta' }, { id: 'bicak', icon: '🔪', label: 'Bıçak' }, { id: 'agac', icon: '🌳', label: 'Ağaç' }, { id: 'koy', icon: '🏘️', label: 'Köy' }, { id: 'koyluler', icon: '👥', label: 'Köylüler' }, { id: 'hat', icon: '🛤️', label: 'Hat' },
   { id: 'tekne', icon: '⛵', label: 'Tekne' }, { id: 'gardirop', icon: '👔', label: 'Gardırop' }, { id: 'pano', icon: '📜', label: 'Pano' }, { id: 'defter', icon: '📖', label: 'Defter' }, { id: 'goc', icon: '🌅', label: 'Göç' }, { id: 'ayarlar', icon: '⚙️', label: 'Ayarlar' },
 ];
 export function Yonetim({ g, ui }: { g: Game; ui: UiState }) {
-  const T = { olta: Olta, bicak: Bicak, koy: Koy, koyluler: Koyluler, hat: Hat, tekne: Tekne, gardirop: Gardirop, pano: Pano, defter: Defter, goc: Goc, ayarlar: Ayarlar }[ui.tab];
+  const T = { olta: Olta, bicak: Bicak, koy: Koy, koyluler: Koyluler, hat: Hat, tekne: Tekne, gardirop: Gardirop, agac: Agac, pano: Pano, defter: Defter, goc: Goc, ayarlar: Ayarlar }[ui.tab];
   return (
     <>
       <div className="tabs">{TABS.map((t) => <button key={t.id} className={ui.tab === t.id ? 'on' : ''} onClick={() => setUi({ tab: t.id })}><Icon emoji={t.icon} /> {t.label}</button>)}</div>

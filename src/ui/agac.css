@@ -1,0 +1,21 @@
+.agac-harita { position: relative; width: 100%; height: clamp(300px, 46vh, 520px); margin: 6px 0 12px; border-radius: 14px; border: 1px solid var(--line); overflow: hidden;
+  background: radial-gradient(ellipse at 50% 108%, rgba(138, 102, 70, .5), transparent 46%), linear-gradient(180deg, #12384c, #0d2938); }
+.agac-harita svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.agac-harita .dal { fill: none; stroke: #47606c; stroke-width: 3; vector-effect: non-scaling-stroke; }
+.agac-harita .dal.on { stroke: #a8794c; stroke-width: 5; }
+.agac-harita .govde { stroke: #a8794c; stroke-width: 9; stroke-linecap: round; }
+.agac-harita .ayrim { stroke-dasharray: 4 5; stroke-width: 2; }
+.agac-ad { position: absolute; bottom: 3%; transform: translateX(-50%); color: #f6ead0; opacity: .75; letter-spacing: .06em; }
+.agac-dugum { position: absolute; transform: translate(-50%, -50%); width: 58px; height: 58px; padding: 0; border-radius: 50%; border: 2px solid #47606c; background: #173f53; color: var(--text); font-size: 22px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.agac-dugum small { position: absolute; top: calc(100% + 7px); left: 50%; transform: translateX(-50%); font-size: 11px; white-space: nowrap; text-shadow: 0 1px 3px #06161f; }
+.agac-dugum.kilitli { opacity: .5; }
+.agac-dugum.siradaki { border-color: #f2c14e; border-style: dashed; }
+.agac-dugum.acik { border-color: #7fb7c9; background: #1f5a73; }
+.agac-dugum.takili { border-color: #ffe08a; background: #5f7f3a; box-shadow: 0 0 14px rgba(255, 214, 110, .5); }
+.agac-dugum.sec { outline: 3px solid #fff; outline-offset: 2px; }
+.agac-kart { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(11, 36, 51, .6); margin-bottom: 10px; }
+.agac-kart > div { flex: 1 1 260px; }
+.agac-kart p { margin: 6px 0 0; }
+.agac-bedel { display: flex; gap: 12px; flex-wrap: wrap; }
+.agac-bedel .eksik { color: #ff9d8f; }
+@media (max-width: 620px) { .agac-dugum { width: 46px; height: 46px; font-size: 18px; } .agac-dugum small { font-size: 10px; } }

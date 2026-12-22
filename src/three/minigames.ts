@@ -11,7 +11,7 @@ export type { FightFeedback, MgInput, MgParams, Minigame } from './minigames/sha
 
 class ResultFeedbackGame implements Minigame {
   private recorded = false;
-  constructor(private game: Minigame) {}
+  constructor(private game: Minigame, private nefes = false, private yeniden?: () => Minigame) {}
   get name() { return this.game.name; } set name(v: string) { this.game.name = v; }
   get activeName() { return this.game.activeName; }
   get hint() { return this.game.hint; } set hint(v: string) { this.game.hint = v; }
@@ -22,6 +22,9 @@ class ResultFeedbackGame implements Minigame {
   get fight() { return this.game.fight; }
   update(dt: number, inp: Parameters<Minigame['update']>[1], sfx: Parameters<Minigame['update']>[2]) {
     this.game.update(dt, inp, sfx);
+    if (this.nefes && this.game.done === 'lose' && this.yeniden) { // oyun aynı türden, üçte bir ilerlemeyle yeniden başlar
+      this.nefes = false; const p = this.game.progress; this.game = this.yeniden(); this.game.progress = Math.max(this.game.progress, Math.min(0.35, p)); this.game.clean = false; sfx('check-tick');
+    }
     if (!this.recorded && this.game.done) {
       this.recorded = true;
       finishMinigame(this.game, sfx);
@@ -88,5 +91,6 @@ function single(b: Behavior, p: MgParams): Minigame {
 /** Ağ avı (Mercan Resifi): sarılmış oyun ve ağdaki balık sayısını veren iç oyun. */
 export function makeNet(p: MgParams): { mg: Minigame; ag: AgGame } { const ag = new AgGame(p); return { mg: new ResultFeedbackGame(ag), ag }; }
 export function makeMinigame(behavior: Behavior, p: MgParams): Minigame {
-  return new ResultFeedbackGame(p.boss ? new BossGame(p, behavior) : single(behavior, p));
+  const kur = () => (p.boss ? new BossGame(p, behavior) : single(behavior, p));
+  return new ResultFeedbackGame(kur(), p.nefes && !p.boss, kur); // patronda Nefes yok
 }

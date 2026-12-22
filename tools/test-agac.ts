@@ -1,0 +1,33 @@
+// Yetenek ağacı: veri tutarlılığı, açma/takma/dağıtma kuralları, göç, eski ve oynanmış kayıt, Nefes.
+import { AGAC, AGAC_BY_ID } from '../src/data/agac';
+import { FISH } from '../src/data/fish';
+import { act } from '../src/game/actions';
+import { agacPuan, agacPuanKaynak, cleanerCps, takili } from '../src/game/logic';
+import { parseSave } from '../src/game/parse';
+import { freshGame, freshMeta } from '../src/game/state';
+import { makeMinigame } from '../src/three/minigames';
+let bad = 0; const ok = (c: boolean, m: string) => { console.log((c ? 'OK   ' : 'HATA ') + m); if (!c) bad++; };
+ok(AGAC.every((d) => d.req.every((r) => AGAC_BY_ID[r]) && (!d.karsit || AGAC_BY_ID[d.karsit].karsit === d.id)), 'önkoşullar ve yol ayrımları karşılıklı');
+ok(AGAC.every((d) => d.req.every((r) => d.puan > AGAC_BY_ID[r].puan && d.cost.coins > AGAC_BY_ID[r].cost.coins)), 'ilerledikçe puan ve sikke artar');
+ok(AGAC.every((d) => (!d.pearls || !!d.karsit) && (!d.cost.tugla || d.puan >= 12) && (!d.cost.iron || d.puan >= 8)), 'nadir malzeme önemli düğümde');
+const m = freshMeta(), g = freshGame(m); const zengin = () => { g.coins = 1e12; Object.assign(g.mats, { wood: 1e4, stone: 1e4, iron: 1e4, tugla: 1e4 }); m.pearls = 100; };
+ok(agacPuan(m).toplam === 0 && !act.agacAc(g, 'hizliAtis'), 'başta puan yok, malzemesiz açılmaz');
+zengin(); ok(!act.agacAc(g, 'ciftKanca') && act.agacAc(g, 'hizliAtis') && g.mats.wood === 1e4 - 20, 'önkoşul aranır, malzeme düşer');
+ok(!act.agacTak(g, 'hizliAtis'), 'puansız takılmaz');
+for (let l = 1; l <= 50; l++) m.log[l] = [1, 0, 0, 0]; m.migrations = 2;
+ok(agacPuan(m).toplam === 50 + 15 + 4, `puan: ${JSON.stringify(agacPuanKaynak(m))}`);
+for (const d of AGAC) if (d.id !== 'hizliAtis') act.agacAc(g, d.id);
+ok(AGAC.every((d) => m.agac.acik[d.id]) && m.pearls === 100 - 20, 'hepsi açıldı, inci düştü');
+const c0 = cleanerCps(g); for (const id of ['ritim', 'keskinGoz', 'zincir', 'altinEl', 'tezgahSefi']) act.agacTak(g, id);
+ok(takili(g, 'tezgahSefi') && Math.abs(cleanerCps(g) / c0 - 1.35) < 1e-9 && !act.agacTak(g, 'ustaIsi'), 'Tezgâh şefi hız verir, karşıtı takılmaz');
+for (const id of ['hizliAtis', 'sezgi', 'nefes', 'ciftKanca']) act.agacTak(g, id);
+ok(!act.agacTak(g, 'sabirli') && !act.agacTak(g, 'seri'), 'bugünkü içerikle iki yol ayrımı birden alınamaz');
+g.coins = 0; ok(!act.agacDagit(g), 'göç dışında dağıtma sikke ister'); g.rep = 1e6; g.earned = 1e10;
+const y = act.migrate(g)!; ok(!!y && AGAC.every((d) => y.meta.agac.acik[d.id]) && y.meta.agac.bedava, 'göçte açık düğümler kalır, bedelsiz dağıtma gelir');
+ok(act.agacDagit(y) && Object.keys(y.meta.agac.takili).length === 0 && !y.meta.agac.bedava, 'bedelsiz dağıtma bir kez');
+act.agacTak(y, 'hizliAtis'); const geri = parseSave(JSON.stringify(y))!; ok(takili(geri, 'hizliAtis') && geri.meta.agac.acik.seri === true, 'kayıt gidip geliyor');
+const eski = JSON.parse(JSON.stringify(y)); delete eski.meta.agac; const e = parseSave(JSON.stringify(eski))!; ok(Object.keys(e.meta.agac.acik).length === 0 && agacPuan(e.meta).toplam > 60, 'eski kayıt açılır, puanları hazır');
+const hile = JSON.parse(JSON.stringify(y)); hile.meta.log = {}; hile.meta.ach = {}; hile.meta.migrations = 0; hile.meta.agac.takili = { sabirli: true, seri: true, yok: true }; const h = parseSave(JSON.stringify(hile))!; ok(Object.keys(h.meta.agac.takili).length === 0, 'puansız takılı düğüm temizlenir');
+{ const P = { diff: 6, z: 0, reel: 0, line: 0, easy: 0.6, storm: 1, boss: false }; let n = 0, sonsuz = false; const kos = (nefes: boolean) => { let t = 0; const o = makeMinigame('titrek', { ...P, nefes }); while (!o.done && t < 200) { o.update(1 / 60, { held: false, tap: false, dir: 0 }, () => {}); t += 1 / 60; } if (!o.done) sonsuz = true; return t; };
+  for (let i = 0; i < 60; i++) if (kos(true) > kos(false)) n++; ok(n > 40 && !sonsuz, `Nefes avı bir kez uzatır (${n}/60), sonsuza gitmez`); }
+ok(FISH.length === 80, 'tür sayısı'); console.log(bad ? `AĞAÇ TESTİ BAŞARISIZ: ${bad}` : 'AĞAÇ TESTİ GEÇTİ'); if (bad) process.exit(1);
