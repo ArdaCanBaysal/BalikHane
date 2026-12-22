@@ -1,4 +1,4 @@
-import { DOCKS, SPOT, dockAt } from '../src/three/layout';
+import { DOCKS, SPOT, YANASMA_R, dockAt } from '../src/three/layout';
 
 export interface BoatSession {
   captain: number | null;
@@ -55,6 +55,13 @@ export function boardBoat(boat: BoatSession, userId: number, hull: number, atDoc
 
 export function leaveBoat(boat: BoatSession, userId: number): BoatFailure | null {
   if (!boat.passengers.includes(userId)) return 'gemide-degil';
+  const di = boat.captain === userId ? dockAt(boat.position.x, boat.position.z, YANASMA_R) : -1;
+  if (di >= 0) { // kaptan yanaşma alanında: tekne yerine bağlanır (süzülüyor olsa da)
+    boat.position = { ...DOCKS[di].boat };
+    boat.positionAt = Date.now();
+    boat.moving = false;
+    boat.docked = true;
+  }
   if (boat.moving) return 'hareket-ediyor';
   if (!boat.docked) return 'iskele-degil';
   boat.passengers = boat.passengers.filter((id) => id !== userId);

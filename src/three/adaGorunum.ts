@@ -3,9 +3,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BOAT } from '../data/balance';
-import { ADALAR, ADA_ADIM, ADA_N, ADA_PIERS, ADA_YARI, adaIzgara, type Ada } from './adalar';
+import { ADALAR, ADA_ADIM, ADA_N, ADA_PIERS, ADA_YARI, adaIzgara, tezgahYaw, type Ada } from './adalar';
 import { glbModel } from './glbModels';
 import { hash, noise } from './gurultu';
+import { kokH, kokle } from './kokle';
 import { WATER_Y, groundH, islandGrow, pierAt } from './layout';
 import { instanceLods } from './lodInstances';
 import { kemerGeo } from './kemer';
@@ -84,7 +85,7 @@ function modeller(adlar: string[], yer: Yer[], katman: Parameters<typeof adaKatm
   yer.forEach((q, i) => {
     const o = glbModel(adlar[i % adlar.length]); if (!o) return;
     o.traverse((c) => { const m = c as THREE.Mesh; if (!m.isMesh) return; const e = m.material as THREE.MeshStandardMaterial; let y = M.get(e); if (!y) { y = adaKatman(e, katman); M.set(e, y); } m.material = y; });
-    o.position.set(q.x, q.y, q.z); o.rotation.y = q.ry; o.scale.setScalar(q.s / boyu(adlar[i % adlar.length], o)); g.add(o);
+    o.position.set(q.x, q.y, q.z); o.rotation.y = q.ry; o.scale.setScalar(q.s / boyu(adlar[i % adlar.length], o)); if (adlar[0].startsWith('agac_')) kokle(o, undefined, Infinity); g.add(o);
   });
   g.updateMatrixWorld(true); mergeStatic(g, 40); instanceLods(g, () => false);
   return g;
@@ -96,14 +97,23 @@ function tezgah(a: Ada): THREE.Group {
   for (const [px, pz] of [[-1.6, -0.9], [1.6, -0.9], [-1.6, 0.7], [1.6, 0.7]]) p.push(k(0.12, 2.5, 0.12, 0x6b4a34, px, 1.25, pz));
   for (let i = 0; i < 7; i++) p.push(boya(new THREE.BoxGeometry(0.52, 0.06, 2.3).rotateX(0.24).translate(-1.56 + i * 0.52, 2.62, -0.1), tente[i % 2]));
   // arkada küçük balıkhane kulübesi
+  p.push(k(4.5, 0.7, 3.3, 0x8d8a84, 0, -0.27, -3.6)); // taş temel
   p.push(k(4.2, 2.4, 3, a.id === 'resif' ? 0xd2b58b : 0x7d5c40, 0, 1.2, -3.6), k(0.9, 1.8, 0.1, 0x4a3526, 0, 0.9, -2.07));
   for (const s of [-1, 1]) p.push(boya(new THREE.BoxGeometry(2.75, 0.14, 3.6).rotateZ(-s * 0.55).translate(s * 1.13, 3.02, -3.6), a.id === 'buzul' ? 0xe8f0f4 : a.id === 'resif' ? 0xb49a5c : 0x3f3b46));
   p.push(boya(new THREE.CylinderGeometry(0.01, 2.1, 1.3, 4, 1).scale(1, 1, 0.02).translate(0, 2.98, -2.12), 0x7d5c40));
   const m = new THREE.Mesh(mergeGeometries(p)!, mat); m.castShadow = m.receiveShadow = true; g.add(m);
-  g.position.set(x, groundH(x, z), z); g.rotation.y = a.id === 'buzul' ? -Math.PI / 2 : a.id === 'resif' ? -Math.PI / 2 : 0;
+  g.position.set(x, groundH(x, z), z); g.rotation.y = tezgahYaw(a);
   return g;
 }
-function ayrinti(a: Ada): THREE.Group {
+type Engel = { x: number; z: number; r: number };
+/** Yapının içindeki noktaları (yerel [x, z, yarıçap]) yürüme engeli olarak yazar. */
+function yapiEngeli(o: THREE.Object3D, L: [number, number, number][], engel: Engel[]) {
+  const c = Math.cos(o.rotation.y), s = Math.sin(o.rotation.y);
+  for (const [x, z, r] of L) engel.push({ x: o.position.x + x * c + z * s, z: o.position.z - x * s + z * c, r });
+}
+function ayrinti(a: Ada, engel: Engel[]): THREE.Group {
+  /** Yerleşen parçayı engel olarak da yazar (k: gövde yarıçapı / ölçek). Dizleri geçmeyen taş engel olmaz. */
+  const kati = (q: Yer | null, k: number, sabit = 0) => { const r = sabit || (q ? q.s * k : 0); if (q && r > 0.3) engel.push({ x: q.x, z: q.z, r }); return q; };
   const g = new THREE.Group(), rnd = rng(77 + a.x), dik = (x: number, z: number) => Math.hypot(groundH(x + 1, z) - groundH(x - 1, z), groundH(x, z + 1) - groundH(x, z - 1)) / 2;
   // yürüme alanı (iskele başı, göle giden geçit, ışıklı düzlük) ve buz kemerinin altı açık kalır: [x0, x1, z0, z1]
   const acik: Record<string, number[][]> = { buzul: [[13, 31, -4, 21], [15, 27, -48, -2], [-21, 29, -26, -14]], resif: [[-60, -36, -7, 14]], ucurum: [[-13, 19, 28, 46]] };
@@ -111,8 +121,8 @@ function ayrinti(a: Ada): THREE.Group {
   const sac = (n: number, f: (x: number, z: number, h: number) => Yer | null) => { const L: Yer[] = []; for (let t = 0; t < n * 14 && L.length < n; t++) { const x = a.x + (rnd() - 0.5) * 2 * ADA_YARI * 0.94, z = a.z + (rnd() - 0.5) * 2 * ADA_YARI * 0.94; if (!bos(x, z)) continue; const q = f(x, z, groundH(x, z)); if (q) L.push(q); } return L; };
   const ekle = (m: THREE.Object3D | null) => { if (m) g.add(m); };
   if (a.id === 'buzul') {
-    g.add(modeller(['agac_cam_2'], sac(135, (x, z, h) => (h > 1.2 && h < 24 && dik(x, z) < 0.95 && rnd() < 0.25 + noise(x * 0.07, z * 0.07) ? { x, y: h - 0.15, z, s: 4.6 + rnd() * 4.2, ry: rnd() * 6 } : null)), { kar: 0.95, ton: 0xb9d0d2, ad: 'cam-kar' }));
-    g.add(modeller(['kaya_buyuk', 'kaya_orta'], sac(40, (x, z, h) => (h > -0.6 && h < 12 && dik(x, z) < 0.6 ? { x, y: h - 0.35, z, s: 0.9 + rnd() * 2.4, ry: rnd() * 6 } : null)), { kar: 0.95, ton: 0xa9b6c4, ad: 'kaya-kar' }));
+    g.add(modeller(['agac_cam_2'], sac(135, (x, z, h) => kati(h > 1.2 && h < 24 && dik(x, z) < 0.95 && rnd() < 0.25 + noise(x * 0.07, z * 0.07) ? { x, y: h - 0.15, z, s: 4.6 + rnd() * 4.2, ry: rnd() * 6 } : null, 0, 0.5)), { kar: 0.95, ton: 0xb9d0d2, ad: 'cam-kar' }));
+    g.add(modeller(['kaya_buyuk', 'kaya_orta'], sac(40, (x, z, h) => kati(h > -0.6 && h < 12 && dik(x, z) < 0.6 ? { x, y: h - 0.35, z, s: 0.9 + rnd() * 2.4, ry: rnd() * 6 } : null, 0.42)), { kar: 0.95, ton: 0xa9b6c4, ad: 'kaya-kar' }));
     const yol = (x: number, z: number) => Math.abs(x - a.x - 3) < 11 && z > a.z - 15; // tekne yolu açık kalsın
     ekle(ornek(buzParca(), sac(70, (x, z, h) => (h < -1.9 && !yol(x, z) ? { x, y: WATER_Y + 0.02, z, s: 0.8 + rnd() * 2.6, ry: rnd() * 6, sy: 0.5 } : null)), false));
     // buz dağları: denizde birkaç iri parça
@@ -125,28 +135,31 @@ function ayrinti(a: Ada): THREE.Group {
       k.scale.setScalar(0.42); k.rotation.y = 0.05; k.position.set(a.x + 4 - (KEMER_L / 2) * 0.42, 0.3, a.z - 20); k.castShadow = k.receiveShadow = true; g.add(k);
     }
   } else if (a.id === 'resif') {
-    ekle(ornek(palmiye(), sac(64, (x, z, h) => (h > 0.75 && h < 4 && dik(x, z) < 0.6 ? { x, y: h - 0.1, z, s: 0.8 + rnd() * 0.55, ry: rnd() * 6 } : null))));
+    ekle(ornek(palmiye(), sac(64, (x, z, h) => kati(h > 0.75 && h < 4 && dik(x, z) < 0.6 ? { x, y: kokH(x, z, 0.4) - 0.05, z, s: 0.8 + rnd() * 0.55, ry: rnd() * 6 } : null, 0, 0.35))));
     const MR = [0xf08a7a, 0xf2b45c, 0xc77fc4, 0xf6d9c9, 0x6fc2b4];
     ekle(ornek(mercan(), sac(320, (x, z, h) => (h < -0.95 && h > -1.95 && noise(x * 0.11 + 2, z * 0.11) > 0.48 ? { x, y: h - 0.05, z, s: 0.7 + rnd() * 1.1, ry: rnd() * 6, renk: MR[Math.floor(rnd() * 5)] } : null)), false));
-    g.add(modeller(['kaya_orta'], sac(34, (x, z, h) => (h > -1.4 && h < 1.3 ? { x, y: h - 0.3, z, s: 0.5 + rnd() * 1.3, ry: rnd() * 6 } : null)), { ton: 0xf0e0c4, ad: 'kaya-kum' }));
+    g.add(modeller(['kaya_orta'], sac(34, (x, z, h) => kati(h > -1.4 && h < 1.3 ? { x, y: h - 0.3, z, s: 0.5 + rnd() * 1.3, ry: rnd() * 6 } : null, 0.42)), { ton: 0xf0e0c4, ad: 'kaya-kum' }));
     ekle(ornek(cimObek(), sac(1100, (x, z, h) => (h > 1.35 && dik(x, z) < 0.6 ? { x, y: h - 0.02, z, s: 0.7 + rnd() * 0.8, ry: rnd() * 6, renk: rnd() < 0.5 ? 0x86ad45 : 0x6d9a3c } : null)), false));
     ekle(ornek(kaya(), sac(70, (x, z, h) => (h > 1.1 && dik(x, z) < 0.7 ? { x, y: h, z, s: 0.4 + rnd() * 0.6, ry: rnd() * 6, renk: rnd() < 0.5 ? 0x6f9c48 : 0x8bb358, sy: 0.8 } : null))));
     const fx = a.x - 14, fz = a.z - 47, y = groundH(fx, fz) - 0.3, f: THREE.BufferGeometry[] = [];
     for (let i = 0; i < 5; i++) f.push(boya(new THREE.CylinderGeometry(1.25 - i * 0.12, 1.37 - i * 0.12, 1.7, 9).translate(0, 0.85 + i * 1.7, 0), i % 2 ? 0xd9694a : 0xf6efe0));
     f.push(boya(new THREE.CylinderGeometry(1.15, 1.15, 0.2, 9).translate(0, 8.6, 0), 0x6b4a34), boya(new THREE.ConeGeometry(1.1, 1.1, 9).translate(0, 10.4, 0), 0xb5503a));
-    const m = new THREE.Mesh(mergeGeometries(f)!, mat); m.castShadow = true; m.position.set(fx, y, fz); g.add(m, isik(fx, y + 9.25, fz, 0.55));
+    const m = new THREE.Mesh(mergeGeometries(f)!, mat); m.castShadow = true; m.position.set(fx, y, fz); engel.push({ x: fx, z: fz, r: 1.4 }); g.add(m, isik(fx, y + 9.25, fz, 0.55));
   } else {
-    ekle(ornek(boya(new THREE.ConeGeometry(1, 5, 5).translate(0, 2.2, 0), 0xffffff), sac(75, (x, z, h) => { if (h <= -2.3 || h >= 14 || Math.hypot(x - a.x, z - a.z - 45) <= 19) return null; const s = 0.5 + rnd() * 1.7; if (h < -1) EK_KAYA.push([x, z, s * 0.85]); return { x, y: h - 0.6, z, s, ry: rnd() * 6, renk: rnd() < 0.5 ? 0x3a3640 : 0x524d57, sy: 0.6 + rnd() }; })));
-    g.add(modeller(['kaya_buyuk', 'kaya_orta'], sac(44, (x, z, h) => (h > -0.8 && h < 12 && dik(x, z) < 0.45 ? { x, y: h - 0.45, z, s: 0.8 + rnd() * 2.4, ry: rnd() * 6 } : null)), { ton: 0x7d7a88, doku: 0.4, ad: 'kaya-kara' }));
+    ekle(ornek(boya(new THREE.ConeGeometry(1, 5, 5).translate(0, 2.2, 0), 0xffffff), sac(75, (x, z, h) => { if (h <= -2.3 || h >= 14 || Math.hypot(x - a.x, z - a.z - 45) <= 19) return null; const s = 0.5 + rnd() * 1.7; if (h < -1) EK_KAYA.push([x, z, s * 0.85]); else engel.push({ x, z, r: s * 0.75 }); return { x, y: h - 0.6, z, s, ry: rnd() * 6, renk: rnd() < 0.5 ? 0x3a3640 : 0x524d57, sy: 0.6 + rnd() }; })));
+    g.add(modeller(['kaya_buyuk', 'kaya_orta'], sac(44, (x, z, h) => kati(h > -0.8 && h < 12 && dik(x, z) < 0.45 ? { x, y: h - 0.45, z, s: 0.8 + rnd() * 2.4, ry: rnd() * 6 } : null, 0.42)), { ton: 0x7d7a88, doku: 0.4, ad: 'kaya-kara' }));
     const p: THREE.BufferGeometry[] = [], L: [number, number][] = [[-11, 42], [15, 42], [3, 31]]; // iskele çevresindeki ışık halkası
-    for (const [x, z] of L) { p.push(boya(new THREE.CylinderGeometry(0.09, 0.13, 4, 6).translate(x, groundH(a.x + x, a.z + z) + 2, z), 0x2f2b33)); g.add(isik(a.x + x, groundH(a.x + x, a.z + z) + 4.15, a.z + z, 0.32)); }
+    for (const [x, z] of L) { engel.push({ x: a.x + x, z: a.z + z, r: 0.25 }); p.push(boya(new THREE.CylinderGeometry(0.09, 0.13, 4, 6).translate(x, groundH(a.x + x, a.z + z) + 2, z), 0x2f2b33)); g.add(isik(a.x + x, groundH(a.x + x, a.z + z) + 4.15, a.z + z, 0.32)); }
     const m = new THREE.Mesh(mergeGeometries(p)!, mat); m.position.set(a.x, 0, a.z); g.add(m);
   }
   const yapi = new THREE.Group(), r2 = rng(5);
   for (const p of ADA_PIERS) if (Math.hypot(p.x - a.x, p.z - a.z) < ADA_YARI) yapi.add(makePier(p, r2));
   yapi.updateMatrixWorld(true); mergeStatic(yapi);
   const so = makeBench(); mergeStatic(so); so.position.set(a.x + a.soyma[0], groundH(a.x + a.soyma[0], a.z + a.soyma[1]), a.z + a.soyma[1]);
-  g.add(yapi, tezgah(a), so);
+  const tz = tezgah(a); g.add(yapi, tz, so);
+  yapiEngeli(tz, [-1.2, -0.4, 0.4, 1.2].map((x): [number, number, number] => [x, 0, 0.6]), engel); // tezgâh
+  yapiEngeli(tz, [-4.4, -3.6, -2.8].flatMap((z) => [-1.4, -0.5, 0.5, 1.4].map((x): [number, number, number] => [x, z, 0.75])), engel); // arkadaki kulübe
+  yapiEngeli(so, [[-0.6, 0, 0.45], [0, 0, 0.45], [0.6, 0, 0.45]], engel);
   return g;
 }
 let haloDoku: THREE.CanvasTexture | null = null;
@@ -169,7 +182,7 @@ export class Adalar {
   private kurulu = new Map<string, { arazi: THREE.Mesh; det: THREE.Group | null; hazir: number }>();
   private samandira = samandiralar();
   private doku = new Map<string, THREE.DataTexture>();
-  constructor(private su: { adaMap: { value: THREE.Texture | null }; adaC: { value: THREE.Vector3 } }) { this.group.add(this.samandira); }
+  constructor(private su: { adaMap: { value: THREE.Texture | null }; adaC: { value: THREE.Vector3 } }, private engeller: Engel[]) { this.group.add(this.samandira); }
   /** Her kare: açılıştan sonra adaları birer birer kurar, uzaklığa göre ayrıntıyı açar, suya en yakın adanın derinliğini verir. */
   update(cam: THREE.Vector3, t: number, kare: number, hazirla: (o: THREE.Object3D) => void) {
     this.samandira.position.y = Math.sin(t * 1.3) * 0.09;
@@ -179,7 +192,7 @@ export class Adalar {
       let k = this.kurulu.get(a.id);
       if (!k) { if (kare < 40 + i * 25) return; k = { arazi: arazi(a), det: null, hazir: 0 }; this.kurulu.set(a.id, k); this.group.add(k.arazi); this.doku.set(a.id, derinlik(a)); }
       // ayrıntılar açılış ekranında sırayla kurulup hazırlanır (denizde ilk yaklaşmada ~400 ms takılıyordu)
-      if (!k.det && (d < ADA_AYRINTI || kare > 130 + i * 25)) { k.det = ayrinti(a); this.group.add(k.det); k.det.visible = false; hazirla(k.det); k.hazir = kare; }
+      if (!k.det && (d < ADA_AYRINTI || kare > 130 + i * 25)) { k.det = ayrinti(a, this.engeller); this.group.add(k.det); k.det.visible = false; hazirla(k.det); k.hazir = kare; }
       if (k.det && kare > k.hazir + 2) k.det.visible = d < ADA_AYRINTI * 1.08;
     });
     const a = yakin as Ada | null, tex = a && this.doku.get(a.id);

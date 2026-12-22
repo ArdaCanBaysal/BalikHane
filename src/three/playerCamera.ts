@@ -149,7 +149,7 @@ export class PlayerCamera {
       }
     }
     if (ui.mode !== 'boat' && !world.boatMode) {
-      world.pos.y = lerp(world.pos.y, pierDeckAt(world.pos.x, world.pos.z, 0.2) ?? Math.max(groundH(world.pos.x, world.pos.z), -0.1), 1 - Math.exp(-16 * dt));
+      world.pos.y = lerp(world.pos.y, Math.max(pierDeckAt(world.pos.x, world.pos.z, 0.2) ?? -0.1, groundH(world.pos.x, world.pos.z)), 1 - Math.exp(-16 * dt));
     }
     return { canMove, maxSp, speed };
   }
