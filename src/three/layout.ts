@@ -1,6 +1,9 @@
 // Adanın planı: kıyı çizgisi, göl, koy, iskeleler, bina yuvaları, yollar, ray güzergâhları.
 // Saf veri ve geometri; hem sahne kurulumu hem oyuncu/NPC hareketi bunu kullanır.
 import { unzlibSync } from 'three/examples/jsm/libs/fflate.module.js';
+import { hash, noise } from './gurultu';
+export { hash, noise };
+import { ADA_DOCKS, ADA_PIERS, adaH } from './adalar';
 import { ARAZI_VERI } from './araziVeri';
 import { KEMER_A, KEMER_B } from './kemerSirt';
 import type { BuildingId } from '../data/balance';
@@ -37,14 +40,6 @@ export const ncoveD = (x: number, z: number) => { const dx = NCOVE.bx - NCOVE.ax
 export const coveD = (x: number, z: number) => { const t = Math.max(0, Math.min(1, (x - COVE.x) / COVE.len)); return Math.hypot(x - COVE.x - t * COVE.len, z - COVE.z) - COVE.r; };
 
 const sstep = (x: number, a: number, b: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-export function hash(x: number, z: number) { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); }
-export function noise(x: number, z: number) {
-  const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi;
-  const u = xf * xf * (3 - 2 * xf), v = zf * zf * (3 - 2 * zf);
-  const l = (a: number, b: number, t: number) => a + (b - a) * t;
-  return l(l(hash(xi, zi), hash(xi + 1, zi), u), l(hash(xi, zi + 1), hash(xi + 1, zi + 1), u), v);
-}
-
 /** Kıyının merkezden uzaklığı (açıya göre). */
 /** Adanın kuzeye (köyün arkasına) büyümesi: güney liman kıyısı değişmez. Deniz bölgeleri bu kadar dışarı kayar (seaDist). */
 export const islandGrow = (theta: number) => { const d = Math.atan2(Math.sin(theta + Math.PI / 2), Math.cos(theta + Math.PI / 2)); return 50 * Math.exp(-((d / 0.9) ** 2)) + 12 * Math.exp(-((d / 1.7) ** 2)); };
@@ -69,7 +64,7 @@ export const VILLAGE_SPAN = 100;
 export function groundH(x: number, z: number): number {
   if (!HM) buildTerrain();
   const gx = (x + HMAP) / GSTEP, gz = (z + HMAP) / GSTEP;
-  if (gx < 0 || gz < 0 || gx >= GRID - 1 || gz >= GRID - 1) return -2.6;
+  if (gx < 0 || gz < 0 || gx >= GRID - 1 || gz >= GRID - 1) return adaH(x, z) ?? -2.6;
   const i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j, k = j * GRID + i;
   return HM![k] * (1 - u) * (1 - v) + HM![k + 1] * u * (1 - v) + HM![k + GRID] * (1 - u) * v + HM![k + GRID + 1] * u * v;
 }
@@ -99,8 +94,9 @@ export const pierDeckAt = (x: number, z: number, pad = 0) => { const q = pierAt(
 /** (x,z) bir iskelenin üstündeyse o iskeleyi ve uç yönündeki mesafeyi döndürür. */
 /** Kayalık Koy iskelesinin kolları: her biri ayrı olta noktası (bölge 2). PIERS'ten ayrı: kasa/ray/stok iskele sırasına bağlıdır. */
 export const COVE_ARMS: PierDef[] = ([[8, 1], [13, -1], [18, 1]] as [number, 1 | -1][]).map(([t, s]) => ({ region: 2, x: NCOVE.ax + s * 1.4, z: NCZ + 4 - t, dx: s, dz: 0, len: 5.5, halfW: 1.1, name: 'KAYALIK KOY', side: s }));
+const TUM_ISKELE: PierDef[] = [...PIERS, ...COVE_ARMS, ...ADA_PIERS];
 export function pierAt(x: number, z: number, pad = 0): { pier: Pier; t: number } | null {
-  for (const p of [...PIERS, ...COVE_ARMS]) {
+  for (const p of TUM_ISKELE) {
     const rx = x - p.x, rz = z - p.z;
     const t = rx * p.dx + rz * p.dz, s = Math.abs(rx * -p.dz + rz * p.dx);
     if (t > -1.5 && t < p.len - 0.3 + pad && s < p.halfW - 0.1 + pad) return { pier: p, t };
@@ -135,7 +131,10 @@ export const SPOT = {
 export const DOCKS = [
   { boat: SPOT.boat, land: { x: PIERS[0].x + 0.6, z: SPOT.boat.z } },
   { boat: { x: NCOVE.ax + 4.3, z: NCZ + 4 - 24.5 }, land: { x: NCOVE.ax + 0.8, z: NCZ + 4 - 24.5 } }, // Kayalık Koy iskele ucu
+  ...ADA_DOCKS, // [2..4]: yeni adalar
 ];
+/** Ana adadaki yanaşma yeri sayısı: otomatik dönüş rotası yalnız bunlara çizilir. */
+export const ANA_DOCKS = 2;
 /** (x,z)'ye r içindeki yanaşma yeri (yoksa -1). */
 /** Denizdeki kaya sütunları [x, z, yarıçap]: terrainDetail çizer, tekne çarpar. İlk altısı ada çevresinde, sonrakiler doğu kıyısı, son üçü Kayalık Koy ağzı (iri). */
 export const SEA_STACKS: [number, number, number][] = [

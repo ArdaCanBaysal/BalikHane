@@ -33,9 +33,11 @@ import { fishFeelScale } from './fishFeel';
 import { FirstPersonView } from './firstPersonView';
 import { FishingCameraFeedback } from './fishingCameraFeedback';
 import { shoreCastDir } from './castDir';
+import { ADALAR, adaAt, adaSuyu, type Ada } from './adalar';
+import { Adalar } from './adaGorunum';
 import { coastSd } from './grass';
 import { KEMER_A, KEMER_B } from './kemerSirt';
-import { BENCHES, DOCKS, dockAt, seaRockAt, waterLevel, islandGrow, seaDist, coveD, ISLAND_SPAN, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, RAIL_PATHS, SLOTS, SPOT, WATER_Y, eventPos, groundH, islandR, pierAt, pierCrate, pierEnd, waterH } from './layout';
+import { ANA_DOCKS, BENCHES, DOCKS, dockAt, seaRockAt, waterLevel, islandGrow, seaDist, coveD, ISLAND_SPAN, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, RAIL_PATHS, SLOTS, SPOT, WATER_Y, eventPos, groundH, islandR, pierAt, pierCrate, pierEnd, waterH } from './layout';
 import type { Minigame } from './minigames';
 import { INPUT_LAG, drawMinigameResult } from './minigames/shared';
 import { applyLook } from './humans';
@@ -317,6 +319,7 @@ export class World {
     this.composer.addPass(new OutputPass());
 
     this.scenery = buildScenery(s, gfx);
+    this.adalar = new Adalar(this.scenery.waterU); s.add(this.adalar.group);
     this.lightPool = new LightPool(s);
     this.village = new Village(s);
     this.regionMarkers = new RegionMarkers(s);
@@ -702,6 +705,7 @@ export class World {
         }
       }
       if (!e && g.benches === 0 && near(SPOT.balikhane.x, SPOT.balikhane.z, 6)) e = { text: '[E] Tezgâh yok: ilk tezgâhı al', run: () => this.openPanel('yonetim', { tab: 'bicak' }) };
+      for (const a of ADALAR) if (near(a.x + a.tezgah[0], a.z + a.tezgah[1], 3.4)) e = { text: `[E] ${a.name} satıcısı: sat, malzeme al`, run: () => this.openPanel('pazar') };
       if (near(SLOTS.pazar.x - 2.2, SLOTS.pazar.z, 3.4)) { e = { text: '[E] Pazar: sat, malzeme al', run: () => this.openPanel('pazar') }; }
       const evd = g.event ? eventDef(g.event.id) : null;
       if (g.event && evd && !g.event.done && evd.interact && near(eventPos(evd.id)[0] + (g.event.id === 'misafir' ? 1.6 : 0), eventPos(evd.id)[1], 2.6)) e = { text: `[E] ${evd.interact} (${evd.name})`, run: () => A.claimEvent() };
@@ -1112,6 +1116,18 @@ export class World {
     this.keys.clear(); this.held = false;
     openCrateUi('float');
   }
+  /** Teknenin bulunduğu ada sularının iskelesi (açık ada); yoksa null. */
+  private adaLiman(): { boat: { x: number; z: number }; ad: string } | null {
+    const a = adaSuyu(this.boatPos.x, this.boatPos.z); if (!a || getG().boat.hull < a.hull) return null;
+    return { boat: DOCKS[ANA_DOCKS + ADALAR.indexOf(a)].boat, ad: a.name };
+  }
+  /** Ada suyuna girişte ekipman şartı: tutmuyorsa tekne sınırda durur, ne gerektiği yazılır (dışarı çıkış serbest). */
+  private adaKapali(nx: number, nz: number): boolean {
+    const a: Ada | null = adaSuyu(nx, nz); if (!a || getG().boat.hull >= a.hull) return false;
+    if (Math.hypot(nx - a.x, nz - a.z) > Math.hypot(this.boatPos.x - a.x, this.boatPos.z - a.z)) return false;
+    if (this.t - this.adaUyariT > 4) { this.adaUyariT = this.t; toast(`🔒 ${a.name}: ${BOAT.hulls[a.hull].name} gerekir.`); audio.play('error'); }
+    return true;
+  }
   private enterBoat() {
     if (this.stormOn) { toast('⛈️ Fırtına var: tekne fırtına geçene kadar çıkamaz.'); audio.play('error'); return; }
     this.endFishing();
@@ -1328,13 +1344,15 @@ export class World {
     this.updateStorm(dt, ui.mode === 'boat' || this.boatMode);
     if (shared) {
       const captain = aboard && shared.captain === self && ui.mode === 'boat' && !ui.panel;
-      const pose = this.sharedBoatMotion.update(shared, dt, performance.now(), boatSpeed(g), captain, captain ? this.moveInput() : { x: 0, y: 0 }, (x, z) => sendBoatAction('steer', { x, z }));
+      const pose = this.sharedBoatMotion.update(shared, dt, performance.now(), boatSpeed(g), captain, captain ? this.moveInput() : { x: 0, y: 0 }, (x, z) => { if (!this.adaKapali(x, z)) sendBoatAction('steer', { x, z }); });
       this.boatPos.set(pose.x, this.boatPos.y, pose.z); this.boatYaw = pose.yaw; this.boatSpeed = pose.speed;
     } else if (active && ui.mode === 'boat' && (!ui.panel || this.autoReturn)) {
       const max = boatSpeed(g);
       let wantSpeed: number;
       if (this.autoReturn) {
         // Süre dolduğunda tekne otomatik olarak iskeleye döner.
+        const liman = this.adaLiman(); // ada sularındaysa adanın iskelesi de güvenli liman
+        if (liman) { this.boatPos.x = liman.boat.x; this.boatPos.z = liman.boat.z; this.autoReturn = false; this.leaveBoat(); toast(`⚓ Tekne ${liman.ad} iskelesine sığındı.`); return; }
         const w = routeTarget(this.boatPos.x, this.boatPos.z);
         const dd = Math.hypot(this.boatPos.x - w.dock.x, this.boatPos.z - w.dock.z); // en yakın (en ucuz yollu) iskele
         this.boatYaw = steerYaw(this.boatYaw, this.boatPos.x, this.boatPos.z, w.x, w.z, dt);
@@ -1349,12 +1367,14 @@ export class World {
       }
       const nx = this.boatPos.x + Math.sin(this.boatYaw) * this.boatSpeed * dt, nz = this.boatPos.z + Math.cos(this.boatYaw) * this.boatSpeed * dt;
       if (groundH(nx, nz) > -1.5 || pierAt(nx, nz, 1.6) || seaRockAt(nx, nz) || Math.hypot(nx - LAKE.x, nz - LAKE.z) < LAKE.r + 3) this.boatSpeed *= -0.3;
+      else if (this.adaKapali(nx, nz)) this.boatSpeed *= -0.3;
       else {
         this.boatPos.x = nx; this.boatPos.z = nz;
       }
       setUi({ region: this.region });
     } else if (!active) {
-      this.boatPos.set(SPOT.boat.x, WATER_Y + 0.42, SPOT.boat.z); this.boatYaw = 0; this.boatSpeed = 0; this.boatDock = 0;
+      { const dk = DOCKS[this.boatDock].boat; this.boatPos.set(dk.x, WATER_Y + 0.42, dk.z); } // bırakıldığı iskelede bağlı kalır
+      this.boatYaw = 0; this.boatSpeed = 0;
     } else this.boatSpeed *= Math.pow(0.2, dt);
     const wy = waterH(this.boatPos.x, this.boatPos.z, this.t, this.storm);
     this.boatPos.y = wy + 0.42;
@@ -1534,6 +1554,8 @@ export class World {
   // ====================================================================== açılış kamerası
   /** Açılış ekranı: kamera denizden kemere ve adaya bakar, yavaşça süzülür. Başla'ya basılınca ('out') oyuncu kamerasına
    *  kesintisiz iner: oyuncu kamerası her kare hesaplanmaya devam ettiği için hedef poz canlıdır, geçiş sonunda zıplama olmaz. */
+  private adalar!: Adalar;
+  private adaUyariT = 0;
   private intro: { mode: 'title' | 'out'; t: number; last?: number; fromP: THREE.Vector3; fromQ: THREE.Quaternion } | null =
     { mode: 'title', t: 0, fromP: new THREE.Vector3(), fromQ: new THREE.Quaternion() };
   /** Çizilen kare sayısı (açılış ekranı ilk kareler çizilip gölgelendiriciler derlenince Başla'yı açar). */
@@ -1817,19 +1839,20 @@ export class World {
   }
   private mapCache: { key: string; cv: HTMLCanvasElement } | null = null;
   /** Harita zemini: gerçek yükseklik haritasından (groundH) kıyı, sığlık, teras, dağ, göl/dere, kemer ve deniz kayaları; kuzeybatıdan ışıklı kabartma. */
-  private mapGround(n: number, span: number): HTMLCanvasElement {
+  private mapGround(n: number, span: number, ox: number, oz: number): HTMLCanvasElement {
     const cv = document.createElement('canvas'); cv.width = cv.height = n;
     const c = cv.getContext('2d')!, im = c.createImageData(n, n), st = (span * 2) / n, H = new Float32Array((n + 1) * (n + 1));
-    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) H[j * (n + 1) + i] = groundH(-span + (i + 0.5) * st, -span + (j + 0.5) * st);
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) H[j * (n + 1) + i] = groundH(ox - span + (i + 0.5) * st, oz - span + (j + 0.5) * st);
     const mix = (a: number[], b: number[], t: number) => { const q = clamp(t, 0, 1); return [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q, a[2] + (b[2] - a[2]) * q]; };
     const deep = [38, 104, 150], shoal = [126, 205, 214], sand = [239, 217, 160], low = [140, 196, 98], high = [92, 148, 78], rock = [150, 142, 132], peak = [196, 190, 182];
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const k = j * (n + 1) + i, h = H[k], x = -span + (i + 0.5) * st, z = -span + (j + 0.5) * st, w = waterLevel(x, z);
+      const k = j * (n + 1) + i, h = H[k], x = ox - span + (i + 0.5) * st, z = oz - span + (j + 0.5) * st, w = waterLevel(x, z);
       let col: number[];
       const kx = KEMER_B[0] - KEMER_A[0], kz = KEMER_B[1] - KEMER_A[1], kt = clamp(((x - KEMER_A[0]) * kx + (z - KEMER_A[1]) * kz) / (kx * kx + kz * kz), 0, 1);
       const kd = Math.hypot(x - KEMER_A[0] - kx * kt, z - KEMER_A[1] - kz * kt); // kemerin sırtı yükseklik haritasında yok, üstten çizilir
       if (kd < 6 && h < 10) col = kd < 4 ? high : rock;
       else if (seaRockAt(x, z)) col = rock;
+      else if (h > w && adaAt(x, z)) col = adaAt(x, z)!.renk;
       else if (h < w) col = mix(shoal, deep, (w - h) / 2.6);
       else {
         const gx = (H[k + 1] - h) / st, gz = (H[k + n + 1] - h) / st, sl = Math.hypot(gx, gz);
@@ -1843,16 +1866,16 @@ export class World {
     c.putImageData(im, 0, 0); return cv;
   }
   /** Haritanın durağan katmanı (kıyı, su, yol, ray, bina); anahtar değişmedikçe bir kez çizilir. */
-  private buildMapLayer(boat: boolean, span: number, R: number, dpr: number, g: ReturnType<typeof getG>): HTMLCanvasElement {
+  private buildMapLayer(boat: boolean, span: number, R: number, dpr: number, g: ReturnType<typeof getG>, ox: number, oz: number): HTMLCanvasElement {
     const build = g.build, open = [0, 1, 2, 3, 4].map((r) => regionUnlocked(g, r));
     const cv = document.createElement('canvas');
     cv.width = cv.height = Math.ceil(R * 2 * dpr);
     const c = cv.getContext('2d')!;
     c.scale(dpr, dpr);
-    const k = R / span, X = (x: number) => R + x * k, Y = (z: number) => R + z * k;
+    const k = R / span, X = (x: number) => R + (x - ox) * k, Y = (z: number) => R + (z - oz) * k;
     const line = (pts: [number, number][]) => { c.beginPath(); pts.forEach((p, i) => (i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1])))); c.stroke(); };
     c.lineCap = 'round'; c.lineJoin = 'round';
-    c.drawImage(this.mapGround(cv.width, span), 0, 0, R * 2, R * 2);
+    c.drawImage(this.mapGround(cv.width, span, ox, oz), 0, 0, R * 2, R * 2);
     if (boat) {
       c.lineWidth = 1; c.setLineDash(MAP_DASH);
       const ring = (b: number) => { c.beginPath(); for (let i = 0; i <= 72; i++) { const a = (i / 72) * Math.PI * 2, rr = b + islandGrow(a); i ? c.lineTo(X(Math.cos(a) * rr), Y(Math.sin(a) * rr)) : c.moveTo(X(Math.cos(a) * rr), Y(Math.sin(a) * rr)); } c.stroke(); };
@@ -1910,13 +1933,14 @@ export class World {
   private drawMap(c: CanvasRenderingContext2D, W: number, H: number) {
     const boat = getUi().mode === 'boat' || this.boatMode;
     const R = 62, cx = W - R - 16, cy = H - R - 44;
-    const span = boat ? Math.max(120, Math.min(420, Math.hypot(this.boatPos.x, this.boatPos.z) * 1.25 + 60)) : ISLAND_SPAN;
-    const spanQ = boat ? Math.ceil(span / 4) * 4 : span; // sürekli değişen kapsamı kademelendir
+    const kara = boat ? null : adaAt(this.pos.x, this.pos.z), ox = kara?.x ?? 0, oz = kara?.z ?? 0; // yeni adada yürürken harita o adaya ortalanır
+    const span = boat ? Math.max(120, Math.min(760, Math.hypot(this.boatPos.x, this.boatPos.z) * 1.25 + 60)) : kara ? 100 : ISLAND_SPAN;
+    const spanQ = boat ? Math.ceil(span / 40) * 40 : span; // sürekli değişen kapsamı kademelendir
     const me = boat ? this.boatPos : this.pos;
     const g = getG();
     const dpr = this.overlay.width / this.overlay.clientWidth || 1;
-    const key = `${boat}|${spanQ}|${dpr}|${Object.values(g.build).join(',')}|${[0, 1, 2, 3, 4].map((r) => +regionUnlocked(g, r)).join('')}|${g.rail.lines.map(Number).join('')}${+g.rail.market}`;
-    if (!this.mapCache || this.mapCache.key !== key) this.mapCache = { key, cv: this.buildMapLayer(boat, spanQ, R, dpr, g) };
+    const key = `${boat}|${kara?.id ?? ''}|${spanQ}|${dpr}|${Object.values(g.build).join(',')}|${[0, 1, 2, 3, 4].map((r) => +regionUnlocked(g, r)).join('')}|${g.rail.lines.map(Number).join('')}${+g.rail.market}`;
+    if (!this.mapCache || this.mapCache.key !== key) this.mapCache = { key, cv: this.buildMapLayer(boat, spanQ, R, dpr, g, ox, oz) };
     const kq = R / spanQ;
     c.save();
     c.beginPath(); c.arc(cx, cy, R, 0, 7); c.clip();
@@ -1924,21 +1948,28 @@ export class World {
     // oyuncu oku. Harita: ekran = (cx + x*k, cy + z*k) (başlangıç görünümü: -z yukarı, +x sağ). İleri = (sin a, cos a) -> ekranda (sin a, cos a);
     // yukarı bakan ok için rotate(t) yönü (sin t, -cos t) verir => t = π - a.
     const a = boat ? this.boatYaw : this.facing;
-    c.translate(cx + me.x * kq, cy + me.z * kq); c.rotate(Math.PI - a);
+    c.translate(cx + (me.x - ox) * kq, cy + (me.z - oz) * kq); c.rotate(Math.PI - a);
     c.fillStyle = '#ff5a3c'; c.strokeStyle = '#fff'; c.lineWidth = 1.4; c.lineJoin = 'round';
     c.beginPath(); c.moveTo(0, -7.5); c.lineTo(5.5, 6); c.lineTo(0, 3); c.lineTo(-5.5, 6); c.closePath(); c.fill(); c.stroke();
     c.restore();
+    if (boat) for (const a of ADALAR) { // adaların yönü: harita dışındaysa kenarda ok başı, içindeyse nokta; kilitliyse soluk
+      const d = Math.hypot(a.x, a.z) * kq, k = d > R - 7 ? (R - 7) / d : 1, x = cx + a.x * kq * k, y = cy + a.z * kq * k;
+      c.globalAlpha = g.boat.hull >= a.hull ? 1 : 0.5; c.fillStyle = `rgb(${a.renk.join(',')})`; c.strokeStyle = 'rgba(10,30,45,0.9)'; c.lineWidth = 1.3;
+      c.beginPath();
+      if (k < 1) { const u = Math.atan2(a.z, a.x); c.moveTo(x + Math.cos(u) * 6, y + Math.sin(u) * 6); c.lineTo(x + Math.cos(u + 2.4) * 5, y + Math.sin(u + 2.4) * 5); c.lineTo(x + Math.cos(u - 2.4) * 5, y + Math.sin(u - 2.4) * 5); c.closePath(); } else c.arc(x, y, 3, 0, 7);
+      c.fill(); c.stroke(); c.globalAlpha = 1;
+    }
     if (!boat && g.event) {
       const d = eventDef(g.event.id);
       if (d && !g.event.done) {
-        const x = cx + eventPos(d.id)[0] * kq, y = cy + eventPos(d.id)[1] * kq, pulse = 0.5 + 0.5 * Math.sin(this.t * 4);
+        const x = cx + (eventPos(d.id)[0] - ox) * kq, y = cy + (eventPos(d.id)[1] - oz) * kq, pulse = 0.5 + 0.5 * Math.sin(this.t * 4);
         c.save(); c.beginPath(); c.arc(cx, cy, R, 0, 7); c.clip();
         c.fillStyle = `rgba(255,201,60,${0.5 + pulse * 0.5})`; c.strokeStyle = '#fff'; c.lineWidth = 1.5;
         c.beginPath(); c.arc(x, y, 5 + pulse * 1.5, 0, 7); c.fill(); c.stroke(); c.restore();
       }
     }
     if (!boat && getG().gull && this.gull.state === 'perched') {
-      const x = cx + this.gull.perchedPos.x * kq, y = cy + this.gull.perchedPos.z * kq;
+      const x = cx + (this.gull.perchedPos.x - ox) * kq, y = cy + (this.gull.perchedPos.z - oz) * kq;
       c.save(); c.beginPath(); c.arc(cx, cy, R, 0, 7); c.clip();
       c.fillStyle = '#fff'; c.strokeStyle = '#4a90e2'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, 3.5, 0, 7); c.fill(); c.stroke(); c.restore();
     }
@@ -1946,7 +1977,7 @@ export class World {
       c.save(); c.beginPath(); c.arc(cx, cy, R, 0, 7); c.clip();
       c.strokeStyle = '#ff3b30'; c.lineWidth = 2.6; c.lineCap = 'round';
       for (const si of g.maps) {
-        const [mx, mz] = DIG_SPOTS[si], x = cx + mx * kq, y = cy + mz * kq, s = 4.5;
+        const [mx, mz] = DIG_SPOTS[si], x = cx + (mx - ox) * kq, y = cy + (mz - oz) * kq, s = 4.5;
         c.beginPath(); c.moveTo(x - s, y - s); c.lineTo(x + s, y + s); c.moveTo(x + s, y - s); c.lineTo(x - s, y + s); c.stroke();
       }
       c.restore();
@@ -2033,7 +2064,7 @@ export class World {
         cameraPos: this.camera.position,
       });
       this.village.updateLabels(g, this.pos.x, this.pos.z);
-      this.updateCamera(dt); this.frames++;
+      this.updateCamera(dt); this.frames++; this.adalar.update(this.camera.position, this.t, this.frames);
       this.updateEnv(dt);
       this.tap = false; this.dir = 0;
 
