@@ -1,7 +1,7 @@
 // Oyun durumunun şekli. Kayıt bu nesnenin JSON halidir.
 import type { BaitId, BuildingId, MasteryId, RodId } from '../data/balance';
 import { MARKET_DEMAND } from '../data/balance';
-import type { Behavior } from '../data/fish';
+import { REGIONS, type Behavior } from '../data/fish';
 import { firstEventGap } from '../data/events';
 import type { VillageEvent } from './events';
 import { BOAT_FLAGS, BOAT_PAINTS, DEFAULT_OUTFIT, WARDROBE_CATEGORIES, wardrobeItems, type Outfit, type WardrobeCategory } from '../data/cosmetics';
@@ -160,7 +160,7 @@ export function freshGame(meta: Meta = freshMeta(), settings = { master: 0.8, sf
     rail: { lines: [false, false, false, false, false], market: false, sorter: false, wagons: 0, speed: 0, cap: 0, rawBelow: 1, normalRaw: false, npcToMarket: true, machines: 0, machineLvl: 1, machineSpeed: 0, peelMode: 'both' },
     boat: { hull: 0, motor: 0, lamp: 0, winch: 0, npcBoats: 0, name: '', paint: 'varsayilan', flag: 'duz' },
     mats: { wood: 0, stone: 0, iron: 0, tugla: 0 }, surge: { wood: 0, stone: 0, iron: 0 },
-    boss: [false, false, false, false, false],
+    boss: REGIONS.map(() => false),
     day: { t: 60, n: 1, fotd: 1 },
     orders: [], orderT: 60, orderId: 1, mUsed: 0,
     marketDemand: { kind: null, behavior: null, target: 0, progress: 0, remaining: MARKET_DEMAND.firstIn },

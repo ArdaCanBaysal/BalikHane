@@ -89,14 +89,14 @@ function moveCleaned(g: Game, budget: number): number {
 
 export function pickFotd(g: Game, rnd: () => number = Math.random) {
   let top = 10;
-  for (let r = 0; r < 5; r++) if (regionUnlocked(g, r)) top = REGIONS[r].max;
+  for (let r = 0; r < REGIONS.length; r++) if (regionUnlocked(g, r)) top = REGIONS[r].max;
   top = Math.min(top, Math.max(g.rod.lvl + 2, g.npc.fisher.mastery));
   return 1 + Math.floor(rnd() * top);
 }
 
 export function newOrder(g: Game, rnd: () => number = Math.random) {
   let top = 10;
-  for (let r = 0; r < 5; r++) if (regionUnlocked(g, r)) top = REGIONS[r].max;
+  for (let r = 0; r < REGIONS.length; r++) if (regionUnlocked(g, r)) top = REGIONS[r].max;
   top = Math.min(top, g.rod.lvl);
   const level = Math.max(1, top - Math.floor(rnd() * 8));
   const cleaned = g.benches > 0 && rnd() < 0.6;

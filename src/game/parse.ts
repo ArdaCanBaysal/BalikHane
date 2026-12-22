@@ -6,7 +6,7 @@ import { EVENTS, firstEventGap } from '../data/events';
 import { BOAT_FLAGS, BOAT_NAME_MAX, BOAT_PAINTS, DEFAULT_OUTFIT, ROD_SKINS, WARDROBE, WARDROBE_CATEGORIES, wardrobeItems } from '../data/cosmetics';
 import { syncEarnedWardrobe } from './wardrobeUnlocks';
 import { BAITS, BOAT, BUILDING_BY_ID, COST, DAY_LENGTH, FURNACE, HATS, MARKET_DEMAND, MASTERY, MASTERY_MAX, MAX_LEVEL, RAIL, RODS, SIZES, SUB_MAX, TRAITS, type BaitId, type RodId } from '../data/balance';
-import type { Behavior } from '../data/fish';
+import { REGIONS, type Behavior } from '../data/fish';
 import { ensureContractOffers } from './actions';
 import { machineSpeedFloor } from './logic';
 import { BUILD_IDS, FURNACE_MAX, WORKER_TASKS, freshGame, freshMeta, mk, type Contract, type ContractKind, type DemandKind, type Game, type Order, type Stock } from './state';
@@ -212,7 +212,7 @@ function sanitizeGame(g: Game): Game {
   g.surge.stone = nonNeg(g.surge.stone, 0);
   g.surge.iron = nonNeg(g.surge.iron, 0);
 
-  g.boss = fixBoolArr(g.boss, 5, false);
+  g.boss = fixBoolArr(g.boss, REGIONS.length, false);
   g.day.t = nonNeg(g.day.t, 60) % DAY_LENGTH;
   g.day.n = Math.max(1, Math.floor(nonNeg(g.day.n, 1)));
   g.day.fotd = intRange(g.day.fotd, 1, MAX_LEVEL, 1);

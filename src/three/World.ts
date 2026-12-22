@@ -673,7 +673,8 @@ export class World {
     const near = (x: number, z: number, r: number) => Math.hypot(p.x - x, p.z - z) < r;
     if (ui.mode === 'boat') {
       const d = seaDist(this.boatPos.x, this.boatPos.z);
-      const r = d >= BOAT.band5 && g.boat.hull >= 3 ? 4 : d >= BOAT.band4 ? 3 : 0;
+      const ada = adaSuyu(this.boatPos.x, this.boatPos.z);
+      const r = ada && regionUnlocked(g, ada.region) ? ada.region : d >= BOAT.band5 && g.boat.hull >= 3 ? 4 : d >= BOAT.band4 ? 3 : 0;
       const shared = getSharedBoat(), self = getSession()?.user.id;
       const canFish = shared ? (!shared.moving || shared.captain === self) : Math.abs(this.boatSpeed) < 1.5;
       this.region = r;
@@ -763,6 +764,7 @@ export class World {
       toast(this.boatMode ? 'Ambar dolu! İskeleye dön ve boşalt.' : 'Kova dolu! Sat, tezgâha götür ya da kovayı büyüt.');
       audio.play('error'); this.endFishing(); return;
     }
+    if (this.boatMode && this.region === 7 && g.boat.lamp < 1) { toast('Uçurum suları ışıksız: tekneye fener al ya da iskeledeki ışıkta avlan.'); audio.play('error'); this.endFishing(); return; }
     if (this.boatMode && this.region === 4 && this.day < 0.3 && g.boat.lamp < 1) { toast('Derin Çukur gece zifiri karanlık: tekneye fener al.'); audio.play('error'); this.endFishing(); return; }
     this.clearTrophy();
     this.escapeMsg = '';
@@ -1118,14 +1120,14 @@ export class World {
   }
   /** Teknenin bulunduğu ada sularının iskelesi (açık ada); yoksa null. */
   private adaLiman(): { boat: { x: number; z: number }; ad: string } | null {
-    const a = adaSuyu(this.boatPos.x, this.boatPos.z); if (!a || getG().boat.hull < a.hull) return null;
+    const a = adaSuyu(this.boatPos.x, this.boatPos.z); if (!a || !regionUnlocked(getG(), a.region)) return null;
     return { boat: DOCKS[ANA_DOCKS + ADALAR.indexOf(a)].boat, ad: a.name };
   }
   /** Ada suyuna girişte ekipman şartı: tutmuyorsa tekne sınırda durur, ne gerektiği yazılır (dışarı çıkış serbest). */
   private adaKapali(nx: number, nz: number): boolean {
-    const a: Ada | null = adaSuyu(nx, nz); if (!a || getG().boat.hull >= a.hull) return false;
+    const a: Ada | null = adaSuyu(nx, nz); if (!a || regionUnlocked(getG(), a.region)) return false;
     if (Math.hypot(nx - a.x, nz - a.z) > Math.hypot(this.boatPos.x - a.x, this.boatPos.z - a.z)) return false;
-    if (this.t - this.adaUyariT > 4) { this.adaUyariT = this.t; toast(`🔒 ${a.name}: ${BOAT.hulls[a.hull].name} gerekir.`); audio.play('error'); }
+    if (this.t - this.adaUyariT > 4) { this.adaUyariT = this.t; toast(`🔒 ${a.name}: ${reqText(getG(), a.region)}`); audio.play('error'); }
     return true;
   }
   private enterBoat() {
@@ -1954,7 +1956,7 @@ export class World {
     c.restore();
     if (boat) for (const a of ADALAR) { // adaların yönü: harita dışındaysa kenarda ok başı, içindeyse nokta; kilitliyse soluk
       const d = Math.hypot(a.x, a.z) * kq, k = d > R - 7 ? (R - 7) / d : 1, x = cx + a.x * kq * k, y = cy + a.z * kq * k;
-      c.globalAlpha = g.boat.hull >= a.hull ? 1 : 0.5; c.fillStyle = `rgb(${a.renk.join(',')})`; c.strokeStyle = 'rgba(10,30,45,0.9)'; c.lineWidth = 1.3;
+      c.globalAlpha = regionUnlocked(g, a.region) ? 1 : 0.5; c.fillStyle = `rgb(${a.renk.join(',')})`; c.strokeStyle = 'rgba(10,30,45,0.9)'; c.lineWidth = 1.3;
       c.beginPath();
       if (k < 1) { const u = Math.atan2(a.z, a.x); c.moveTo(x + Math.cos(u) * 6, y + Math.sin(u) * 6); c.lineTo(x + Math.cos(u + 2.4) * 5, y + Math.sin(u + 2.4) * 5); c.lineTo(x + Math.cos(u - 2.4) * 5, y + Math.sin(u - 2.4) * 5); c.closePath(); } else c.arc(x, y, 3, 0, 7);
       c.fill(); c.stroke(); c.globalAlpha = 1;

@@ -1,4 +1,4 @@
-// 5 bölge × 10 seviye = 50 tür. Sıra = seviye. Her bölgenin son türü bölge patronudur.
+// 8 bölge × 10 seviye = 80 tür (0–4 ana ada ve denizi, 5–7 göçle açılan adalar). Sıra = seviye. Her bölgenin son türü bölge patronudur.
 // shape: 3D modelin gövde tipi. behavior: çekme karakteri (hangi mini oyunun geleceğini belirler).
 export type FishShape = 'ince' | 'klasik' | 'yuvarlak' | 'yassi' | 'uzun' | 'iri' | 'yilan' | 'ahtapot' | 'kalamar';
 /** titrek: takip çubuğu · agir: gerilim ibresi · duzenli: ritim halkası · hamle: yön hamlesi · direncli: koşu ve çekiş */
@@ -21,7 +21,14 @@ export const REGIONS: RegionDef[] = [
   { id: 2, name: 'Kayalık Koy', min: 21, max: 30, unlock: 'Olta 19 + Göl patronu' },
   { id: 3, name: 'Açık Deniz', min: 31, max: 40, unlock: 'Tersane ve tekne' },
   { id: 4, name: 'Derin Çukur', min: 41, max: 50, unlock: 'Tekne gövdesi 3. kademe' },
+  { id: 5, name: 'Buzul Fiyordu', min: 51, max: 60, unlock: '1. göç + tekne 3. kademe' },
+  { id: 6, name: 'Mercan Resifi', min: 61, max: 70, unlock: '2. göç + tekne 3. kademe' },
+  { id: 7, name: 'Uçurum', min: 71, max: 80, unlock: '3. göç + tekne 4. kademe' },
 ];
+/** Köylü balıkçı ve kasa/ray yalnız ilk bu kadar bölgede var; adalar elle oynanır. */
+export const NPC_REGIONS = 5;
+/** Göçle açılan adalar: n. göç 4+n. bölgeyi açar; hull: adaya gidebilen en düşük tekne kademesi. */
+export const ADA_SART: Record<number, { goc: number; hull: number }> = { 5: { goc: 1, hull: 3 }, 6: { goc: 2, hull: 3 }, 7: { goc: 3, hull: 4 } };
 
 const RAW: [string, string, FishShape, number, Behavior][] = [
   // 1. İskele
@@ -79,8 +86,41 @@ const RAW: [string, string, FishShape, number, Behavior][] = [
   ['engerek', 'Engerek Balığı', 'yilan', 280, 'hamle'],
   ['kurek', 'Kürek Balığı', 'yilan', 0, 'duzenli'],
   ['devkalamar', 'Dev Kalamar', 'kalamar', 355, 'agir'],
+  // 6. Buzul Fiyordu
+  ['kapelin', 'Kapelin', 'ince', 200, 'titrek'],
+  ['buzbaligi', 'Buz Balığı', 'klasik', 190, 'duzenli'],
+  ['kutupmorina', 'Kutup Morinası', 'klasik', 40, 'agir'],
+  ['arktikalabalik', 'Arktik Alabalığı', 'uzun', 15, 'hamle'],
+  ['ringaci', 'Gümüş Ringa', 'ince', 215, 'titrek'],
+  ['kurtbaligi', 'Kurt Balığı', 'yilan', 230, 'direncli'],
+  ['halibut', 'Halibut', 'yassi', 60, 'agir'],
+  ['buzkalamari', 'Buz Kalamarı', 'kalamar', 195, 'duzenli'],
+  ['gronland', 'Grönland Köpekbalığı', 'iri', 210, 'direncli'],
+  ['akmersin', 'Ak Mersin', 'uzun', 205, 'direncli'],
+  // 7. Mercan Resifi
+  ['palyaco', 'Palyaço Balığı', 'yuvarlak', 22, 'titrek'],
+  ['kelebekbaligi', 'Kelebek Balığı', 'yassi', 52, 'duzenli'],
+  ['melekbaligi', 'Melek Balığı', 'yassi', 265, 'duzenli'],
+  ['cerrah', 'Mavi Cerrah', 'yuvarlak', 220, 'hamle'],
+  ['balonbaligi', 'Balon Balığı', 'yuvarlak', 45, 'agir'],
+  ['papaganbaligi', 'Papağan Balığı', 'yuvarlak', 165, 'hamle'],
+  ['tetik', 'Tetik Balığı', 'yuvarlak', 135, 'direncli'],
+  ['aslanbaligi', 'Aslan Balığı', 'klasik', 8, 'hamle'],
+  ['napolyon', 'Napolyon', 'iri', 175, 'agir'],
+  ['mercankral', 'Mercan Kral', 'iri', 348, 'hamle'],
+  // 8. Uçurum
+  ['baltabaligi', 'Balta Balığı', 'yassi', 200, 'titrek'],
+  ['ejderbaligi', 'Ejder Balığı', 'yilan', 345, 'hamle'],
+  ['pelikanyilani', 'Pelikan Yılanı', 'yilan', 260, 'duzenli'],
+  ['dumbo', 'Dumbo Ahtapot', 'ahtapot', 18, 'duzenli'],
+  ['karayutan', 'Kara Yutan', 'iri', 275, 'agir'],
+  ['vampirkalamar', 'Vampir Kalamar', 'kalamar', 340, 'hamle'],
+  ['hayaletkopek', 'Hayalet Köpekbalığı', 'uzun', 240, 'direncli'],
+  ['goblinkopek', 'Goblin Köpekbalığı', 'iri', 330, 'direncli'],
+  ['kolosal', 'Kolosal Kalamar', 'kalamar', 5, 'agir'],
+  ['leviathan', 'Leviathan', 'yilan', 290, 'direncli'],
 ];
 
 export const FISH: FishDef[] = RAW.map(([id, name, shape, hue, behavior], i) => ({ level: i + 1, id, name, shape, hue, behavior, boss: (i + 1) % 10 === 0 }));
 export const fishByLevel = (level: number): FishDef => FISH[Math.max(1, Math.min(FISH.length, level)) - 1];
-export const regionOfLevel = (level: number) => Math.min(4, Math.floor((level - 1) / 10));
+export const regionOfLevel = (level: number) => Math.min(REGIONS.length - 1, Math.floor((level - 1) / 10));

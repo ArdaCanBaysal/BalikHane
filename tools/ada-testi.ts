@@ -11,5 +11,14 @@ ADALAR.forEach((a,i)=>{const g=adaIzgara(a);console.log(a.name,'en yüksek',Math
  ADA_PIERS.forEach((p)=>{if(Math.hypot(p.x-a.x,p.z-a.z)<120){c(near(w,p.x+p.dx*(p.len-1),p.z+p.dz*(p.len-1),1),p.name+' ucuna yürünür');c(groundH(p.x+p.dx*(p.len+3),p.z+p.dz*(p.len+3))<-1.2,p.name+' ucu suda');}});
  const s=flood(B.x,B.z,(x,z)=>[0,2,-2].every((o)=>groundH(x+o,z)<-1.5&&groundH(x,z+o)<-1.5)&&!pierAt(x,z,1.6),150,a.x,a.z);
  let out=false;for(const k of s){const [x,z]=k.split(',').map(Number);if(Math.hypot(x-a.x,z-a.z)>145){out=true;break;}} c(out,'tekne açık denizden yanaşır');});
+// göç kilidi ve türler
+import { FISH, REGIONS, regionOfLevel } from '../src/data/fish';
+import { freshGame, freshMeta } from '../src/game/state';
+import { regionUnlocked, buildMax, rodCost } from '../src/game/logic';
+c(FISH.length === REGIONS.length * 10 && new Set(FISH.map((f) => f.id)).size === FISH.length && new Set(FISH.map((f) => f.name)).size === FISH.length, `${FISH.length} tür, ad ve kimlikler tekil`);
+c(REGIONS.every((r) => regionOfLevel(r.min) === r.id && regionOfLevel(r.max) === r.id && FISH[r.max - 1].boss), 'her bölgenin seviyesi ve patronu yerinde');
+{ const m = freshMeta(), g = freshGame(m); g.boat.hull = 4; const ac = () => [5, 6, 7].map((r) => +regionUnlocked(g, r)).join('');
+  const s = [0, 1, 2, 3].map((n) => { m.migrations = n; return ac() + buildMax(g, 'oltaAtolyesi'); }).join(' '); c(s === '0004 1005 1106 1117', 'her göç sıradaki adayı ve atölye seviyesini açar: ' + s);
+  g.boat.hull = 2; c(ac() === '000', 'tekne yetersizse ada kapalı'); let p = 0, ok = true; for (let l = 1; l < 80; l++) { g.rod.lvl = l; const q = rodCost(g); if (q <= p) ok = false; p = q; } c(ok, 'olta maliyeti her seviyede artar'); }
 console.log(bad ? `ADA TESTİ BAŞARISIZ: ${bad}` : 'ADA TESTİ GEÇTİ');
 if (bad) process.exit(1);

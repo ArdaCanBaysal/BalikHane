@@ -1,6 +1,7 @@
 // Yeni adalar: yer, giriş şartı, iskele, yanaşma ve yükseklik. Çizim adaGorunum.ts'te; bu dosyayı sunucu ve testler de okur.
 // Arazi groundH'ye bağlıdır (layout.ts): yürüme, tekne çarpması ve yerleştirme ana adayla aynı işlevlerden geçer.
 import type { PierDef } from './layout';
+import { ADA_SART } from '../data/fish';
 import { noise } from './gurultu';
 
 export type AdaId = 'buzul' | 'resif' | 'ucurum';
@@ -8,9 +9,9 @@ export interface Ada {
   id: AdaId; name: string; x: number; z: number;
   /** Ada suyunun yarıçapı: şartı tutmayan tekne burada durur. */
   su: number;
-  /** Gereken tekne kademesi. Buzkıran, dalış ekipmanı ve batiskaf (v1.8 / v2.2) gelince şart onlara döner. */
+  /** Gereken tekne kademesi (data/fish ADA_SART). */
   hull: number;
-  /** İskelenin verdiği balık bölgesi. Adanın kendi türleri (v1.8) gelene kadar en yakın açık deniz bölgesi. */
+  /** Adanın balık bölgesi (iskele, iç göl ve ada suları). */
   region: number;
   /** Satıcı tezgâhı (yerel x, z). */
   tezgah: [number, number];
@@ -18,9 +19,9 @@ export interface Ada {
   renk: [number, number, number];
 }
 export const ADALAR: Ada[] = [
-  { id: 'buzul', name: 'Buzul Fiyordu', x: -60, z: -500, su: 135, hull: 3, region: 3, tezgah: [27, 6], renk: [226, 236, 242] },
-  { id: 'resif', name: 'Mercan Resifi', x: 430, z: 230, su: 130, hull: 2, region: 3, tezgah: [-47, 9], renk: [239, 217, 160] },
-  { id: 'ucurum', name: 'Uçurum', x: 250, z: -540, su: 120, hull: 4, region: 4, tezgah: [9, 36], renk: [84, 78, 84] },
+  { id: 'buzul', name: 'Buzul Fiyordu', x: -60, z: -500, su: 135, hull: ADA_SART[5].hull, region: 5, tezgah: [27, 6], renk: [226, 236, 242] },
+  { id: 'resif', name: 'Mercan Resifi', x: 430, z: 230, su: 130, hull: ADA_SART[6].hull, region: 6, tezgah: [-47, 9], renk: [239, 217, 160] },
+  { id: 'ucurum', name: 'Uçurum', x: 250, z: -540, su: 120, hull: ADA_SART[7].hull, region: 7, tezgah: [9, 36], renk: [84, 78, 84] },
 ];
 const B = ADALAR[0], R = ADALAR[1], U = ADALAR[2];
 /** Ada iskeleleri: [0..2] tekne iskelesi (ADALAR sırası), sonrakiler iç av alanı (Buzul gölü, Resif lagünü). */
