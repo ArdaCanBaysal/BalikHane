@@ -39,7 +39,7 @@ import { ADALAR, adaAt, adaSuyu, icGolIskelesi, type Ada } from './adalar';
 import { Adalar } from './adaGorunum';
 import { coastSd } from './grass';
 import { KEMER_A, KEMER_B } from './kemerSekil';
-import { ANA_DOCKS, BENCHES, DOCKS, dockAt, seaRockAt, waterLevel, islandGrow, seaDist, coveD, ISLAND_SPAN, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, RAIL_PATHS, SLOTS, SPOT, WATER_Y, eventPos, groundH, islandR, pierAt, pierCrate, pierEnd, waterH } from './layout';
+import { YANASMA_R, ANA_DOCKS, BENCHES, DOCKS, dockAt, seaRockAt, waterLevel, islandGrow, seaDist, coveD, ISLAND_SPAN, KULUBE_SLOTS, LAKE, MARKET_PATH, ROADS, PIERS, PIER_Y, RAIL_PATHS, SLOTS, SPOT, WATER_Y, eventPos, groundH, islandR, pierAt, pierCrate, pierEnd, waterH } from './layout';
 import { makeNet, type Minigame } from './minigames';
 import type { AgGame } from './minigames/ag';
 import { INPUT_LAG, drawMinigameResult } from './minigames/shared';
@@ -323,7 +323,7 @@ export class World {
     this.composer.addPass(new OutputPass());
 
     this.scenery = buildScenery(s, gfx);
-    this.adalar = new Adalar(this.scenery.waterU); s.add(this.adalar.group);
+    this.adalar = new Adalar(this.scenery.waterU, this.scenery.obstacles); s.add(this.adalar.group);
     this.lightPool = new LightPool(s);
     this.village = new Village(s);
     this.regionMarkers = new RegionMarkers(s);
@@ -685,7 +685,7 @@ export class World {
       if (canFish) e = { text: `[E] Olta at · ${REGIONS[r].name} (sv ${REGIONS[r].min}–${REGIONS[r].max})`, run: () => this.startAim() };
       if (canFish && r === 6 && !f) f = { text: this.agBekle > this.t ? `Ağ kuruyor (${Math.ceil(this.agBekle - this.t)} sn)` : '[F] Ağ at: toplu av', run: () => this.agAt() };
       if (this.sea.chestNear(this.boatPos.x, this.boatPos.z) && Math.abs(this.boatSpeed) < 2.5) e = { text: '[E] Yüzen sandığı al', run: () => this.takeFloatingChest() };
-      if ((getSharedBoat()?.docked ?? dockAt(this.boatPos.x, this.boatPos.z, 9) >= 0)) f = { text: '[F] İskeleye yanaş', run: () => this.leaveBoat() };
+      if (shared?.docked || ((!shared || shared.captain === self) && dockAt(this.boatPos.x, this.boatPos.z, YANASMA_R) >= 0)) f = { text: '[F] İskeleye yanaş', run: () => this.leaveBoat() };
       else if (d >= BOAT.band4 && !regionUnlocked(g, d >= BOAT.band5 ? 4 : 3)) { const lr = d >= BOAT.band5 ? 4 : 3; f = { text: `🔒 ${REGIONS[lr].name}: ${reqText(g, lr)}`, run: () => {} }; }
     } else {
       const pa = pierAt(p.x, p.z);
@@ -1178,13 +1178,14 @@ export class World {
     audio.play('horn');
     toast('WASD ile sür. Kıyıdan uzaklaştıkça balık seviyesi artar; durup [E] ile olta at.');
   }
+  private inisT = 0;
   private leaveBoat() {
-    if (isRemote()) { sendBoatAction('leave'); return; }
+    if (isRemote()) { sendBoatAction('leave'); this.boatSpeed = 0; this.inisT = this.t + 1.2; return; } // yanıt gelene kadar dümen komutu gitmesin
     this.endFishing();
     this.boatMode = false;
     setUi({ mode: 'walk', stormWarn: 0 });
     this.autoReturn = false; this.stormRiskT = 0; this.sea.clear();
-    this.boatDock = Math.max(0, dockAt(this.boatPos.x, this.boatPos.z, 9));
+    this.boatDock = Math.max(0, dockAt(this.boatPos.x, this.boatPos.z, YANASMA_R));
     { const ld = DOCKS[this.boatDock].land; this.pos.set(ld.x, PIER_Y, ld.z); }
     this.vel.set(0, 0);
     this.targetDist = 6.5;
@@ -1381,7 +1382,7 @@ export class World {
     }
     this.updateStorm(dt, ui.mode === 'boat' || this.boatMode);
     if (shared) {
-      const captain = aboard && shared.captain === self && ui.mode === 'boat' && !ui.panel;
+      const captain = aboard && shared.captain === self && ui.mode === 'boat' && !ui.panel && this.t > this.inisT;
       const di = shared.docked ? dockAt(shared.position.x, shared.position.z, 9) : -1;
       const pose = this.sharedBoatMotion.update(shared, dt, performance.now(), boatSpeed(g), captain, captain ? this.moveInput() : { x: 0, y: 0 }, (x, z) => sendBoatAction('steer', { x, z }),
         { hull: g.boat.hull, dockYaw: di >= 0 ? DOCKS[di].yaw : undefined, kapali: this.kapaliSu });

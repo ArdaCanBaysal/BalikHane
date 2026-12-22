@@ -88,13 +88,32 @@ const YUKSEKLIK: Record<AdaId, (x: number, z: number) => number> = {
   },
 };
 
+/** Tezgâhın yönü (rotation.y): arkasındaki kulübe yerel -z yönünde 5.4 m uzanır. */
+export const tezgahYaw = (a: Ada) => (a.id === 'ucurum' ? 0 : -Math.PI / 2);
+/** Yapı zemini: tezgâh + kulübe ve soyma yeri düz zemine oturur (yamaçta kulübenin arkası havada kalmasın). */
+function yapiZemini(a: Ada, f: (x: number, z: number) => number, x: number, z: number): number {
+  const c = Math.cos(tezgahYaw(a)), s = Math.sin(tezgahYaw(a)), dx = x - a.tezgah[0], dz = z - a.tezgah[1], lx = dx * c - dz * s, lz = dx * s + dz * c;
+  const duz = (p: [number, number]) => Math.max(1.3, Math.min(2, f(p[0], p[1])));
+  let h = f(x, z);
+  h = mix(duz(a.soyma), h, ss(Math.hypot(x - a.soyma[0], z - a.soyma[1]), 2.6, 5));
+  return mix(duz(a.tezgah), h, ss(Math.hypot(Math.max(0, Math.abs(lx) - 2.3), Math.max(0, Math.abs(lz + 1.7) - 3.9)), 1.6, 5));
+}
+/** İskele başı: kıyı, güvertenin altında kalır ve karaya doğru yürünebilir rampayla yükselir (yoksa güverte kıyının içine gömülür). */
+function iskeleBasi(x: number, z: number, h: number): number {
+  for (const p of ADA_PIERS) {
+    const rx = x - p.x, rz = z - p.z, ic = -(rx * p.dx + rz * p.dz), s = Math.abs(rx * -p.dz + rz * p.dx) - p.halfW;
+    if (ic > 9 || ic < -p.len || s > 3.2) continue;
+    h = mix(Math.min(h, -0.05 + 0.36 * Math.max(0, ic) + 2 * Math.max(0, ic - 4.5)), h, ss(s, 1.2, 3.2));
+  }
+  return h;
+}
 const IZGARA = new Map<AdaId, Float32Array>();
 /** Adanın yükseklik ızgarası (ilk sorguda hesaplanır, satır satır z). */
 export function adaIzgara(a: Ada): Float32Array {
   let g = IZGARA.get(a.id);
   if (!g) {
     const f = YUKSEKLIK[a.id]; g = new Float32Array(ADA_N * ADA_N);
-    for (let j = 0; j < ADA_N; j++) for (let i = 0; i < ADA_N; i++) g[j * ADA_N + i] = f(i * ADA_ADIM - ADA_YARI, j * ADA_ADIM - ADA_YARI);
+    for (let j = 0; j < ADA_N; j++) for (let i = 0; i < ADA_N; i++) { const x = i * ADA_ADIM - ADA_YARI, z = j * ADA_ADIM - ADA_YARI; g[j * ADA_N + i] = iskeleBasi(a.x + x, a.z + z, yapiZemini(a, f, x, z)); }
     IZGARA.set(a.id, g);
   }
   return g;

@@ -12,8 +12,11 @@ export interface Remote {
   persist(g: Game): void;
 }
 
+/** onClick={A.komut} yazılırsa tıklama olayı argüman olarak gelir; sunucu fazla argümanlı komutu geri çevirir. */
+const tikOlayi = (a: unknown) => typeof a === 'object' && a !== null && 'preventDefault' in a;
 /** JSON ile gidemeyen argümanları sunucunun beklediği biçime çevirir. */
 export function wireArgs(name: string, args: unknown[]): unknown[] {
+  if (args.some(tikOlayi)) args = args.filter((a) => !tikOlayi(a));
   if (name === 'build') return [args[0]];
   if (name === 'transfer') return [args[0], args[1], args[2] ?? null, typeof args[3] === 'function' ? 'raw' : null];
   return args;

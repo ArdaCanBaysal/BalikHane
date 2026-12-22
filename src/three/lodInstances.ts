@@ -63,7 +63,7 @@ export function instanceLods(root: THREE.Object3D, skip: (o: THREE.Object3D) => 
     im.receiveShadow = part.recv;
     im.frustumCulled = false; // örnekler adaya yayılı: tek sınır küresi bir işe yaramaz
     im.onBeforeRender = hook as THREE.Object3D['onBeforeRender'];
-    im.userData.dynamic = true;
+    im.userData.dynamic = true; im.userData.yerler = part.mats; // bütün örnekler (sınama)
     part.im = im; root.add(im);
   } });
   assign(new THREE.Vector3(0, 30, 0).applyMatrix4(root.matrixWorld)); // ilk kareden önce bir dağılım

@@ -7,6 +7,7 @@ import { GATHER } from '../data/balance';
 import { glbModel, swapFit } from './glbModels';
 import { COVE, COVE_ARMS, coveD, HMAP, VILLAGE_SPAN, MEYDAN, hash, inSeaFront, LAKE, LAKE_Y, PIERS, PIER_Y, pierY, PLAZAS, ROADS, SPOT, groundH, stairVisH, groundY, slopeAt, cliffW, islandR, isLand, LAMPS, nearWork, noise, offWork, pathMask, pierAt, pierCrate, railDist, ncoveD, ravineD, PLATEAUS, SEA_STACKS, sutunVar } from './layout';
 import { makeTerrainDetail } from './terrainDetail';
+import { kokle, zeminAgi } from './kokle';
 import { ball, box, cyl, gradientColors, lampPost, hangLantern, lantern, makeCrate, makeBush, makeLabel, makeLeafy, makeReedClump, makePine, makeRock, seatRock, mesh, rng, roofMat, shadows } from './models';
 import { PALETTE, ROUGHNESS, std, vertexStd } from './palette';
 import { getTexture } from './textures';
@@ -198,6 +199,7 @@ function makeTerrain() {
     c.lerp(bed, sstep(-h, 0.9, 2.3) * (1 - rk)); // yar dibi kaya kalır: deniz tabanının mavisi dik yüze çizgi çizgi uzamasın
     col.set([c.r, c.g, c.b], i * 3);
   }
+  zeminAgi(pos.array, 501, HMAP);
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setAttribute('road', new THREE.BufferAttribute(road, 3));
   geo.setAttribute('rock', new THREE.BufferAttribute(rock, 2));
@@ -390,7 +392,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
   for (const { x, z, ang } of LAMPS) { // kol yola bakar
     const lp = lampPost(x, z), head: THREE.Vector3 = lp.userData.head ?? new THREE.Vector3(0.42, 2.9, 0);
     lp.rotation.y = ang;
-    lp.position.y = groundY(x, z);
+    lp.position.y = groundY(x, z); kokle(lp, undefined, 0.5); // merdiven yanağına basan lamba yerinde kalır
     world.add(shadows(lp));
     obstacles.push({ x, z, r: 0.25 });
     if (lights.length < 12) lights.push(makeSpot(x + Math.cos(ang) * head.x, groundY(x, z) + head.y, z - Math.sin(ang) * head.x, PALETTE.glow.lampEmissive, 18, 15, 1.6));
@@ -409,6 +411,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     const t = i % 3 === 0 ? makePine(rnd) : makeLeafy(rnd, PALETTE.terrain.koruLow, PALETTE.terrain.bushHigh);
     mergeStatic(t);
     t.scale.setScalar(1 + rnd() * 0.5); t.position.set(x, groundY(x, z), z);
+    if (!kokle(t)) continue;
     world.add(t);
     const n = node3(x, z, t);
     n.gold = rnd() < GATHER.goldChance;
@@ -448,6 +451,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     if (obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 2.2)) continue;
     const t = placed % 3 === 1 ? makeLeafy(rnd) : makePine(rnd);
     t.scale.setScalar(0.85 + rnd() * 0.8); t.position.set(x, groundY(x, z), z); t.rotation.y = rnd() * 6;
+    if (!kokle(t)) continue;
     world.add(t);
     obstacles.push({ x, z, r: 0.5 });
     placed++;
@@ -458,6 +462,7 @@ export function buildScenery(scene: THREE.Scene, gfx: number): Scenery {
     if (h < 9 || slopeAt(x, z) > 0.7 || pathMask(x, z) > 0 || blocked(x, z, 2) || obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 1.6)) continue;
     const t = n % 5 === 2 ? makeLeafy(rnd) : makePine(rnd);
     t.scale.setScalar(1 + rnd() * 0.9); t.position.set(x, groundY(x, z), z); t.rotation.y = rnd() * 6;
+    if (!kokle(t)) continue;
     world.add(t); obstacles.push({ x, z, r: 0.5 }); n++;
   }
   for (let i = 0; i < 260; i++) {

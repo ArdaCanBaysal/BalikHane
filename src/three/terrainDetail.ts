@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { groundH, hash, islandR, cliffW, pathMask, pierAt, railDist, rampSegs, STAIR_GRADE, type Ramp } from './layout';
 import { makeLeafy, makePine, makeRock, rng, seatRock } from './models';
 import { kemerSirt } from './kemer';
+import { kokle } from './kokle';
 import { kemerYerel, KEMER_D0, KEMER_D1 } from './kemerSekil';
 import { PALETTE, ROUGHNESS, vertexStd } from './palette';
 
@@ -119,11 +120,14 @@ export function makeTerrainDetail(): THREE.Group {
   }
   // kaya kemeri ve deniz sütunları kemer.ts'te (zemin malzemesiyle); burada yalnız kemerin sırtındaki ağaçlar
   const dikili: [number, number][] = [];
+  const sirt = kemerSirt(14, 3), kare = new Map<string, [number, number, number][]>(), kk = (x: number, z: number) => Math.floor(x) + ',' + Math.floor(z);
+  for (const q of sirt) { const k = kk(q[0], q[2]); const l = kare.get(k); if (l) l.push(q); else kare.set(k, [q]); }
+  const sirtH = (x: number, z: number) => { let h = Infinity; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of kare.get(kk(x + i, z + j)) ?? []) if (Math.hypot(q[0] - x, q[2] - z) < 0.45) h = Math.min(h, q[1]); return h; }; // kemer sırtının yüzeyi; dışı: sonsuz (dikilmez)
   for (const [x, y, z] of kemerSirt(0.6, 7)) {
     if (dikili.length >= 46) break;
     if (rnd() < 0.55 || groundH(x, z) > y - 0.3 || dikili.some(([a, b]) => Math.hypot(a - x, b - z) < 3.4)) continue;
     const t = rnd() < 0.7 ? makePine(rnd) : makeLeafy(rnd);
-    t.scale.setScalar(0.9 + rnd() * 0.7); t.position.set(x, y - 0.15, z); t.rotation.y = rnd() * 6; out.add(t); dikili.push([x, z]);
+    t.scale.setScalar(0.9 + rnd() * 0.7); t.position.set(x, y, z); t.rotation.y = rnd() * 6; if (!kokle(t, sirtH)) continue; out.add(t); dikili.push([x, z]);
   }
   return out;
 }

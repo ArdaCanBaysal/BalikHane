@@ -32,8 +32,8 @@ export const COVE = { x: 54, z: 50.7, r: 6.5, len: 46 };
 export const NCOVE = { ax: 6.5, az: -110, bx: 6.5, bz: -152, r0: 12, r1: 22 }; // iç kıyı z=-98: üst kulübe terasından (z=-67) 31 m, aradaki 4 kat terasa yetir
 /** İskele/sahanlık/ray başının bağlandığı taban z (iç kıyının 7 m denizi). */
 const NCZ = NCOVE.az + NCOVE.r0 - 7;
-/** Koya inen zikzak yolun sahanlıkları [h, kıyıdan uzaklık, açı]: her katın ortasında, sırayla sağ/sol (yol katlarda düzleşir, aradaki duvarı merdivenle iner). */
-export const KOY_LAND = ([[14, 28.3, 0], [10.5, 21.3, 0.35], [7, 14.3, -0.35], [3.5, 7.3, 0.35]] as [number, number, number][]).map(([h, dn, a]) => ({ h, x: NCOVE.ax + (NCOVE.r0 + dn) * Math.sin(a), z: NCOVE.az + (NCOVE.r0 + dn) * Math.cos(a) }));
+/** Koya inen zikzak yolun sahanlıkları [h, kıyıdan uzaklık, açı]: her katın ortasında, sırayla sağ/sol (yol katlarda düzleşir, aradaki duvarı merdivenle iner). Son merdiven rıhtıma batıdan varır: kasa ve ray doğudadır, düzlükleri basamakların altını oymasın. */
+export const KOY_LAND = ([[14, 28.3, 0], [10.5, 21.3, -0.35], [7, 14.3, 0.35], [3.5, 7.3, -0.35]] as [number, number, number][]).map(([h, dn, a]) => ({ h, x: NCOVE.ax + (NCOVE.r0 + dn) * Math.sin(a), z: NCOVE.az + (NCOVE.r0 + dn) * Math.cos(a) }));
 /** Kuzey koyun kıyısına işaretli uzaklık (<0 su içi). */
 export const ncoveD = (x: number, z: number) => { const dx = NCOVE.bx - NCOVE.ax, dz = NCOVE.bz - NCOVE.az, t = Math.max(0, Math.min(1, ((x - NCOVE.ax) * dx + (z - NCOVE.az) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - NCOVE.ax - dx * t, z - NCOVE.az - dz * t) - (NCOVE.r0 + (NCOVE.r1 - NCOVE.r0) * t); };
 /** Koy kıyısına işaretli uzaklık (<0 su içi): kapsül ekseni boyunca. */
@@ -151,6 +151,8 @@ export function kayaEngel(x: number, z: number): number {
 export const seaRockAt = (x: number, z: number): boolean => kayaEngel(x, z) > 0;
 /** (x,z)'ye r içindeki yanaşma yeri (yoksa -1). */
 export const dockAt = (x: number, z: number, r: number) => DOCKS.findIndex((d) => Math.hypot(x - d.boat.x, z - d.boat.z) <= r);
+/** Kaptan bu uzaklıktan [F] ile yanaşır (m): dar koyda ve fiyortta tekneyi tam yerine sürmek gerekmez, tekne yerine kendisi bağlanır. */
+export const YANASMA_R = 16;
 /** Meydan: ağaç/çalı konmayan, yol kesişim alanı (pano, dolap, pazar, balıkhane). */
 export const MEYDAN = { x0: -16, x1: 36, z0: 20, z1: 60 };
 /** 10 tezgâh: iki sıra, beşer tane. Oyuncu tezgâhın güneyinde (z+) durur. */
@@ -561,13 +563,14 @@ function rawH(x: number, z: number, rb: number[]): number {
     h = lerpN(h, -2.4, sstep(1 - dn, 0, 2.2));
   }
   // yol koridoru: yol eğimi izler (rampa), kenarlar yumuşak
-  let bw = 0, bh = 0;
+  let bw = 0, bh = 0, be = 99;
   for (const p of PROFS) {
     const [, ax, az, bx, bz, w] = p.r, dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
     const e = Math.hypot(x - ax - dx * t, z - az - dz * t) - w / 2 - 0.15;
     if (e > 0.9) continue;
     const ww = 1 - sstep(e, 0.1, 0.9);
-    if (ww > bw) { bw = ww; const f = (t * p.len) / RS, k = Math.min(p.h.length - 2, Math.floor(f)); bh = lerpN(p.h[k], p.h[k + 1], f - k); }
+    // koy merdivenleri sahanlıkta üst üste biner: ekseni yakın olan kazanır (üsttekinin ucu alttakinin ilk basamaklarını düz bırakmasın)
+    if (ww > bw || (ww === bw && e < be && p.r[0].startsWith('koy-yol'))) { bw = ww; be = e; const f = (t * p.len) / RS, k = Math.min(p.h.length - 2, Math.floor(f)); bh = lerpN(p.h[k], p.h[k + 1], f - k); }
   }
   if (bw > 0) h = lerpN(h, bh, bw);
   if (x > rb[0] && x < rb[1] && z > rb[2] && z < rb[3]) { const rn = railNear(x, z), w = 1 - sstep(rn.d, 1.7, 4.6); if (w > 0 && (h - rn.h < TUNNEL_D || !(z < -60 || x > 64))) h = lerpN(h, h > rn.h || rn.h - h < 0.8 ? rn.h : h, w); } // ray koridoru: tepeyi yarar (TUNNEL_D'den derinde tünel: arazi kesilmez), küçük çukuru doldurur; derin çukurda ray estakata çıkar
